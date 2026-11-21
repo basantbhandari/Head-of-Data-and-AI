@@ -2098,7 +2098,7 @@ A **feature store** is a central system for defining, computing, storing and ser
 ```python
 from feast import FeatureStore
 
-store = FeatureStore(repo_path="part-5-production-systems")
+store = FeatureStore(repo_path=".")
 training_df = store.get_historical_features(entity_df=events, features=["user_stats:spend_30d"]).to_df()
 online = store.get_online_features(features=["user_stats:spend_30d"], entity_rows=[{"user_id": 42}]).to_dict()
 ```
@@ -2945,4 +2945,4 @@ resp = client.chat.completions.create(
 
 ---
 
-← [Chapter 25. Backend Engineering, APIs and DevOps](25-backend-engineering-apis-and-devops.md) · [Table of contents](../README.md) · [Chapter 27. AI Infrastructure and Inference Optimization](27-ai-infrastructure-and-inference-optimization.md) →
+← [Chapter 25. Backend Engineering, APIs and DevOps](25-backend-engineering-apis-and-devops.md) · [Table of contents](README.md) · [Chapter 27. AI Infrastructure and Inference Optimization](27-ai-infrastructure-and-inference-optimization.md) →
