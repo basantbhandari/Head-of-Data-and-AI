@@ -127,7 +127,7 @@
 
 - **Input embedding + positional encoding:** Tokens are converted to embeddings; since attention has no inherent sense of order, positional encodings are added to inject sequence position information.
 - **Self-attention:** For each token, computes **Query (Q)**, **Key (K)**, **Value (V)** vectors, then calculates attention weights showing how relevant every other token is to the current one:
-  - $\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$
+  - $\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$
 - **Multi-head attention:** Runs several attention operations in parallel (different "heads"), each capturing different types of relationships (syntactic, semantic, positional); outputs are concatenated and combined.
 - **Feedforward network:** Each token's representation (post-attention) passes through a position-wise fully connected layer, applied identically at every position.
 - **Residual connections + layer normalization:** Wrap each sub-layer (attention, feedforward) to stabilize training and enable deeper stacking.
@@ -167,7 +167,7 @@
 - **Input Embeddings:** Converts input tokens (words/subwords) into dense vector representations.
 - **Positional Encoding:** Added to embeddings to inject information about token order/position, since self-attention has no inherent sense of sequence order (uses sine/cosine functions or learned embeddings).
 - **Self-Attention (Scaled Dot-Product Attention):** Computes Query (Q), Key (K), Value (V) vectors for each token; determines how much each token should attend to every other token:
-  - $\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$
+  - $\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$
 - **Multi-Head Attention:** Runs multiple attention operations in parallel (different heads), each learning different types of relationships (syntactic, semantic); outputs concatenated and linearly combined.
 - **Masked Self-Attention (Decoder only):** Prevents a token from attending to future tokens, preserving the autoregressive property during generation.
 - **Feedforward Network (FFN):** A position-wise fully connected network (two linear layers with a non-linearity like ReLU/GELU in between) applied independently to each token's representation.
@@ -333,7 +333,7 @@ Q = XW_Q, \quad K = XW_K, \quad V = XW_V
 $$
 
 $$
-\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
+\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
 $$
 
 - **$QK^\top$** → Measures similarity between queries and keys.
@@ -363,7 +363,7 @@ The query for **"it"** can assign higher attention to the key corresponding to *
   - Compute similarity between the current token's Query and every token's Key via dot product: $Q \cdot K^\top$ — this gives a relevance score for each token pair.
   - Scale by $\sqrt{d_k}$ and apply **softmax** to turn scores into attention weights (summing to 1).
   - Multiply these weights by the corresponding **Value** vectors and sum them up — producing a weighted combination of Values, weighted by how relevant each token was.
-  - Formula: $\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$
+  - Formula: $\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$
 - **Where Q, K, V come from:** Each is a learned linear projection of the same input embedding (via separate weight matrices $W_Q$, $W_K$, $W_V$) — so the model learns what aspects of a token to use as its query, key, and value.
 - **Self-attention vs. cross-attention:**
   - **Self-attention:** Q, K, V all come from the same sequence (e.g., encoder attending to itself).
@@ -385,7 +385,7 @@ Q = XW_Q, \quad K = XW_K, \quad V = XW_V
 $$
 
 $$
-\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
+\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
 $$
 
 ##### Process
@@ -424,7 +424,7 @@ Q = X_{\text{target}} W_Q, \quad K = X_{\text{source}} W_K, \quad V = X_{\text{s
 $$
 
 $$
-\operatorname{CrossAttention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
+\mathrm{CrossAttention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
 $$
 
 ##### Self-Attention vs Cross-Attention
@@ -453,7 +453,7 @@ The key idea is:
 
 ##### How It Works
 
-- The formula is the same as regular attention: $\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$
+- The formula is the same as regular attention: $\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$
 - The difference is only in the **source** of the vectors:
   - **Query (Q):** Derived from the target/decoder sequence (what it's currently generating/processing).
   - **Key (K) and Value (V):** Derived from the source/encoder sequence (the reference information being attended to).
@@ -485,7 +485,7 @@ The key idea is:
 In scaled dot-product attention:
 
 $$
-\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
+\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
 $$
 
 - **$QK^\top$** produces attention scores.
@@ -505,7 +505,7 @@ $$
 - **Effect on softmax:** These large-magnitude scores push the **softmax function into regions where it has extremely small gradients** — softmax saturates when inputs are very large/small, meaning it produces very peaked distributions (close to one-hot) with gradients near zero almost everywhere.
 - **Why this is a problem:** Vanishing gradients through softmax make it very difficult for the model to learn effectively during backpropagation — the attention weights become overly confident too early/inappropriately, and the model struggles to adjust them via gradient descent.
 - **The fix — scaling by $\sqrt{d_k}$:** Dividing the dot product by $\sqrt{d_k}$ normalizes the variance of the scores back down to approximately 1, regardless of $d_k$:
-  - $\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$
+  - $\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$
   - This keeps the softmax inputs in a reasonable range, avoiding extreme saturation and preserving useful gradients for stable training.
 - **Why $\sqrt{d_k}$ specifically (not $d_k$ itself):** Since variance scales linearly with $d_k$, scaling by the square root of $d_k$ (standard deviation) brings the variance of the dot product back down to approximately 1, matching the assumption of unit variance for Q and K components — this is the mathematically appropriate normalization factor.
 - **Net effect:** Scaled dot-product attention leads to more stable gradients, better-behaved softmax outputs, and more effective training — this is why the original Transformer paper ("Attention Is All You Need") introduced this scaling as a key design choice over standard (unscaled) dot-product attention.
@@ -532,7 +532,7 @@ models     1    1     1     1
 ##### Formula
 
 $$
-\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top + M}{\sqrt{d_k}}\right)V
+\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top + M}{\sqrt{d_k}}\right)V
 $$
 
 Where **$M$** is the causal mask:
@@ -599,11 +599,11 @@ tok4  [  0     0     0     0  ]
 ##### Formula
 
 $$
-\text{head}_i = \operatorname{Attention}(XW_Q^i, XW_K^i, XW_V^i)
+\text{head}_i = \mathrm{Attention}(XW_Q^i, XW_K^i, XW_V^i)
 $$
 
 $$
-\operatorname{MultiHead}(X) = \operatorname{Concat}(\text{head}_1, \ldots, \text{head}_h)\thinspace W_O
+\mathrm{MultiHead}(X) = \mathrm{Concat}(\text{head}_1, \ldots, \text{head}_h)\thinspace W_O
 $$
 
 ##### Why Multiple Heads?
@@ -631,7 +631,7 @@ Multi-head attention is the mechanism at the core of the Transformer architectur
 **How it works, step by step:**
 
 1. **Linear projections**: The input (queries Q, keys K, values V) is projected into multiple lower-dimensional subspaces using separate learned weight matrices for each head. If the model dimension is $d_{\text{model}}$ and there are $h$ heads, each head typically works in a space of dimension $d_{\text{model}} / h$.
-2. **Parallel attention**: Each head independently computes standard scaled dot-product attention:<br />$\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$
+2. **Parallel attention**: Each head independently computes standard scaled dot-product attention:<br />$\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$
 3. **Concatenation**: The outputs of all heads are concatenated back together.
 4. **Final projection**: The concatenated result is passed through one more learned linear layer to produce the final output, mixing information across heads.
 
@@ -3363,7 +3363,7 @@ might get split into something like:
 **How it works:**
 
 $$
-P(\text{token}) = \operatorname{softmax}\left(\frac{\text{logits}}{T}\right)
+P(\text{token}) = \mathrm{softmax}\left(\frac{\text{logits}}{T}\right)
 $$
 
 - Dividing logits by temperature $`T`$ before softmax reshapes the probability distribution
@@ -3539,7 +3539,7 @@ Softmax converts raw attention scores (from $QK^\top$) into a valid probability 
 ##### What Softmax Does
 
 $$
-\operatorname{softmax}(z_i) = \frac{e^{z_i}}{\sum_j e^{z_j}}
+\mathrm{softmax}(z_i) = \frac{e^{z_i}}{\sum_j e^{z_j}}
 $$
 
 - Takes a vector of raw scores (which can be any real numbers — positive, negative, large, small) and converts them into values that:
@@ -3574,7 +3574,7 @@ $$
 
 ##### Connection to the Scaling Factor
 
-- Attention is typically computed as $\operatorname{softmax}(QK^\top / \sqrt{d_k})$, not just $\operatorname{softmax}(QK^\top)$
+- Attention is typically computed as $\mathrm{softmax}(QK^\top / \sqrt{d_k})$, not just $\mathrm{softmax}(QK^\top)$
 - As the dimension $d_k$ grows, dot products tend to grow large in magnitude, which pushes softmax into regions where gradients become extremely small (saturation) — nearly all the probability mass concentrates on one token, and the exponential's derivative flattens out elsewhere
 - Dividing by $\sqrt{d_k}$ keeps the scores in a reasonable range before softmax, preventing this saturation and keeping gradients healthy during training
 
@@ -4125,7 +4125,7 @@ class BPETokenizer:
 
 **LM head:** the final layer of a language model. It maps each position's final hidden state $h \in \mathbb{R}^{d}$ to **logits over the vocabulary**:
 
-$$\text{logits} = h W_{\text{out}}^\top (+ b), \quad W_{\text{out}} \in \mathbb{R}^{\lvert V \rvert \times d}, \qquad p(\text{next token}) = \operatorname{softmax}(\text{logits}/T)$$
+$$\text{logits} = h W_{\text{out}}^\top (+ b), \quad W_{\text{out}} \in \mathbb{R}^{\lvert V \rvert \times d}, \qquad p(\text{next token}) = \mathrm{softmax}(\text{logits}/T)$$
 
 During training these logits go into cross-entropy against the next token. At inference they feed sampling (greedy, temperature, top-k/top-p). It is usually preceded by a final LayerNorm/RMSNorm.
 
@@ -4158,7 +4158,7 @@ class TinyLM(nn.Module):
 The core operation is:
 
 $$
-\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
+\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
 $$
 
 #### Transformer Self-Attention
@@ -4189,14 +4189,14 @@ where $d_k$ is the dimension of each key vector.
 
 Convert scores into attention probabilities:
 
-$A = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)$
+$A = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)$
 
 Each row of $A$ represents how much one token attends to all tokens.
 
 #### 3. Weighted sum of values
 
 $$
-\boxed{\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V}
+\boxed{\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V}
 $$
 
 So the overall flow is:
@@ -4213,19 +4213,19 @@ $X \rightarrow Q, K, V \rightarrow QK^\top \rightarrow \text{Scale} \rightarrow 
 
 Instead of performing one attention operation, Transformers use multiple heads:
 
-$\text{head}_i = \operatorname{Attention}(XW_Q^i, XW_K^i, XW_V^i)$
+$\text{head}_i = \mathrm{Attention}(XW_Q^i, XW_K^i, XW_V^i)$
 
-Then concatenate them: $\operatorname{MHA}(X) = \operatorname{Concat}(\text{head}_1, \ldots, \text{head}_h)\thinspace W_O$
+Then concatenate them: $\mathrm{MHA}(X) = \mathrm{Concat}(\text{head}_1, \ldots, \text{head}_h)\thinspace W_O$
 
 Different heads can learn different relationships, such as syntax, semantic relationships, or long-range dependencies.
 
 ### 17.120 Why divide by $\sqrt{d_k}$?
 
-Scaled dot-product attention is $\operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$. The $\sqrt{d_k}$ is there to keep the **variance of the logits** around 1.
+Scaled dot-product attention is $\mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$. The $\sqrt{d_k}$ is there to keep the **variance of the logits** around 1.
 
 **Derivation:** if the components of $q$ and $k$ are independent with mean 0 and variance 1, then
 
-$$q \cdot k = \sum_{i=1}^{d_k} q_i k_i, \quad \operatorname{Var}(q \cdot k) = d_k.$$
+$$q \cdot k = \sum_{i=1}^{d_k} q_i k_i, \quad \mathrm{Var}(q \cdot k) = d_k.$$
 
 So the standard deviation grows like $\sqrt{d_k}$. With $d_k = 128$ the logits have std ≈ 11.
 
@@ -4237,7 +4237,7 @@ Dividing by $\sqrt{d_k}$ restores unit variance, so the softmax temperature does
 
 ### 17.121 What is the difference between self-attention and cross-attention?
 
-Both use the same operation, $\operatorname{softmax}(QK^\top/\sqrt{d_k})V$. The difference is **where Q, K and V come from**.
+Both use the same operation, $\mathrm{softmax}(QK^\top/\sqrt{d_k})V$. The difference is **where Q, K and V come from**.
 
 | | Self-attention | Cross-attention |
 | --- | --- | --- |
@@ -4255,7 +4255,7 @@ Both use the same operation, $\operatorname{softmax}(QK^\top/\sqrt{d_k})V$. The 
 
 ### 17.122 Why do Transformers need positional information?
 
-Self-attention is **permutation-equivariant**: it computes weighted sums over a *set* of tokens. If you shuffle the input tokens, the outputs shuffle in the same way, and nothing in $\operatorname{softmax}(QK^\top)V$ depends on order. Without extra information, "dog bites man" and "man bites dog" look identical.
+Self-attention is **permutation-equivariant**: it computes weighted sums over a *set* of tokens. If you shuffle the input tokens, the outputs shuffle in the same way, and nothing in $\mathrm{softmax}(QK^\top)V$ depends on order. Without extra information, "dog bites man" and "man bites dog" look identical.
 
 RNNs get order from sequential processing and CNNs from local kernels. Transformers process all tokens in parallel, so order must be **injected explicitly**.
 
@@ -4328,9 +4328,9 @@ So **time is $O(n^2 d)$** and naïvely **memory is $O(n^2)$** to store the atten
 
 Instead of one attention over the full model width $d_{\text{model}}$, run $h$ attentions in parallel, each in a lower-dimensional subspace $d_k = d_{\text{model}}/h$.
 
-$$\text{head}_i = \operatorname{softmax}\left(\frac{(XW_i^Q)(XW_i^K)^\top}{\sqrt{d_k}}\right)XW_i^V$$
+$$\text{head}_i = \mathrm{softmax}\left(\frac{(XW_i^Q)(XW_i^K)^\top}{\sqrt{d_k}}\right)XW_i^V$$
 
-$$\operatorname{MHA}(X) = \operatorname{Concat}(\text{head}_1, \dots, \text{head}_h)\thinspace W^O$$
+$$\mathrm{MHA}(X) = \mathrm{Concat}(\text{head}_1, \dots, \text{head}_h)\thinspace W^O$$
 
 **Steps:**
 
@@ -4592,7 +4592,7 @@ Because **compute scales with the parameters a token actually touches, not with 
 
 ### 17.141 Explain expert routing and load balancing in MoE.
 
-**Routing:** a gating network computes scores for each token, $g = \operatorname{softmax}(W_g h)$, and the token is sent to the **top-k** experts ($k=1$ in Switch, $k=2$ in Mixtral). The outputs are combined with the (renormalized) gate weights: $y = \sum_{i \in \text{topk}} g_i E_i(h)$. Variants: noisy top-k (adds noise for exploration), expert-choice routing (experts pick tokens, which balances by construction), and fine-grained plus **shared experts** (DeepSeek), where a few experts process every token.
+**Routing:** a gating network computes scores for each token, $g = \mathrm{softmax}(W_g h)$, and the token is sent to the **top-k** experts ($k=1$ in Switch, $k=2$ in Mixtral). The outputs are combined with the (renormalized) gate weights: $y = \sum_{i \in \text{topk}} g_i E_i(h)$. Variants: noisy top-k (adds noise for exploration), expert-choice routing (experts pick tokens, which balances by construction), and fine-grained plus **shared experts** (DeepSeek), where a few experts process every token.
 
 **Why load balancing is needed:** routers are self-reinforcing — popular experts get more gradient, get better and attract even more tokens. Results: **expert collapse** (a few experts do everything, others are wasted), GPU hotspots, and dropped tokens.
 

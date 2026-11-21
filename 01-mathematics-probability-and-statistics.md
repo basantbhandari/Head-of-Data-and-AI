@@ -5,7 +5,7 @@ The expected prediction error of a model on new data splits into three parts: **
 For squared error, at a point $x$ with true function $f$ and noise variance $\sigma^2$:
 
 $$
-E\left[(y - \hat f(x))^2\right] = \left(E[\hat f(x)] - f(x)\right)^2 + \operatorname{Var}(\hat f(x)) + \sigma^2
+E\left[(y - \hat f(x))^2\right] = \left(E[\hat f(x)] - f(x)\right)^2 + \mathrm{Var}(\hat f(x)) + \sigma^2
 $$
 
 | | High bias | High variance |
@@ -337,7 +337,7 @@ $$
 
 - **Standard error** of the mean, $s/\sqrt{n}$: the uncertainty of the estimated mean, not the spread of the data. Confusing the two is a common mistake in reports.
 - **Coefficient of variation** $s / \bar x$: spread relative to the mean, for comparing variables on different scales.
-- Variance of a sum: $\operatorname{Var}(X + Y) = \operatorname{Var}(X) + \operatorname{Var}(Y) + 2\operatorname{Cov}(X, Y)$, the basis of portfolio risk and of ensemble variance reduction.
+- Variance of a sum: $\mathrm{Var}(X + Y) = \mathrm{Var}(X) + \mathrm{Var}(Y) + 2\mathrm{Cov}(X, Y)$, the basis of portfolio risk and of ensemble variance reduction.
 
 **Pitfalls:** both are sensitive to outliers (squares amplify large deviations); for skewed or heavy-tailed data use the interquartile range or median absolute deviation. In pandas, `Series.std()` uses $n - 1$ by default while NumPy's `np.std` uses $n$ unless you pass `ddof=1`.
 
@@ -379,7 +379,7 @@ These are three common measures of **central tendency** used to describe the cen
 Both measure how two variables move together. **Covariance** gives the direction of the linear relationship in the variables' own units; **correlation** is covariance scaled by both standard deviations, so it is unit-free, lies between -1 and +1 and also shows strength.
 
 $$
-\operatorname{Cov}(X, Y) = E[(X - \mu_X)(Y - \mu_Y)], \qquad \rho_{XY} = \frac{\operatorname{Cov}(X, Y)}{\sigma_X \sigma_Y}
+\mathrm{Cov}(X, Y) = E[(X - \mu_X)(Y - \mu_Y)], \qquad \rho_{XY} = \frac{\mathrm{Cov}(X, Y)}{\sigma_X \sigma_Y}
 $$
 
 | | Covariance | Correlation |
@@ -1158,7 +1158,7 @@ They show up constantly, mostly as practical judgement rather than derivations: 
 **Linear algebra**
 
 - **Embeddings and retrieval:** text and images become vectors; similarity is a dot product or cosine; normalising vectors makes the two equivalent. Approximate nearest neighbour indexes (HNSW, IVF) and quantisation are geometry problems.
-- **Attention:** $\operatorname{softmax}(QK^\top / \sqrt{d})V$ is matrix multiplication; the $\sqrt{d}$ scaling keeps dot products from growing with dimension.
+- **Attention:** $\mathrm{softmax}(QK^\top / \sqrt{d})V$ is matrix multiplication; the $\sqrt{d}$ scaling keeps dot products from growing with dimension.
 - **Low-rank structure:** LoRA fine-tuning adds a low-rank update $BA$ to a weight matrix; SVD-based compression and PCA for inspecting embedding spaces rely on the same idea (see 1.44).
 - **Shapes and memory:** estimating parameter counts, activation memory and FLOPs from matrix dimensions to plan GPU budgets.
 - **Computer vision:** convolutions, camera projections and homographies, and image transforms are all linear maps.
@@ -1564,10 +1564,10 @@ Many business metrics are **ratios of two random quantities** measured on a diff
 **The delta method:** for per-user totals $Y_i$ (clicks) and $X_i$ (views) over $n$ users, the metric is $R = \bar Y / \bar X$. A first-order Taylor expansion gives
 
 $$
-\operatorname{Var}(R) \approx \frac{1}{\mu_X^2}\left[\operatorname{Var}(\bar Y) - 2\frac{\mu_Y}{\mu_X}\operatorname{Cov}(\bar Y, \bar X) + \frac{\mu_Y^2}{\mu_X^2}\operatorname{Var}(\bar X)\right]
+\mathrm{Var}(R) \approx \frac{1}{\mu_X^2}\left[\mathrm{Var}(\bar Y) - 2\frac{\mu_Y}{\mu_X}\mathrm{Cov}(\bar Y, \bar X) + \frac{\mu_Y^2}{\mu_X^2}\mathrm{Var}(\bar X)\right]
 $$
 
-where $\operatorname{Var}(\bar Y) = s_Y^2/n$ and so on, all computed from **per-user** values. A confidence interval is then $R \pm 1.96\sqrt{\operatorname{Var}(R)}$, and the difference between two independent groups has variance equal to the sum of their variances.
+where $\mathrm{Var}(\bar Y) = s_Y^2/n$ and so on, all computed from **per-user** values. A confidence interval is then $R \pm 1.96\sqrt{\mathrm{Var}(R)}$, and the difference between two independent groups has variance equal to the sum of their variances.
 
 ```python
 import numpy as np

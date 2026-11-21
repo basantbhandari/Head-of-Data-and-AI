@@ -168,7 +168,7 @@ A random forest trains many deep decision trees on bootstrap samples of the data
 For $B$ trees each with variance $\sigma^2$ and pairwise correlation $\rho$, the variance of the average is
 
 $$
-\operatorname{Var}(\bar f) = \rho \sigma^2 + \frac{1 - \rho}{B}\sigma^2
+\mathrm{Var}(\bar f) = \rho \sigma^2 + \frac{1 - \rho}{B}\sigma^2
 $$
 
 - More trees shrink the second term, so adding trees never causes overfitting in the usual sense; it just stops helping.
@@ -858,7 +858,7 @@ A kernel SVM is an SVM whose dot products are replaced by a **kernel function** 
 **Why it works:** the SVM dual problem and its decision function use the data only through dot products:
 
 $$
-f(x) = \operatorname{sign}\left(\sum_i \alpha_i y_i K(x_i, x) + b\right)
+f(x) = \mathrm{sign}\left(\sum_i \alpha_i y_i K(x_i, x) + b\right)
 $$
 
 so any valid kernel can be plugged in. A kernel is valid if it is symmetric and positive semi-definite (Mercer's condition).

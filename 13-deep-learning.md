@@ -575,7 +575,7 @@
 1. **Encoder outputs distribution parameters**, not a point: for each input $x$, encoder outputs mean $\mu(x)$ and variance $\sigma^2(x)$ — parameterizing a Gaussian distribution $q(z \mid x)$
 2. **Reparameterization trick**: sample $z = \mu + \sigma \odot \epsilon$, where $\epsilon \sim \mathcal{N}(0, 1)$
    - Allows sampling while keeping the process differentiable (backprop-able) — direct sampling isn't differentiable; this trick separates randomness ($\epsilon$) from learnable parameters ($\mu$, $\sigma$)
-3. **KL Divergence regularization**: loss includes $\operatorname{KL}(q(z \mid x) \parallel p(z))$, where $p(z)$ = standard normal $\mathcal{N}(0, 1)$
+3. **KL Divergence regularization**: loss includes $\mathrm{KL}(q(z \mid x) \parallel p(z))$, where $p(z)$ = standard normal $\mathcal{N}(0, 1)$
    - Forces the learned distribution $q(z \mid x)$ for each input to stay close to a standard normal prior
    - Penalizes latent distributions that drift too far from $\mathcal{N}(0, 1)$ — prevents encoder from "cheating" by spreading points arbitrarily far apart
 4. **Total loss**: $\text{Reconstruction Loss} + \beta \cdot \text{KL Divergence}$ ($\beta$ controls regularization strength — $\beta$-VAE)
@@ -1162,7 +1162,7 @@ The convolutional layers act as feature extractors (edges, textures, shapes, obj
 - **Self-Attention Mechanism**
   - For each token in the sequence, self-attention computes a weighted representation by attending to **all other tokens** in the sequence, determining how relevant each other token is to the current one.
   - Computed using **Query (Q)**, **Key (K)**, and **Value (V)** vectors derived from the input embeddings:
-    - $\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right) V$
+    - $\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right) V$
   - This allows the model to directly capture dependencies between distant tokens without the information having to pass through many intermediate steps (unlike RNNs).
 - **Multi-Head Attention**
   - Instead of computing a single attention function, the model runs **multiple attention "heads"** in parallel, each learning to focus on different types of relationships (e.g., syntactic vs. semantic patterns).
@@ -1635,7 +1635,7 @@ These are two ways a system can "remember" information.
 
 - **BatchNorm** normalizes each feature across the *batch* (and spatial dims). In NLP, sequences have variable length and padding, so batch statistics get mixed with padding and are noisy. Statistics also depend on batch composition and size, which hurts at small per-device batches and with gradient accumulation.
 - At **inference**, BN relies on running averages from training. With autoregressive decoding (one token at a time, batch size 1, changing distributions) those statistics mismatch badly.
-- **LayerNorm** normalizes across the *feature dimension of each token independently*: $\operatorname{LN}(x) = \gamma \frac{x-\mu}{\sigma} + \beta$, with $\mu, \sigma$ computed over the hidden size. That makes it batch-size independent, identical at train and test time, and naturally handles variable lengths. Many modern LLMs use **RMSNorm**, which drops mean-centering and is cheaper with similar quality (LLaMA, Mistral).
+- **LayerNorm** normalizes across the *feature dimension of each token independently*: $\mathrm{LN}(x) = \gamma \frac{x-\mu}{\sigma} + \beta$, with $\mu, \sigma$ computed over the hidden size. That makes it batch-size independent, identical at train and test time, and naturally handles variable lengths. Many modern LLMs use **RMSNorm**, which drops mean-centering and is cheaper with similar quality (LLaMA, Mistral).
 
 **Post-LN vs Pre-LN**
 
@@ -1912,7 +1912,7 @@ So even with 100 layers, a network containing only linear operations can be math
 Add an activation such as ReLU:
 
 $$
-h=\operatorname{ReLU}(W_1x+b_1)
+h=\mathrm{ReLU}(W_1x+b_1)
 $$
 
 $$
@@ -1952,11 +1952,11 @@ The network can progressively build complex functions.
 #### Common nonlinear activations
 
 $$
-\operatorname{ReLU}(x)=\max(0,x)
+\mathrm{ReLU}(x)=\max(0,x)
 $$
 
 $$
-\operatorname{sigmoid}(x)=\frac{1}{1+e^{-x}}
+\mathrm{sigmoid}(x)=\frac{1}{1+e^{-x}}
 $$
 
 $$
@@ -1996,11 +1996,11 @@ Modern deep networks commonly use **ReLU and its variants** such as GELU, SiLU, 
 
 - Smoothly gates inputs instead of using a hard cutoff.
 - Widely used in **Transformer architectures**, including BERT-style models.
-- Approximation often used: $\operatorname{GELU}(x)\approx \frac{x}{2}\left(1+\tanh\left[ \sqrt{\frac{2}{\pi}} \left(x+0.044715x^3\right) \right]\right)$
+- Approximation often used: $\mathrm{GELU}(x)\approx \frac{x}{2}\left(1+\tanh\left[ \sqrt{\frac{2}{\pi}} \left(x+0.044715x^3\right) \right]\right)$
 
 **4. SiLU / Swish**
 
-- Defined as: $\operatorname{SiLU}(x)=x\sigma(x)$
+- Defined as: $\mathrm{SiLU}(x)=x\sigma(x)$
 - Smooth and non-monotonic.
 - Used extensively in modern neural networks.
 
@@ -2219,7 +2219,7 @@ $$
 $$
 
 $$
-\operatorname{LayerNorm}(x) = \gamma \frac{x-\mu} {\sqrt{\sigma^2+\epsilon}} +\beta
+\mathrm{LayerNorm}(x) = \gamma \frac{x-\mu} {\sqrt{\sigma^2+\epsilon}} +\beta
 $$
 
 **Key point:** It does **not depend on other samples in the batch**.
@@ -2261,13 +2261,13 @@ $$
 RMSNorm uses the root mean square:
 
 $$
-\operatorname{RMS}(x) = \sqrt{ \frac{1}{d}\sum_{i=1}^{d}x_i^2+\epsilon }
+\mathrm{RMS}(x) = \sqrt{ \frac{1}{d}\sum_{i=1}^{d}x_i^2+\epsilon }
 $$
 
 Then:
 
 $$
-\operatorname{RMSNorm}(x) = \gamma \frac{x} {\operatorname{RMS}(x)}
+\mathrm{RMSNorm}(x) = \gamma \frac{x} {\mathrm{RMS}(x)}
 $$
 
 So RMSNorm **rescales** the activations but does not subtract their mean.
@@ -2424,7 +2424,7 @@ where $F(x)$ could be:
 Modern Transformers commonly combine residual connections with normalization, for example:
 
 $$
-x' = x + \operatorname{Attention}(\operatorname{LayerNorm}(x))
+x' = x + \mathrm{Attention}(\mathrm{LayerNorm}(x))
 $$
 
 ### 13.72 Why do deeper networks sometimes perform worse even when optimization should theoretically be easier?
@@ -2800,7 +2800,7 @@ where $z_T$ represents the teacher's output.
 The teacher processes training examples and produces predictions:
 
 $$
-p_T=\operatorname{softmax}\left(\frac{z_T}{T}\right)
+p_T=\mathrm{softmax}\left(\frac{z_T}{T}\right)
 $$
 
 The temperature $T$ can soften the distribution and expose more information about the teacher's relative preferences.
@@ -2810,7 +2810,7 @@ The temperature $T$ can soften the distribution and expose more information abou
 The student produces:
 
 $$
-p_S=\operatorname{softmax}\left(\frac{z_S}{T}\right)
+p_S=\mathrm{softmax}\left(\frac{z_S}{T}\right)
 $$
 
 The student is trained to match the teacher:
@@ -3023,7 +3023,7 @@ Updated node embedding
 A simplified formulation is:
 
 $$
-h_v^{(l+1)} = \operatorname{UPDATE} \left( h_v^{(l)}, \operatorname{AGGREGATE}\left(\lbrace h_u^{(l)}:u\in \mathcal{N}(v)\rbrace \right) \right)
+h_v^{(l+1)} = \mathrm{UPDATE} \left( h_v^{(l)}, \mathrm{AGGREGATE}\left(\lbrace h_u^{(l)}:u\in \mathcal{N}(v)\rbrace \right) \right)
 $$
 
 #### Common GNN architectures
@@ -3148,7 +3148,7 @@ The weight of neighbour $j$ depends only on node degrees, so every neighbour of 
 For each edge, score the pair, then normalise with a softmax over the neighbourhood:
 
 $$
-e_{ij} = \operatorname{LeakyReLU}\left( a^\top \left[ W h_i \thinspace \Vert\thinspace W h_j \right] \right)
+e_{ij} = \mathrm{LeakyReLU}\left( a^\top \left[ W h_i \thinspace \Vert\thinspace W h_j \right] \right)
 $$
 
 $$
@@ -3170,7 +3170,7 @@ $$
 Brody et al. showed that because $a^\top[W h_i \Vert W h_j]$ splits into $a_1^\top W h_i + a_2^\top W h_j$ and LeakyReLU is monotonic, the **ranking of neighbours is the same for every query node**. That is *static* attention: one globally "best" neighbour type wins everywhere. GATv2 moves the nonlinearity inside:
 
 $$
-e_{ij} = a^\top \operatorname{LeakyReLU}\left( W \left[ h_i \thinspace \Vert\thinspace h_j \right] \right)
+e_{ij} = a^\top \mathrm{LeakyReLU}\left( W \left[ h_i \thinspace \Vert\thinspace h_j \right] \right)
 $$
 
 Now the score is a genuine function of the pair, giving **dynamic** attention, at the same parameter cost. GATv2 is the safer default and is available in PyG and DGL as `GATv2Conv`.
@@ -3216,7 +3216,7 @@ $$
 Minimising it with the concave-convex procedure gives the update:
 
 $$
-\xi^{\text{new}} = X \operatorname{softmax}\left( \beta X^\top \xi \right)
+\xi^{\text{new}} = X \mathrm{softmax}\left( \beta X^\top \xi \right)
 $$
 
 Properties proved in the paper:
@@ -3234,7 +3234,7 @@ Q = R W_Q, \quad K = Y W_K, \quad V = K W_V
 $$
 
 $$
-Z = \operatorname{softmax}\left( \beta\thinspace Q K^\top \right) V
+Z = \mathrm{softmax}\left( \beta\thinspace Q K^\top \right) V
 $$
 
 With $\beta = 1/\sqrt{d_k}$ this is exactly Transformer self-/cross-attention. So **one attention head performs one step of associative memory retrieval**: the query is a noisy cue and the output is the recalled (or blended) memory.
@@ -3342,15 +3342,15 @@ Initialise weights randomly (to break symmetry) with a variance chosen so that t
 For a layer $y = W x$ with $n_{in}$ inputs, independent zero-mean weights and inputs:
 
 $$
-\operatorname{Var}(y) = n_{in} \operatorname{Var}(W) \operatorname{Var}(x)
+\mathrm{Var}(y) = n_{in} \mathrm{Var}(W) \mathrm{Var}(x)
 $$
 
-If $n_{in} \operatorname{Var}(W)$ is above 1, activations grow geometrically with depth; below 1, they shrink to zero. The backward pass gives the same condition with $n_{out}$ in place of $n_{in}$. Gradients are products of these per-layer factors, so a factor of 1.1 or 0.9 over 50 layers means explosion or vanishing before training even starts.
+If $n_{in} \mathrm{Var}(W)$ is above 1, activations grow geometrically with depth; below 1, they shrink to zero. The backward pass gives the same condition with $n_{out}$ in place of $n_{in}$. Gradients are products of these per-layer factors, so a factor of 1.1 or 0.9 over 50 layers means explosion or vanishing before training even starts.
 
 **Xavier / Glorot (2010)** compromises between the forward and backward conditions:
 
 $$
-\operatorname{Var}(W) = \frac{2}{n_{in} + n_{out}}, \qquad W \sim U\left[-\sqrt{\frac{6}{n_{in}+n_{out}}},\ \sqrt{\frac{6}{n_{in}+n_{out}}}\right]
+\mathrm{Var}(W) = \frac{2}{n_{in} + n_{out}}, \qquad W \sim U\left[-\sqrt{\frac{6}{n_{in}+n_{out}}},\ \sqrt{\frac{6}{n_{in}+n_{out}}}\right]
 $$
 
 It assumes the activation is roughly linear around zero (tanh, softsign). Glorot and Bengio also showed that sigmoid's non-zero mean drives top layers into saturation, one reason sigmoid fell out of hidden layers.
@@ -3358,7 +3358,7 @@ It assumes the activation is roughly linear around zero (tanh, softsign). Glorot
 **He / Kaiming (2015)** accounts for ReLU discarding the negative half, which halves the second moment of each layer's output:
 
 $$
-\operatorname{Var}(W) = \frac{2}{n_{in}}
+\mathrm{Var}(W) = \frac{2}{n_{in}}
 $$
 
 He et al. showed that with this scaling a 30-layer ReLU network trained from scratch converges, where Xavier scaling made very deep ReLU nets slow or unable to start. For Leaky ReLU with slope $a$, use $2 / ((1 + a^2) n_{in})$. Use `fan_in` mode to preserve forward activations and `fan_out` to preserve backward gradients; for convolutions, fan-in is $k_h k_w C_{in}$.
@@ -3530,7 +3530,7 @@ The distinction matters operationally: high epistemic uncertainty means "route t
 Guo et al. found that deeper and wider networks with batch normalisation and less weight decay are better at accuracy but worse at calibration. The fix is surprisingly simple:
 
 $$
-\hat{p} = \operatorname{softmax}(z / T)
+\hat{p} = \mathrm{softmax}(z / T)
 $$
 
 Fit $T$ by minimising NLL on validation data. Measure with expected calibration error (ECE) and reliability diagrams, but also NLL and Brier score, since ECE depends on binning.
@@ -3996,7 +3996,7 @@ SHAP, saliency maps and similar methods attribute an output to inputs. Mechanist
 Train a wide, sparse autoencoder on a layer's activations $x \in \mathbb{R}^d$, with $m \gg d$ latents:
 
 $$
-f(x) = \operatorname{ReLU}\left(W_e (x - b_d) + b_e\right), \qquad \hat x = W_d f(x) + b_d
+f(x) = \mathrm{ReLU}\left(W_e (x - b_d) + b_e\right), \qquad \hat x = W_d f(x) + b_d
 $$
 
 $$
@@ -4049,7 +4049,7 @@ The catch, and why it was long considered useless for learning: the inner functi
 Each edge from input $i$ to output $j$ has its own learnable function, and nodes add:
 
 $$
-x_{l+1, j} = \sum_{i=1}^{n_l} \phi_{l, j, i}(x_{l, i}), \qquad \phi(x) = w_b\thinspace \operatorname{silu}(x) + w_s \sum_{k} c_k B_k(x)
+x_{l+1, j} = \sum_{i=1}^{n_l} \phi_{l, j, i}(x_{l, i}), \qquad \phi(x) = w_b\thinspace \mathrm{silu}(x) + w_s \sum_{k} c_k B_k(x)
 $$
 
 where $B_k$ are B-spline basis functions on a grid of $G$ intervals of order $k$ (usually cubic). An MLP layer is $\sigma(Wx + b)$: one shared nonlinearity after a linear map. A KAN layer has $O(n_{\text{in}} n_{\text{out}} (G + k))$ parameters, so a KAN needs far fewer **nodes** but has more parameters per edge.

@@ -1185,7 +1185,7 @@ Classical detectors find points that can be located precisely and found again in
 **Harris corner detector.** A corner is a point where shifting a small window in *any* direction changes the intensity a lot. Harris summarises local gradients in a $2 \times 2$ structure tensor and scores each pixel:
 
 $$
-M = \sum_{\text{window}} w(x,y) \begin{bmatrix} I_x^2 & I_x I_y \cr I_x I_y & I_y^2 \end{bmatrix}, \qquad R = \det(M) - k\thinspace (\operatorname{tr} M)^2
+M = \sum_{\text{window}} w(x,y) \begin{bmatrix} I_x^2 & I_x I_y \cr I_x I_y & I_y^2 \end{bmatrix}, \qquad R = \det(M) - k\thinspace (\mathrm{tr} M)^2
 $$
 
 Two large eigenvalues mean a corner, one large eigenvalue means an edge, and two small ones mean a flat region. Harris is rotation invariant but **not scale invariant**: a corner at one zoom level becomes a curve at another. Shi-Tomasi ("good features to track") uses the smaller eigenvalue instead and feeds the KLT tracker.
