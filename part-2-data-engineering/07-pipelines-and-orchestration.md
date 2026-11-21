@@ -1,39 +1,3 @@
-# Chapter 7. Pipelines and Orchestration
-
-_Part II — Data Engineering_
-
-ETL and ELT design, orchestration with Airflow, API ingestion, idempotency and incremental loads, backfills, data SLAs, testing and CDC, building reliable pipelines for analytics and ML.
-
-This chapter contains **23 questions**.
-
-## Contents
-
-- **7.1** [What is the difference between ETL and ELT?](#71-what-is-the-difference-between-etl-and-elt)
-- **7.2** [What is Apache Airflow, what problems does it solve, and how do you design a workflow (DAG) in it?](#72-what-is-apache-airflow-what-problems-does-it-solve-and-how-do-you-design-a-workflow-dag-in-it)
-- **7.3** [How do you handle pipeline failures in production?](#73-how-do-you-handle-pipeline-failures-in-production)
-- **7.4** [What are Airflow "Hooks" and "Operators"?](#74-what-are-airflow-hooks-and-operators)
-- **7.5** [What is "Backfilling" in Airflow, and how do you run backfills safely?](#75-what-is-backfilling-in-airflow-and-how-do-you-run-backfills-safely)
-- **7.6** [How do you pass data between Airflow tasks?](#76-how-do-you-pass-data-between-airflow-tasks)
-- **7.7** [What is "Functional Data Engineering", and why do functional programming ideas matter in pipelines?](#77-what-is-functional-data-engineering-and-why-do-functional-programming-ideas-matter-in-pipelines)
-- **7.8** [How do you choose between pandas, Polars, DuckDB and Spark for a pipeline step, and how do you process data larger than memory in Python?](#78-how-do-you-choose-between-pandas-polars-duckdb-and-spark-for-a-pipeline-step-and-how-do-you-process-data-larger-than-memory-in-python)
-- **7.9** [How do you ingest data from external APIs reliably, including rate limiting, retries and pagination?](#79-how-do-you-ingest-data-from-external-apis-reliably-including-rate-limiting-retries-and-pagination)
-- **7.10** [What is the purpose of a "Staging Area"?](#710-what-is-the-purpose-of-a-staging-area)
-- **7.11** [What is "Change Data Capture" (CDC)?](#711-what-is-change-data-capture-cdc)
-- **7.12** [What is an "SLA" in data engineering, and how do you define and monitor SLAs, SLOs and SLIs for data?](#712-what-is-an-sla-in-data-engineering-and-how-do-you-define-and-monitor-slas-slos-and-slis-for-data)
-- **7.13** [How do you build reliable data pipelines for ML training and inference, and what makes data "clean and reliable" in this context?](#713-how-do-you-build-reliable-data-pipelines-for-ml-training-and-inference-and-what-makes-data-clean-and-reliable-in-this-context)
-- **7.14** [How do you design an idempotent incremental load?](#714-how-do-you-design-an-idempotent-incremental-load)
-- **7.15** [How do you handle late-arriving facts and late-arriving dimensions?](#715-how-do-you-handle-late-arriving-facts-and-late-arriving-dimensions)
-- **7.16** [What is the Write-Audit-Publish pattern and how do you implement it?](#716-what-is-the-write-audit-publish-pattern-and-how-do-you-implement-it)
-- **7.17** [What are Airflow executors, and how do you choose one?](#717-what-are-airflow-executors-and-how-do-you-choose-one)
-- **7.18** [What is the difference between sensors and deferrable operators in Airflow?](#718-what-is-the-difference-between-sensors-and-deferrable-operators-in-airflow)
-- **7.19** [What are the most important Airflow best practices for production DAGs?](#719-what-are-the-most-important-airflow-best-practices-for-production-dags)
-- **7.20** [Compare task-based orchestration (Airflow) with asset-based orchestration (Dagster, Airflow assets).](#720-compare-task-based-orchestration-airflow-with-asset-based-orchestration-dagster-airflow-assets)
-- **7.21** [How do dbt incremental models and snapshots work, and what are their pitfalls?](#721-how-do-dbt-incremental-models-and-snapshots-work-and-what-are-their-pitfalls)
-- **7.22** [How do you test data pipelines and set up CI/CD for them?](#722-how-do-you-test-data-pipelines-and-set-up-cicd-for-them)
-- **7.23** [How would you build a log-based CDC pipeline from an OLTP database into a lakehouse, and what is the transactional outbox pattern?](#723-how-would-you-build-a-log-based-cdc-pipeline-from-an-oltp-database-into-a-lakehouse-and-what-is-the-transactional-outbox-pattern)
-
----
-
 ### 7.1 What is the difference between ETL and ELT?
 
 **ETL (Extract, Transform, Load)** and **ELT (Extract, Load, Transform)** describe the order in which data moves through a pipeline, and that ordering has real consequences.
