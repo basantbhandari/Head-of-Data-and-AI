@@ -292,16 +292,16 @@ In the context of **Reinforcement Learning**, a **Value Function** serves as 
 1. **State Value Function** $V(s)$: This function calculates the expected cumulative reward from being in a specific state $s$ and following a given policy.
    Mathematically, this is defined as the expected reward from the current state:
 
-   ```math
-   V^\pi(s) = \mathbb{E}_\pi\left[R_t + \gamma R_{t+1} + \gamma^2 R_{t+2} + \cdots \mid S_t = s\right]
-   ```
+$$
+V^\pi(s) = \mathbb{E}_\pi\left[R_t + \gamma R_{t+1} + \gamma^2 R_{t+2} + \cdots \mid S_t = s\right]
+$$
 
 2. **Action Value Function** $Q(s, a)$: This function expands on the state value function by factoring in the action chosen. It calculates the expected cumulative reward from being in state $s$, **taking action $a$** under a policy $\pi$.
    Mathematically, this is expressed as:
 
-   ```math
-   Q^\pi(s,a) = \mathbb{E}_\pi\left[R_t + \gamma R_{t+1} + \gamma^2 R_{t+2} + \cdots \mid S_t = s, A_t = a\right]
-   ```
+$$
+Q^\pi(s,a) = \mathbb{E}_\pi\left[R_t + \gamma R_{t+1} + \gamma^2 R_{t+2} + \cdots \mid S_t = s, A_t = a\right]
+$$
 
 #### **Relationship with Policies**
 
@@ -524,15 +524,15 @@ In **model-free** RL, the agent doesn't attempt to model the environment expli
 4. **Update the Q-Value**
    **Q-learning update rule:**
 
-   ```math
-   Q(s_t,a_t) \leftarrow (1-\alpha)Q(s_t,a_t) + \alpha \left[ r_{t+1} + \gamma\max_a Q(s_{t+1},a) \right]
-   ```
+$$
+Q(s_t,a_t) \leftarrow (1-\alpha)Q(s_t,a_t) + \alpha \left[ r_{t+1} + \gamma\max_a Q(s_{t+1},a) \right]
+$$
 
    Or equivalently:
 
-   ```math
-   Q(s_t,a_t) \leftarrow Q(s_t,a_t) + \alpha \left[ r_{t+1} + \gamma\max_a Q(s_{t+1},a) - Q(s_t,a_t) \right]
-   ```
+$$
+Q(s_t,a_t) \leftarrow Q(s_t,a_t) + \alpha \left[ r_{t+1} + \gamma\max_a Q(s_{t+1},a) - Q(s_t,a_t) \right]
+$$
 
 #### Parameters
 

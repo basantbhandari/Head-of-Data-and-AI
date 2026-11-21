@@ -1187,9 +1187,9 @@ def kl(p, q, eps=1e-12):
 - **Chi-square test of independence:** tests whether an association exists (gives a p-value, not strength).
 - **Cramér's V:** effect size from chi-square, range 0–1, works for any table size (use the bias-corrected version for small samples):
 
-  ```math
-  V = \sqrt{\frac{\chi^2/n}{\min(r-1, c-1)}}
-  ```
+$$
+V = \sqrt{\frac{\chi^2/n}{\min(r-1, c-1)}}
+$$
 
 - **Phi coefficient ($\phi$):** for 2×2 tables; equals Pearson on two binary variables.
 - **Contingency coefficient** and **Tschuprow's T:** older alternatives to Cramér's V.
