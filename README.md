@@ -2,6 +2,8 @@
 
 Interview questions and answers for the path from senior Data and AI engineer to Head of Data and AI, written as a LaTeX book.
 
+**[Download the PDF](main.pdf)** · [Contributing](CONTRIBUTING.md) · [Licence](#licence)
+
 ## Layout
 
 ```
@@ -9,19 +11,30 @@ main.tex            book structure: front matter, seven parts, 33 chapters, inde
 preamble.tex        packages, fonts, page style, code and table styling
 frontmatter/        title page and preface
 chapters/           one .tex file per chapter (NN-slug.tex)
+index.ist           index style (letter headings)
 Makefile            build shortcuts
 .latexmkrc          latexmk configuration (XeLaTeX, output in build/)
+tools/              check-book.sh: label and reference check
+main.pdf            the built book
 ```
 
 ## Building
 
-The book is built with MacTeX using `latexmk` and XeLaTeX. Install MacTeX with `brew install --cask mactex`, then open a new terminal so `/Library/TeX/texbin` is on your `PATH`.
+The book is built with `latexmk` and XeLaTeX from a full TeX distribution. It needs no extra fonts and no `-shell-escape`: code is highlighted by minted v3, which ships with TeX Live.
+
+| System | Install |
+| --- | --- |
+| macOS | `brew install --cask mactex`, then open a new terminal so `/Library/TeX/texbin` is on your `PATH` |
+| Linux | TeX Live 2024 or newer, full scheme (`texlive-full` on Debian/Ubuntu, or the [TeX Live installer](https://tug.org/texlive/)) |
+| Windows | [TeX Live](https://tug.org/texlive/) full scheme; use `latexmk` directly if you have no `make` |
+| Docker | `docker run --rm -v "$PWD":/book -w /book texlive/texlive:latest latexmk` |
 
 | Command | What it does |
 | --- | --- |
 | `make` | Build `build/main.pdf` |
 | `make watch` | Rebuild on every save and keep the PDF open |
 | `make chapter CH=05` | Build only chapter 5 into `build/chapter-05.pdf` (fast while writing) |
+| `make check` | After `make`: check that question labels match their numbers and every reference resolves |
 | `make clean` | Remove `build/` |
 
 `latexmk` alone does the same as `make`; its settings are in `.latexmkrc`. Every chapter starts with `% !TEX root = ../main.tex`, so TeXShop (installed with MacTeX) compiles the whole book when you typeset from a chapter file.
@@ -63,3 +76,11 @@ The one- or two-sentence answer to give in the interview.
 | `\subsection*{...}` | Unnumbered heading inside an answer. |
 
 Each chapter starts with `\chaptertoc`, which lists its questions. The index style lives in `index.ist`.
+
+## Contributing
+
+Corrections and new questions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, and use the issue templates to suggest a question or report an error. Every pull request is built and checked by CI.
+
+## Licence
+
+© Basant Babu Bhandari. The book is licensed under [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](LICENSE) (CC BY-NC-SA 4.0): you may share and adapt it for non-commercial purposes, with credit, under the same licence.
