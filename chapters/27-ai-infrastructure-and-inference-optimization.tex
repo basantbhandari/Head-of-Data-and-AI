@@ -1,0 +1,3202 @@
+% Chapter 27: AI Infrastructure and Inference Optimization
+
+\chapter{AI Infrastructure and Inference Optimization}\label{ch:27}
+\chaptertoc
+
+\section{How do you optimise LLM inference in production for latency, throughput and cost?}\label{q:27.1}
+
+Start by deciding which number you are optimising, because the techniques pull in different directions: \textbf{latency} (time to first token, inter-token latency), \textbf{throughput} (tokens per second per GPU) or \textbf{cost} (dollars per million tokens). Then find the bottleneck: prefill is compute-bound, decode is memory-bandwidth-bound (every generated token re-reads the weights and the KV cache), and queueing often dominates both under load. The model-level mechanics of these techniques are in Chapter 17 (see 17.106); this answer is the serving playbook.
+
+\textbf{Metrics to agree first}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3158}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2915}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3927}}@{}}
+\toprule\noalign{}
+Metric & What it tells you & Typical driver \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+TTFT (time to first token) & Queueing plus prefill & Prompt length, queue depth, prefill scheduling \\
+ITL / TPOT (inter-token latency) & Decode speed per stream & Batch size, memory bandwidth, model size \\
+Output tokens/s per GPU & Fleet efficiency & Batching, KV-cache capacity, quantisation \\
+Cost per 1M tokens & Unit economics & All of the above plus utilisation \\
+Goodput & Requests/s that meet the SLO & The number to maximise, not raw throughput \\
+\end{longtable}
+}
+
+\textbf{1. Reduce the work (application level, usually the cheapest wins)}
+
+\begin{itemize}
+\tightlist
+\item
+  Send fewer tokens: trim system prompts, retrieve fewer and better chunks, summarise long histories, cap \texttt{max\_tokens}, use stop sequences and structured outputs.
+\item
+  Route easy requests to a small model and only hard ones to a large model (see 27.22).
+\item
+  Cache: prefix/prompt caching for shared prefixes (see 27.26) and response or semantic caching where answers repeat (see 27.18).
+\item
+  Stream tokens to improve perceived latency; use batch APIs or offline batch jobs for anything that is not interactive.
+\item
+  In agents, parallelise tool calls and retrieval and remove unnecessary LLM steps.
+\end{itemize}
+
+\textbf{2. Make each token cheaper (model level)}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Quantisation:} FP8 or INT8 weights and activations on hardware that supports them, INT4 weight-only (AWQ, GPTQ) to fit large models, and KV-cache quantisation (see 27.11 and 27.7).
+\item
+  \textbf{Smaller or distilled models}, fine-tuned for the task, often beat a larger general model on cost per correct answer.
+\item
+  \textbf{Architecture:} GQA or MLA models have much smaller KV caches (see 27.29); mixture-of-experts models activate only a fraction of parameters per token (see 27.41 for serving them).
+\end{itemize}
+
+\textbf{3. Use the GPU fully (serving level)}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Continuous batching} (see 27.5) and \textbf{paged KV cache} (see 27.8) are the two biggest throughput wins over naive serving.
+\item
+  \textbf{Optimised kernels:} FlashAttention (see 27.30), fused operators, CUDA graphs. You get these by using a modern engine (vLLM, SGLang, TensorRT-LLM) rather than hand-rolled PyTorch.
+\item
+  \textbf{Speculative decoding} (see 27.6) for latency at low to moderate batch sizes.
+\item
+  \textbf{Chunked prefill}, and at larger scale \textbf{prefill-decode disaggregation} (see 27.40), so long prompts do not stall ongoing decodes.
+\item
+  \textbf{Parallelism:} tensor parallelism to cut per-token latency or fit a model, replicas for throughput, expert parallelism for large MoE models (see 27.4).
+\end{itemize}
+
+\textbf{4. Run the fleet well (infrastructure level)}
+
+\begin{itemize}
+\tightlist
+\item
+  Pick hardware by memory capacity and bandwidth, not peak FLOPS (see 27.2).
+\item
+  Autoscale on queue depth and KV-cache usage, not CPU (see 27.12); route with cache and load awareness (see 27.13).
+\item
+  Keep utilisation high: idle GPUs are the largest hidden cost in self-hosting (see 27.16).
+\end{itemize}
+
+\textbf{Trade-offs to state explicitly}
+
+\begin{itemize}
+\tightlist
+\item
+  Bigger batches raise throughput but raise inter-token latency, so tune \texttt{max\_num\_seqs} and max batched tokens against the p95 SLO.
+\item
+  Quantisation and distillation can cost quality on tail tasks, so evaluate on your own task set, not only perplexity.
+\item
+  Speculative decoding helps at low load and can hurt at high load.
+\item
+  Each optimisation must be measured with a load test that replays realistic prompt and output length distributions (see 27.44).
+\end{itemize}
+
+\textbf{Typical order of payoff:} cut tokens and add caching, then move to a modern engine with continuous batching and paged KV cache, then FP8 or INT8, then right-size hardware and parallelism, then speculative decoding and disaggregation for the last stretch of latency or cost.
+
+\section{How do you choose GPUs or accelerators for LLM inference?}\label{q:27.2}
+
+Choose by \textbf{memory capacity first, memory bandwidth second, interconnect third, and price per useful token last}, not by peak TFLOPS. Capacity decides whether the model and enough KV cache fit; bandwidth decides decode speed; interconnect decides whether multi-GPU serving scales; utilisation decides what you actually pay.
+
+\textbf{Step 1: does it fit?}
+
+\begin{itemize}
+\tightlist
+\item
+  Weights: parameters times bytes per parameter (70B is about 140 GB in BF16, 70 GB in FP8, about 38 GB in INT4 including scales).
+\item
+  KV cache: per-token size times context length times concurrent sequences (see 27.7 and 27.37 for the arithmetic).
+\item
+  Leave 10 to 20 percent for activations, CUDA graphs and fragmentation.
+\item
+  If weights plus a useful KV budget do not fit on one device, you need tensor parallelism across GPUs joined by NVLink (see 27.4), or a bigger-memory part.
+\end{itemize}
+
+\textbf{Step 2: how fast can it decode?}
+
+At small batch sizes decode is memory-bound, so an upper bound for one stream is:
+
+\[
+\text{tokens per second per stream} \approx \frac{\text{memory bandwidth}}{\text{bytes read per token}}
+\]
+
+Example: a 70B model in FP8 (about 70 GB) on an H200 at 4.8 TB/s gives at most about 68 tokens/s for a single stream; real numbers are 60 to 80 percent of that. Batching amortises the weight reads across sequences, so aggregate throughput grows almost linearly with batch size until compute or KV memory runs out.
+
+\textbf{Step 3: compare the realistic options (approximate public figures)}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2274}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1800}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1851}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.4076}}@{}}
+\toprule\noalign{}
+Accelerator & Memory & Bandwidth & Notes for inference \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+NVIDIA L4 & 24 GB & about 0.3 TB/s & Cheap, low power; small models, embeddings, rerankers \\
+NVIDIA L40S & 48 GB & about 0.86 TB/s & No NVLink; good for 7B to 13B models and image generation \\
+NVIDIA A100 & 40 or 80 GB & about 2.0 TB/s & No FP8; still cost-effective for mid-size models \\
+NVIDIA H100 SXM & 80 GB & about 3.35 TB/s & FP8, NVLink; the 2024 to 2025 default \\
+NVIDIA H200 & 141 GB & about 4.8 TB/s & Same compute as H100, much more memory; 70B FP8 fits on one GPU \\
+NVIDIA B200 & about 180 to 192 GB & about 8 TB/s & FP4 support, large step in throughput per GPU \\
+AMD MI300X / MI325X / MI355X & 192 / 256 / 288 GB & about 5.3 / 6 / 8 TB/s & Large memory per GPU; ROCm support in vLLM and SGLang is good but check your model \\
+Google TPU (v5e, v6e, Ironwood) & 16 to 192 GB per chip & varies & Strong price-performance on Google Cloud; JAX or vLLM TPU backend \\
+AWS Inferentia2 / Trainium & 32 GB and up & varies & Cheaper per token on AWS once the model is compiled with Neuron \\
+\end{longtable}
+}
+
+Treat the table as a starting point and check current specifications and prices; vendors revise them often.
+
+\textbf{Step 4: interconnect and topology}
+
+\begin{itemize}
+\tightlist
+\item
+  Tensor parallelism all-reduces activations twice per layer, so it needs NVLink or an equivalent within a node; across nodes over InfiniBand or Ethernet it is usually too slow for latency-sensitive decode.
+\item
+  Large MoE models need fast all-to-all for expert parallelism (see 27.41), which favours NVL72-class racks or well-provisioned InfiniBand.
+\end{itemize}
+
+\textbf{Step 5: economics}
+
+\begin{itemize}
+\tightlist
+\item
+  Compare \textbf{cost per million output tokens at your SLO and expected utilisation}, not hourly price (see 27.16). A GPU that costs 40 percent more per hour but serves 2 times the tokens is cheaper.
+\item
+  Factor availability and lock-in: reserved capacity versus on-demand, the cost of porting to non-CUDA stacks, and engineering time.
+\item
+  Smaller GPUs replicated many times are often better for small models than a few big GPUs, because they give more independent replicas and smoother autoscaling.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\tightlist
+\item
+  Choosing on FLOPS: decode rarely uses them.
+\item
+  Forgetting the KV cache: a 70B model that "fits" with 5 GB to spare can only serve a handful of concurrent users.
+\item
+  Ignoring FP8 support: Ada (L4, L40S), Hopper and Blackwell have FP8 tensor cores, Ampere (A100) does not.
+\item
+  Not benchmarking: run your own prompt and output length distribution on a shortlist of two or three options before committing to reserved capacity.
+\end{itemize}
+
+\section{What is model parallelism vs data parallelism in distributed training?}\label{q:27.3}
+
+\textbf{Data parallelism} and \textbf{model parallelism} are techniques for distributing deep-learning training across multiple GPUs.
+
+\subsubsection*{Data Parallelism}
+
+\textbf{Each GPU has a complete copy of the model but processes different batches of data.}
+
+\begin{itemize}
+\tightlist
+\item
+  GPU 1 → Batch A
+\item
+  GPU 2 → Batch B
+\item
+  GPU 3 → Batch C
+\item
+  GPU 4 → Batch D
+\item
+  Gradients are synchronized across GPUs, typically using \textbf{AllReduce}.
+\item
+  Every GPU updates the same model parameters.
+\end{itemize}
+
+\textbf{Best when:} The model fits comfortably on a single GPU, but you need higher training throughput.
+
+\textbf{Advantage:} Simple and highly scalable.
+
+\textbf{Limitation:} Every GPU must hold the entire model, optimizer states, and activations.
+
+\subsubsection*{Model Parallelism}
+
+\textbf{The model itself is split across multiple GPUs.}
+
+Example:
+
+\begin{itemize}
+\tightlist
+\item
+  GPU 1 → Layers 1--10
+\item
+  GPU 2 → Layers 11--20
+\item
+  GPU 3 → Layers 21--30
+\item
+  GPU 4 → Layers 31--40
+\end{itemize}
+
+Different GPUs hold different portions of the model and communicate intermediate activations during forward/backward passes.
+
+\textbf{Best when:} The model is too large to fit on a single GPU.
+
+\textbf{Advantage:} Enables training very large models.
+
+\textbf{Limitation:} More communication overhead and potentially lower GPU utilization.
+
+\subsubsection*{Key Difference}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+& Data Parallelism & Model Parallelism \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+What is split? & Data & Model \\
+Model copy & Full copy on each GPU & Model partitioned \\
+Main goal & Increase throughput & Fit large models \\
+Communication & Gradient synchronization & Activation/gradient transfer \\
+Typical use & Smaller/medium models & Very large LLMs \\
+\end{longtable}
+}
+
+\textbf{Key idea:}
+
+\textbf{Data parallelism = same model, different data.}
+
+\textbf{Model parallelism = different GPUs hold different parts of the model.}
+
+In large LLM training, these are often combined with \textbf{tensor parallelism, pipeline parallelism, and data parallelism} to scale across many GPUs.
+
+\section{How do you split a large model across GPUs for serving: tensor parallelism, pipeline parallelism and model sharding?}\label{q:27.4}
+
+When a model (plus its KV cache) does not fit on one GPU, or one GPU is too slow, you shard it. \textbf{Tensor parallelism (TP)} splits each layer\textquotesingle s weight matrices across GPUs that compute the same layer together; \textbf{pipeline parallelism (PP)} puts different groups of layers on different GPUs; \textbf{expert parallelism (EP)} places different MoE experts on different GPUs. "Model sharding" is the umbrella term for all of these (and, more loosely, for splitting checkpoint files, which only helps storage and loading).
+
+\textbf{Tensor parallelism}
+
+\begin{itemize}
+\tightlist
+\item
+  Each linear layer is split by columns or rows (Megatron-style), so every GPU holds about 1/TP of each layer and computes part of each matrix multiply.
+\item
+  Results are combined with an all-reduce, roughly twice per Transformer layer, on every forward step.
+\item
+  Reduces both memory per GPU and per-token latency, because every GPU works on every token.
+\item
+  Needs very fast links: NVLink inside a node. TP across nodes over slower networks usually costs more in communication than it saves.
+\item
+  Practical constraint: the number of KV heads should be divisible by the TP degree, otherwise KV heads are replicated (see 27.29).
+\end{itemize}
+
+\textbf{Pipeline parallelism}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Input {-}\textgreater{} [GPU 1: layers 1{-}20] {-}\textgreater{} [GPU 2: layers 21{-}40] {-}\textgreater{} [GPU 3: layers 41{-}60] {-}\textgreater{} [GPU 4: layers 61{-}80] {-}\textgreater{} Output}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{itemize}
+\tightlist
+\item
+  Only activations at stage boundaries are sent, so it tolerates slower links and works across nodes.
+\item
+  Does not reduce single-request latency (a token still passes through every stage in turn) and creates \textbf{pipeline bubbles}: stages idle while the pipeline fills and drains. Micro-batching (many requests or micro-batches in flight) keeps stages busy.
+\item
+  In training it is combined with micro-batch schedules such as 1F1B; in serving it is used mainly to span nodes.
+\end{itemize}
+
+\textbf{Comparison}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1729}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.3147}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2676}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2448}}@{}}
+\toprule\noalign{}
+& Tensor parallelism & Pipeline parallelism & Expert parallelism \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Splits & Each layer\textquotesingle s matrices & Layers into stages & MoE experts \\
+Communication & All-reduce every layer & Point-to-point between stages & All-to-all token dispatch \\
+Link needed & NVLink-class & Can cross nodes & Fast all-to-all \\
+Latency effect & Lowers per-token latency & Adds a little latency & Neutral if balanced \\
+Main use & Fit and speed up a model within a node & Span nodes & Very large MoE models \\
+\end{longtable}
+}
+
+\textbf{How to choose for serving}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  If the model fits on one GPU with a healthy KV budget, do not shard; run replicas (data parallelism) for throughput. This gives the best throughput per GPU and simplest operations.
+\item
+  If not, use TP within one node (TP 2, 4 or 8) until it fits with enough KV cache.
+\item
+  If one node is not enough, use TP within nodes and PP across nodes (for example TP 8 and PP 2 for a very large dense model on two 8-GPU nodes).
+\item
+  For large MoE models, combine attention data parallelism with expert parallelism (see 27.41).
+\item
+  Prefer quantisation or a larger-memory GPU over more sharding when possible: every extra degree of TP adds communication and reduces the number of replicas you can run.
+\end{enumerate}
+
+\textbf{Trade-offs and pitfalls}
+
+\begin{itemize}
+\tightlist
+\item
+  More TP lowers latency but often lowers throughput per GPU, because communication overhead rises and batches get smaller per replica.
+\item
+  A single failed GPU takes down the whole sharded replica, so blast radius grows with shard count (see 27.45).
+\item
+  Sharded checkpoints (safetensors shards) speed up loading by letting each GPU read only its slice, which matters for cold starts (see 27.17).
+\item
+  For training-time sharding of parameters, gradients and optimiser state (FSDP and ZeRO), see 27.20.
+\end{itemize}
+
+\section{What is the difference between static, dynamic and continuous batching for LLM serving?}\label{q:27.5}
+
+Batching processes many requests in one forward pass so the GPU reads the weights once for all of them. Because decode is memory-bandwidth-bound, batching is the main lever on throughput and cost per token. The three strategies differ in \textbf{when} requests may join and leave the batch. For the model-side view see 17.88.
+
+\textbf{Static batching}
+
+\begin{itemize}
+\tightlist
+\item
+  Collect a fixed batch, run it until every sequence finishes, then start the next batch.
+\item
+  Short requests finish early and their slots sit idle as padding while the longest request runs; new arrivals wait for the whole batch.
+\item
+  Fine for offline jobs with similar lengths (bulk embedding, scoring, classification).
+\end{itemize}
+
+\textbf{Dynamic batching}
+
+\begin{itemize}
+\tightlist
+\item
+  Wait up to a short timeout (for example 5 to 20 ms) or until a maximum size, then run the batch.
+\item
+  Standard for fixed-cost models such as encoders, vision models and classic ML in Triton or TorchServe (see 26.82).
+\item
+  For LLMs it still runs batch-to-completion, so it has the same idle-slot problem as static batching.
+\end{itemize}
+
+\textbf{Continuous batching (iteration-level or in-flight batching)}
+
+\begin{itemize}
+\tightlist
+\item
+  The scheduler runs \textbf{every decode step}: finished sequences leave immediately, waiting requests join in the free slots.
+\item
+  The batch stays full of active sequences, so throughput is many times higher than static batching on chat workloads with variable output lengths (Orca and vLLM reported roughly an order of magnitude).
+\item
+  New requests\textquotesingle{} prefill is mixed with ongoing decodes; \textbf{chunked prefill} splits long prompts into pieces so they do not stall everyone else\textquotesingle s next token.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Static:      A ================            Continuous:  A ================}
+\NormalTok{             B =======.........                         B =======}
+\NormalTok{             C ================                         C ================}
+\NormalTok{             D waits ..........  D ======                D        ========}
+\NormalTok{                                                        E           =======}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{What makes continuous batching work}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Paged KV cache} (see 27.8): sequences of different lengths join and leave without fragmenting memory.
+\item
+  A scheduler with admission control (only admit when KV blocks are available), preemption (swap or recompute KV for a low-priority request under memory pressure) and priorities (see 27.15).
+\end{itemize}
+
+\textbf{Tuning knobs and trade-offs}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3253}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3397}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3350}}@{}}
+\toprule\noalign{}
+Knob (vLLM names) & Raising it & Lowering it \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{max\_num\_seqs} (max concurrent sequences) & More throughput, higher inter-token latency & Lower latency, lower throughput \\
+\texttt{max\_\allowbreak{}num\_\allowbreak{}batched\_\allowbreak{}tokens} (tokens per step) & Faster prefill, bigger latency spikes & Smoother ITL, slower TTFT for long prompts \\
+\texttt{gpu\_\allowbreak{}memory\_\allowbreak{}utilization} & More KV cache, more concurrency & Headroom against OOM \\
+\end{longtable}
+}
+
+\begin{itemize}
+\tightlist
+\item
+  Throughput rises with batch size until the step becomes compute-bound or the KV cache is full; beyond that, latency rises with no throughput gain.
+\item
+  Choose the batch limits from a load test that plots throughput against p95 TTFT and ITL and pick the point that meets the SLO (goodput).
+\end{itemize}
+
+\textbf{When batching does not help:} single-user on-device inference, strict per-request latency with very low traffic, or when requests need different models or adapters (multi-LoRA serving solves the last case, see 22.35).
+
+All modern engines (vLLM, SGLang, TensorRT-LLM, TGI) implement continuous batching; the question in practice is how you tune and protect it.
+
+\section{How does speculative decoding work, and when does it help in production?}\label{q:27.6}
+
+\textbf{Speculative decoding} lets a cheap drafter propose several tokens and the large target model verify them all in one forward pass, accepting the longest correct prefix. Because decode is memory-bound, verifying k tokens costs about the same wall-clock time as generating one, so each expensive pass yields more than one token, with \textbf{no change to the output distribution}. The algorithm\textquotesingle s derivation is in 17.87; this answer focuses on when it pays off.
+
+\textbf{Algorithm per step}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  The drafter proposes k tokens.
+\item
+  The target runs once over the prefix plus the k candidates and produces its distribution at every position.
+\item
+  Each draft token is accepted with probability equal to the minimum of 1 and the ratio of target to draft probability; at the first rejection a replacement is sampled from the normalised residual distribution and later drafts are discarded.
+\item
+  If all k are accepted, the target\textquotesingle s last distribution gives one bonus token.
+\end{enumerate}
+
+This rejection-sampling rule makes the output exactly distributed as the target\textquotesingle s own samples; under greedy decoding the text is identical.
+
+\textbf{Expected speed-up}
+
+With acceptance rate \(\alpha\) and draft length \(k\), the expected tokens per target pass is:
+
+\[
+\frac{1 - \alpha^{k+1}}{1 - \alpha}
+\]
+
+With \(\alpha = 0.8\) and \(k = 4\) that is about 3.4 tokens per pass, which after drafting overhead typically gives 2 to 3 times lower latency.
+
+\textbf{Kinds of drafter}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1616}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.3401}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2739}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2244}}@{}}
+\toprule\noalign{}
+Drafter & How it drafts & Strengths & Weaknesses \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Separate small model & Same family, 10 to 50 times smaller & Simple, works with any target & Extra memory; must share the tokenizer \\
+Medusa heads & Extra heads on the target predict future tokens & No second model & Needs head training \\
+EAGLE (1, 2, 3) & Light head drafts at the feature level & High acceptance, widely supported & Needs a trained head per target model \\
+MTP heads & Multi-token prediction heads trained with the model (DeepSeek-V3 and others) & Free if the model ships them & Model-specific \\
+N-gram / prompt lookup & Copies spans from the prompt & No training; excellent for RAG, summaries, code edits & Poor on open-ended generation \\
+\end{longtable}
+}
+
+\textbf{When it helps}
+
+\begin{itemize}
+\tightlist
+\item
+  Low to moderate batch sizes and latency-sensitive traffic, where GPU compute is idle during decode.
+\item
+  Predictable, input-grounded output: code editing, extraction, RAG answers that quote the source, low temperature.
+\end{itemize}
+
+\textbf{When it hurts}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{High load:} at large batch sizes the GPU is closer to compute-bound, so the extra verification FLOPs are no longer free and throughput can fall. Many engines let you switch speculation off above a batch-size threshold.
+\item
+  \textbf{Low acceptance:} high-temperature creative sampling or a poorly matched drafter.
+\item
+  \textbf{Memory:} draft model weights and KV cache take space that would otherwise hold more sequences.
+\end{itemize}
+
+\textbf{Production practice}
+
+\begin{itemize}
+\tightlist
+\item
+  Monitor acceptance rate per workload and per route; it is the leading indicator of whether speculation pays.
+\item
+  Tune k (typically 3 to 8) on real traffic; longer drafts waste work when acceptance is low.
+\item
+  Benchmark throughput and p95 latency at your real concurrency with speculation on and off, not only single-request latency.
+\item
+  Supported in vLLM, SGLang and TensorRT-LLM; check that it composes with your quantisation, structured output and LoRA settings.
+\end{itemize}
+
+\section{How do you manage KV-cache memory when serving LLMs?}\label{q:27.7}
+
+The \textbf{KV cache} stores the key and value tensors of every previous token, for every layer, so decode computes K and V only for the new token instead of re-processing the whole prefix (the mechanism is covered in 17.32 and 17.85). The price is GPU memory: at serving scale the \textbf{KV cache, not the weights, usually limits concurrency, context length and therefore throughput}. Managing it is the central job of an LLM serving engine.
+
+\textbf{How big it is}
+
+\[
+\text{KV bytes} = 2 \times n_{\text{layers}} \times n_{\text{kv heads}} \times d_{\text{head}} \times \text{tokens} \times \text{bytes per element}
+\]
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.3405}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1653}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2313}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2629}}@{}}
+\toprule\noalign{}
+Model (BF16 cache) & KV per token & One 8k-token sequence & 64 concurrent 8k sequences \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Llama-2-7B (32 layers, 32 KV heads, MHA) & about 0.5 MB & about 4 GB & about 270 GB \\
+Llama-3-8B (32 layers, 8 KV heads, GQA) & about 128 KB & about 1 GB & about 69 GB \\
+Llama-3-70B (80 layers, 8 KV heads, GQA) & about 320 KB & about 2.7 GB & about 172 GB \\
+\end{longtable}
+}
+
+The jump from MHA to GQA is why architecture choice matters so much for serving cost (see 27.29).
+
+\textbf{Techniques, roughly in order of impact}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Paged allocation} (PagedAttention, see 27.8): allocate fixed-size blocks on demand instead of reserving the maximum length per request; waste drops from 60 to 80 percent to a few percent.
+\item
+  \textbf{Prefix caching and sharing:} requests with the same system prompt or document reuse the same KV blocks (vLLM automatic prefix caching, SGLang RadixAttention, see 27.26).
+\item
+  \textbf{KV-cache quantisation:} FP8 KV halves memory with little quality loss on most models; INT4 KV is riskier, especially for long-context retrieval.
+\item
+  \textbf{Model choice:} GQA, MQA or MLA models have 4 to 30 times smaller caches than MHA models of similar size.
+\item
+  \textbf{Admission control and context limits:} only admit a request when enough blocks are free; set per-tenant maximum context; reject or route very long requests to a dedicated pool.
+\item
+  \textbf{Preemption:} when memory runs out, swap a low-priority sequence\textquotesingle s blocks to CPU memory or drop and recompute them later, instead of failing with OOM.
+\item
+  \textbf{Offloading and tiering:} keep cold prefixes in CPU memory or local SSD and bring them back on reuse (LMCache, NVIDIA Dynamo\textquotesingle s KV block manager). Useful for agents and multi-turn chat where the same long history returns minutes later.
+\item
+  \textbf{Sliding-window or sparse attention} where the model supports it, which caps per-sequence cache size.
+\item
+  \textbf{Disaggregated prefill and decode} (see 27.40): KV is computed on prefill GPUs and transferred to decode GPUs, so decode pools can be sized for cache capacity.
+\end{itemize}
+
+\textbf{Capacity planning}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Compute KV per token for the model and chosen cache precision.
+\item
+  Free memory for KV = GPU memory times utilisation target, minus weights, minus activation overhead.
+\item
+  Token capacity = free memory divided by KV per token; concurrency is roughly token capacity divided by the average live context length.
+\item
+  If concurrency is below what the throughput target needs, change the lever: quantise weights or KV, choose a GQA/MLA model, add GPUs, or cap context.
+\end{enumerate}
+
+\textbf{What to monitor:} KV-cache utilisation percent, number of preemptions or swaps, prefix-cache hit rate, queue time, and OOM events. Rising preemptions with flat traffic usually mean output lengths or context lengths have grown.
+
+\section{What is PagedAttention, and how does it improve LLM serving?}\label{q:27.8}
+
+\textbf{PagedAttention} (Kwon et al., 2023, the core idea of \textbf{vLLM}) manages the KV cache the way an operating system manages virtual memory: the cache is split into fixed-size \textbf{blocks} that can live anywhere in GPU memory, and each sequence has a \textbf{block table} mapping its logical token positions to physical blocks. The model-level description is in 17.86; here the focus is why it matters for serving.
+
+\textbf{The problem it solves}
+
+Earlier servers reserved one contiguous KV buffer per request sized for the maximum possible length, because the output length is unknown in advance. That causes:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Internal fragmentation:} reserved space that is never filled.
+\item
+  \textbf{External fragmentation:} free gaps between buffers too small to reuse.
+\item
+  \textbf{Reservation waste:} space held for tokens that will not be generated for many steps.
+\end{itemize}
+
+The vLLM paper measured only about 20 to 40 percent of KV memory holding real tokens in existing systems.
+
+\textbf{How it works}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Sequence A logical blocks:  [A0][A1][A2]          Physical GPU memory}
+\NormalTok{Sequence B logical blocks:  [B0][B1]              [A1][free][B0][A0][shared prefix][B1][A2]...}
+\NormalTok{Block table (per sequence): logical block {-}\textgreater{} physical block id}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{itemize}
+\tightlist
+\item
+  Blocks (for example 16 tokens each) are allocated \textbf{on demand} as tokens are generated; waste is limited to the last partly filled block of each sequence, typically under 4 percent.
+\item
+  The attention kernel gathers K and V through the block table, so blocks need not be contiguous.
+\item
+  Blocks are \textbf{reference-counted}: sequences that share a prefix (same system prompt, parallel sampling, beam search) point to the same physical blocks, with \textbf{copy-on-write} when they diverge.
+\end{itemize}
+
+\textbf{Why serving improves}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Bigger effective batch, higher throughput:} decode is memory-bound and throughput scales with how many sequences fit; near-zero waste means many more sequences per GPU. vLLM reported 2 to 4 times the throughput of earlier optimised systems, and up to about 24 times that of naive Hugging Face Transformers serving.
+\item
+  \textbf{Makes continuous batching practical:} finished sequences return their blocks immediately, so new requests can join without compaction or copying (see 27.5).
+\item
+  \textbf{Prefix sharing:} the basis of automatic prefix caching across requests (see 27.26).
+\item
+  \textbf{Parallel sampling and beam search} share prompt blocks across candidates, cutting memory by up to about 55 percent for those workloads.
+\item
+  \textbf{Graceful degradation:} under memory pressure, whole blocks can be swapped to CPU or recomputed rather than crashing with OOM.
+\item
+  \textbf{Predictable capacity:} you know exactly how many tokens fit, so admission control and autoscaling can work on KV-block usage.
+\end{itemize}
+
+\textbf{Trade-offs}
+
+\begin{itemize}
+\tightlist
+\item
+  The indirection adds some kernel overhead; it is small compared with the batching gain.
+\item
+  Block size is a tuning choice: larger blocks mean less table overhead but more waste per sequence and coarser prefix sharing.
+\end{itemize}
+
+Paged KV caches are now standard in vLLM, SGLang, TensorRT-LLM and TGI, so the interview question is less "what is it" than "how do you size, monitor and protect it" (see 27.7).
+
+\section{How does GGUF work?}\label{q:27.9}
+
+\textbf{GGUF} is a file format designed to store \textbf{LLM model weights, metadata, and configuration} efficiently for local inference. It is commonly used with \textbf{llama.cpp} and tools such as Ollama.
+
+\subsubsection*{How GGUF works}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Stores model weights}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Contains tensors representing the model parameters.
+  \item
+    Supports multiple precisions and quantization formats such as \textbf{F16, Q8, Q6, Q5, Q4}, etc.
+  \end{itemize}
+\item
+  \textbf{Quantization}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Converts higher-precision weights into lower-bit representations.
+  \item
+    Example: FP16 → 4-bit quantization.
+  \item
+    Reduces model size and memory requirements while attempting to preserve model quality.
+  \end{itemize}
+\item
+  \textbf{Stores metadata}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Architecture information
+  \item
+    Vocabulary/tokenizer information
+  \item
+    Context-length configuration
+  \item
+    Tensor information
+  \item
+    Quantization/type information
+  \end{itemize}
+\item
+  \textbf{Memory-mapped loading}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    GGUF files can be efficiently memory-mapped by runtimes such as llama.cpp.
+  \item
+    This allows models to be loaded without necessarily copying the entire file into RAM at once.
+  \end{itemize}
+\item
+  \textbf{CPU/GPU inference}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Designed for efficient local inference.
+  \item
+    Parts or all of the model can run on CPU, GPU, or a combination depending on the runtime and hardware.
+  \end{itemize}
+\end{itemize}
+
+\subsubsection*{Example}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Original model}
+\NormalTok{      ↓}
+\NormalTok{FP16 weights}
+\NormalTok{      ↓}
+\NormalTok{Quantization}
+\NormalTok{      ↓}
+\NormalTok{GGUF}
+\NormalTok{ ┌──────────────────┐}
+\NormalTok{ │ Metadata         │}
+\NormalTok{ │ Tokenizer        │}
+\NormalTok{ │ Quantized tensors│}
+\NormalTok{ │ Model config     │}
+\NormalTok{ └──────────────────┘}
+\NormalTok{      ↓}
+\NormalTok{llama.cpp / Ollama}
+\NormalTok{      ↓}
+\NormalTok{CPU / GPU inference}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection*{GGUF vs Quantization}
+
+They are \textbf{not the same thing}:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{GGUF} = file/container format.
+\item
+  \textbf{Quantization} = technique for reducing numerical precision of model weights.
+\item
+  A GGUF file can contain \textbf{quantized or non-quantized} tensors.
+\end{itemize}
+
+\textbf{Key idea:} GGUF provides a portable, efficient way to package LLM weights and metadata, while supporting quantized representations that make local inference much more memory-efficient.
+
+\section{How do you optimize inference for edge and mobile deployment?}\label{q:27.10}
+
+To optimize \textbf{AI/LLM inference for edge and mobile devices}, I focus on reducing \textbf{model size, memory usage, computation, and power consumption} while maintaining acceptable accuracy.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Model compression}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Use \textbf{quantization} such as INT8 or INT4.
+  \item
+    Apply \textbf{pruning} to remove unnecessary parameters.
+  \item
+    Use \textbf{knowledge distillation} to create smaller student models.
+  \end{itemize}
+\item
+  \textbf{Choose smaller models}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Use compact architectures or task-specific models instead of large foundation models.
+  \item
+    Use model routing so complex requests can be sent to the cloud when necessary.
+  \end{itemize}
+\item
+  \textbf{Optimize inference runtime}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Use hardware-accelerated runtimes such as \textbf{Core ML, TensorFlow Lite, ONNX Runtime, or TensorRT} where supported.
+  \item
+    Take advantage of mobile \textbf{GPU, NPU, DSP, or Neural Engine} acceleration.
+  \end{itemize}
+\item
+  \textbf{Optimize memory}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Minimize model weights and activation memory.
+  \item
+    Use memory-efficient operators.
+  \item
+    Avoid unnecessary CPU ↔ GPU/NPU data transfers.
+  \item
+    Stream or process inputs incrementally when possible.
+  \end{itemize}
+\item
+  \textbf{Optimize computation}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Use operator/kernel fusion.
+  \item
+    Use optimized attention and matrix operations.
+  \item
+    Reduce input resolution or sequence length when quality permits.
+  \item
+    Cache reusable computations.
+  \end{itemize}
+\item
+  \textbf{Optimize latency and power}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Benchmark \textbf{p50/p95 latency, throughput, memory usage, and energy per inference}.
+  \item
+    Batch only when it actually improves efficiency; on-device workloads often prioritize low latency.
+  \item
+    Avoid keeping high-power accelerators active unnecessarily.
+  \end{itemize}
+\item
+  \textbf{Use hybrid edge-cloud inference}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Perform privacy-sensitive or latency-critical processing locally.
+  \item
+    Offload computationally expensive tasks to the cloud when appropriate.
+  \item
+    Use fallback mechanisms when connectivity is unavailable.
+  \end{itemize}
+\end{itemize}
+
+\textbf{Key idea:} Edge optimization is a trade-off between \textbf{accuracy, model size, latency, memory, and battery consumption}. The most common approach is \textbf{smaller/quantized models + hardware acceleration + memory-efficient runtimes + selective edge/cloud execution}.
+
+\section{What is quantization, and how does it affect model quality, especially when it is aggressive?}\label{q:27.11}
+
+\textbf{Quantisation} stores weights (and optionally activations and the KV cache) in fewer bits, for example BF16 to FP8, INT8 or INT4, to reduce memory and memory traffic. For LLM serving this matters because decode is memory-bound: halving bytes per weight roughly halves the bytes read per token and frees memory for KV cache. Quality degrades \textbf{gracefully down to about 8 bits, noticeably at 4 bits and sharply below that}, but the amount depends on method, model size and task. For number formats see 27.31; for PTQ versus QAT see 27.32; for the model-level overview see 17.6.
+
+\textbf{What to quantise}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2211}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1510}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.3526}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2753}}@{}}
+\toprule\noalign{}
+Scheme & Notation & Benefit & Typical use \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Weight-only & W4A16, W8A16 & Less memory and faster memory-bound decode & Fitting large models; low-batch serving \\
+Weights and activations & W8A8 (INT8 or FP8) & Also uses low-precision tensor cores, faster prefill and high-batch decode & High-throughput serving on Hopper, Ada, Blackwell \\
+KV cache & FP8 or INT8 KV & Doubles KV capacity, more concurrency & Long context and high concurrency \\
+4-bit floating (FP4, MXFP4, NVFP4) & W4A4 & Large throughput gains on Blackwell & Newer models released with FP4 checkpoints \\
+\end{longtable}
+}
+
+Memory for a 70B model: about 140 GB in BF16, 70 GB in FP8 or INT8, and 35 to 40 GB in INT4 (scales and zero-points add a few percent).
+
+\textbf{Typical quality pattern}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{BF16 to FP8 or INT8:} near-lossless (often well under 1 percent on benchmarks) with reasonable calibration. FP8 is close to a free default on hardware that supports it.
+\item
+  \textbf{INT4 weight-only (AWQ, GPTQ, NF4):} small perplexity increase; usually fine for chat and RAG, but a few points can be lost on maths, code and multi-step reasoning.
+\item
+  \textbf{3 bits and below:} perplexity rises quickly; models become repetitive, lose factual recall, follow instructions poorly and break output formats, unless specialised methods (QuIP\#, AQLM) or quantisation-aware training are used.
+\end{itemize}
+
+\textbf{Why aggressive quantisation hurts}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Outliers:} a few channels have very large magnitudes; uniform low-bit grids either clip them or waste resolution on everything else. LLM.int8(), SmoothQuant and AWQ exist to handle this.
+\item
+  \textbf{Error accumulation} across many layers and long generations.
+\item
+  \textbf{Activations and KV are harder} than weights: activations have outliers that change per token, and KV quantisation can hurt long-context retrieval.
+\item
+  \textbf{Small models suffer more} than large ones because they have less redundancy.
+\item
+  \textbf{Averages hide tail damage:} multilingual, long context, precise arithmetic, tool-call formatting, JSON validity and safety or refusal behaviour can regress while the headline benchmark stays flat.
+\end{itemize}
+
+\textbf{Production practice}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Start with the cheapest safe option for your hardware: FP8 W8A8 on Hopper or Blackwell, INT8 or INT4 weight-only elsewhere.
+\item
+  Use calibrated methods (AWQ, GPTQ, SmoothQuant) with calibration data that looks like your traffic, including your languages and domains.
+\item
+  Keep sensitive parts in higher precision: embeddings, the LM head, sometimes the first and last layers.
+\item
+  Evaluate on your own task set and guardrail tests, not only perplexity: check structured-output validity, tool-call accuracy and refusal behaviour.
+\item
+  Compare at equal memory: a larger model in 4-bit often beats a smaller model in 16-bit.
+\item
+  Measure the speed-up on your engine and GPU. INT4 weight-only gives less speed-up at high batch sizes, where the step is compute-bound and weights are dequantised to BF16 for the matmul.
+\item
+  Roll out behind a canary with quality monitoring; if accuracy drops, see 26.43 for recovery techniques.
+\end{enumerate}
+
+\section{How do you implement auto-scaling for AI workloads?}\label{q:27.12}
+
+\textbf{Auto-scaling for AI workloads} dynamically increases or decreases compute resources based on workload demand while maintaining latency, throughput, and cost targets.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{1. Choose the right scaling strategy}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \textbf{Horizontal scaling:} Add/remove inference workers or GPU instances.
+  \item
+    \textbf{Vertical scaling:} Increase CPU/GPU resources per instance.
+  \item
+    For production AI serving, horizontal scaling is usually preferred.
+  \end{itemize}
+\item
+  \textbf{2. Define scaling metrics}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    CPU/GPU utilization
+  \item
+    Request rate
+  \item
+    Queue depth
+  \item
+    Concurrent requests
+  \item
+    \textbf{p95/p99 latency}
+  \item
+    Tokens/sec
+  \item
+    GPU memory utilization
+  \item
+    TTFT for LLMs
+  \end{itemize}
+\item
+  \textbf{3. Use queue-based scaling}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Put requests into a queue such as Kafka, SQS, or RabbitMQ.
+  \item
+    Scale workers based on queue depth and request age.
+  \item
+    This works particularly well for asynchronous AI workloads.
+  \end{itemize}
+\item
+  \textbf{4. Use GPU-aware autoscaling}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    GPU workloads require specialized node pools.
+  \item
+    Add/remove GPU instances based on demand.
+  \item
+    Keep minimum capacity for predictable traffic and scale to zero when appropriate for non-real-time workloads.
+  \end{itemize}
+\item
+  \textbf{5. Use dynamic batching}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Combine concurrent inference requests into batches.
+  \item
+    For LLMs, use \textbf{continuous batching} to improve GPU utilization.
+  \end{itemize}
+\item
+  \textbf{6. Use model-aware routing}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Route simple requests to smaller models.
+  \item
+    Route complex requests to larger models.
+  \item
+    Use fallback models during capacity constraints.
+  \end{itemize}
+\item
+  \textbf{7. Handle traffic spikes}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Configure \textbf{min/max replicas}.
+  \item
+    Use predictive or scheduled scaling for known traffic patterns.
+  \item
+    Maintain warm instances to avoid GPU startup/cold-start latency.
+  \end{itemize}
+\item
+  \textbf{8. Protect the system}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Apply rate limiting, backpressure, request prioritization, timeouts, and circuit breakers.
+  \item
+    Prevent overload when demand exceeds available GPU capacity.
+  \end{itemize}
+\item
+  \textbf{9. Optimize cost}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Scale down during low traffic.
+  \item
+    Use cheaper instances for non-critical workloads.
+  \item
+    Use spot/preemptible GPUs for fault-tolerant batch jobs.
+  \item
+    Monitor \textbf{cost per request/token}.
+  \end{itemize}
+\end{itemize}
+
+\subsubsection*{Example architecture}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Users}
+\NormalTok{  ↓}
+\NormalTok{Load Balancer}
+\NormalTok{  ↓}
+\NormalTok{AI API}
+\NormalTok{  ↓}
+\NormalTok{Queue / Scheduler}
+\NormalTok{  ↓}
+\NormalTok{GPU Inference Workers}
+\NormalTok{  ├── Model A}
+\NormalTok{  ├── Model B}
+\NormalTok{  └── Model C}
+\NormalTok{       ↑}
+\NormalTok{  Autoscaler}
+\NormalTok{       ↑}
+\NormalTok{GPU utilization + queue depth + latency}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Key idea:} AI autoscaling should be \textbf{workload-aware}, not based only on CPU utilization. For GPU/LLM workloads, combine \textbf{queue depth, concurrency, GPU utilization, TTFT, p95/p99 latency, and token throughput} to scale intelligently while controlling cost.
+
+\section{What is the role of load balancing in AI serving infrastructure?}\label{q:27.13}
+
+\textbf{Load balancing in AI serving infrastructure} distributes incoming inference requests across available CPU/GPU workers or model replicas to improve \textbf{availability, latency, throughput, and resource utilization}.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Distribute traffic}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Spread requests across multiple inference servers.
+  \item
+    Prevent one GPU or instance from becoming overloaded.
+  \end{itemize}
+\item
+  \textbf{Improve latency}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Route requests to the least-loaded or fastest available worker.
+  \item
+    Consider GPU utilization, queue depth, and current request load.
+  \end{itemize}
+\item
+  \textbf{Increase availability}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    If one model server fails, route requests to healthy replicas.
+  \item
+    Use health checks, timeouts, and automatic failover.
+  \end{itemize}
+\item
+  \textbf{Support horizontal scaling}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    As autoscaling adds GPU replicas, the load balancer automatically distributes traffic across them.
+  \item
+    When demand decreases, traffic is reduced before instances are removed.
+  \end{itemize}
+\item
+  \textbf{AI-specific routing}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Route based on:
+
+    \begin{itemize}
+    \tightlist
+    \item
+      Model type/version
+    \item
+      GPU availability
+    \item
+      Model already loaded on a GPU
+    \item
+      Request priority
+    \item
+      Context length
+    \item
+      Tenant/customer
+    \end{itemize}
+  \item
+    Avoid sending a request to a GPU that must first load the required model.
+  \end{itemize}
+\item
+  \textbf{LLM serving}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Consider \textbf{queue depth, KV-cache utilization, concurrent sequences, and token generation rate} rather than only CPU/GPU utilization.
+  \item
+    Work with continuous batching to maximize GPU utilization.
+  \end{itemize}
+\item
+  \textbf{Cost optimization}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Route requests to appropriate model sizes or GPU tiers.
+  \item
+    Keep expensive GPUs focused on workloads that actually require them.
+  \end{itemize}
+\end{itemize}
+
+\textbf{Key idea:} AI load balancing is more than simple round-robin routing. It should be \textbf{GPU-aware and model-aware}, using workload, queue, memory, and latency information to route requests efficiently while maintaining reliability and cost targets.
+
+\section{How do you manage GPU memory for serving multiple models?}\label{q:27.14}
+
+\textbf{Managing GPU memory for serving multiple AI models} requires controlling model weights, KV cache, activations, and runtime overhead so that multiple models can share GPU resources efficiently.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Model placement}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Keep frequently used models permanently loaded.
+  \item
+    Load less frequently used models on demand.
+  \item
+    Use \textbf{model routing} to decide which GPU should serve each request.
+  \end{itemize}
+\item
+  \textbf{Quantization}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Use FP16/BF16, INT8, or INT4 depending on quality requirements.
+  \item
+    Quantization significantly reduces model-weight memory.
+  \end{itemize}
+\item
+  \textbf{GPU partitioning}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Use technologies such as \textbf{MIG} on supported NVIDIA GPUs to partition GPU resources into isolated instances.
+  \item
+    Useful when serving multiple smaller models with predictable resource requirements.
+  \end{itemize}
+\item
+  \textbf{KV-cache management}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    KV cache can become a major memory consumer for LLMs.
+  \item
+    Use \textbf{PagedAttention}, dynamic allocation, prefix caching, and appropriate context limits.
+  \item
+    Use GQA/MQA or KV-cache quantization where supported.
+  \end{itemize}
+\item
+  \textbf{Dynamic model loading/unloading}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Load models when needed and evict unused models.
+  \item
+    Use \textbf{LRU-style policies} when GPU memory is constrained.
+  \item
+    Keep commonly used models warm to avoid model-loading latency.
+  \end{itemize}
+\item
+  \textbf{Memory-aware scheduling}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Track:
+
+    \begin{itemize}
+    \tightlist
+    \item
+      GPU VRAM usage
+    \item
+      KV-cache usage
+    \item
+      Model size
+    \item
+      Active requests
+    \item
+      Available memory
+    \end{itemize}
+  \item
+    Reject, queue, or route requests when insufficient memory is available.
+  \end{itemize}
+\item
+  \textbf{Multi-GPU strategies}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Use \textbf{tensor parallelism} or \textbf{pipeline parallelism} for models that cannot fit on one GPU.
+  \item
+    Replicate smaller models across GPUs for higher throughput.
+  \end{itemize}
+\item
+  \textbf{Continuous batching}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Dynamically batch requests while carefully managing KV-cache allocation.
+  \item
+    Improves GPU utilization without unnecessarily reserving memory.
+  \end{itemize}
+\item
+  \textbf{Monitoring}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Monitor GPU memory utilization, allocation failures/OOMs, model load time, utilization, latency, and throughput.
+  \item
+    Set alerts before memory exhaustion causes production failures.
+  \end{itemize}
+\end{itemize}
+
+\textbf{Key idea:} Efficient multi-model serving combines \textbf{quantization + intelligent model placement + dynamic loading/eviction + KV-cache management + memory-aware scheduling} to maximize GPU utilization without causing OOM failures.
+
+\section{How do you implement request queuing and priority scheduling for AI services?}\label{q:27.15}
+
+\textbf{Request queuing and priority scheduling} allow AI services to control traffic, protect GPUs from overload, and ensure important requests receive resources first.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{1. Put requests behind a queue}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    API receives the request and places it in a queue such as Kafka, RabbitMQ, SQS, or Redis-based queues.
+  \item
+    Workers consume requests when GPU capacity is available.
+  \end{itemize}
+\item
+  \textbf{2. Assign priorities}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Example:
+
+    \begin{itemize}
+    \tightlist
+    \item
+      \textbf{P0:} critical production requests
+    \item
+      \textbf{P1:} interactive user requests
+    \item
+      \textbf{P2:} batch/background jobs
+    \end{itemize}
+  \item
+    Use priority queues so higher-priority requests are processed first.
+  \end{itemize}
+\item
+  \textbf{3. Prevent starvation}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Don\textquotesingle t allow low-priority requests to wait indefinitely.
+  \item
+    Use \textbf{aging}, where a request\textquotesingle s effective priority increases as its waiting time grows.
+  \end{itemize}
+\item
+  \textbf{4. Use workload-aware scheduling}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Consider:
+
+    \begin{itemize}
+    \tightlist
+    \item
+      GPU memory requirements
+    \item
+      Model required
+    \item
+      Estimated token count
+    \item
+      Context length
+    \item
+      Current GPU utilization
+    \item
+      Expected execution time
+    \end{itemize}
+  \item
+    Route requests to GPUs that already have the required model loaded when possible.
+  \end{itemize}
+\item
+  \textbf{5. Use dynamic/continuous batching}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Combine compatible requests into batches.
+  \item
+    For LLMs, \textbf{continuous batching} allows new requests to join while existing requests are still generating.
+  \end{itemize}
+\item
+  \textbf{6. Apply admission control}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Set queue-size limits and concurrency limits.
+  \item
+    Reject, defer, or gracefully degrade requests when the system is overloaded.
+  \end{itemize}
+\item
+  \textbf{7. Use backpressure}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Slow down request acceptance when workers or queues become saturated.
+  \item
+    Prevent cascading failures and GPU OOM conditions.
+  \end{itemize}
+\item
+  \textbf{8. Meet SLA requirements}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Track \textbf{queue time, TTFT, p95/p99 latency, throughput, and deadline misses}.
+  \item
+    Reserve capacity for high-priority workloads when necessary.
+  \end{itemize}
+\end{itemize}
+
+\subsubsection*{Example}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Clients}
+\NormalTok{   ↓}
+\NormalTok{API Gateway}
+\NormalTok{   ↓}
+\NormalTok{Priority Scheduler}
+\NormalTok{   ├── P0 Critical}
+\NormalTok{   ├── P1 Interactive}
+\NormalTok{   └── P2 Batch}
+\NormalTok{          ↓}
+\NormalTok{     GPU Worker Pool}
+\NormalTok{     ├── GPU 1}
+\NormalTok{     ├── GPU 2}
+\NormalTok{     └── GPU 3}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Key idea:} Build a \textbf{priority-aware, GPU-aware scheduler} with queues, admission control, aging, backpressure, and continuous batching to maximize throughput while protecting latency and critical workloads.
+
+\section{How do you compare the cost of self-hosting LLM inference with using an API, and how do you plan capacity?}\label{q:27.16}
+
+The trade-off is \textbf{fixed cost and control (self-host) versus variable cost and simplicity (API)}. Self-hosting only wins when you can keep GPUs busy, so the honest comparison is \textbf{cost per million tokens at your real utilisation and SLO}, plus the engineering cost, against the API\textquotesingle s per-token price.
+
+\textbf{Cost per million tokens for self-hosting}
+
+\[
+\text{cost per 1M tokens} = \frac{\text{GPU price per hour} \times \text{GPUs per replica}}{\text{tokens per second per replica} \times 3600 \times \text{average utilisation}} \times 10^{6}
+\]
+
+Illustrative example (check current prices; they move fast):
+
+\begin{itemize}
+\tightlist
+\item
+  A 70B model in FP8 on 2 H100s (TP 2), rented at about 3 dollars per GPU-hour: 6 dollars per hour per replica.
+\item
+  Load test at the p95 latency SLO gives about 2,000 output tokens/s per replica.
+\item
+  At 100 percent utilisation: 6 divided by 7.2M tokens per hour is about 0.83 dollars per million output tokens.
+\item
+  At a realistic 35 percent average utilisation (diurnal traffic, headroom for peaks): about 2.40 dollars per million.
+\item
+  Add engineers, monitoring, storage, networking and redundancy, and compare against hosted prices for the same open model, which are often below 1 dollar per million tokens from serving specialists.
+\end{itemize}
+
+The example shows the usual result: \textbf{utilisation and engineering time decide the answer more than GPU price does.}
+
+\textbf{Capacity planning steps}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Characterise traffic:} peak and average requests per second, input and output token distributions (p50, p95), required TTFT and ITL, diurnal shape.
+\item
+  \textbf{Fit the model:} weights plus KV cache for the target concurrency (see 27.7 and 27.37) decides GPUs per replica.
+\item
+  \textbf{Measure throughput per replica} at the SLO with a realistic load test (see 27.44). Use goodput, not peak throughput.
+\item
+  \textbf{Replicas needed} = peak output tokens per second divided by tokens per second per replica, plus N+1 or 20 to 30 percent headroom for failures and spikes.
+\item
+  \textbf{Blend capacity types:} reserved or committed GPUs for the base load, on-demand or a hosted API for peaks, spot for batch jobs.
+\item
+  \textbf{Revisit monthly:} new models, quantisation and engine versions often change tokens per GPU by 1.5 to 3 times.
+\end{enumerate}
+
+\textbf{Decision factors beyond price}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2004}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3591}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4405}}@{}}
+\toprule\noalign{}
+Factor & Favours API & Favours self-hosting \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Volume & Low, spiky, uncertain & High, steady, predictable \\
+Model & Need frontier closed models & Open-weight model is good enough, or fine-tuned \\
+Data & Provider terms and regions acceptable & Data must stay in your tenant or on-premises \\
+Latency & Standard & Very tight, or co-location with other services \\
+Team & Small, no GPU operations skills & Platform team that already runs GPUs \\
+Time to market & Weeks & Months are acceptable \\
+Control & Provider may change or retire models & Need pinned versions, custom decoding, LoRA adapters \\
+\end{longtable}
+}
+
+\textbf{Managed middle grounds:} cloud-hosted models in your own tenant (Azure OpenAI, Bedrock, Vertex AI) give enterprise data terms and private networking without running GPUs; dedicated or provisioned-throughput endpoints give reserved capacity at a fixed price; managed open-model hosts give open weights without operations. The same logic applies to vector databases: start managed unless compliance, scale or cost at volume forces self-hosting.
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\tightlist
+\item
+  Comparing API price with self-hosted cost at 100 percent utilisation.
+\item
+  Ignoring the cost of the second region, on-call, upgrades and evaluation when models change.
+\item
+  Committing to multi-year reservations before traffic is known; GPU generations turn over every 12 to 24 months.
+\item
+  Optimising unit cost while total cost is driven by wasteful prompts; cutting tokens is usually the first saving (see 27.1 and 26.12).
+\end{itemize}
+
+\textbf{Common outcome:} use APIs to launch and learn, then move high-volume, stable, well-understood workloads (classification, extraction, embeddings, a fine-tuned small model) to self-hosting, and keep frontier reasoning on APIs. A gateway that can route to either keeps the choice reversible.
+
+\section{How do you handle cold-start latency for serverless and autoscaled GPU inference?}\label{q:27.17}
+
+A cold start is the time from "a new replica is needed" to "it serves its first token": getting a GPU node, pulling the container image, loading weights into GPU memory, compiling or capturing kernels, and warming caches. For CPU functions this is seconds; for LLMs it can be \textbf{several minutes}, because a 70B model means moving 70 to 140 GB of weights. That gap is why naive scale-to-zero rarely works for interactive LLM traffic.
+
+\textbf{Where the time goes (typical large-model replica)}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3260}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2955}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3785}}@{}}
+\toprule\noalign{}
+Phase & Typical time & Fixes \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Provision GPU node & 1 to 10 minutes, longer if capacity is scarce & Warm node pools, reserved capacity, overprovisioned placeholder pods \\
+Pull container image (often 10 to 20 GB with CUDA) & 1 to 5 minutes & Slim images, pre-pulled images on nodes, lazy-pulling snapshotters \\
+Download weights & Minutes for 100 GB from object storage & Local NVMe cache, regional mirrors, streaming loaders \\
+Load to GPU & Tens of seconds & safetensors with memory mapping, sharded parallel loading per GPU \\
+Engine start-up (CUDA graphs, compilation, profiling) & Tens of seconds to minutes & Cache compiled artefacts; prebuild TensorRT-LLM engines \\
+Warm-up & Seconds & Send synthetic requests before marking the pod ready \\
+\end{longtable}
+}
+
+\textbf{Strategies}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Keep a warm floor:} minimum replicas or provisioned concurrency for interactive traffic; scale-to-zero only for internal, batch or rarely used models.
+\item
+  \textbf{Scale earlier:} autoscale on queue depth and KV-cache usage with headroom, and use scheduled scaling ahead of known peaks, so new replicas arrive before they are needed (see 27.12).
+\item
+  \textbf{Make loading fast:} pre-pulled images, weights on local NVMe or a high-throughput shared cache, streaming weight loaders that load straight into GPU memory, and GPU memory or process snapshots where the platform supports them.
+\item
+  \textbf{Smaller artefacts:} quantised or distilled models load proportionally faster.
+\item
+  \textbf{Multi-LoRA instead of many models:} one warm base model with adapters swapped in milliseconds avoids cold-starting many fine-tuned models (see 22.35).
+\item
+  \textbf{Graceful handling while cold:} queue with a timeout, route to a warm fallback model or a hosted API, and return a clear "busy" response rather than hanging.
+\item
+  \textbf{Readiness probes that mean ready:} mark a pod ready only after the model is loaded and warmed, so the load balancer never sends traffic to a loading replica.
+\item
+  \textbf{Separate layers:} keep serverless functions for orchestration and API logic, and keep GPU inference on persistent services.
+\end{itemize}
+
+\textbf{What to monitor:} cold-start duration broken down by phase, the share of requests that waited on a cold replica, time-to-ready for scale-out events, and the cost of the warm floor. The trade-off is explicit: a warm floor costs money every hour; cold starts cost latency and failed requests at the worst moment.
+
+\section{How do you use caching to avoid redundant computation in AI serving, including semantic caching?}\label{q:27.18}
+
+Cache at every layer where work repeats: \textbf{model artefacts} (avoid reloading), \textbf{intermediate computation} (embeddings, KV prefixes), and \textbf{final responses} (exact or semantic). Each layer has a different hit rate, staleness risk and invalidation rule.
+
+\textbf{Layers of caching}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1791}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2946}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2285}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2978}}@{}}
+\toprule\noalign{}
+Layer & What is cached & Saves & Main risk \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Model weights and images & Weights on local NVMe, pre-pulled images, warm replicas & Cold-start time (see 27.17) & Stale versions after rollout \\
+Embedding cache & Vectors for documents and frequent queries & Embedding calls and latency & Embedding model change invalidates everything \\
+Prefix / KV cache & KV tensors of shared prompt prefixes & Prefill compute and TTFT (see 27.26) & None for correctness; only hit rate \\
+Tool and retrieval cache & Search results, API responses, feature lookups & External calls in agents and RAG & Freshness of the underlying data \\
+Exact response cache & Output for an identical normalised request & The entire model call & Personalised or time-sensitive answers \\
+Semantic cache & Output for a request with similar meaning & The entire model call & Returning the wrong answer to a similar-looking question \\
+\end{longtable}
+}
+
+\textbf{Exact versus semantic caching}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Exact cache:} key is a hash of the normalised prompt plus model, version and parameters. Hits are always correct (for deterministic settings) but rare in free-text traffic.
+\item
+  \textbf{Semantic cache:} embed the query, search a vector index of past queries, and return the stored answer if similarity exceeds a threshold. Hit rates can be much higher for FAQ-style traffic, but "How do I cancel my order?" and "How do I cancel my subscription?" can be close in embedding space and need different answers.
+\end{itemize}
+
+\textbf{Making semantic caching safe}
+
+\begin{itemize}
+\tightlist
+\item
+  Tune the threshold on labelled pairs of "same intent" and "different intent" queries and measure the false-hit rate, not only the hit rate.
+\item
+  Scope by tenant, user permissions, language and route; never share cached answers across access boundaries.
+\item
+  Exclude personalised, time-sensitive or high-risk intents; cache only answers that passed guardrails.
+\item
+  Optionally verify a hit with a cheap reranker or small model before returning it.
+\item
+  Short TTLs for content tied to changing data, and invalidate on source-document updates.
+\end{itemize}
+
+\textbf{Cache keys and invalidation}
+
+\begin{itemize}
+\tightlist
+\item
+  Include model id and version, prompt-template version, retrieval index version, decoding parameters, and tenant in the key.
+\item
+  Use TTL plus LRU eviction; invalidate on deployments of a new model or prompt.
+\end{itemize}
+
+\textbf{Implementation sketch}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ hashlib, json}
+
+\KeywordTok{def}\NormalTok{ cache\_key(prompt: }\BuiltInTok{str}\NormalTok{, model: }\BuiltInTok{str}\NormalTok{, template\_version: }\BuiltInTok{str}\NormalTok{, params: }\BuiltInTok{dict}\NormalTok{, tenant: }\BuiltInTok{str}\NormalTok{) }\OperatorTok{{-}\textgreater{}} \BuiltInTok{str}\NormalTok{:}
+\NormalTok{    payload }\OperatorTok{=}\NormalTok{ json.dumps(}
+\NormalTok{        \{}\StringTok{"p"}\NormalTok{: }\StringTok{" "}\NormalTok{.join(prompt.split()).lower(), }\StringTok{"m"}\NormalTok{: model, }\StringTok{"t"}\NormalTok{: template\_version,}
+         \StringTok{"params"}\NormalTok{: params, }\StringTok{"tenant"}\NormalTok{: tenant\},}
+\NormalTok{        sort\_keys}\OperatorTok{=}\VariableTok{True}\NormalTok{,}
+\NormalTok{    )}
+    \ControlFlowTok{return}\NormalTok{ hashlib.sha256(payload.encode()).hexdigest()}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{What to monitor:} hit rate per layer, latency and cost saved, false-hit rate for the semantic cache (from sampled human or LLM-judge review), and staleness incidents. For application-level caching design see 29.27.
+
+\section{What is the difference between synchronous and asynchronous inference, and when do you use each?}\label{q:27.19}
+
+The difference is \textbf{how the client waits for the inference result}.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Synchronous inference}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    The client sends a request and \textbf{waits for the model response}.
+  \item
+    Best for interactive, real-time applications.
+  \item
+    Examples: chatbots, real-time classification, recommendation APIs, fraud checks.
+  \item
+    Requires low latency and typically has request timeouts.
+  \item
+    Simpler request/response architecture.
+  \end{itemize}
+\item
+  \textbf{Asynchronous inference}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Client submits a job and \textbf{does not wait for the model to finish}.
+  \item
+    A queue or job system processes the request in the background.
+  \item
+    The client can poll for the result or receive a callback/event.
+  \item
+    Best for long-running or high-volume workloads.
+  \item
+    Examples: video processing, document extraction, batch prediction, image generation.
+  \end{itemize}
+\end{itemize}
+
+\subsubsection*{Architecture}
+
+\textbf{Synchronous:}
+
+\texttt{Client\ →\ API\ →\ Model\ →\ Response}
+
+\textbf{Asynchronous:}
+
+\texttt{Client\ →\ API\ →\ Queue\ →\ Inference\ Worker\ →\ Result\ Store\ →\ Client}
+
+\subsubsection*{When to use}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+Requirement & Synchronous & Asynchronous \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Real-time response & Best & Not ideal \\
+Long-running inference & Not ideal & Best \\
+Interactive chatbot & Best & Usually not \\
+Batch processing & Not ideal & Best \\
+Traffic spikes & More difficult & Easier with queues \\
+Client waiting & Yes & No \\
+\end{longtable}
+}
+
+\textbf{Key interview point:}
+
+\begin{quote}
+I use \textbf{synchronous inference for latency-sensitive, interactive workloads} and \textbf{asynchronous inference for long-running, high-volume, or bursty workloads}, typically using a queue and worker pool to provide backpressure and reliable processing.
+\end{quote}
+
+\section{What is FSDP (Fully Sharded Data Parallel), and how does it differ from DeepSpeed ZeRO?}\label{q:27.20}
+
+\textbf{FSDP (Fully Sharded Data Parallel)} is a distributed training technique from PyTorch that \textbf{shards model parameters, gradients, and optimizer states across GPUs} instead of keeping a full copy on every GPU.
+
+\subsubsection*{FSDP}
+
+\begin{itemize}
+\tightlist
+\item
+  Each GPU stores only a \textbf{shard} of the model state.
+\item
+  During computation, required parameters are temporarily \textbf{all-gathered}.
+\item
+  After computation, parameters can be released/sharded again.
+\item
+  Gradients and optimizer states remain distributed.
+\item
+  Significantly reduces \textbf{per-GPU memory usage}.
+\item
+  Particularly useful for training large Transformer/LLM models.
+\end{itemize}
+
+\subsubsection*{FSDP vs DeepSpeed ZeRO}
+
+DeepSpeed \textbf{ZeRO (Zero Redundancy Optimizer)} uses a similar sharding philosophy but is part of the DeepSpeed ecosystem.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+Feature & FSDP & DeepSpeed ZeRO \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Framework & PyTorch-native & DeepSpeed \\
+Parameters sharded & Yes & Yes, depending on ZeRO stage \\
+Gradients sharded & Yes & Yes, depending on stage \\
+Optimizer states sharded & Yes & Yes \\
+Ease with PyTorch & Very good & Requires DeepSpeed integration \\
+Training optimizations & Strong & Very extensive \\
+CPU/NVMe offload & Supported & Strong support \\
+Ecosystem & PyTorch & DeepSpeed \\
+\end{longtable}
+}
+
+\subsubsection*{ZeRO stages}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{ZeRO-1:} shard optimizer states.
+\item
+  \textbf{ZeRO-2:} shard optimizer states + gradients.
+\item
+  \textbf{ZeRO-3:} shard optimizer states + gradients + model parameters.
+\end{itemize}
+
+\textbf{Important distinction:} FSDP is conceptually closest to \textbf{ZeRO-3}, because both fully shard model parameters, gradients, and optimizer states across data-parallel workers.
+
+\textbf{Key interview point:}
+
+\begin{quote}
+FSDP and ZeRO solve the same fundamental problem---\textbf{eliminating redundant model state across GPUs to make large-model training possible}. FSDP is tightly integrated into PyTorch, while DeepSpeed ZeRO provides a broader optimization ecosystem with features such as aggressive memory optimization and CPU/NVMe offloading.
+\end{quote}
+
+\section{How do you monitor and profile LLM inference in production (TTFT, inter-token latency, GPU utilization)?}\label{q:27.21}
+
+I monitor LLM inference at \textbf{three levels: application metrics, model-serving metrics, and GPU/system metrics}.
+
+\subsubsection*{1. Latency metrics}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{TTFT (Time to First Token):} time from request arrival until the first generated token.
+
+  \begin{itemize}
+  \tightlist
+  \item
+    High TTFT usually indicates \textbf{queueing or slow prefill}.
+  \end{itemize}
+\item
+  \textbf{Inter-token latency (ITL):} time between generated tokens.
+
+  \begin{itemize}
+  \tightlist
+  \item
+    High ITL usually indicates \textbf{decode bottlenecks, GPU saturation, or inefficient batching}.
+  \end{itemize}
+\item
+  \textbf{End-to-end latency:} total request duration.
+\item
+  Track \textbf{p50, p95, and p99}, not just averages.
+\end{itemize}
+
+\subsubsection*{2. Throughput metrics}
+
+\begin{itemize}
+\tightlist
+\item
+  Tokens/second per request.
+\item
+  Aggregate output tokens/second.
+\item
+  Requests/second.
+\item
+  Input and output tokens per request.
+\item
+  Batch size and active sequences.
+\end{itemize}
+
+\subsubsection*{3. GPU/system metrics}
+
+Monitor:
+
+\begin{itemize}
+\tightlist
+\item
+  GPU utilization.
+\item
+  GPU memory utilization.
+\item
+  KV-cache utilization.
+\item
+  GPU memory bandwidth.
+\item
+  Power/temperature.
+\item
+  CPU utilization and memory.
+\item
+  Network I/O.
+\item
+  Queue depth and request concurrency.
+\end{itemize}
+
+\subsubsection*{4. Profiling}
+
+I use serving/runtime metrics plus tools such as:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Prometheus + Grafana} for metrics and dashboards.
+\item
+  \textbf{OpenTelemetry} for distributed traces.
+\item
+  \textbf{NVIDIA Nsight Systems/Compute} for GPU/kernel profiling.
+\item
+  Serving frameworks such as \textbf{vLLM or TensorRT-LLM} for inference-specific metrics.
+\end{itemize}
+
+I break the request into:
+
+\texttt{Request\ →\ Queue\ →\ Prefill\ →\ Decode\ →\ Post-\allowbreak{}processing\ →\ Response}
+
+This helps determine whether latency comes from \textbf{queueing, prompt processing, token generation, GPU utilization, or network/application overhead}.
+
+\subsubsection*{5. Production monitoring}
+
+I create dashboards and alerts for:
+
+\begin{itemize}
+\tightlist
+\item
+  p95/p99 TTFT
+\item
+  p95/p99 ITL
+\item
+  End-to-end latency
+\item
+  Tokens/sec
+\item
+  GPU utilization/memory
+\item
+  KV-cache usage
+\item
+  Queue depth
+\item
+  Error/timeouts
+\item
+  Cost per request/token
+\end{itemize}
+
+\textbf{Key interview point:}
+
+\begin{quote}
+I correlate \textbf{TTFT, inter-token latency, queue time, throughput, GPU utilization, and KV-cache usage} to identify whether the bottleneck is scheduling, prefill, decode, memory, or infrastructure, then use GPU profiling to optimize the specific bottleneck.
+\end{quote}
+
+\section{What is model routing at the infrastructure level, and how do you route requests based on complexity and cost?}\label{q:27.22}
+
+\textbf{Model routing} is an infrastructure-level mechanism that \textbf{selects the most appropriate AI model or inference backend for each request} based on factors such as complexity, latency, cost, availability, and capacity.
+
+\subsubsection*{How I implement it}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Classify request complexity}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Simple query → smaller/cheaper model.
+  \item
+    Complex reasoning or coding → larger/more capable model.
+  \item
+    Specialized task → domain-specific model.
+  \item
+    High-volume batch workload → optimized/quantized model.
+  \end{itemize}
+\item
+  \textbf{Use routing signals}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Prompt length and token count.
+  \item
+    Task type and complexity score.
+  \item
+    Required accuracy/reasoning level.
+  \item
+    User/tenant SLA.
+  \item
+    Current GPU utilization and queue depth.
+  \item
+    Model latency and cost per token.
+  \item
+    Provider availability.
+  \end{itemize}
+\item
+  \textbf{Apply routing policies}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \texttt{Simple\ →\ Small\ model}
+  \item
+    \texttt{Medium\ →\ Mid-\allowbreak{}size\ model}
+  \item
+    \texttt{Complex\ →\ Large\ model}
+  \item
+    \texttt{High\ priority\ →\ Low-\allowbreak{}latency\ model}
+  \item
+    \texttt{Batch\ →\ Cheapest\ suitable\ model}
+  \end{itemize}
+\item
+  \textbf{Use fallback routing}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    If the preferred model is unavailable, overloaded, or exceeds latency limits, route to another suitable model/provider.
+  \end{itemize}
+\item
+  \textbf{Optimize cost dynamically}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Prefer the \textbf{cheapest model that meets the required quality/SLA}, rather than always using the most powerful model.
+  \end{itemize}
+\end{itemize}
+
+\subsubsection*{Example architecture}
+
+\texttt{Client\ →\ API\ Gateway\ →\ Routing\ Layer\ →\ Model\ A\ /\allowbreak{}\ Model\ B\ /\allowbreak{}\ Model\ C\ →\ Response}
+
+The routing layer can maintain a policy such as:
+
+\texttt{complexity\ +\ SLA\ +\ cost\ +\ capacity\ →\ selected\ model}
+
+\subsubsection*{Production considerations}
+
+\begin{itemize}
+\tightlist
+\item
+  Track quality, latency, cost/request, and failure rate \textbf{per model}.
+\item
+  Use A/B testing and evaluation datasets to validate routing decisions.
+\item
+  Add rate limits, circuit breakers, and fallbacks.
+\item
+  Avoid routing purely by price; a cheaper model that produces poor results can increase overall cost through retries or human review.
+\end{itemize}
+
+\textbf{Key interview point:}
+
+\begin{quote}
+I implement model routing as a policy-based or learned decision layer that selects the \textbf{lowest-cost model capable of satisfying the request\textquotesingle s quality and latency requirements}, while considering real-time capacity, failures, and SLA constraints.
+\end{quote}
+
+\section{What are the main model compression techniques?}\label{q:27.23}
+
+Compression shrinks models to cut \textbf{latency, memory, cost and energy}, which matters for edge deployment and for cheap large-scale serving.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Quantisation:} lower the numeric precision of weights and activations (FP32 → FP16/BF16 → INT8 → INT4/FP8).
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Post-training quantisation (PTQ):} fast, needs a small calibration set. LLM methods include GPTQ, AWQ, and bitsandbytes NF4.
+  \item
+    \emph{Quantisation-aware training (QAT):} simulates quantisation during training for better accuracy at low bit widths.
+  \item
+    INT8 gives about 4× smaller weights and often 2--4× speedup on supported hardware, usually for under 1\% accuracy loss.
+  \end{itemize}
+\item
+  \textbf{Pruning:} remove weights that matter little.
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Unstructured} (individual weights): high sparsity, but needs sparse kernels to get a speedup.
+  \item
+    \emph{Structured} (whole channels, heads, layers): real speedups on standard hardware. 2:4 semi-structured sparsity is supported on NVIDIA Ampere+.
+  \end{itemize}
+\item
+  \textbf{Knowledge distillation:} train a small \emph{student} to mimic a large \emph{teacher\textquotesingle s} soft outputs or logits (and intermediate representations). Examples: DistilBERT (40\% smaller, about 97\% of BERT\textquotesingle s performance), and distilling LLMs into small task models.
+\item
+  \textbf{Low-rank factorisation:} approximate weight matrices with low-rank products (SVD). LoRA uses the same idea for efficient fine-tuning.
+\item
+  \textbf{Weight sharing and clustering:} cluster weights into a small codebook (Deep Compression).
+\item
+  \textbf{Efficient architecture design / NAS:} MobileNet (depthwise separable convolutions), EfficientNet, SqueezeNet, and mixture-of-experts for sparse compute.
+\item
+  \textbf{Runtime and graph optimisation:} operator fusion, constant folding, compilation (TensorRT, ONNX Runtime, TVM, \texttt{torch.compile}). Not compression as such, but usually applied alongside it.
+\end{enumerate}
+
+\textbf{Practical recipe:} distil or pick an efficient architecture, apply structured pruning if needed, then quantise (PTQ first, QAT if accuracy drops), then compile for the target hardware. Always benchmark accuracy \emph{and} latency on the real target device, and check per-slice accuracy, because compression can hurt rare classes disproportionately.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ torch}
+\NormalTok{qmodel }\OperatorTok{=}\NormalTok{ torch.ao.quantization.quantize\_dynamic(model, \{torch.nn.Linear\}, dtype}\OperatorTok{=}\NormalTok{torch.qint8)}
+\end{Highlighting}
+\end{Shaded}
+
+\section{How do GPUs, TPUs and other AI accelerators differ, and when would you use each?}\label{q:27.24}
+
+All AI accelerators rest on the same idea: neural networks are dominated by large matrix multiplies, and \textbf{moving data is far more expensive than computing on it}, so the chip packs in thousands of multiply-accumulate units, feeds them from high-bandwidth memory, and keeps data on-chip as long as possible to reuse it (batching, tiling). They differ in how general they are, how they connect, and which software stack they need.
+
+\textbf{The shared principle}
+
+\begin{itemize}
+\tightlist
+\item
+  One read of a number from HBM costs the time of hundreds of arithmetic operations, so performance depends on \textbf{arithmetic intensity}: how many operations you do per byte moved (see 27.35).
+\item
+  Hence batching (reuse each weight for many inputs), tiling and kernel fusion (keep data in on-chip SRAM), and low-precision formats (move fewer bytes).
+\end{itemize}
+
+\textbf{How the main families differ}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1306}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2908}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2908}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2878}}@{}}
+\toprule\noalign{}
+& GPU (NVIDIA, AMD) & TPU (Google) & Inference ASICs (Inferentia, Groq, Cerebras and others) \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Design & Many general SIMT cores plus tensor cores & Large systolic arrays for matrix multiply & Designed for specific inference patterns \\
+Programmability & Very general: CUDA or ROCm, custom kernels & XLA compiler via JAX, PyTorch/XLA, vLLM TPU backend & Vendor compiler or hosted API only \\
+Memory & Large HBM per device (80 to 288 GB) & HBM per chip, pods linked by fast inter-chip interconnect & Varies: HBM, or very large on-chip SRAM (Groq, Cerebras) \\
+Scale-out & NVLink within node or rack, InfiniBand or Ethernet across & Pod-scale torus interconnect & Vendor-specific \\
+Ecosystem & Largest: every model and engine supports it first & Strong for Google-scale training and serving & Narrow; best for supported models \\
+Availability & Every cloud and on-premises & Google Cloud only & Specific clouds or vendor APIs \\
+\end{longtable}
+}
+
+\textbf{When to use each}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{NVIDIA GPUs:} the default. Day-one support for new models, every engine (vLLM, SGLang, TensorRT-LLM), and the most operational know-how. Pay a premium for that flexibility.
+\item
+  \textbf{AMD GPUs (MI300 series and later):} more memory per GPU, which helps large models and long context; competitive cost. Check that your model, quantisation format and engine features are supported on ROCm before committing.
+\item
+  \textbf{TPUs:} strong price-performance on Google Cloud for large, steady workloads, especially JAX-based training and serving; less attractive if you depend on custom CUDA kernels or multi-cloud portability.
+\item
+  \textbf{AWS Inferentia and Trainium:} lower cost per token on AWS for supported models once compiled with the Neuron SDK; good for stable, high-volume serving of a fixed model.
+\item
+  \textbf{SRAM-heavy ASICs (Groq, Cerebras and similar):} very high tokens per second per user, usually consumed as a hosted API; useful when per-user output speed is the product (voice agents, interactive coding).
+\item
+  \textbf{CPUs and NPUs:} small models, embeddings and on-device inference (see 27.10).
+\end{itemize}
+
+\textbf{Senior considerations}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Portability is a cost:} each non-CUDA platform adds a compile step, version matrix and support lag for new architectures. Keep an abstraction (an OpenAI-compatible endpoint behind a gateway) so you can move workloads.
+\item
+  \textbf{Benchmark your own workload} at your SLO; vendor numbers use favourable batch sizes and sequence lengths.
+\item
+  \textbf{Mix by workload:} frontier-scale serving on the newest GPUs, steady high-volume small models on cheaper accelerators, batch jobs on whatever is cheapest that week.
+\end{itemize}
+
+\section{Why is AI infrastructure moving towards Rust?}\label{q:27.25}
+
+Python remains the \emph{interface} for AI, but more of the \emph{infrastructure underneath} is being written in Rust:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Performance without a GC:} C/C++-level speed and predictable latency (no garbage-collection pauses), which matters for tokenizers, data loaders, inference servers and vector databases.
+\item
+  \textbf{Memory safety:} the ownership model removes whole classes of bugs (use-after-free, data races) that plague C++ infra. This matters for long-running, multi-tenant services where a segfault means an outage or a security hole.
+\item
+  \textbf{Fearless concurrency:} the compiler enforces thread safety, so heavy parallel work (tokenizing millions of docs, async request handling) is easier to get right than in C++. It also sidesteps Python\textquotesingle s GIL.
+\item
+  \textbf{Great Python interop:} PyO3 and maturin make it easy to ship Rust-backed Python packages, so users keep a Python API while the hot path runs in Rust.
+\item
+  \textbf{Tooling and deployment:} Cargo, single static binaries, small containers, and WebAssembly targets for edge or in-browser inference.
+\end{itemize}
+
+\textbf{Real examples:} Hugging Face \texttt{tokenizers} and \texttt{safetensors}, Hugging Face TGI\textquotesingle s router, \texttt{candle} (an ML framework), Polars (a DataFrame library), vector DBs (Qdrant, LanceDB), \texttt{uv}/\texttt{ruff} (Python tooling), and parts of OpenAI\textquotesingle s and other vendors\textquotesingle{} serving stacks.
+
+\textbf{Trade-offs:} a steeper learning curve, slower development than Python, a smaller ML ecosystem, and CUDA kernels are still mostly C++/CUDA (or Triton). So the realistic pattern is \textbf{Python for research and orchestration, Rust for performance-critical, safety-critical plumbing}, rather than a full rewrite.
+
+\section{How does prompt caching work, and when does it help?}\label{q:27.26}
+
+\textbf{What it is:} during prefill an LLM computes \textbf{KV-cache tensors} for every prompt token. Prompt caching stores the KV cache for a prompt \textbf{prefix}, so a later request with the \emph{exact same prefix} skips recomputing it and only processes the new suffix.
+
+\textbf{How it works}
+
+\begin{itemize}
+\tightlist
+\item
+  Matching is \textbf{prefix-based and exact} (token-identical, usually in blocks of tokens). Any change early in the prompt invalidates everything after it.
+\item
+  Hosted APIs (Anthropic, OpenAI, Gemini) cache automatically above a minimum length, or via explicit cache breakpoints. Cached input tokens are billed at a steep discount (about 10--50\% of the normal price) with a TTL of minutes, extendable on some providers. Anthropic charges a small premium to write to the cache.
+\item
+  Self-hosted: vLLM \emph{automatic prefix caching} and SGLang \emph{RadixAttention} keep KV blocks in GPU memory and share them across requests using a hash or radix tree of prefixes.
+\end{itemize}
+
+\textbf{When it helps}
+
+\begin{itemize}
+\tightlist
+\item
+  Long, \textbf{static} system prompts, tool definitions, few-shot examples.
+\item
+  RAG or document Q\&A where many questions hit the same large document.
+\item
+  Multi-turn chat and \textbf{agents}, where each turn resends the growing history and only the tail is new.
+\item
+  Effects: \textbf{lower TTFT} (often 50--80\% for long prefixes) and \textbf{lower cost}.
+\end{itemize}
+
+\textbf{When it doesn\textquotesingle t:} short prompts, prompts where variable content (timestamps, user names, retrieved chunks) comes \emph{first}, low request rates where entries expire before reuse, and highly diverse prompts.
+
+\textbf{Design tips:} order the prompt \textbf{static → semi-static → dynamic} (system prompt, tools, documents, then history, then the user query). Keep tool definitions and serialization deterministic (stable JSON key order). Track the cache hit rate as a metric.
+
+\textbf{Don\textquotesingle t confuse with:} \emph{semantic caching}, which returns a stored \textbf{response} for a semantically similar query. That skips the model entirely but risks stale or wrong answers. Prompt caching still runs the model, so the output is unaffected.
+
+\section{What does TensorRT (TensorRT-LLM) do?}\label{q:27.27}
+
+\textbf{TensorRT} is NVIDIA\textquotesingle s SDK for \textbf{optimizing and running trained neural networks for inference on NVIDIA GPUs}. It takes a model (typically via ONNX or framework integrations such as Torch-TensorRT) and compiles it into an optimized \textbf{engine} for a specific GPU:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Graph optimizations:} layer and kernel \textbf{fusion} (e.g., conv + bias + ReLU in one kernel), constant folding, removing no-op layers.
+\item
+  \textbf{Precision calibration:} FP16, BF16, INT8 (with calibration data), FP8 on Hopper/Blackwell, and INT4 weight-only.
+\item
+  \textbf{Kernel auto-tuning:} benchmarks candidate kernels and picks the fastest for the target GPU, batch size and shapes.
+\item
+  \textbf{Memory optimization:} reuses tensor memory, and supports dynamic shapes through optimization profiles.
+\end{itemize}
+
+\textbf{TensorRT-LLM} is the open-source library built on it specifically for \textbf{LLM inference}:
+
+\begin{itemize}
+\tightlist
+\item
+  Optimized Transformer kernels, fused attention (FlashAttention-style), \textbf{paged KV cache}, KV-cache quantization and reuse (prefix caching).
+\item
+  \textbf{In-flight (continuous) batching}, chunked prefill, \textbf{speculative decoding} (draft models, Medusa, EAGLE), and disaggregated prefill/decode.
+\item
+  Quantization (FP8, INT8 SmoothQuant, INT4 AWQ/GPTQ) and \textbf{tensor/pipeline parallelism} across multiple GPUs and nodes.
+\item
+  Served via \textbf{Triton Inference Server} or NVIDIA NIM, with an OpenAI-compatible API.
+\end{itemize}
+
+\textbf{Trade-offs}
+
+\begin{itemize}
+\tightlist
+\item
+  Often delivers the best throughput and latency on NVIDIA hardware, frequently ahead of generic PyTorch serving.
+\item
+  But: NVIDIA lock-in, engines are tied to a GPU type and TensorRT version (rebuild when either changes), a longer build and compile step, more operational complexity, and support for new model architectures can lag behind.
+\item
+  Alternatives: \textbf{vLLM} and \textbf{SGLang} (easier to use, broad model support, close performance), ONNX Runtime, and llama.cpp for CPU/edge.
+\end{itemize}
+
+\textbf{When to use it:} high-volume, latency-sensitive production on fixed NVIDIA hardware where the extra engineering effort pays off in GPU cost.
+
+\section{What does deploying AI and ML workloads on Azure typically involve?}\label{q:27.28}
+
+Azure deployment for AI usually combines \textbf{managed model access (Azure OpenAI in Azure AI Foundry)}, \textbf{managed ML (Azure Machine Learning)} and \textbf{general compute (AKS or Container Apps)}, wrapped in enterprise networking, identity and monitoring. Interviewers want to hear that you can make it secure, private and cost-controlled, not just list services. Equivalent patterns exist on AWS (Bedrock, SageMaker, EKS) and Google Cloud (Vertex AI, GKE).
+
+\textbf{Core building blocks}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2059}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3327}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4614}}@{}}
+\toprule\noalign{}
+Need & Azure service & Notes \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Hosted frontier models & Azure OpenAI (in Azure AI Foundry) & Standard (pay per token), global or data-zone deployments, and provisioned throughput units (PTU) for reserved capacity \\
+Other hosted models & Azure AI Foundry model catalogue (serverless and managed endpoints) & Open-weight and partner models without running GPUs \\
+Training, experiments, registry & Azure Machine Learning & Workspaces, compute clusters, MLflow tracking, model registry, managed online and batch endpoints \\
+Custom serving (vLLM, Triton) & AKS with GPU node pools, or Azure Container Apps with serverless GPUs & Full control of engine, autoscaling and multi-model serving \\
+Retrieval & Azure AI Search & Hybrid keyword and vector search, semantic ranking \\
+Data and artefacts & Blob Storage / ADLS Gen2, Cosmos DB, Fabric or Databricks & Lakehouse and application data \\
+Secrets and identity & Entra ID, managed identities, Key Vault & No keys in code; role-based access per service \\
+Observability & Azure Monitor, Application Insights, Log Analytics & Traces, token usage, latency, cost \\
+API front door & Azure API Management & Auth, rate limiting, token quotas, load balancing across model deployments and regions \\
+\end{longtable}
+}
+
+\textbf{What "working knowledge" means in practice}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Private networking:} private endpoints for Azure OpenAI, AI Search and storage, VNet integration, disabled public access, so client data never crosses the public internet.
+\item
+  \textbf{Identity:} managed identities and RBAC instead of API keys; least-privilege roles per service; per-tenant data isolation.
+\item
+  \textbf{Capacity and quotas:} tokens-per-minute quotas per region and deployment; spreading load across regions or using PTU for predictable latency; API Management to fail over between deployments when one returns 429s.
+\item
+  \textbf{Data residency:} choosing regional or data-zone deployments to meet residency requirements; understanding what is logged and for how long.
+\item
+  \textbf{GPU operations on AKS:} GPU node pools, the NVIDIA device plugin or GPU operator, autoscaling on queue depth, spot node pools for batch (see 27.43).
+\item
+  \textbf{Cost control:} budgets and alerts, tagging per team, PTU versus pay-as-you-go break-even, and shutting down idle compute.
+\item
+  \textbf{CI/CD and IaC:} Bicep or Terraform for infrastructure, GitHub Actions or Azure DevOps pipelines, Azure ML pipelines for retraining.
+\end{itemize}
+
+\textbf{Typical enterprise RAG architecture on Azure}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Users {-}\textgreater{} Front Door / API Management (auth, quotas)}
+\NormalTok{      {-}\textgreater{} App on AKS or Container Apps (managed identity)}
+\NormalTok{           {-}\textgreater{} Azure AI Search (private endpoint)  \textless{}{-} indexer from Blob / SharePoint}
+\NormalTok{           {-}\textgreater{} Azure OpenAI deployment (private endpoint, PTU or standard)}
+\NormalTok{      {-}\textgreater{} Application Insights + Log Analytics (traces, tokens, cost)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Pitfalls:} hitting regional quota limits at launch, forgetting that some models or features are not available in every region, leaving public network access on, and not attributing token spend to teams.
+
+\section{How do MHA, MQA, GQA and MLA compare, and why does the choice matter for serving?}\label{q:27.29}
+
+All four are ways of organising attention heads; they differ in \textbf{how many key and value heads are stored per token}, which sets the KV-cache size. Because decode reads the whole KV cache for every token, fewer KV bytes means more concurrent sequences, longer contexts and faster decode on the same GPU. The mechanism is covered in 17.38 and 17.77; this answer is about the serving consequences.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1566}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1997}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.2176}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1807}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.2455}}@{}}
+\toprule\noalign{}
+& MHA (multi-head) & GQA (grouped-query) & MQA (multi-query) & MLA (multi-head latent) \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Query heads & h & h & h & h \\
+Stored per token per layer & h K and V heads & G K and V heads & 1 K and V head & One compressed latent vector \\
+KV cache relative to MHA & 1 & G/h (for example 1/8) & 1/h & Very small (DeepSeek reports over 90 percent reduction) \\
+Quality & Baseline & Close to MHA & Noticeably lower, can be unstable & Close to MHA \\
+Tensor-parallel fit & Easy & Good if G is a multiple of the TP degree & KV head replicated on every shard & Needs engine support \\
+Examples & Original Transformer, GPT-3, Llama-2-7B & Llama-2-70B and Llama-3, Mistral, Qwen, Gemma & PaLM, Falcon-7B, StarCoder & DeepSeek-V2 and V3 \\
+\end{longtable}
+}
+
+\textbf{How GQA works in one line:} the h query heads are split into G groups and each group shares one K and V head; MHA is the case G = h and MQA is G = 1. Ainslie et al. (2023) showed an MHA checkpoint can be converted to GQA by mean-pooling KV heads within each group and continuing training on about 5 percent of the original compute.
+
+\textbf{Serving consequences}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Capacity:} Llama-2-70B has 64 query heads and 8 KV heads, so its KV cache is 8 times smaller than an MHA equivalent. On the same GPU that means roughly 8 times more cached tokens: more users or longer contexts.
+\item
+  \textbf{Speed:} decode is memory-bound, so reading fewer KV bytes per token raises tokens per second, especially at long context where KV reads exceed weight reads.
+\item
+  \textbf{Tensor parallelism:} with TP degree larger than G, KV heads must be replicated across GPUs, wasting memory. With 8 KV heads, TP 8 splits cleanly; TP 16 does not.
+\item
+  \textbf{Kernel support:} GQA is supported everywhere; MLA needs dedicated kernels (FlashMLA and engine support in vLLM and SGLang), and MLA models are often served with data-parallel attention plus expert parallelism (see 27.41).
+\item
+  \textbf{Model choice is a cost decision:} when choosing between two open models of similar quality, compare KV bytes per token as well as parameter count; it can change the number of GPUs needed by a factor of several.
+\end{itemize}
+
+\textbf{How to choose when training or selecting a model}
+
+\begin{itemize}
+\tightlist
+\item
+  Serving at scale: GQA is the safe default; MLA if your engine supports it well.
+\item
+  Extreme memory limits on small models: MQA, accepting some quality loss.
+\item
+  Small encoders or models where inference cost does not matter: MHA.
+\end{itemize}
+
+\section{What is FlashAttention, and why is it faster without changing the result?}\label{q:27.30}
+
+\textbf{FlashAttention} (Dao et al., 2022) is an \textbf{exact, IO-aware attention kernel}: it computes the same output as standard attention but never writes the full score matrix to GPU main memory, so it is much faster and uses memory linear in sequence length. It changes \textbf{how data moves}, not \textbf{what is computed}. For the model-level introduction see 17.36.
+
+\textbf{Why standard attention is slow}
+
+\begin{itemize}
+\tightlist
+\item
+  On an A100, compute is about 312 TFLOPS (BF16) but HBM bandwidth is only about 2 TB/s; on-chip SRAM is much faster but only about 20 MB in total.
+\item
+  Standard attention writes the n-by-n score matrix to HBM, reads it back for the mask and softmax, writes the probability matrix, and reads it again to multiply by V. For long sequences this traffic, not arithmetic, dominates runtime, and memory grows quadratically.
+\end{itemize}
+
+\textbf{What FlashAttention does}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Tiling:} split Q, K and V into blocks that fit in SRAM and do all the work for a block there.
+\item
+  \textbf{Online softmax:} softmax needs the row maximum and row sum over all keys. FlashAttention keeps running values \(m\) (maximum) and \(\ell\) (sum); when a new block has a larger maximum, the previous partial results are rescaled by \(e^{m_{\text{old}} - m_{\text{new}}}\). This is algebraically identical to the full softmax.
+\item
+  \textbf{Kernel fusion:} matmul, mask, softmax and the second matmul run in one kernel, so intermediates never touch HBM.
+\item
+  \textbf{Recomputation in the backward pass:} recompute attention blocks instead of storing the n-by-n matrix, trading cheap FLOPs for expensive memory traffic.
+\end{enumerate}
+
+\textbf{Result:} HBM accesses fall from order \(nd + n^2\) to order \(n^2 d^2 / M\), where \(M\) is SRAM size. FLOPs rise slightly because of recomputation, yet wall-clock time falls by 2 to 4 times, and memory becomes linear in sequence length. The output is exact up to floating-point rounding: results are not bit-identical because summation order changes, but the method is not an approximation.
+
+\textbf{Versions}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{FlashAttention-2:} better parallelism and work partitioning across thread blocks.
+\item
+  \textbf{FlashAttention-3:} Hopper-specific, using asynchronous memory copies and FP8.
+\item
+  \textbf{Decode variants:} Flash-Decoding and paged variants split long KV caches across thread blocks so a single decoding query still uses the whole GPU; FlashInfer and engine-specific kernels add paged KV and GQA support.
+\end{itemize}
+
+\textbf{Why it matters for serving}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Prefill:} attention over long prompts becomes much faster, cutting TTFT for long-context and RAG requests.
+\item
+  \textbf{Long context:} linear memory makes 128k-token contexts feasible.
+\item
+  \textbf{Decode:} the gain is smaller, because decode is dominated by reading weights and the KV cache; paged decode kernels and KV quantisation matter more there.
+\end{itemize}
+
+\textbf{In practice} you rarely call it directly: \texttt{torch.\allowbreak{}nn.\allowbreak{}functional.\allowbreak{}scaled\_\allowbreak{}dot\_\allowbreak{}product\_\allowbreak{}attention} selects a flash backend, and vLLM, SGLang and TensorRT-LLM ship their own fused attention kernels. The engineering question is whether your engine has fast kernels for your GPU generation, head dimension, GQA or MLA layout and KV-cache format.
+
+\section{Compare INT8, INT4, FP16, BF16, and FP8.}\label{q:27.31}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.0793}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.0793}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1823}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.2383}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.4208}}@{}}
+\toprule\noalign{}
+Format & Bits & Layout & Range / precision & Typical use \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{FP16} & 16 & 1 sign, 5 exponent, 10 mantissa & Max \textasciitilde65,504; good precision, \textbf{narrow range} & Inference; mixed-precision training (needs loss scaling) \\
+\textbf{BF16} & 16 & 1 sign, \textbf{8 exponent}, 7 mantissa & Same range as FP32, lower precision & Default for LLM training and inference on A100/H100/TPU; no loss scaling needed \\
+\textbf{FP8} & 8 & E4M3 (precision) or E5M2 (range) & Very coarse; needs per-tensor or per-block scaling & Training on Hopper and Blackwell (Transformer Engine); inference also on Ada (L4, L40S); W8A8 serving at up to \textasciitilde2× BF16 throughput \\
+\textbf{INT8} & 8 & Integer + scale (+ zero-point) & 256 levels, uniform spacing & PTQ for CNNs and LLMs (LLM.int8(), SmoothQuant); broad hardware support including CPUs and edge \\
+\textbf{INT4} & 4 & Integer + per-group scale & 16 levels & Weight-only LLM inference (GPTQ, AWQ, GGUF Q4); 4× smaller than FP16 \\
+\end{longtable}
+}
+
+\textbf{Key tradeoffs:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Range vs precision:} FP16 overflows (hence NaNs in training) while BF16 rarely does, at the cost of mantissa precision.
+\item
+  \textbf{Floating vs integer:} FP8 handles outliers better than INT8 thanks to its exponent. Integer formats need careful scale selection.
+\item
+  \textbf{Hardware support decides speed:} FP8 tensor cores need Ada (L4, L40S), Hopper or Blackwell; Ampere (A100) can store FP8 weights but computes in FP16 or BF16. INT4 is mostly a \emph{memory} win (weights are dequantized to FP16 for matmul) unless kernels are specialised.
+\end{itemize}
+
+\textbf{Rule of thumb:} train in BF16 (or FP8 at frontier scale), serve in FP8 or INT8 when quality matters and hardware supports it, and use INT4 weight-only to fit large models on limited GPUs, always validating on task evals.
+
+\section{What is quantization-aware training vs post-training quantization?}\label{q:27.32}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1155}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3713}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.5131}}@{}}
+\toprule\noalign{}
+& \textbf{Post-training quantization (PTQ)} & \textbf{Quantization-aware training (QAT)} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+When & After training, on a frozen model & During training or fine-tuning \\
+Data & Small calibration set (\textasciitilde100--1000 samples) or none & Full or substantial training data \\
+Cost & Minutes to hours & A training run (expensive for LLMs) \\
+Accuracy & Good at 8-bit; can degrade at 4-bit or below & Best, especially at low bit-widths \\
+Examples & Min-max / percentile calibration, GPTQ, AWQ, SmoothQuant & Fake-quant nodes with the straight-through estimator; QLoRA-style low-bit fine-tuning (adjacent) \\
+\end{longtable}
+}
+
+\textbf{How QAT works:} insert \textbf{fake-quantize} ops (quantize → dequantize) in the forward pass so the model "feels" the rounding error. Backprop uses the \textbf{straight-through estimator} (treating round() as identity for gradients), so the weights learn to be robust to quantization.
+
+\textbf{How PTQ works:} run calibration data to collect activation ranges and choose scales and zero-points per tensor, channel or group. Advanced LLM PTQ methods minimise layer-wise reconstruction error (GPTQ uses second-order information) or protect salient weight channels (AWQ).
+
+\textbf{Decision rule:}
+
+\begin{itemize}
+\tightlist
+\item
+  Start with \textbf{PTQ}. It is cheap, and INT8/FP8 or INT4 weight-only with GPTQ/AWQ is usually within \textasciitilde1\% on LLMs.
+\item
+  Use \textbf{QAT} when PTQ loses too much accuracy: very low bit-widths (INT4 activations, 2--3 bit), small models (mobile CNNs, where each layer matters) or edge targets with strict integer-only hardware. Examples include Google\textquotesingle s QAT Gemma checkpoints and MobileNet on-device.
+\end{itemize}
+
+Always compare against the FP16 baseline on the task\textquotesingle s own evaluation, not just perplexity.
+
+\section{How would you reduce inference latency without significantly reducing accuracy?}\label{q:27.33}
+
+I start by \textbf{profiling} where time goes (preprocessing, network, feature fetch, model compute, postprocessing), then apply the cheapest fix with the least accuracy loss.
+
+\textbf{Model-level:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Graph optimisation/compilation:} ONNX Runtime, TensorRT, \texttt{torch.compile}, operator fusion --- often 2--5× with no accuracy loss.
+\item
+  \textbf{Lower precision:} FP16/BF16 (essentially lossless), INT8 quantisation with calibration or QAT (usually \textless{} 1\% loss).
+\item
+  \textbf{Distillation:} train a smaller student on the teacher\textquotesingle s outputs.
+\item
+  \textbf{Pruning} (structured) and efficient architectures (e.g. DistilBERT, MobileNet).
+\item
+  \textbf{Early exit / cascades:} cheap model handles easy cases, expensive one only for hard ones.
+\end{itemize}
+
+\textbf{LLM-specific:} KV caching, continuous batching, FlashAttention, PagedAttention (vLLM), speculative decoding, prompt caching, shorter prompts, streaming, model routing to smaller models.
+
+\textbf{Serving/system-level:}
+
+\begin{itemize}
+\tightlist
+\item
+  Dynamic batching (latency/throughput tradeoff), warm instances, GPU/accelerator choice.
+\item
+  Cache results and precompute features/embeddings.
+\item
+  Reduce network hops (co-locate feature store), use gRPC, async I/O.
+\item
+  Parallelise independent steps (feature fetch, retrieval).
+\end{itemize}
+
+\textbf{Process:} define latency budget (p99), benchmark on representative inputs, verify accuracy on the eval set after each optimisation, and roll out with canary. The usual order of payoff: system fixes and compilation → FP16 → INT8 → distillation.
+
+\section{Why is GPU memory often the bottleneck in LLM inference?}\label{q:27.34}
+
+Two things must live in GPU memory (HBM) during inference, and both are large:
+
+\textbf{1. Model weights}
+
+\begin{itemize}
+\tightlist
+\item
+  \(\text{Memory} \approx \text{params} \times \text{bytes per param}\): a 70B model needs \textasciitilde140 GB in FP16 --- more than one 80 GB GPU --- so it needs tensor parallelism or quantization.
+\end{itemize}
+
+\textbf{2. KV cache} --- grows with batch size × sequence length:
+
+\[
+\text{KV bytes} = 2 \times n_{\text{layers}} \times n_{\text{kv heads}} \times d_{\text{head}} \times \text{seq len} \times \text{batch} \times \text{bytes}
+\]
+
+\begin{itemize}
+\tightlist
+\item
+  Llama-2-70B (80 layers, 8 KV heads with GQA, \(d_{\text{head}} = 128\), FP16): \textasciitilde0.33 MB per token → a 4k context is \textasciitilde1.3 GB per sequence. Thirty concurrent requests consume tens of GB.
+\item
+  The KV cache limits \textbf{how many concurrent requests (batch size)} you can serve, which directly caps throughput.
+\end{itemize}
+
+\textbf{3. Bandwidth, not just capacity}
+
+\begin{itemize}
+\tightlist
+\item
+  During decode, each token requires reading \textbf{all weights plus the KV cache} from HBM, while doing only \textasciitilde2 FLOPs per parameter. Arithmetic intensity is tiny, so \(\text{token speed} \approx \text{memory bandwidth} / \text{bytes read}\). An H100 has \textasciitilde3.35 TB/s HBM but \textasciitilde1,000 TFLOPS of BF16 compute --- compute sits idle.
+\end{itemize}
+
+\textbf{Mitigations}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Quantization} (INT8/INT4/FP8) of weights and the KV cache.
+\item
+  \textbf{GQA/MQA} to shrink the KV cache; \textbf{PagedAttention} to avoid fragmentation; prefix caching to share common prompts.
+\item
+  \textbf{Batching} to amortize weight reads over many sequences; \textbf{speculative decoding} to get more tokens per weight read.
+\item
+  Tensor/pipeline parallelism across GPUs; KV offloading for long contexts.
+\end{itemize}
+
+\section{Compare compute-bound vs memory-bandwidth-bound workloads.}\label{q:27.35}
+
+The \textbf{roofline model} classifies a workload by its \textbf{arithmetic intensity}: \(\text{arithmetic intensity} = \text{FLOPs performed} / \text{bytes moved from memory}\).
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1817}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3853}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4329}}@{}}
+\toprule\noalign{}
+& Compute-bound & Memory-bandwidth-bound \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Bottleneck & ALU / tensor-core throughput & Moving data from HBM/DRAM \\
+Arithmetic intensity & High (above the hardware\textquotesingle s ridge point) & Low \\
+Examples & Large matmuls, training with big batches, \textbf{LLM prefill}, convolutions & \textbf{LLM decode at small batch}, elementwise ops, LayerNorm, softmax, embedding lookups \\
+Faster if you\ldots{} & add FLOPS, use lower precision math (FP8 tensor cores), better kernels & reduce bytes (quantization, fusion), increase reuse (batching), more bandwidth (HBM3) \\
+\end{longtable}
+}
+
+\textbf{Ridge point:} \(\text{peak FLOPS} / \text{bandwidth}\). An H100 has \textasciitilde990 TFLOPS BF16 and \textasciitilde3.35 TB/s, so \(990 \times 10^{12} / 3.35 \times 10^{12} \approx 300\) FLOPs/byte. Below that, you are memory bound.
+
+\textbf{LLM example}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Prefill} processes all prompt tokens at once: matrix-matrix products with high intensity → compute-bound.
+\item
+  \textbf{Decode} at batch 1 is a matrix-vector product: each weight (2 bytes) is used for \textasciitilde2 FLOPs → intensity \(\approx 2 / 2 = 1\) → heavily memory-bound. Increasing the batch raises intensity linearly until it hits the compute roof (often at batch \textasciitilde100--300).
+\end{itemize}
+
+\textbf{Practical implications}
+
+\begin{itemize}
+\tightlist
+\item
+  Optimizations must match the bottleneck: kernel fusion (FlashAttention) and quantization help memory-bound phases; FP8 and better parallelism help compute-bound ones.
+\item
+  This is why \textbf{disaggregated prefill/decode} serving puts the two phases on differently tuned hardware or pools.
+\item
+  Profile (Nsight, PyTorch profiler) before optimizing: check achieved bandwidth vs achieved FLOPS.
+\end{itemize}
+
+\section{What is the difference between training FLOPs and inference FLOPs?}\label{q:27.36}
+
+For a dense Transformer with \(N\) parameters:
+
+\textbf{Training FLOPs} \(\approx 6ND\) (\(D\) = training tokens)
+
+\begin{itemize}
+\tightlist
+\item
+  Forward pass \(\approx 2N\) FLOPs per token (one multiply plus one add per parameter).
+\item
+  Backward pass \(\approx 4N\) per token (gradients with respect to both activations and weights).
+\item
+  Example: a 7B model on 2T tokens: \(6 \times 7 \times 10^{9} \times 2 \times 10^{12} \approx 8.4 \times 10^{22}\) FLOPs --- a one-time cost, but enormous.
+\end{itemize}
+
+\textbf{Inference FLOPs} \(\approx 2N\) \textbf{per generated token} (forward only)
+
+\begin{itemize}
+\tightlist
+\item
+  Plus attention cost that grows with context: \(\approx 2 \cdot n_{\text{layers}} \cdot n_{\text{ctx}} \cdot d_{\text{model}}\) per token (more for long contexts).
+\item
+  Generating 1,000 tokens with a 7B model: \(2 \times 7 \times 10^{9} \times 1000 \approx 1.4 \times 10^{13}\) FLOPs.
+\end{itemize}
+
+\textbf{Key differences}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Scale vs frequency:} training is a one-off cost; inference is paid per request, forever. For a popular product, cumulative inference compute can exceed training compute --- which is why teams over-train smaller models (beyond Chinchilla-optimal).
+\item
+  \textbf{Bottleneck:} training is mostly compute-bound (big batches, high utilization, MFU 40--60\%). Inference decode is usually \textbf{memory-bandwidth bound}, so FLOPs alone underestimate latency; prefill is compute-bound.
+\item
+  \textbf{Memory:} training also stores optimizer states, gradients and activations (\textasciitilde16--20 bytes per param with Adam in mixed precision); inference stores weights plus the KV cache.
+\item
+  \textbf{MoE:} use \emph{active} parameters in both formulas.
+\end{itemize}
+
+\textbf{Use in practice:} estimate \(\text{training time} = \frac{\text{FLOPs}}{\text{GPUs} \times \text{peak FLOPS} \times \text{MFU}}\); estimate inference cost from \(\text{tokens/day} \times 2N\), then sanity-check against bandwidth limits.
+
+\section{How would you estimate the GPU requirements for serving an LLM?}\label{q:27.37}
+
+Work through \textbf{memory first, then throughput}, then validate with a benchmark.
+
+\textbf{1. Weights:} \(\text{params} \times \text{bytes}\). A 70B model: FP16 \ensuremath{\approx} 140 GB, FP8/INT8 \ensuremath{\approx} 70 GB, INT4 \ensuremath{\approx} 35--40 GB.
+
+\textbf{2. KV cache per token:} \(2 \times n_{layers} \times n_{\text{kv heads}} \times d_{head} \times \text{bytes}\).
+Llama-3-70B (80 layers, 8 KV heads, \(d_{\text{head}} = 128\), FP16): \(2 \times 80 \times 8 \times 128 \times 2 \approx 320\) KB per token.
+\textbf{Total KV:} \(\text{KV}_{\text{total}} = \text{KV per token} \times \text{avg context length} \times \text{concurrent sequences}\). For 32 concurrent users at 8k tokens: \(32 \times 8192 \times 320\ \text{KB} \approx 84\ \text{GB}\).
+
+\textbf{3. Overhead:} activations, CUDA graphs, fragmentation → leave \textasciitilde10--20\% headroom (vLLM\textquotesingle s \texttt{gpu\_\allowbreak{}memory\_\allowbreak{}utilization} \ensuremath{\approx} 0.9).
+
+\textbf{4. Memory total → GPU count:} \(140 + 84 + 20 \approx 244\) GB → 4× H100 80 GB (tensor-parallel 4), or 2× H100 with FP8 weights and a smaller KV budget.
+
+\textbf{5. Throughput check (decode is bandwidth-bound):}
+
+\begin{itemize}
+\tightlist
+\item
+  \(\text{tokens/s per sequence} \approx \frac{\text{effective bandwidth}}{\text{bytes read per step}}\). With TP=4 (\textasciitilde13 TB/s aggregate) reading \textasciitilde140 GB → \textasciitilde60--90 tokens/s at batch 1 (in practice lower).
+\item
+  Batching amortizes weight reads: aggregate throughput rises nearly linearly with batch size until compute-bound or out of KV memory.
+\item
+  \(\text{required replicas} = \frac{\text{peak requests/s} \times \text{avg output tokens}}{\text{tokens/s per replica}}\).
+\end{itemize}
+
+\textbf{6. Latency SLOs:} TTFT (prefill, compute-bound; scales with prompt length) and TPOT (decode). Long prompts may need chunked prefill or separate prefill nodes.
+
+\textbf{7. Validate:} load test with real prompt/response length distributions (vLLM benchmark, GenAI-Perf), measure p95 TTFT/TPOT, then add autoscaling and \textasciitilde30\% headroom for peaks and failover.
+
+\textbf{Levers:} quantization, GQA models, prefix caching, speculative decoding, smaller distilled models, routing easy traffic to cheaper models.
+
+\section{How would you design a production LLM serving stack?}\label{q:27.38}
+
+Design it as layers with clear jobs: a \textbf{gateway} that controls access and cost, a \textbf{router} that picks a model and replica, an \textbf{inference engine} that keeps GPUs busy, a \textbf{GPU platform} that scales and heals, and \textbf{observability and evaluation} across all of them. For a full system-design walk-through (multi-tenant inference platform) see 29.9; this answer gives the architecture and the key decisions.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Clients}
+\NormalTok{  {-}\textgreater{} API gateway: auth, tenant quotas, rate and token limits, request validation, PII filters}
+\NormalTok{  {-}\textgreater{} Router: model selection (size, cost, capability), prefix/cache{-}aware replica choice, fallbacks}
+\NormalTok{  {-}\textgreater{} Inference engine pools (vLLM / SGLang / TensorRT{-}LLM)}
+\NormalTok{       continuous batching, paged KV cache, prefix caching, FP8, speculative decoding}
+\NormalTok{       optional: separate prefill and decode pools}
+\NormalTok{  {-}\textgreater{} GPU platform: Kubernetes GPU node pools, autoscaling on queue depth and KV usage,}
+\NormalTok{       weight cache, health checks, multi{-}region capacity}
+\NormalTok{  {-}\textgreater{} Side systems: response/semantic cache, guardrails, async batch queue, usage metering}
+\NormalTok{  {-}\textgreater{} Observability: TTFT, ITL, tokens/s, queue time, KV usage, errors, cost per tenant, quality evals}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Key decisions}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Models and routing:} which models (API, open-weight, fine-tuned), and a router that sends each request to the cheapest model that meets quality (see 27.22). Multi-LoRA serving for many fine-tunes on one base model (see 22.35).
+\item
+  \textbf{Engine:} choose by model support, hardware and features you need (see 27.44); pin versions and upgrade through benchmarks.
+\item
+  \textbf{Hardware and parallelism:} fit weights plus KV for the target concurrency; prefer replicas over deep sharding (see 27.2 and 27.4).
+\item
+  \textbf{SLOs and scheduling:} set p95 TTFT and ITL per tier; separate interactive and batch traffic into different priority classes or pools (see 27.15 and 27.19).
+\item
+  \textbf{Scaling:} autoscale on queue depth, waiting requests and KV-cache usage, keep a warm floor, and plan cold starts (see 27.12 and 27.17).
+\item
+  \textbf{Load balancing:} least-outstanding-requests or KV-aware routing, with prefix affinity so repeated prefixes hit the same replica\textquotesingle s cache (see 27.13).
+\item
+  \textbf{Streaming:} SSE or WebSocket token streaming, with cancellation propagated to the engine so abandoned requests free GPU slots.
+\item
+  \textbf{Reliability:} timeouts, retries only on idempotent failure modes, circuit breakers, fallback to another model or provider, multi-region or multi-provider for critical paths (see 27.45).
+\item
+  \textbf{Security:} tenant isolation, no prompts in logs without redaction, prompt-injection and output guardrails, encryption, audit logs (see Chapter 30).
+\item
+  \textbf{Cost governance:} per-tenant token metering, budgets and alerts, cost per request dashboards, and a monthly review of utilisation (see 27.16).
+\end{enumerate}
+
+\textbf{Rollout and change management}
+
+\begin{itemize}
+\tightlist
+\item
+  Treat a new model, quantisation or engine version as a release: offline evals, load test, shadow traffic, canary by percentage, and automatic rollback on quality or latency regressions (see Chapter 26).
+\item
+  Version prompts, models and routing policies together so incidents are traceable.
+\end{itemize}
+
+\textbf{What interviewers look for:} clear SLOs, an explanation of where latency and cost come from (prefill, decode, queueing), protection against overload (admission control, backpressure), and a credible path from launch on APIs to self-hosting where it pays.
+
+\section{What are the prefill and decode phases, and how do serving systems schedule them?}\label{q:27.39}
+
+LLM inference has two phases with opposite performance profiles. \textbf{Prefill} processes the whole prompt in one parallel pass and writes its KV cache; it is \textbf{compute-bound} and determines time to first token. \textbf{Decode} generates one token per step, reading all weights and the KV cache each time; it is \textbf{memory-bandwidth-bound} and determines inter-token latency. Most serving design is about scheduling these two without letting one harm the other. The model-level explanation is in 17.112.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1854}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4026}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4120}}@{}}
+\toprule\noalign{}
+& Prefill & Decode \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Work per step & All prompt tokens at once (matrix-matrix) & One token per sequence (matrix-vector) \\
+Bottleneck & Compute (tensor-core FLOPS) & Memory bandwidth \\
+Latency metric & TTFT & ITL or TPOT \\
+Scales with & Prompt length (attention grows with length squared) & Output length, model size, context length \\
+Helped by & FP8 compute, FlashAttention, prefix caching & Batching, quantisation, GQA/MLA, speculative decoding \\
+\end{longtable}
+}
+
+\textbf{The scheduling problem}
+
+With continuous batching, new requests\textquotesingle{} prefills share GPU steps with existing requests\textquotesingle{} decodes. A 30k-token prefill arriving in the middle of 100 active decodes makes every one of those users wait for that step, which shows up as an ITL spike. Conversely, prioritising decodes delays prefills and raises TTFT.
+
+\textbf{Scheduling strategies}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Prefill-first (simple engines):} good TTFT, poor ITL stability under long prompts.
+\item
+  \textbf{Chunked prefill:} split long prompts into chunks (for example 512 to 2,048 tokens) and mix one chunk with the decode tokens in each step, capped by a token budget. This smooths ITL at a small cost to TTFT for long prompts; it is the default in vLLM and supported in SGLang and TensorRT-LLM.
+\item
+  \textbf{Prefix caching:} skip prefill for cached prefixes entirely, which is the cheapest TTFT win for repeated system prompts and documents (see 27.26).
+\item
+  \textbf{Disaggregation:} run prefill and decode on separate GPU pools and transfer the KV cache between them, so each pool is tuned for its bottleneck (see 27.40).
+\end{itemize}
+
+\textbf{Diagnosing with the two phases}
+
+\begin{itemize}
+\tightlist
+\item
+  High TTFT with low GPU utilisation: queueing or admission limits; scale out or raise concurrency.
+\item
+  High TTFT with long prompts: prefill-bound; use prefix caching, chunked prefill, more compute, or disaggregation.
+\item
+  High ITL: decode-bound; batch is too large, KV cache is full and preempting, or long prefills are interfering.
+\item
+  Good average but bad p99: look for long-prompt outliers and preemptions.
+\end{itemize}
+
+\textbf{Metrics to track:} TTFT and ITL percentiles split by prompt-length bucket, prefill tokens per second, decode tokens per second, and the ratio of input to output tokens, which tells you whether your traffic is prefill-heavy (RAG, summarisation) or decode-heavy (generation, reasoning).
+
+\section{What is prefill-decode disaggregation, and when is it worth it?}\label{q:27.40}
+
+\textbf{Prefill-decode disaggregation} runs the two phases of LLM inference on \textbf{separate GPU pools}: prefill workers process prompts and build the KV cache, then hand that cache over a fast network to decode workers that generate the tokens. Because prefill is compute-bound and decode is memory-bandwidth-bound (see 27.39), separating them removes the interference between them and lets each pool be sized, parallelised and even placed on different hardware for its own bottleneck.
+
+\textbf{The problem it solves}
+
+\begin{itemize}
+\tightlist
+\item
+  In a co-located engine, a long prefill shares GPU steps with ongoing decodes, so every active user\textquotesingle s inter-token latency spikes when a big prompt arrives. Chunked prefill smooths this but does not remove it.
+\item
+  One configuration must serve both phases: the batch size, tensor-parallel degree and GPU type that suit prefill rarely suit decode.
+\item
+  When SLOs are tight on both TTFT and ITL, co-located engines must run at lower load to meet both, which wastes GPUs. DistServe (2024) framed the goal as maximising \textbf{goodput}: requests per second that meet both SLOs.
+\end{itemize}
+
+\textbf{How it works}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Request {-}\textgreater{} Router}
+\NormalTok{            |{-}\textgreater{} Prefill pool (compute{-}optimised, larger TP for fast TTFT)}
+\NormalTok{            |        builds KV cache for the prompt}
+\NormalTok{            |        KV blocks transferred over NVLink / RDMA (NIXL, UCX, Mooncake transfer engine)}
+\NormalTok{            \textquotesingle{}{-}\textgreater{} Decode pool (memory{-}optimised, large batches, KV{-}cache capacity)}
+\NormalTok{                     streams tokens to the client}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{itemize}
+\tightlist
+\item
+  A router or orchestrator chooses a prefill worker and a decode worker per request, ideally using KV-cache locality (a replica that already holds the prefix).
+\item
+  The KV cache moves layer by layer or block by block so transfer overlaps with compute.
+\item
+  Implementations: NVIDIA Dynamo, llm-d on Kubernetes, vLLM and SGLang disaggregated serving with KV connectors (NIXL, LMCache), Mooncake (Moonshot AI\textquotesingle s KV-centric architecture), Splitwise and DistServe in research.
+\end{itemize}
+
+\textbf{The cost: moving the KV cache}
+
+For Llama-3-70B in BF16 the KV cache is about 320 KB per token (see 27.7), so an 8k-token prompt produces about 2.6 GB. Over a 400 Gb/s RDMA link (about 50 GB/s) that is around 50 ms; over a slow Ethernet path it can be seconds. Disaggregation therefore needs \textbf{RDMA-class networking}, KV quantisation (FP8 halves it), GQA or MLA models with small caches, and transfer overlapped with prefill.
+
+\textbf{When it is worth it}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.5352}}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4648}}@{}}
+\toprule\noalign{}
+Situation & Disaggregate? \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Long prompts (RAG, agents, documents) with strict ITL SLOs & Yes, strongest case \\
+Very large models served at scale (large MoE across many GPUs) & Yes; production DeepSeek-style deployments use it \\
+Prefill-to-decode ratio that varies a lot by tenant or time & Yes; pools scale independently \\
+Small models on a few GPUs & Usually no; chunked prefill is enough \\
+Short prompts, decode-heavy chat & Usually no; little interference to remove \\
+No fast interconnect between pools & No; transfer cost erases the gain \\
+\end{longtable}
+}
+
+\textbf{Operational decisions}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Pool ratio:} set the number of prefill to decode workers from the input-to-output token ratio of your traffic, then autoscale each pool on its own signal (prefill queue length; decode KV usage and ITL).
+\item
+  \textbf{Parallelism per pool:} larger TP on prefill for TTFT; smaller TP and many replicas, or expert parallelism, on decode for throughput.
+\item
+  \textbf{Short-prompt bypass:} short prompts can prefill locally on the decode worker to avoid the transfer.
+\item
+  \textbf{Failure handling:} a lost transfer or a failed prefill worker must trigger a retry or a local prefill, not a hung request.
+\end{enumerate}
+
+\textbf{Pitfalls:} adding disaggregation before basic tuning (prefix caching, chunked prefill, right batch sizes); underestimating network design; and running pools at a fixed ratio while traffic mix changes during the day.
+
+\section{How do you serve mixture-of-experts (MoE) models efficiently?}\label{q:27.41}
+
+MoE models activate only a few experts per token, so \textbf{compute per token follows active parameters but memory follows total parameters}. DeepSeek-V3 has 671B total and 37B active parameters; Qwen3-235B-A22B has 235B total and 22B active; gpt-oss-120b has about 117B total and about 5B active. Serving them well means holding all the experts somewhere, keeping each expert\textquotesingle s matmuls large enough to be efficient, and keeping the all-to-all communication and expert load balanced. The architecture and router training are covered in 17.139 to 17.141.
+
+\textbf{Why MoE serving is different}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Memory:} all experts must be resident, so a 671B model needs about 700 GB in FP8, which is many GPUs, even though each token only uses about 5 percent of the weights.
+\item
+  \textbf{Bandwidth at low batch:} at batch 1 each token touches a handful of experts and decode is fast. As batch grows, different tokens hit different experts, so a step soon reads most experts\textquotesingle{} weights. Throughput per GPU only becomes good when batches are large enough that each expert receives many tokens.
+\item
+  \textbf{Communication:} with experts spread across GPUs, every MoE layer does an \textbf{all-to-all}: dispatch tokens to the GPUs holding their experts, then combine the results.
+\item
+  \textbf{Load imbalance:} if some experts are popular, their GPUs become stragglers and everyone waits.
+\end{itemize}
+
+\textbf{Parallelism patterns}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2228}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4040}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3732}}@{}}
+\toprule\noalign{}
+Pattern & What it does & When \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Tensor parallelism for everything & Split every expert across GPUs & Small MoE (Mixtral-class) on one node; simple \\
+Expert parallelism (EP) & Each GPU holds whole experts; tokens are routed to them & Large MoE; avoids splitting small expert matmuls \\
+Data-parallel attention plus EP & Attention replicated per GPU (each holds its own requests\textquotesingle{} KV), MoE layers expert-parallel & Large MoE with MLA, such as DeepSeek-V3; avoids duplicating KV across TP ranks \\
+Wide EP across nodes & Experts spread across many nodes (for example 32 to 96 GPUs) & Very high throughput deployments; needs fast all-to-all \\
+\end{longtable}
+}
+
+\textbf{Techniques that make it efficient}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Optimised all-to-all kernels} (for example DeepEP) and overlapping communication with computation, such as splitting the batch into two micro-batches so one computes while the other communicates.
+\item
+  \textbf{Expert load balancing at serving time:} replicate hot experts (redundant experts) and rebalance placement from observed routing statistics (EPLB-style).
+\item
+  \textbf{Grouped GEMM kernels} that run many small expert matmuls efficiently.
+\item
+  \textbf{Low precision:} FP8 or FP4 experts (gpt-oss ships MXFP4 weights, which lets the 120B model fit on a single 80 GB GPU).
+\item
+  \textbf{Disaggregated prefill and decode} (see 27.40): prefill and decode want very different EP and batch settings for large MoE models.
+\item
+  \textbf{Offloading} for low-traffic or local use: keep cold experts in CPU memory, at a large latency cost.
+\end{itemize}
+
+\textbf{Choosing between a dense and an MoE model for serving}
+
+\begin{itemize}
+\tightlist
+\item
+  MoE gives more quality per FLOP, so at high, steady traffic with large batches it usually wins on cost per token.
+\item
+  At low traffic, a dense model of similar quality may be cheaper because it needs far fewer GPUs to hold its weights.
+\item
+  MoE is operationally harder: multi-node deployments, interconnect-sensitive performance, and larger blast radius per failure (see 27.45).
+\end{itemize}
+
+\textbf{What to monitor:} per-expert token counts and imbalance, all-to-all time as a share of step time, per-GPU utilisation spread (stragglers), and tokens per second per GPU at your SLO.
+
+\section{What does structured output (constrained decoding) cost in latency and quality, and how do you make it fast?}\label{q:27.42}
+
+\textbf{Constrained decoding} guarantees that output matches a JSON Schema, regex or grammar by masking, at every step, the tokens that would break the format. Done well, it costs almost nothing per token and saves retries and parsing failures; done badly, it adds CPU stalls to every step and can lower answer quality. Prompting techniques for structured output are covered in Chapter 18; this answer is about the serving side.
+
+\textbf{How it works}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Compile the schema or grammar into an automaton: a finite-state machine for regex and simple schemas, a pushdown automaton for recursive grammars such as nested JSON.
+\item
+  At each decode step, compute the set of allowed next tokens from the automaton state and set the logits of all other tokens to minus infinity.
+\item
+  Advance the automaton with the sampled token.
+\end{enumerate}
+
+The hard part is step 2: the vocabulary has 100k to 250k tokens, many spanning several characters, so checking each against the grammar every step is expensive.
+
+\textbf{Where the latency comes from}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1945}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2653}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.5401}}@{}}
+\toprule\noalign{}
+Cost & Cause & Mitigation \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Schema compilation & Building the automaton and token tables on first use & Cache compiled grammars by schema hash; precompile common schemas \\
+Per-step mask computation & Checking tokens against the grammar on CPU & Engines such as XGrammar and llguidance precompute masks for most tokens and check only the few context-dependent ones; overlap mask computation with the GPU forward pass \\
+Batch stalls & One request\textquotesingle s slow mask blocks the whole batch step & Asynchronous or parallel mask generation; per-request timeouts \\
+Lost speculative decoding gains & Draft tokens must also satisfy the grammar & Use engines that apply the grammar to drafts \\
+\end{longtable}
+}
+
+Modern backends (XGrammar, now the default in vLLM and SGLang, and llguidance) bring overhead close to zero for typical JSON schemas. Older approaches could add milliseconds per token on large vocabularies.
+
+\textbf{Speed-ups beyond "no overhead"}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Jump-forward decoding:} when the grammar allows only one continuation (field names, braces, fixed keys), insert those tokens directly instead of decoding them one by one (SGLang does this).
+\item
+  \textbf{Shorter outputs:} compact schemas with short keys and no free-text padding reduce output tokens, the main driver of latency.
+\item
+  \textbf{Fewer retries:} guaranteed-valid output removes the parse-fail-retry loop, which often matters more for p95 latency than the per-token cost.
+\end{itemize}
+
+\textbf{Quality pitfalls}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Format before thinking:} forcing \texttt{\{"answer":\ ...\}} first makes the model commit before reasoning. Put a reasoning or evidence field before the answer field, or let the model reason in free text first and then emit the structured block.
+\item
+  \textbf{Token-boundary distortion:} masking can push the model onto unusual tokenisations of the same text, which slightly shifts its distribution; quality-check against unconstrained output on your eval set.
+\item
+  \textbf{Over-tight schemas:} enums that miss a real case force a wrong value instead of an "other" or "unknown"; always include an escape value.
+\item
+  \textbf{Valid is not correct:} the JSON will parse, but field values still need validation and evaluation.
+\end{itemize}
+
+\textbf{Choosing an approach}
+
+\begin{itemize}
+\tightlist
+\item
+  Hosted APIs: use the provider\textquotesingle s strict structured-output or tool-calling mode rather than parsing free text.
+\item
+  Self-hosted: use the engine\textquotesingle s built-in guided decoding with a fast backend, cache compiled schemas, and load-test with your real schemas at your real concurrency, because grammar complexity and batch size interact.
+\end{itemize}
+
+\section{How do you run GPU inference on Kubernetes and keep utilisation high?}\label{q:27.43}
+
+Kubernetes is the usual control plane for self-hosted inference, but GPUs are expensive, indivisible by default and slow to start, so the defaults waste money. The goals are: \textbf{pack work onto GPUs tightly, share small GPUs safely, autoscale on signals that reflect LLM load, and start replicas quickly}.
+
+\textbf{Basic plumbing}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{NVIDIA GPU Operator} (driver, container toolkit, device plugin, DCGM exporter) so pods can request \texttt{nvidia.com/gpu}; the AMD GPU Operator plays the same role for AMD.
+\item
+  \textbf{Dedicated GPU node pools} per GPU type, with taints and tolerations so CPU pods do not land on GPU nodes, and node labels for GPU model and memory.
+\item
+  \textbf{Topology awareness:} tensor-parallel replicas must sit on GPUs joined by NVLink in one node; multi-node replicas need gang scheduling (all pods or none), for example with LeaderWorkerSet, Kueue or Volcano.
+\item
+  \textbf{Dynamic Resource Allocation (DRA)}, generally available since Kubernetes 1.34, gives finer-grained device requests than the device-plugin counter model.
+\end{itemize}
+
+\textbf{Sharing GPUs between small models}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3010}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3566}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3424}}@{}}
+\toprule\noalign{}
+Method & Isolation & Use for \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Whole GPU per pod & Full & LLMs that use the GPU fully \\
+MIG (multi-instance GPU, A100, H100 and newer) & Hardware: separate memory and compute slices, up to 7 per GPU & Several small models or tenants with predictable needs \\
+MPS (multi-process service) & Partial: shared memory space, compute limits & Many small processes on one GPU \\
+Time-slicing & None: processes take turns, memory not limited & Development and low-traffic internal models only \\
+One engine serving many adapters & Logical & Many fine-tunes of one base model (multi-LoRA, see 22.35) \\
+\end{longtable}
+}
+
+\textbf{Autoscaling on the right signals}
+
+\begin{itemize}
+\tightlist
+\item
+  GPU utilisation from DCGM (\texttt{DCGM\_\allowbreak{}FI\_\allowbreak{}DEV\_\allowbreak{}GPU\_\allowbreak{}UTIL}) only says that some kernel was running; a GPU can read 100 percent while doing little useful work. Prefer SM activity and tensor-core activity metrics for efficiency, and engine metrics for scaling.
+\item
+  Scale replicas with \textbf{KEDA or HPA on custom metrics} from the engine: waiting requests (queue depth), KV-cache usage, and p95 TTFT. Scale down slowly, and drain in-flight streams before terminating a pod.
+\item
+  Scale nodes with Cluster Autoscaler or Karpenter, and keep a small buffer of warm GPU nodes (placeholder pods with low priority) because GPU nodes take minutes to arrive (see 27.17).
+\end{itemize}
+
+\textbf{Routing and load balancing}
+
+\begin{itemize}
+\tightlist
+\item
+  Plain round-robin ignores KV-cache state. Use least-outstanding-requests at minimum, and ideally KV-aware and prefix-aware routing (the Kubernetes Gateway API Inference Extension, llm-d or NVIDIA Dynamo routers), so requests sharing a prefix land on the replica that already has it cached (see 27.13).
+\end{itemize}
+
+\textbf{Utilisation levers for a mixed fleet}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Put interactive and batch workloads on the same GPUs with priority classes: batch jobs (evaluation runs, embeddings, offline generation) soak up idle capacity and are preempted when interactive load rises. Kueue handles quotas and fair sharing between teams.
+\item
+  Right-size: do not give a 7B model an 80 GB GPU if an L4 or a MIG slice will meet the SLO.
+\item
+  Consolidate low-traffic models onto shared multi-model or multi-LoRA servers instead of one deployment each.
+\item
+  Use spot or preemptible GPUs for batch and for stateless replicas behind a warm on-demand floor.
+\item
+  Cache weights on node-local NVMe or a shared high-throughput cache and pre-pull images, to make scaling cheap enough to use.
+\end{enumerate}
+
+\textbf{What to report to leadership:} GPU allocation versus actual SM activity per team, cost per million tokens per service, idle GPU-hours, and queue time for batch jobs. Allocated-but-idle GPUs are usually the largest line of waste in an AI platform.
+
+\section{How do you choose an LLM inference engine, and how do you benchmark it fairly?}\label{q:27.44}
+
+Choose the engine on \textbf{model and hardware support, the features your workload depends on, and measured goodput at your SLO}, not on a published leaderboard. Engines leapfrog each other every few months, so the durable skill is a fair benchmarking method and an architecture that lets you switch. For a comparison of Ollama, vLLM and SGLang see 26.88; for TensorRT-LLM see 27.27.
+
+\textbf{The main options (late 2026 landscape, check current status)}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2055}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4638}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3307}}@{}}
+\toprule\noalign{}
+Engine & Strengths & Watch out for \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+vLLM & Broadest model and hardware support (NVIDIA, AMD, TPU, Gaudi, Neuron), large community, OpenAI-compatible server, multi-LoRA, prefix caching, disaggregation connectors & Fast-moving; pin versions and re-benchmark on upgrade \\
+SGLang & RadixAttention prefix reuse, strong structured-output and agentic workloads, strong large-MoE serving (DeepSeek-style EP and disaggregation) & Somewhat narrower hardware and model coverage than vLLM \\
+TensorRT-LLM & Often highest peak performance on NVIDIA, FP8 and FP4 kernels, in-flight batching, speculative decoding & NVIDIA only; more build and operations effort; new architectures can lag \\
+Hugging Face TGI & Simple, well integrated with the Hugging Face hub & In maintenance mode since late 2025; Hugging Face recommends vLLM or SGLang for new deployments \\
+llama.cpp, Ollama, MLX & Local, CPU and Apple silicon, GGUF quantisation (see 27.9) & Not designed for high-concurrency server workloads \\
+Orchestration layers (NVIDIA Dynamo, llm-d) & Routing, disaggregation and KV management across many engine instances & Add a layer to operate; worth it at multi-node scale \\
+\end{longtable}
+}
+
+\textbf{Selection questions}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Does it support your model architecture, quantisation format and GPU generation well today?
+\item
+  Does it have the features you need: multi-LoRA, structured output, tool-call parsing for your model, speculative decoding, prefix caching, long context, vision inputs?
+\item
+  How does it perform on your workload at your SLO (below)?
+\item
+  Can your team operate it: metrics, health checks, upgrade cadence, community or vendor support?
+\item
+  Is the API OpenAI-compatible, so you can switch engines behind a gateway?
+\end{enumerate}
+
+\textbf{How to benchmark fairly}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Use your traffic shape:} replay real or realistic distributions of input and output lengths, shared-prefix rates and concurrency. A benchmark of 128-token prompts says nothing about a RAG system with 6k-token prompts.
+\item
+  \textbf{Hold variables fixed:} same model weights and precision, same GPU type and count, same parallelism, same maximum context, same sampling parameters, same output lengths (fix or force them, otherwise one engine "wins" by stopping early).
+\item
+  \textbf{Sweep load:} measure at increasing request rates or concurrency, not one point. Plot throughput against p50 and p95 TTFT and ITL.
+\item
+  \textbf{Report goodput:} the maximum request rate at which the p95 TTFT and ITL SLOs are still met. That number maps directly to GPUs needed and cost per token.
+\item
+  \textbf{Warm up and repeat:} discard warm-up, run several times, report variance.
+\item
+  \textbf{Check quality too:} run a small task eval on each engine\textquotesingle s output; differences in chat templates, tokenizer handling or kernels can silently change answers.
+\item
+  \textbf{Measure operational behaviour:} start-up time, memory headroom, behaviour under overload (graceful queueing or OOM), and recovery after a crash.
+\end{enumerate}
+
+Tools: the engines\textquotesingle{} own serving benchmarks (for example \texttt{vllm\ bench\ serve}), NVIDIA GenAI-Perf or AIPerf, and GuideLLM. Whatever tool you use, the workload definition matters more than the tool.
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\tightlist
+\item
+  Comparing a quantised setup on one engine with BF16 on another.
+\item
+  Measuring only single-request latency or only peak throughput.
+\item
+  Ignoring streaming overhead, tokenisation time and the API layer, which show up in real end-to-end latency.
+\item
+  Locking in through engine-specific APIs instead of an OpenAI-compatible interface behind your own gateway.
+\end{itemize}
+
+\section{What failure modes do you see in production GPU inference, and how do you design for them?}\label{q:27.45}
+
+GPU inference fails differently from ordinary web services: hardware faults are more frequent, a single sharded replica spans many GPUs, overload shows up as memory exhaustion rather than CPU saturation, and quality can break silently while every health check stays green. Design for \textbf{detection, isolation, graceful degradation and safe change}.
+
+\textbf{Common failure modes}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3243}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2999}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3757}}@{}}
+\toprule\noalign{}
+Failure & How it shows up & Mitigation \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+GPU hardware faults (Xid errors, uncorrectable ECC or HBM errors, fallen-off-the-bus GPUs) & Pod crashes, CUDA errors, hung kernels & DCGM health checks, node problem detection, automatic cordon and drain, replace node \\
+NCCL or NVLink problems in multi-GPU replicas & Requests hang; one GPU at 100 percent, others idle & Collective timeouts with watchdog restart, liveness probes that run a tiny generation, smaller shard counts \\
+KV-cache exhaustion & Preemption storms, rising ITL, OOM on long contexts & Admission control on KV blocks, per-tenant context caps, route long requests to a separate pool (see 27.7) \\
+Overload and queue build-up & TTFT climbs, timeouts, client retries amplify load & Rate limits, load shedding with clear 429 or 503 responses, retry budgets with jitter, priority classes (see 27.15) \\
+Slow scale-out & Traffic spike arrives before replicas are ready & Warm floor, predictive scaling, fast weight loading (see 27.17) \\
+Cancelled requests still generating & GPU busy on abandoned streams & Propagate client disconnects to the engine to abort generation \\
+Stragglers & One slow GPU or expert slows a whole TP or EP group & Per-GPU latency metrics, expert load balancing, replace slow nodes \\
+Bad rollout of engine, driver or model & Throughput drops, crashes, or subtly worse answers & Pinned versions, canary with latency and quality gates, fast rollback \\
+Silent quality failures & Wrong chat template, tokenizer mismatch, broken quantisation, truncated context & Golden-prompt checks after deploy, continuous sampled evaluation, structured-output validity metrics \\
+Upstream API dependency & 429s, outages or model deprecation from a provider & Multi-provider routing, fallbacks, cached responses for critical paths \\
+Capacity shortage & No GPUs available in a region at scale-out time & Reserved capacity for the floor, multi-region deployment, degrade to smaller models \\
+\end{longtable}
+}
+
+\textbf{Design principles}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Limit blast radius:} prefer more, smaller replicas to few large sharded ones when the model allows it; spread replicas across nodes and zones.
+\item
+  \textbf{Health checks that test the real path:} a liveness probe that generates a few tokens catches hung GPUs that a TCP check misses; readiness only after warm-up.
+\item
+  \textbf{Degrade gracefully:} fall back to a smaller model, shorter maximum output, or cached answers rather than failing outright; tell the client when it is degraded.
+\item
+  \textbf{Protect against retry storms:} retries only on safe errors, with budgets and backoff, and idempotency keys for side-effecting agent actions.
+\item
+  \textbf{Treat every change as risky:} model weights, quantisation, engine, driver, CUDA and prompt template changes all go through benchmark, canary and rollback.
+\item
+  \textbf{Observe quality, not only uptime:} latency and error dashboards will not show a broken chat template; sampled evals and format-validity metrics will.
+\end{enumerate}
+
+\textbf{Runbook signals to alert on:} p95 TTFT and ITL against SLO, error and timeout rates, KV-cache usage and preemptions, queue depth, GPU Xid or ECC events, replica restarts, and evaluation score drift. In an interview, walking through how you would detect and contain one of these (for example a hung NCCL collective taking down a TP-8 replica) shows real production experience.

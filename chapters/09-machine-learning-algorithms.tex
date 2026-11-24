@@ -1,0 +1,2657 @@
+% Chapter 9: Machine Learning Algorithms
+
+\chapter{Machine Learning Algorithms}\label{ch:09}
+\chaptertoc
+
+\section{How does K-Nearest Neighbours (KNN) work, how does k affect overfitting, and why is it called a lazy learner?}\label{q:9.1}
+
+KNN is a non-parametric, instance-based algorithm: it stores the training set and, for a new point, predicts from the \(k\) closest training examples (majority vote for classification, mean or distance-weighted mean for regression). There is no model fitting step, which is why it is called a \textbf{lazy learner}.
+
+\textbf{How a prediction is made}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Compute the distance from the query to every training point (Euclidean, Manhattan, Minkowski, cosine for text or embeddings).
+\item
+  Take the \(k\) nearest.
+\item
+  Classification: majority vote, optionally weighted by \(1/d\). Regression: average of their targets.
+\end{enumerate}
+
+\textbf{Effect of k (bias and variance)}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1577}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4514}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3909}}@{}}
+\toprule\noalign{}
+k & Behaviour & Risk \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Small (k = 1) & Very jagged boundary that follows individual points, training error is zero & Overfits, sensitive to noise and mislabelled points \\
+Large & Smooth boundary, averages over a wide area & Underfits; at \(k = n\) it always predicts the majority class \\
+\end{longtable}
+}
+
+Choose \(k\) by cross-validation; odd values avoid ties in binary problems, and \(\sqrt{n}\) is only a rough starting point.
+
+\textbf{Why "lazy" (instance-based) learning}
+
+\begin{itemize}
+\tightlist
+\item
+  Training is just storing the data, so it is instant, but all the work happens at prediction time.
+\item
+  Eager learners (logistic regression, trees, neural networks) compress the data into parameters up front and predict cheaply.
+\item
+  Consequence: naive prediction costs \(O(nd)\) per query and memory grows with the dataset.
+\end{itemize}
+
+\textbf{Practical issues}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Scaling is mandatory:} distances are dominated by large-range features, so standardise first (see 10.5).
+\item
+  \textbf{Curse of dimensionality:} in high dimensions all points are roughly equidistant and "nearest" loses meaning (see 8.27). Reduce dimensions or use learned embeddings.
+\item
+  \textbf{Speed at scale:} KD-trees and ball trees help in low dimensions; for millions of high-dimensional vectors use approximate nearest neighbour indexes (HNSW, IVF, FAISS). This is exactly how embedding retrieval in RAG and recommender candidate generation works.
+\item
+  \textbf{Imbalanced classes:} the majority class wins votes; use distance weighting or class weights.
+\item
+  \textbf{Categorical features:} need a suitable distance (Hamming, Gower) or encoding.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.pipeline }\ImportTok{import}\NormalTok{ make\_pipeline}
+\ImportTok{from}\NormalTok{ sklearn.preprocessing }\ImportTok{import}\NormalTok{ StandardScaler}
+\ImportTok{from}\NormalTok{ sklearn.neighbors }\ImportTok{import}\NormalTok{ KNeighborsClassifier}
+\ImportTok{from}\NormalTok{ sklearn.model\_selection }\ImportTok{import}\NormalTok{ GridSearchCV}
+
+\NormalTok{pipe }\OperatorTok{=}\NormalTok{ make\_pipeline(StandardScaler(), KNeighborsClassifier())}
+\NormalTok{grid }\OperatorTok{=}\NormalTok{ GridSearchCV(pipe, \{}\StringTok{"kneighborsclassifier\_\_n\_neighbors"}\NormalTok{: [}\DecValTok{3}\NormalTok{, }\DecValTok{5}\NormalTok{, }\DecValTok{11}\NormalTok{, }\DecValTok{21}\NormalTok{, }\DecValTok{41}\NormalTok{],}
+                           \StringTok{"kneighborsclassifier\_\_weights"}\NormalTok{: [}\StringTok{"uniform"}\NormalTok{, }\StringTok{"distance"}\NormalTok{]\}, cv}\OperatorTok{=}\DecValTok{5}\NormalTok{)}
+\NormalTok{grid.fit(X\_train, y\_train)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Where it is still used:} small tabular problems as a baseline, imputation (\texttt{KNNImputer}), anomaly scores (distance to the k-th neighbour), and anywhere similarity search over embeddings is the real task.
+
+\section{What is the difference between k-NN and k-means?}\label{q:9.2}
+
+\subsection*{Core difference}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2286}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4035}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3679}}@{}}
+\toprule\noalign{}
+& \textbf{k-NN} & \textbf{k-means} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Type} & Supervised (classification/regression) & Unsupervised (clustering) \\
+\textbf{Goal} & Predict a label/value for a new point & Group unlabeled points into k clusters \\
+\textbf{What "k" means} & Number of neighbors to consult & Number of clusters to form \\
+\textbf{Needs labeled data?} & Yes & No \\
+\textbf{Training phase} & None really --- it\textquotesingle s "lazy," just stores the data & Yes --- iteratively fits cluster centroids \\
+\textbf{Output} & A prediction per query point & A cluster assignment per point + centroids \\
+\end{longtable}
+}
+
+\subsection*{How each actually works}
+
+\textbf{k-NN:}
+
+\begin{itemize}
+\tightlist
+\item
+  Given a new point, find its k closest points in the \emph{labeled} training set
+\item
+  Classification → majority vote; regression → average
+\item
+  No model is built ahead of time --- all the "work" happens at prediction time (hence "lazy learner")
+\end{itemize}
+
+\textbf{k-means:}
+
+\begin{itemize}
+\tightlist
+\item
+  Given unlabeled data, initialize k centroids (randomly, or via k-means++)
+\item
+  Repeat: assign each point to its nearest centroid → recompute centroids as the mean of assigned points
+\item
+  Converges when assignments stop changing
+\item
+  This is "eager" --- it builds a model (centroids) upfront
+\end{itemize}
+
+\subsection*{Where confusion usually comes from}
+
+\begin{itemize}
+\tightlist
+\item
+  Both rely on \textbf{distance metrics} (usually Euclidean) --- that\textquotesingle s the main surface similarity
+\item
+  Both have a \textbf{k that needs tuning} --- but tuning k in k-NN is about bias/variance on predictions, while tuning k in k-means is about how many natural groupings exist in the data (elbow method, silhouette score)
+\item
+  \textbf{k-means uses k-NN-style distance calculations internally} during the assignment step, which can make them feel related --- but the \emph{purpose} of the k is completely different
+\end{itemize}
+
+\subsection*{Quick way to remember}
+
+\begin{itemize}
+\tightlist
+\item
+  k-\textbf{NN}: k = how many neighbors \emph{vote} on a label you don\textquotesingle t know
+\item
+  k-\textbf{means}: k = how many \emph{groups} you\textquotesingle re trying to discover
+\end{itemize}
+
+\section{How does a decision tree work, and what are its advantages and disadvantages?}\label{q:9.3}
+
+A decision tree predicts by asking a sequence of yes/no questions about the features. Training greedily chooses, at each node, the split that most reduces impurity, and recursively repeats on each child until a stopping rule is hit; each leaf stores a prediction (the majority class or class proportions, or the mean target for regression).
+
+\textbf{Structure}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Root node:} the first split, chosen over the whole training set.
+\item
+  \textbf{Internal nodes:} a test such as "income \textgreater{} 50k?".
+\item
+  \textbf{Leaves:} the final prediction for every sample that reaches them.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{                income \textgreater{} 50k?}
+\NormalTok{               /            \textbackslash{}}
+\NormalTok{            yes              no}
+\NormalTok{         age \textgreater{} 30?         reject}
+\NormalTok{        /        \textbackslash{}}
+\NormalTok{   approve      review}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Training (CART, the scikit-learn algorithm)}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  For every feature and every candidate threshold, compute the impurity of the two child nodes.
+\item
+  Pick the split with the largest weighted impurity decrease: Gini or entropy for classification (see 9.38), variance (MSE) reduction for regression.
+\item
+  Recurse on each child.
+\item
+  Stop at \texttt{max\_depth}, \texttt{min\_samples\_leaf}, \texttt{min\_\allowbreak{}impurity\_\allowbreak{}decrease}, or when a node is pure; optionally post-prune (see 9.37).
+\end{enumerate}
+
+The greedy search is not globally optimal; finding the optimal tree is NP-hard.
+
+\textbf{Advantages}
+
+\begin{itemize}
+\tightlist
+\item
+  Readable rules that can be shown to business users or regulators when the tree is shallow.
+\item
+  Handles numeric and categorical features, non-linear effects and interactions without feature engineering.
+\item
+  No scaling needed; invariant to monotonic transforms of features (see 9.45).
+\item
+  Fast to predict; works for classification and regression.
+\item
+  Building block for random forests and gradient boosting, which fix most of its weaknesses.
+\end{itemize}
+
+\textbf{Disadvantages}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{High variance:} a small change in the data can produce a very different tree.
+\item
+  \textbf{Overfits} when grown deep; a fully grown tree memorises the training set.
+\item
+  \textbf{Axis-aligned splits:} a diagonal boundary such as \(x_1 \gt x_2\) needs a staircase of many splits.
+\item
+  \textbf{Cannot extrapolate:} predictions are piecewise constant, bounded by the training targets.
+\item
+  \textbf{Biased impurity-based importance} towards high-cardinality features.
+\item
+  Probability estimates are coarse (a leaf with 3 samples gives 0, 0.33, 0.67 or 1).
+\end{itemize}
+
+\textbf{What interviewers look for:} that you know a single tree is rarely the final model, why ensembles help (variance reduction in random forests, bias reduction in boosting), and when a single tree is still the right choice (see 9.34).
+
+\section{Explain how Decision Trees make splits and handle categorical features.}\label{q:9.4}
+
+\textbf{How Decision Trees Make Splits}
+
+\begin{itemize}
+\tightlist
+\item
+  At each node, algorithm evaluates all possible splits across all features
+\item
+  Selects split that maximizes \textbf{information gain} (or minimizes impurity) between parent and child nodes
+\item
+  \textbf{Impurity measures}:
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \textbf{Gini Impurity}: \(\text{Gini} = 1 - \sum_i p_i^2\) --- lower is purer
+  \item
+    \textbf{Entropy}: \(-\sum_i p_i \log_2(p_i)\), used with \(\text{Information Gain} = \text{Entropy}(\text{parent}) - \text{weighted Entropy}(\text{children})\)
+  \item
+    \textbf{Variance Reduction}: used for regression trees
+  \end{itemize}
+\item
+  Process repeats recursively for each child node (greedy, top-down approach)
+\end{itemize}
+
+\textbf{Handling Categorical Features}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Binary/low-cardinality categories}: Split into subsets, e.g., \{A\} vs \{B, C\}
+\item
+  \textbf{One-hot encoding}: Convert category into multiple binary features before splitting
+\item
+  \textbf{Ordinal encoding}: If categories have natural order, map to integers
+\item
+  \textbf{High-cardinality categories}:
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Some libraries (e.g., LightGBM, CatBoost) handle natively via optimal category grouping
+  \item
+    Target/mean encoding sometimes used to convert categories to numeric based on target statistic
+  \end{itemize}
+\item
+  Tree evaluates each possible category split/grouping and picks the one minimizing impurity
+\end{itemize}
+
+\section{How does the random forest algorithm work, and how does it improve on a single decision tree?}\label{q:9.5}
+
+A random forest trains many deep decision trees on bootstrap samples of the data, with a random subset of features considered at each split, and averages their predictions (majority vote or averaged probabilities for classification, mean for regression). Averaging many low-bias, high-variance and weakly correlated trees cuts variance sharply while keeping bias roughly the same.
+
+\textbf{Algorithm}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  For \(b = 1 \ldots B\): draw a bootstrap sample of \(n\) rows with replacement (about 63 percent unique rows).
+\item
+  Grow a deep tree on it; at every split consider only \texttt{max\_features} randomly chosen features (by default \(\sqrt{p}\) for classification in scikit-learn, all features for regression).
+\item
+  Predict by averaging the \(B\) trees.
+\end{enumerate}
+
+\textbf{Why it reduces variance}
+
+For \(B\) trees each with variance \(\sigma^2\) and pairwise correlation \(\rho\), the variance of the average is
+
+\[
+\mathrm{Var}(\bar f) = \rho \sigma^2 + \frac{1 - \rho}{B}\sigma^2
+\]
+
+\begin{itemize}
+\tightlist
+\item
+  More trees shrink the second term, so adding trees never causes overfitting in the usual sense; it just stops helping.
+\item
+  The first term only falls if the trees are \textbf{decorrelated}, which is why feature subsampling matters. Bagging alone (all features) gives trees that all split on the same strong feature first.
+\end{itemize}
+
+\textbf{Key hyperparameters}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3514}}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.6486}}@{}}
+\toprule\noalign{}
+Parameter & Effect \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{n\_estimators} & More is better until the out-of-bag error flattens (often 300 to 1,000) \\
+\texttt{max\_features} & Main lever on tree correlation; lower means more diverse, more biased trees \\
+\texttt{min\_samples\_leaf}, \texttt{max\_depth} & Smooth leaves; helps with noisy targets and calibration \\
+\texttt{class\_weight} & Imbalanced classes \\
+\end{longtable}
+}
+
+\textbf{Strengths:} strong default with little tuning, robust to noise and outliers, parallel training, a free validation estimate from out-of-bag samples (see 9.33).
+
+\textbf{Weaknesses and pitfalls}
+
+\begin{itemize}
+\tightlist
+\item
+  Usually a few points behind tuned gradient boosting on tabular data (see 9.10).
+\item
+  Large models (hundreds of deep trees) mean memory and latency cost.
+\item
+  Cannot extrapolate beyond the training target range.
+\item
+  Impurity-based \texttt{feature\_\allowbreak{}importances\_} are biased towards continuous and high-cardinality features and are computed on training data; prefer permutation importance on a held-out set or SHAP (see 9.55).
+\item
+  Probabilities are pulled away from 0 and 1; calibrate if you need them.
+\end{itemize}
+
+\textbf{Variant:} Extra Trees also randomise the split thresholds, which decorrelates trees further and trains faster.
+
+\section{What are ensemble methods, which techniques can combine multiple models, and why do they work?}\label{q:9.6}
+
+An ensemble combines several models so that their individual errors partly cancel. It works when the members are individually reasonable and their errors are not perfectly correlated; the main families are bagging, boosting, stacking and voting or averaging.
+
+\textbf{Techniques}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1196}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.2085}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.2478}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1979}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.2262}}@{}}
+\toprule\noalign{}
+Technique & How models are trained & Combined by & Mainly reduces & Examples \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Bagging & Independently, in parallel, on bootstrap samples & Average or majority vote & Variance & Random forest, Extra Trees \\
+Boosting & Sequentially, each fixing the previous errors & Weighted sum & Bias (and variance with shrinkage) & AdaBoost, XGBoost, LightGBM, CatBoost \\
+Stacking & Different model types on the same data & A meta-model trained on their out-of-fold predictions & Both, by learning which model to trust where & Logistic regression on top of GBM, kNN and a neural net \\
+Voting or averaging & Independently & Hard vote, soft vote (average probabilities) or weighted average & Variance & Blends in competitions \\
+\end{longtable}
+}
+
+\textbf{Why ensembles work}
+
+\begin{itemize}
+\tightlist
+\item
+  For \(B\) models with errors of variance \(\sigma^2\) and correlation \(\rho\), the averaged error variance is \(\rho\sigma^2 + (1-\rho)\sigma^2/B\). Diversity (low \(\rho\)) is what makes the gain.
+\item
+  Boosting builds an additive model stage by stage, so it can represent functions no single shallow tree can.
+\item
+  Different algorithms make different mistakes: a GBM and a linear model fail on different inputs.
+\end{itemize}
+
+\textbf{Stacking done correctly}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Produce \textbf{out-of-fold} predictions for each base model with K-fold cross-validation; never fit the meta-model on in-sample predictions or it learns to trust the most overfitted model.
+\item
+  Train a simple meta-model (regularised logistic or linear regression) on those predictions.
+\item
+  Refit the base models on all training data for inference.
+\end{enumerate}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.ensemble }\ImportTok{import}\NormalTok{ StackingClassifier, RandomForestClassifier, HistGradientBoostingClassifier}
+\ImportTok{from}\NormalTok{ sklearn.linear\_model }\ImportTok{import}\NormalTok{ LogisticRegression}
+
+\NormalTok{stack }\OperatorTok{=}\NormalTok{ StackingClassifier(}
+\NormalTok{    estimators}\OperatorTok{=}\NormalTok{[(}\StringTok{"rf"}\NormalTok{, RandomForestClassifier(n\_estimators}\OperatorTok{=}\DecValTok{500}\NormalTok{)),}
+\NormalTok{                (}\StringTok{"gbm"}\NormalTok{, HistGradientBoostingClassifier())],}
+\NormalTok{    final\_estimator}\OperatorTok{=}\NormalTok{LogisticRegression(), cv}\OperatorTok{=}\DecValTok{5}\NormalTok{, stack\_method}\OperatorTok{=}\StringTok{"predict\_proba"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Production trade-offs}
+
+\begin{itemize}
+\tightlist
+\item
+  Each member adds training cost, inference latency, monitoring and retraining work. A 0.2 percent AUC gain from a five-model stack is often not worth it outside competitions.
+\item
+  Soft voting needs comparable, calibrated probabilities.
+\item
+  Ensembles are harder to explain; SHAP still works but per model.
+\end{itemize}
+
+\textbf{Rule of thumb:} a single well-tuned gradient boosting model is the usual production choice on tabular data; bag it with a few seeds if you need stability, and only stack when the measured gain pays for the complexity.
+
+\section{What is the difference between bagging and boosting?}\label{q:9.7}
+
+Both combine many base learners, but bagging trains them independently on resampled data and averages them to cut \textbf{variance}, while boosting trains them sequentially, each one focused on what the current ensemble gets wrong, to cut \textbf{bias}.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1800}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3441}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4759}}@{}}
+\toprule\noalign{}
+& Bagging (bootstrap aggregating) & Boosting \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Training & \textbf{Parallel}, independent models & \textbf{Sequential}, each model depends on the previous ones \\
+Data & Each model sees a bootstrap sample (with replacement) & All data, but \textbf{reweighted} (AdaBoost) or fitted to \textbf{residuals or gradients} (gradient boosting) \\
+Goal & Reduce variance & Reduce bias (and variance via shrinkage and subsampling) \\
+Base learners & Strong, low-bias, high-variance models (deep trees) & Weak learners (shallow trees or stumps) \\
+Combination & Simple average or majority vote & Weighted sum of learners \\
+Overfitting & Robust; more trees rarely hurt & Can overfit with too many rounds; needs learning rate, early stopping, regularisation \\
+Noise and outliers & Robust & Sensitive, because it keeps focusing on hard and possibly mislabelled points \\
+Speed & Easily parallelised across models (see 9.44) & Sequential across rounds; parallel within a tree in XGBoost and LightGBM \\
+Examples & Random forest, Extra Trees, bagged models & AdaBoost, GBM, XGBoost, LightGBM, CatBoost \\
+\end{longtable}
+}
+
+\textbf{When to use which}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Bagging or random forest:} strong low-tuning baseline, noisy labels, when you want stability and out-of-bag error estimates.
+\item
+  \textbf{Boosting:} usually the best accuracy on tabular data when tuned carefully (learning rate, depth, number of rounds with early stopping, subsampling).
+\end{itemize}
+
+\textbf{One-liner:} bagging is many independent experts voting so their noise cancels; boosting is a team where each new member fixes the previous members\textquotesingle{} mistakes.
+
+\section{What is gradient boosting, and how does XGBoost work?}\label{q:9.8}
+
+Gradient boosting builds an additive model of shallow trees one at a time, where each new tree is fitted to the \textbf{negative gradient of the loss} with respect to the current predictions. For squared error that gradient is just the residual, so each tree literally predicts "what the model still gets wrong"; for other losses (log loss, quantile, ranking) it is the generalised residual.
+
+\textbf{The algorithm}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Start with a constant prediction \(F_0\) (the mean, or the log-odds of the base rate).
+\item
+  For \(m = 1 \ldots M\): compute pseudo-residuals \(r_i = -\partial L(y_i, F(x_i)) / \partial F(x_i)\).
+\item
+  Fit a small regression tree \(h_m\) to the \(r_i\).
+\item
+  Update \(F_m(x) = F_{m-1}(x) + \eta \thinspace h_m(x)\), with learning rate \(\eta\) (shrinkage, typically 0.01 to 0.1).
+\item
+  Stop when validation loss stops improving (early stopping).
+\end{enumerate}
+
+This is gradient descent in function space: each tree is a step in the direction that most reduces the loss.
+
+\textbf{What XGBoost adds}
+
+\textbf{Second-order objective.} XGBoost uses both the gradient \(g_i\) and the Hessian \(h_i\) of the loss (a Newton step) and adds a penalty on tree complexity:
+
+\[
+\text{Obj} = \sum_i \left[g_i f(x_i) + \tfrac{1}{2} h_i f(x_i)^2\right] + \gamma T + \tfrac{1}{2}\lambda \sum_j w_j^2
+\]
+
+Here \(T\) is the number of leaves and \(w_j\) the leaf weights. This gives a closed-form optimal leaf weight \(w_j = -G_j / (H_j + \lambda)\), where \(G_j\) and \(H_j\) sum the gradients and Hessians in leaf \(j\), and an exact gain formula for scoring each split.
+
+\textbf{Other additions}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Regularisation:} L2 (\texttt{lambda}) and L1 (\texttt{alpha}) on leaf weights, and \texttt{gamma} as the minimum gain to keep a split; splits with gain below \texttt{gamma} are pruned after growing to \texttt{max\_depth}.
+\item
+  \textbf{Sparsity-aware splits:} missing values are sent down a learned default direction at each split.
+\item
+  \textbf{Speed:} column blocks, parallel split finding within a tree, the \texttt{hist} method (binned features), GPU training, out-of-core data.
+\item
+  \textbf{Row and column subsampling} (stochastic gradient boosting) for variance reduction.
+\end{itemize}
+
+\textbf{Why it is the tabular default:} it handles mixed features, missing values, non-linearities and interactions with little preprocessing, and with early stopping it is hard to beat (see 13.90). The differences between XGBoost, LightGBM and CatBoost are covered in 9.54.
+
+\textbf{Pitfalls:} overfits with deep trees and a high learning rate; needs a proper validation set for early stopping (time-based for temporal data); cannot extrapolate beyond the training range; raw probabilities may need calibration.
+
+\section{What are the key hyperparameters for XGBoost, and how do you tune them?}\label{q:9.9}
+
+Group them by what they control:
+
+\textbf{Boosting process}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{n\_estimators} (number of rounds) and \texttt{learning\_rate} / \texttt{eta} (0.01 to 0.3). They trade off: a lower learning rate needs more trees but generalises better. Use \textbf{early stopping} (\texttt{early\_\allowbreak{}stopping\_\allowbreak{}rounds}) on a validation set instead of fixing the tree count.
+\end{itemize}
+
+\textbf{Tree complexity (the main overfitting controls)}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{max\_depth} (typically 3 to 10): depth of each tree, i.e. the order of interactions.
+\item
+  \texttt{min\_child\_weight}: minimum sum of instance weights (Hessian) in a leaf. Higher is more conservative.
+\item
+  \texttt{gamma} / \texttt{min\_split\_loss}: minimum loss reduction needed to keep a split.
+\item
+  \texttt{max\_leaves}, \texttt{grow\_policy} (\texttt{depthwise} or \texttt{lossguide}, the latter is LightGBM-style leaf-wise growth).
+\end{itemize}
+
+\textbf{Randomness (variance reduction)}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{subsample} (row sampling per tree, 0.5 to 1.0).
+\item
+  \texttt{colsample\_bytree}, \texttt{colsample\_bylevel}, \texttt{colsample\_bynode} (feature sampling).
+\end{itemize}
+
+\textbf{Regularisation}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{reg\_lambda} (L2 on leaf weights, default 1) and \texttt{reg\_alpha} (L1 on leaf weights).
+\end{itemize}
+
+\textbf{Problem-specific}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{objective} (e.g. \texttt{binary:logistic}, \texttt{reg:squarederror}, \texttt{rank:ndcg}) and \texttt{eval\_metric}.
+\item
+  \texttt{scale\_pos\_weight} for class imbalance (roughly negatives divided by positives); note it distorts probabilities, so recalibrate if you need them.
+\item
+  \texttt{max\_delta\_step}: helps logistic objectives with extreme imbalance.
+\item
+  \texttt{monotone\_\allowbreak{}constraints}, \texttt{interaction\_\allowbreak{}constraints} for domain knowledge or regulation.
+\end{itemize}
+
+\textbf{System}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{tree\_method="hist"} (fast, and \texttt{device="cuda"} for GPU), \texttt{max\_bin}, \texttt{n\_jobs}.
+\end{itemize}
+
+\textbf{Tuning recipe}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Fix a moderately high learning rate (0.1) with early stopping.
+\item
+  Tune \texttt{max\_depth} and \texttt{min\_child\_weight}, then \texttt{gamma}.
+\item
+  Tune \texttt{subsample} and the \texttt{colsample} parameters, then the regularisation.
+\item
+  Lower the learning rate (e.g. 0.02) and let early stopping raise the number of rounds.
+\end{enumerate}
+
+Use Optuna or another Bayesian search with cross-validation (see 11.5), and keep the validation split faithful to production (time-based for temporal data), or the tuned settings will not transfer.
+
+\section{How does gradient boosting differ from random forest, and what are its advantages?}\label{q:9.10}
+
+Both are ensembles of decision trees, but a random forest averages many \textbf{deep, independent} trees to reduce variance, while gradient boosting adds many \textbf{shallow, sequential} trees, each correcting the current ensemble, to reduce bias.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2552}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2663}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4785}}@{}}
+\toprule\noalign{}
+Aspect & Random forest & Gradient boosting \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Tree building & Parallel, independent & Sequential, each fits the gradient of the loss \\
+Trees & Deep, low bias, high variance & Shallow (depth 3 to 8), high bias individually \\
+Main effect & Reduces variance & Reduces bias \\
+Loss function & Implicit (impurity) & Explicit and pluggable: log loss, quantile, Poisson, Tweedie, ranking, custom \\
+Accuracy on tabular data & Very good & Usually best when tuned \\
+Tuning & Easy, robust defaults & Sensitive: learning rate, depth, rounds, regularisation \\
+Overfitting with more trees & Effectively no & Yes, needs early stopping \\
+Noisy labels & Robust & More sensitive \\
+Training & Embarrassingly parallel & Sequential across rounds (parallel within a tree) \\
+Validation estimate & Free out-of-bag error & Needs a validation set \\
+\end{longtable}
+}
+
+\textbf{Advantages of gradient boosting}
+
+\begin{itemize}
+\tightlist
+\item
+  Directly optimises the loss you care about, including ranking and custom business losses.
+\item
+  Typically a few points better than random forest on structured data.
+\item
+  Supports monotonic and interaction constraints, native missing values and categorical handling (LightGBM, CatBoost).
+\item
+  Smaller models at equal accuracy (hundreds of shallow trees rather than hundreds of deep ones), so often faster inference.
+\end{itemize}
+
+\textbf{When random forest is the better pick}
+
+\begin{itemize}
+\tightlist
+\item
+  You need a strong model with almost no tuning or no clean validation set.
+\item
+  Labels are very noisy.
+\item
+  You want a quick baseline or a stable feature-screening model.
+\end{itemize}
+
+\textbf{In practice:} start with a random forest or default LightGBM as a baseline, then tune a gradient boosting model with early stopping; the gap tells you how much tuning is worth.
+
+\section{How does logistic regression work, how does it differ from linear regression, and can it handle more than two classes?}\label{q:9.11}
+
+Logistic regression models the probability of the positive class by passing a linear score through the sigmoid: \(z = w^\top x + b\) and \(p = \sigma(z) = 1/(1 + e^{-z})\). It is trained by maximum likelihood (minimising log loss), and a threshold on \(p\) turns it into a classifier.
+
+\textbf{How it works}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Linear score \(z\), which is the \textbf{log-odds}: \(\log \frac{p}{1-p} = w^\top x + b\).
+\item
+  Sigmoid squashes it into \((0, 1)\).
+\item
+  Loss is binary cross-entropy, \(-[y \log p + (1-y)\log(1-p)]\), which is convex, so gradient methods (L-BFGS, SGD) find the global optimum.
+\item
+  Decision: predict 1 if \(p \gt t\), where \(t\) is 0.5 by default but should be set from business costs (see 12.21).
+\item
+  The decision boundary \(w^\top x + b = 0\) is linear in the features.
+\end{enumerate}
+
+\textbf{Compared with linear regression}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2502}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3356}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4141}}@{}}
+\toprule\noalign{}
+Aspect & Linear regression & Logistic regression \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Target & Continuous & Binary (or categorical) \\
+Output & Any real number & Probability between 0 and 1 \\
+Model & \(y = w^\top x + b\) & \(\log\frac{p}{1-p} = w^\top x + b\) \\
+Loss & Squared error (least squares) & Log loss (maximum likelihood) \\
+Coefficient meaning & Change in \(y\) per unit of \(x\) & Change in log-odds; \(e^{w_j}\) is an odds ratio \\
+GLM view & Gaussian outcome, identity link & Bernoulli outcome, logit link \\
+\end{longtable}
+}
+
+Using linear regression for a 0/1 target gives predictions outside \([0, 1]\) and is pulled by extreme points, which is why the logit link is used.
+
+\textbf{More than two classes}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Multinomial (softmax) regression:} one weight vector per class, \(p_k = e^{z_k} / \sum_j e^{z_j}\), trained with categorical cross-entropy. This is scikit-learn\textquotesingle s default for multiclass.
+\item
+  \textbf{One-vs-rest:} \(K\) binary models, pick the highest score (see 9.49).
+\item
+  \textbf{Ordinal logistic regression} when classes are ordered (ratings, severity).
+\end{itemize}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\tightlist
+\item
+  Regularise (L2 by default, L1 for sparsity) and scale features so the penalty is fair.
+\item
+  Perfect separation makes unregularised weights diverge.
+\item
+  Add interactions or splines for non-linear effects, or move to trees.
+\item
+  It gives reasonably calibrated probabilities, which is why it remains the default for credit scoring and as a calibration layer (see 9.35).
+\end{itemize}
+
+\section{Explain R-squared and adjusted R-squared.}\label{q:9.12}
+
+\textbf{R-squared vs Adjusted R-squared}
+
+\textbf{R-squared (\(R^2\))}
+
+\begin{itemize}
+\tightlist
+\item
+  Measures the proportion of variance in the dependent variable explained by the model
+\item
+  Formula: \(R^2 = 1 - \frac{SS_{\text{residual}}}{SS_{\text{total}}}\)
+\item
+  Range: 0 to 1 (higher = better fit)
+\item
+  \textbf{Problem}: Always increases (or stays same) when adding more features, even irrelevant ones
+\end{itemize}
+
+\textbf{Adjusted R-squared}
+
+\begin{itemize}
+\tightlist
+\item
+  Modifies \(R^2\) to penalize adding unnecessary/irrelevant features
+\item
+  Formula: \(\text{Adj } R^2 = 1 - \frac{(1 - R^2)(n - 1)}{n - k - 1}\)
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \(n\) = number of observations, \(k\) = number of predictors
+  \end{itemize}
+\item
+  Increases only if new feature improves model more than expected by chance
+\item
+  Better for comparing models with different numbers of features
+\end{itemize}
+
+\section{What is multicollinearity, how do you detect it, and how do you handle it in a regression model?}\label{q:9.13}
+
+Multicollinearity means two or more predictors are highly correlated, so the model cannot separate their individual effects. Predictions can still be fine, but coefficients become unstable (large standard errors, signs that flip between samples) and their interpretation breaks down.
+
+\textbf{Why it hurts:} with collinear columns \(X^\top X\) is near-singular, so small changes in the data produce large swings in \(\hat\beta = (X^\top X)^{-1} X^\top y\).
+
+\textbf{How to detect it}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Correlation matrix or heatmap:} pairwise correlations above about 0.8. Misses relationships involving three or more variables.
+\item
+  \textbf{Variance inflation factor:} \(\text{VIF}_j = 1/(1 - R_j^2)\), where \(R_j^2\) comes from regressing feature \(j\) on all others. VIF above 5 is a warning, above 10 is serious. Tolerance is \(1/\text{VIF}\).
+\item
+  \textbf{Condition number} of the (scaled) design matrix: above about 30 indicates a problem; small eigenvalues show which combination is degenerate.
+\item
+  \textbf{Symptoms:} coefficients with implausible signs, large standard errors while the overall F-test is significant, big coefficient changes when one feature is added or removed.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ pandas }\ImportTok{as}\NormalTok{ pd}
+\ImportTok{from}\NormalTok{ statsmodels.stats.outliers\_influence }\ImportTok{import}\NormalTok{ variance\_inflation\_factor}
+\ImportTok{from}\NormalTok{ statsmodels.tools }\ImportTok{import}\NormalTok{ add\_constant}
+
+\NormalTok{Xc }\OperatorTok{=}\NormalTok{ add\_constant(X)}
+\NormalTok{vif }\OperatorTok{=}\NormalTok{ pd.Series([variance\_inflation\_factor(Xc.values, i) }\ControlFlowTok{for}\NormalTok{ i }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(Xc.shape[}\DecValTok{1}\NormalTok{])], index}\OperatorTok{=}\NormalTok{Xc.columns)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{How to handle it}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3629}}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.6371}}@{}}
+\toprule\noalign{}
+Method & When \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Drop one of the correlated features & Redundant measures of the same thing \\
+Combine them (ratio, average, index) & They represent one concept \\
+Ridge (L2) regularisation & You care about prediction and stable coefficients; spreads weight across correlated features \\
+Lasso or elastic net & You want sparsity; lasso picks one arbitrarily, elastic net keeps groups \\
+PCA or PLS & Many correlated features; costs interpretability \\
+Centre variables & Collinearity created by polynomial or interaction terms \\
+More data & Reduces standard errors, not the correlation itself \\
+\end{longtable}
+}
+
+\textbf{When it does not matter:} if you only need predictions and the correlation structure is stable in production, multicollinearity is largely harmless; tree ensembles are unaffected for accuracy, though their importance scores split between correlated features. It matters when you interpret coefficients, make causal claims or the correlation might change. See 10.36 for the feature-engineering view.
+
+\section{Explain K-Means Clustering. How does it work? Limitations?}\label{q:9.14}
+
+\textbf{K-Means Clustering}
+
+\begin{itemize}
+\tightlist
+\item
+  Unsupervised algorithm that partitions data into K clusters based on feature similarity
+\end{itemize}
+
+\textbf{How it works}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Choose K (number of clusters), initialize K centroids (randomly or via K-Means++)
+\item
+  \textbf{Assignment step}: Assign each point to nearest centroid (Euclidean distance)
+\item
+  \textbf{Update step}: Recompute centroids as mean of points in each cluster
+\item
+  Repeat steps 2--3 until centroids stabilize (convergence) or max iterations reached
+\item
+  Objective: minimize within-cluster sum of squares (WCSS/inertia)
+\end{enumerate}
+
+\textbf{Choosing K}
+
+\begin{itemize}
+\tightlist
+\item
+  Elbow method (plot WCSS vs K, find "elbow")
+\item
+  Silhouette score
+\end{itemize}
+
+\textbf{Limitations}
+
+\begin{itemize}
+\tightlist
+\item
+  Must specify K in advance
+\item
+  Sensitive to initial centroid placement (can converge to local optima) --- mitigated by K-Means++
+\item
+  Assumes spherical, equally-sized clusters --- struggles with irregular shapes
+\item
+  Sensitive to outliers (mean-based)
+\item
+  Requires feature scaling
+\item
+  Struggles with clusters of varying density/size
+\item
+  Only works well with numeric data
+\end{itemize}
+
+\section{How do support vector machines work, and what are support vectors?}\label{q:9.15}
+
+A support vector machine finds the hyperplane that separates the classes with the \textbf{largest margin}, the widest gap between the boundary and the nearest points of each class. Those nearest points are the \textbf{support vectors}: they alone define the boundary, and every other training point could be removed without changing the model.
+
+\textbf{Hard margin:} for labels \(y_i \in \lbrace -1, 1\rbrace\), solve
+
+\[
+\min_{w,b} \tfrac{1}{2}\lVert w\rVert^2 \quad \text{subject to} \quad y_i (w^\top x_i + b) \ge 1
+\]
+
+The margin width is \(2/\lVert w\rVert\), so minimising \(\lVert w\rVert\) maximises it.
+
+\textbf{Soft margin (real data overlaps):} add slack variables \(\xi_i\) and a penalty \(C\):
+
+\[
+\min_{w,b,\xi} \tfrac{1}{2}\lVert w\rVert^2 + C\sum_i \xi_i \quad \text{subject to} \quad y_i (w^\top x_i + b) \ge 1 - \xi_i\quad \xi_i \ge 0
+\]
+
+Equivalently, minimise hinge loss \(\max(0, 1 - y_i f(x_i))\) plus L2 regularisation. Small \(C\) means a wide margin that tolerates errors (more regularisation); large \(C\) means a narrow margin that fits training data closely.
+
+\textbf{Support vectors in detail}
+
+\begin{itemize}
+\tightlist
+\item
+  Points on the margin or inside it (and misclassified points) have non-zero dual coefficients \(\alpha_i\); all others have \(\alpha_i = 0\).
+\item
+  The decision function is \(f(x) = \sum_i \alpha_i y_i K(x_i, x) + b\) over support vectors only, so prediction cost scales with their number.
+\item
+  Many support vectors relative to \(n\) suggests heavy class overlap or too small a \(C\) or \(\gamma\).
+\end{itemize}
+
+\textbf{Non-linear boundaries:} the dual depends on data only through dot products, so a kernel can replace them (see 9.28 for kernels and the kernel trick).
+
+\textbf{Strengths:} effective in high dimensions (text), robust margin-based generalisation, convex optimisation with a unique solution, memory-light at inference when support vectors are few.
+
+\textbf{Weaknesses:} kernel SVMs scale roughly \(O(n^2)\) to \(O(n^3)\), so they are impractical beyond about \(10^5\) rows; need feature scaling (see 9.48); outputs are scores, not probabilities (Platt scaling is needed); sensitive to \(C\) and \(\gamma\) (see 9.46). On large tabular data gradient boosting usually wins (see 9.23).
+
+\textbf{Variants:} SVR (epsilon-insensitive regression), one-class SVM (novelty detection), \texttt{LinearSVC} and SGD with hinge loss for large sparse data.
+
+\section{What is the decision boundary in classifiers?}\label{q:9.16}
+
+\begin{itemize}
+\tightlist
+\item
+  The surface/line that separates different predicted classes in feature space
+\item
+  Points on one side classified as one class, other side as another class
+\item
+  \textbf{Linear boundary}: straight line/hyperplane (e.g., Logistic Regression, Linear SVM)
+\item
+  \textbf{Non-linear boundary}: curved/complex surface (e.g., Kernel SVM, Decision Trees, Neural Networks)
+\item
+  Determined by model parameters learned during training
+\item
+  Simpler boundaries → more generalizable but may underfit; complex boundaries → fit training data closely but may overfit
+\end{itemize}
+
+\section{How does Naive Bayes work, why is it called naive, and what is Bayes\textquotesingle{} theorem in this context?}\label{q:9.17}
+
+Naive Bayes is a probabilistic classifier that applies Bayes\textquotesingle{} theorem and assumes the features are \textbf{conditionally independent given the class}. That assumption is "naive" because it is almost never true (words in an email are correlated), yet the classifier often ranks classes well anyway.
+
+\textbf{Bayes\textquotesingle{} theorem}
+
+\[
+P(C \mid X) = \frac{P(X \mid C)\thinspace P(C)}{P(X)}
+\]
+
+\begin{itemize}
+\tightlist
+\item
+  \(P(C)\): prior, the class frequency before seeing features.
+\item
+  \(P(X \mid C)\): likelihood of the features given the class.
+\item
+  \(P(X)\): evidence, the same for every class, so it can be ignored when picking the argmax.
+\item
+  \(P(C \mid X)\): posterior.
+\end{itemize}
+
+\textbf{The naive step:} with features \(x_1 \ldots x_d\),
+
+\[
+P(C \mid x_1, \ldots, x_d) \propto P(C)\prod_{j=1}^{d} P(x_j \mid C)
+\]
+
+so instead of estimating a joint distribution over all features (impossible with limited data) you estimate \(d\) one-dimensional distributions per class. In practice you sum log-probabilities to avoid numerical underflow.
+
+\textbf{Variants}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2046}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4371}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3583}}@{}}
+\toprule\noalign{}
+Variant & Feature model & Typical use \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Multinomial & Counts (word frequencies) & Text classification, spam \\
+Bernoulli & Binary presence or absence & Short texts, binary features \\
+Gaussian & Continuous, normal per class & Simple numeric baselines \\
+Complement & Multinomial variant for imbalanced text & Imbalanced document classes \\
+Categorical & Discrete categories & Categorical tabular features \\
+\end{longtable}
+}
+
+\textbf{Laplace (additive) smoothing:} a word never seen with a class would give \(P = 0\) and wipe out the whole product. Adding \(\alpha\) (often 1) to every count fixes this.
+
+\textbf{Example:} an email contains "free" and "prize". With \(P(\text{spam}) = 0.3\), \(P(\text{free} \mid \text{spam}) = 0.4\), \(P(\text{prize} \mid \text{spam}) = 0.2\), and for ham \(0.7\), \(0.05\), \(0.01\): spam scores \(0.3 \times 0.4 \times 0.2 = 0.024\), ham scores \(0.7 \times 0.05 \times 0.01 = 0.00035\), so it is classified as spam.
+
+\textbf{Strengths:} trains in one pass over the data, handles very high dimensions and small data, supports incremental updates (\texttt{partial\_fit}), a strong and cheap text baseline.
+
+\textbf{Weaknesses}
+
+\begin{itemize}
+\tightlist
+\item
+  Correlated features are double-counted, so probabilities are pushed towards 0 and 1 and are poorly calibrated; use them for ranking or calibrate them.
+\item
+  Cannot learn interactions between features.
+\item
+  Gaussian NB fails on skewed or multi-modal numeric features.
+\item
+  Usually beaten by logistic regression once there is enough data.
+\end{itemize}
+
+\section{What is Dimensionality Reduction?}\label{q:9.18}
+
+\textbf{Dimensionality Reduction}
+
+\begin{itemize}
+\tightlist
+\item
+  Technique to reduce number of input features while preserving important information/structure
+\item
+  Helps combat curse of dimensionality, reduces overfitting, speeds up training, aids visualization
+\end{itemize}
+
+\textbf{Main approaches}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Feature Selection}: Choose subset of original features (filter, wrapper, embedded methods)
+\item
+  \textbf{Feature Extraction}: Transform features into new, smaller set
+\end{itemize}
+
+\textbf{Common techniques}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{PCA (Principal Component Analysis)}: Linear technique, projects data onto directions of max variance
+\item
+  \textbf{t-SNE}: Non-linear, mainly for visualization, preserves local structure
+\item
+  \textbf{UMAP}: Non-linear, faster than t-SNE, preserves both local and global structure
+\item
+  \textbf{LDA (Linear Discriminant Analysis)}: Supervised, maximizes class separability
+\item
+  \textbf{Autoencoders}: Neural network-based, learns compressed representation
+\end{itemize}
+
+\textbf{Benefits}
+
+\begin{itemize}
+\tightlist
+\item
+  Reduces computation cost and storage
+\item
+  Removes noise/redundant features
+\item
+  Helps visualization (2D/3D)
+\item
+  Mitigates overfitting
+\end{itemize}
+
+\section{How does PCA work, and when would you use it?}\label{q:9.19}
+
+Principal component analysis finds orthogonal directions (principal components) along which the data varies most, and projects the data onto the first \(k\) of them. It turns many correlated features into a few uncorrelated ones while keeping as much variance as possible.
+
+\textbf{How it works}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Centre the data (and standardise if features are on different scales, otherwise large-unit features dominate).
+\item
+  Compute the covariance matrix \(\Sigma = \frac{1}{n-1}X^\top X\).
+\item
+  Find its eigenvectors (directions) and eigenvalues (variance along each direction).
+\item
+  Sort by eigenvalue and keep the top \(k\) eigenvectors \(W_k\).
+\item
+  Project: \(Z = X W_k\).
+\end{enumerate}
+
+In practice libraries compute the SVD \(X = U\Sigma V^\top\) directly, which is more numerically stable; the right singular vectors are the components and the squared singular values divided by \(n-1\) are the variances. Randomised SVD scales to large data.
+
+\textbf{Choosing k:} keep enough components to explain a target share of variance (say 90 to 95 percent), look for an elbow in the scree plot, or choose \(k\) by the downstream model\textquotesingle s cross-validated score.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.pipeline }\ImportTok{import}\NormalTok{ make\_pipeline}
+\ImportTok{from}\NormalTok{ sklearn.preprocessing }\ImportTok{import}\NormalTok{ StandardScaler}
+\ImportTok{from}\NormalTok{ sklearn.decomposition }\ImportTok{import}\NormalTok{ PCA}
+
+\NormalTok{pca }\OperatorTok{=}\NormalTok{ make\_pipeline(StandardScaler(), PCA(n\_components}\OperatorTok{=}\FloatTok{0.95}\NormalTok{))  }\CommentTok{\# keep 95 percent of variance}
+\NormalTok{Z }\OperatorTok{=}\NormalTok{ pca.fit\_transform(X\_train)}
+\BuiltInTok{print}\NormalTok{(pca[}\OperatorTok{{-}}\DecValTok{1}\NormalTok{].n\_components\_, pca[}\OperatorTok{{-}}\DecValTok{1}\NormalTok{].explained\_variance\_ratio\_.cumsum()[}\OperatorTok{{-}}\DecValTok{1}\NormalTok{])}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{When to use it}
+
+\begin{itemize}
+\tightlist
+\item
+  Many correlated numeric features (sensor channels, spectra, financial factors): compress and remove multicollinearity before a linear model.
+\item
+  Before distance-based methods (KNN, k-means) to reduce noise and the curse of dimensionality.
+\item
+  Visualisation in 2-D or 3-D, and as a first step before t-SNE or UMAP (see 9.43).
+\item
+  Denoising and compression, and anomaly detection via reconstruction error (see 9.40).
+\end{itemize}
+
+\textbf{Limitations and pitfalls}
+
+\begin{itemize}
+\tightlist
+\item
+  Linear only; curved structure needs kernel PCA, UMAP or autoencoders (see 9.39).
+\item
+  Maximum variance is not maximum predictive power: a low-variance direction can carry the signal. PCA is unsupervised; LDA or PLS use the target.
+\item
+  Components are mixtures of features and hard to explain to stakeholders.
+\item
+  Sensitive to scaling and outliers (robust PCA exists).
+\item
+  Fit on training data only and reuse the fitted transform at inference, or you leak information.
+\item
+  Rarely helps tree ensembles, which handle many features well.
+\end{itemize}
+
+\section{Explain Gradient Descent and its variants.}\label{q:9.20}
+
+\textbf{Gradient Descent}
+
+\begin{itemize}
+\tightlist
+\item
+  Optimization algorithm that iteratively adjusts model parameters to minimize a loss function
+\item
+  Computes gradient (partial derivatives) of loss w.r.t. parameters, updates in opposite direction of gradient
+\item
+  Update rule: \(\theta = \theta - \alpha \nabla J(\theta)\), where \(\alpha\) = learning rate
+\end{itemize}
+
+\textbf{Variants}
+
+\textbf{Batch Gradient Descent}
+
+\begin{itemize}
+\tightlist
+\item
+  Uses entire training dataset to compute gradient per update
+\item
+  Stable convergence but slow, memory-intensive for large datasets
+\end{itemize}
+
+\textbf{Stochastic Gradient Descent (SGD)}
+
+\begin{itemize}
+\tightlist
+\item
+  Uses one random sample per update
+\item
+  Fast, noisy updates --- can escape local minima but has high variance
+\end{itemize}
+
+\textbf{Mini-Batch Gradient Descent}
+
+\begin{itemize}
+\tightlist
+\item
+  Uses small batch (e.g., 32, 64, 128 samples) per update
+\item
+  Balance between stability (batch) and speed (SGD) --- most commonly used
+\end{itemize}
+
+\textbf{Advanced optimizers (build on GD)}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Momentum}: adds fraction of previous update to accelerate convergence, dampens oscillations
+\item
+  \textbf{RMSProp}: adapts learning rate per parameter using moving average of squared gradients
+\item
+  \textbf{Adam}: combines Momentum + RMSProp --- adaptive learning rates, most widely used in deep learning
+\end{itemize}
+
+\section{What is the ROC curve and AUC, and how are they interpreted?}\label{q:9.21}
+
+The ROC curve plots the \textbf{true positive rate} against the \textbf{false positive rate} as the classification threshold moves from 1 to 0; AUC is the area under it, a single threshold-free number for how well the model ranks positives above negatives.
+
+\begin{itemize}
+\tightlist
+\item
+  \(\text{TPR} = \text{TP}/(\text{TP} + \text{FN})\), also called recall or sensitivity.
+\item
+  \(\text{FPR} = \text{FP}/(\text{FP} + \text{TN})\), which equals 1 minus specificity (specificity is \(\text{TN}/(\text{TN} + \text{FP})\)).
+\end{itemize}
+
+\textbf{Interpretation}
+
+\begin{itemize}
+\tightlist
+\item
+  AUC equals the probability that a randomly chosen positive gets a higher score than a randomly chosen negative.
+\item
+  0.5 is random ranking, 1.0 is perfect, below 0.5 means the scores are inverted.
+\item
+  It is threshold-independent and insensitive to monotonic rescaling of scores, so it says nothing about calibration.
+\end{itemize}
+
+\textbf{Limitations}
+
+\begin{itemize}
+\tightlist
+\item
+  With heavy class imbalance, a large number of true negatives keeps FPR small, so ROC-AUC can look excellent while precision is poor. Use PR-AUC when the positive class is rare and false positives are costly (see 12.26).
+\item
+  It averages over thresholds you would never use; for an operating point, report precision and recall at that threshold.
+\end{itemize}
+
+See 12.9 and 12.26 for the full treatment of ROC-AUC and its limitations.
+
+\section{What assumptions does linear regression make, and what happens when they are violated?}\label{q:9.22}
+
+Ordinary least squares needs very few assumptions to produce a best-fit line, but its \textbf{coefficient estimates, standard errors and p-values} are only trustworthy if the following hold. Knowing the consequence of each violation, and the fix, is what interviewers look for.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1250}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1974}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.2484}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.2071}}>{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.2221}}@{}}
+\toprule\noalign{}
+Assumption & What it means & If violated & Diagnose & Fix \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Linearity & \(E[y \mid x]\) is linear in the parameters & Biased predictions and coefficients & Residuals versus fitted plot shows a curve & Transform features, add polynomial or spline terms, use trees \\
+Independence of errors & Residuals are not correlated with each other & Standard errors too small, false significance & Durbin-Watson, autocorrelation plot (time series), clustered data & Time-series models, clustered or HAC standard errors, mixed models \\
+Homoscedasticity & Constant error variance & Coefficients still unbiased but standard errors wrong & Funnel shape in residual plot, Breusch-Pagan test & Log-transform target, weighted least squares, robust (HC) standard errors \\
+Normality of errors & Residuals roughly normal & Matters for small-sample inference only; large samples rely on the central limit theorem & Q-Q plot & Transform target, bootstrap confidence intervals \\
+No perfect multicollinearity & No predictor is an exact linear combination of others & Coefficients undefined or unstable & VIF, condition number (see 9.13) & Drop or combine features, ridge \\
+Exogeneity & Errors uncorrelated with predictors (no omitted confounders) & Biased coefficients, wrong causal conclusions & Domain reasoning & Add confounders, instruments (see Chapter 32) \\
+\end{longtable}
+}
+
+Also check for \textbf{influential outliers} (Cook\textquotesingle s distance, leverage): a few points can tilt the whole line.
+
+\textbf{Residual definition:}
+
+\[
+e_i = y_i - \hat{y}_i
+\]
+
+\textbf{Practical view:} if the goal is prediction, violations mainly show up as worse validation error and you can switch models. If the goal is explanation or inference (pricing elasticity, effect of a policy), the assumptions are essential, and exogeneity is the one most often broken in business data.
+
+\section{Explain why the performance of XGBoost is better than that of SVM?}\label{q:9.23}
+
+\subsection*{Why XGBoost Can Outperform SVM}
+
+There is \textbf{no universal rule} that XGBoost is better than SVM; performance depends on the dataset and problem. However, XGBoost often performs better on \textbf{tabular data} because:
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2282}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3955}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3762}}@{}}
+\toprule\noalign{}
+Aspect & \textbf{XGBoost} & \textbf{SVM} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Data type} & Excellent for structured/tabular data & Effective for smaller, well-separated datasets \\
+\textbf{Nonlinearity} & Naturally captures complex nonlinear relationships & Requires appropriate kernel \\
+\textbf{Feature scaling} & Generally not required & Usually required \\
+\textbf{Large datasets} & Scales well & Can become computationally expensive \\
+\textbf{Missing values} & Handles them effectively & Usually requires preprocessing \\
+\textbf{Feature interactions} & Captures automatically & Depends on kernel \\
+\textbf{Training} & Highly optimized and parallelizable & Can be expensive for large datasets \\
+\end{longtable}
+}
+
+\section{What are the most widely used machine learning algorithms, and when is each the right default?}\label{q:9.24}
+
+A handful of algorithm families covers most real work. The useful answer is not a list but when each is the sensible first choice.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2397}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2366}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2965}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2272}}@{}}
+\toprule\noalign{}
+Algorithm & Typical use & Why choose it & Watch out for \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Linear and logistic regression & Baselines, scoring, pricing, inference & Fast, interpretable, calibrated probabilities, works on sparse text & Needs feature engineering for non-linearity \\
+Decision tree & Rules for humans, quick exploration & Readable if shallow & High variance \\
+Random forest & Robust tabular baseline & Little tuning, out-of-bag validation & Large models, cannot extrapolate \\
+Gradient boosting (XGBoost, LightGBM, CatBoost) & Most tabular prediction & Best accuracy on structured data & Needs tuning and early stopping \\
+KNN & Similarity search, small baselines, imputation & No training & Slow at scale, needs scaling \\
+SVM & Medium-size high-dimensional data, text & Strong margins & Does not scale to millions of rows \\
+Naive Bayes & Text baseline & Very fast, works on little data & Poor probabilities \\
+k-means, DBSCAN, GMM & Segmentation, clustering & Unsupervised structure & Choosing k, scaling \\
+PCA, UMAP & Compression, visualisation & Reduce noise and dimensions & Interpretability \\
+Neural networks & Images, text, audio, very large data & Learn representations & Data, compute and tuning cost \\
+\end{longtable}
+}
+
+\textbf{Typical progression for a new problem:} a simple baseline (majority class or linear model), then gradient boosting for tabular data or a pretrained neural network for unstructured data, and only then more complex options. See 8.47 for choosing an algorithm and 13.90 for trees versus deep learning on tabular data.
+
+\section{Which similarity measures are used in recommender systems?}\label{q:9.25}
+
+Neighbourhood-based and content-based recommenders need a way to say "these two users" or "these two items" are alike. The choice of measure depends on whether the data are ratings, binary interactions or dense embeddings.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2240}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2577}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2704}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2479}}@{}}
+\toprule\noalign{}
+Measure & Formula idea & Best for & Notes \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Cosine similarity & \(\frac{a \cdot b}{\lVert a\rVert \lVert b\rVert}\) & Sparse interaction vectors, TF-IDF, embeddings & Ignores magnitude; the default for embeddings \\
+Adjusted cosine or Pearson correlation & Cosine after subtracting each user\textquotesingle s mean rating & Explicit ratings & Removes "generous rater" bias \\
+Jaccard & \(\lvert A \cap B\rvert / \lvert A \cup B\rvert\) & Binary data (bought or not) & Simple, works on sets \\
+Dot product & \(a \cdot b\) & Learned embeddings (matrix factorisation, two-tower) & Rewards popular items with large norms \\
+Euclidean or Manhattan distance & Distance in feature space & Dense item features & Needs scaling; less common for sparse data \\
+\end{longtable}
+}
+
+\textbf{Practical issues}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Popularity bias:} raw co-occurrence makes best-sellers similar to everything; normalise (cosine, lift, or PMI) or penalise popular items.
+\item
+  \textbf{Sparsity:} two users with one shared item can look perfectly similar; apply significance weighting or shrinkage when overlap is small.
+\item
+  \textbf{Scale:} all-pairs similarity is \(O(n^2)\); compute item-item similarities offline in batch, or use approximate nearest neighbour search over embeddings.
+\end{itemize}
+
+Collaborative and content-based approaches that use these measures are described in 9.29; modern learned-embedding recommenders are covered in Chapter 32.
+
+\section{What is a Bayesian network, and what is it also called?}\label{q:9.26}
+
+A Bayesian network (also called a \textbf{Bayes network, Bayes net, belief network} or \textbf{Bayesian belief network}; when edges are given a causal reading, a \textbf{causal Bayesian network}) is a probabilistic graphical model that represents a set of variables and their conditional dependencies as a \textbf{directed acyclic graph (DAG)}.
+
+\textbf{Components}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Nodes:} random variables (disease, symptom, test result).
+\item
+  \textbf{Directed edges:} direct dependencies; a node is conditionally independent of its non-descendants given its parents.
+\item
+  \textbf{Conditional probability tables or distributions:} \(P(X_i \mid \text{parents}(X_i))\) for each node.
+\end{itemize}
+
+The joint distribution factorises as
+
+\[
+P(X_1, \ldots, X_n) = \prod_{i=1}^{n} P(X_i \mid \text{parents}(X_i))
+\]
+
+which needs far fewer parameters than the full joint table.
+
+\textbf{Example:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{   Rain      Sprinkler}
+\NormalTok{      \textbackslash{}        /}
+\NormalTok{       WetGrass}
+\end{Highlighting}
+\end{Shaded}
+
+Observing wet grass raises the probability of both rain and sprinkler; then learning it rained lowers the probability of the sprinkler ("explaining away"), even though rain and sprinkler are independent a priori.
+
+\textbf{What you do with it}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Inference:} compute posteriors given evidence, exactly (variable elimination, junction tree) or approximately (sampling, belief propagation) for large graphs.
+\item
+  \textbf{Parameter learning:} estimate the tables from data (maximum likelihood or Bayesian with priors).
+\item
+  \textbf{Structure learning:} search for the DAG from data (score-based or constraint-based); hard and data-hungry, so expert-defined structure is common.
+\end{itemize}
+
+\textbf{Uses:} medical diagnosis, fault diagnosis, risk modelling, decision support, and as the foundation for causal graphs (see 32.1 and 32.2).
+
+\textbf{Limitations:} structure learning is difficult, exact inference is NP-hard in general, and continuous variables need parametric assumptions or discretisation. Naive Bayes (see 9.17) is the simplest Bayesian network: a class node with every feature as an independent child.
+
+\section{What is clustering, and how do the main clustering algorithms compare?}\label{q:9.27}
+
+Clustering is unsupervised learning that groups points so that members of a cluster are more similar to each other than to points in other clusters. There are no labels, so the definition of "similar" (features, scaling, distance) and the choice of algorithm determine the result.
+
+\textbf{Families and algorithms}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1040}}>{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.2190}}>{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1818}}>{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1264}}>{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1648}}>{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.2041}}@{}}
+\toprule\noalign{}
+Family & Algorithm & Cluster shape & Need k? & Handles noise & Scales to \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Partitioning & k-means, mini-batch k-means & Convex, similar size & Yes & No (outliers pull centroids) & Millions \\
+Partitioning & k-medoids, k-prototypes & Convex; any distance, mixed types & Yes & Better & Thousands to millions \\
+Hierarchical & Agglomerative (Ward, average, single linkage) & Depends on linkage & Cut the dendrogram & No & About \(10^4\) to \(10^5\) (\(O(n^2)\) memory) \\
+Density-based & DBSCAN, HDBSCAN, OPTICS & Arbitrary & No & Yes, labels noise & Large with indexing \\
+Model-based & Gaussian mixture & Elliptical, soft assignments & Yes (BIC helps) & No & Medium \\
+Graph-based & Spectral clustering & Arbitrary, connectivity-based & Yes & No & Small to medium \\
+Grid-based & STING, CLIQUE & Dense grid cells & No & Yes & Large, low dimensions \\
+\end{longtable}
+}
+
+\textbf{Choosing in practice}
+
+\begin{itemize}
+\tightlist
+\item
+  Large data, roughly round clusters, need speed: \textbf{k-means} (see 9.14, 9.53).
+\item
+  Unknown number of clusters, irregular shapes, noise to discard: \textbf{HDBSCAN}.
+\item
+  Need probabilities or overlapping segments: \textbf{Gaussian mixtures} (see 9.52).
+\item
+  Need a hierarchy or a small data set to explore: \textbf{agglomerative} with a dendrogram.
+\item
+  Text or embeddings: normalise vectors and use cosine distance; reduce dimensions first (UMAP then HDBSCAN is a common pattern).
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\tightlist
+\item
+  Clustering always returns clusters, even on random data; check stability across seeds and bootstrap samples.
+\item
+  Scaling and feature choice matter more than the algorithm.
+\item
+  Evaluate with silhouette or Davies-Bouldin, but above all with whether segments are actionable and stable over time (see 12.16).
+\end{itemize}
+
+\textbf{Applications:} customer segmentation, document and topic grouping, image segmentation, anomaly detection (points far from any cluster), and cold-start grouping in recommenders.
+
+\section{What is a kernel SVM, what is the kernel trick, and which kernels are common?}\label{q:9.28}
+
+A kernel SVM is an SVM whose dot products are replaced by a \textbf{kernel function} \(K(x, x') = \langle \phi(x), \phi(x')\rangle\), which computes an inner product in a higher (possibly infinite) dimensional feature space without ever building \(\phi(x)\). A linear max-margin classifier in that space becomes a non-linear boundary in the original space. This substitution is the \textbf{kernel trick}.
+
+\textbf{Why it works:} the SVM dual problem and its decision function use the data only through dot products:
+
+\[
+f(x) = \mathrm{sign}\left(\sum_i \alpha_i y_i K(x_i, x) + b\right)
+\]
+
+so any valid kernel can be plugged in. A kernel is valid if it is symmetric and positive semi-definite (Mercer\textquotesingle s condition).
+
+\textbf{Example:} for \(x \in \mathbb{R}^2\), the kernel \(K(x,z) = (x \cdot z)^2\) equals the dot product of the explicit features \((x_1^2, \sqrt{2}\thinspace x_1 x_2, x_2^2)\). The RBF kernel corresponds to an infinite-dimensional feature space, which could never be computed explicitly.
+
+\textbf{Common kernels}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1830}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3833}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4338}}@{}}
+\toprule\noalign{}
+Kernel & Formula & When to use \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Linear & \(x^\top x'\) & High-dimensional sparse data (text), many features; fastest \\
+Polynomial & \((\gamma x^\top x' + r)^d\) & Feature interactions of degree \(d\); unstable for large \(d\) \\
+RBF (Gaussian) & \(\exp(-\gamma \lVert x-x'\rVert^2)\) & Default for non-linear problems; \(\gamma\) controls locality \\
+Sigmoid & \(\tanh(\gamma x^\top x' + r)\) & Neural-network-like; not always PSD, rarely best \\
+Others & Laplacian, chi-squared, string and graph kernels & Histograms, sequences, graphs \\
+\end{longtable}
+}
+
+\textbf{Trade-offs}
+
+\begin{itemize}
+\tightlist
+\item
+  Training needs the \(n \times n\) kernel matrix: \(O(n^2)\) memory and \(O(n^2)\) to \(O(n^3)\) time, so kernel SVMs are impractical past about \(10^5\) samples. At scale use a linear SVM, approximate the kernel with random Fourier features or Nystroem and a linear model, or switch to gradient boosting or neural networks.
+\item
+  \(C\) and \(\gamma\) interact and must be tuned together on a log grid, after scaling the features (see 9.46 and 9.48).
+\item
+  Kernels are not SVM-only: kernel PCA, kernel ridge regression and Gaussian processes use the same trick.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.pipeline }\ImportTok{import}\NormalTok{ make\_pipeline}
+\ImportTok{from}\NormalTok{ sklearn.preprocessing }\ImportTok{import}\NormalTok{ StandardScaler}
+\ImportTok{from}\NormalTok{ sklearn.svm }\ImportTok{import}\NormalTok{ SVC}
+\NormalTok{clf }\OperatorTok{=}\NormalTok{ make\_pipeline(StandardScaler(), SVC(kernel}\OperatorTok{=}\StringTok{"rbf"}\NormalTok{, C}\OperatorTok{=}\DecValTok{10}\NormalTok{, gamma}\OperatorTok{=}\StringTok{"scale"}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+\section{What are content-based and collaborative filtering, and what powers "people who bought this also bought"?}\label{q:9.29}
+
+Both are classic recommender approaches. \textbf{Content-based filtering} recommends items whose attributes resemble what the user already liked; \textbf{collaborative filtering} ignores item attributes and recommends from patterns in many users\textquotesingle{} interactions.
+
+\textbf{Content-based filtering}
+
+\begin{itemize}
+\tightlist
+\item
+  Build an item representation from attributes (genre, brand, text, image embeddings) and a user profile from the items they engaged with.
+\item
+  Score candidate items by similarity to the profile (see 9.25).
+\item
+  Works for new items with no interactions, and recommendations are explainable ("because you watched...").
+\item
+  Over-specialises (filter bubble), needs good item features, and cannot capture quality or taste that features miss.
+\end{itemize}
+
+\textbf{Collaborative filtering}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{User-user:} find users with similar histories and recommend what they liked.
+\item
+  \textbf{Item-item:} find items co-consumed by the same users. More stable than user-user because item relationships change slowly, and similarities can be precomputed.
+\item
+  \textbf{Model-based:} learn latent user and item vectors with matrix factorisation (see 9.36) or neural models.
+\item
+  Finds non-obvious relationships, but suffers from cold start for new users and items, sparsity, and popularity bias.
+\end{itemize}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2245}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4279}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3476}}@{}}
+\toprule\noalign{}
+& Content-based & Collaborative \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Data & Item features plus the user\textquotesingle s own history & User-item interaction matrix \\
+New item & Works & Cold start \\
+New user & Needs some history & Cold start \\
+Serendipity & Low & Higher \\
+Explainability & High & Medium ("people like you...") \\
+\end{longtable}
+}
+
+\textbf{"People who bought this also bought"} is \textbf{item-to-item collaborative filtering}, popularised by Amazon: for each item, find the items most often bought by the same customers, normalised so that best-sellers do not dominate (cosine, lift or conditional probability), precompute the top neighbours offline, and look them up at request time. A related method is association rule mining (support, confidence, lift) on baskets, which is used for "frequently bought together".
+
+\textbf{In practice} most systems are hybrids: collaborative signals for users with history, content features for cold start, combined in a learned ranking model. Cold start and modern hybrids are covered in 32.18 and 32.14.
+
+\section{What are the two components of Bayesian logic, and how do they combine?}\label{q:9.30}
+
+Bayesian reasoning combines a \textbf{prior} (what you believed before the evidence) with a \textbf{likelihood} (how probable the evidence is under each hypothesis) to produce a \textbf{posterior} (the updated belief):
+
+\[
+P(H \mid E) = \frac{P(E \mid H)\thinspace P(H)}{P(E)}
+\]
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Prior \(P(H)\):} base rates, past data or expert judgement.
+\item
+  \textbf{Likelihood \(P(E \mid H)\):} a model of how the data arise if \(H\) is true.
+\item
+  \textbf{Evidence \(P(E)\):} a normalising constant, the total probability of the data across all hypotheses.
+\end{itemize}
+
+\textbf{Worked example (base-rate neglect).} A disease affects 1 in 1,000 people. A test detects it 99 percent of the time and gives false positives 5 percent of the time. After a positive result:
+
+\[
+P(D \mid +) = \frac{0.99 \times 0.001}{0.99 \times 0.001 + 0.05 \times 0.999} \approx 0.019
+\]
+
+Only about 2 percent of positives are real, because the prior is so small. The same logic explains why fraud and anomaly alerts on rare events are mostly false alarms unless the false positive rate is tiny.
+
+\textbf{Where it appears in ML:} Naive Bayes (see 9.17), Bayesian networks (see 9.26), regularisation as a prior (ridge is a Gaussian prior on weights), Bayesian optimisation for hyperparameters, and Bayesian A/B testing. Chapter 1 covers Bayes\textquotesingle{} theorem and Bayesian inference in more depth.
+
+\section{What is a recommender system, and what are the main types?}\label{q:9.31}
+
+A recommender system ranks items (products, videos, articles, jobs) for a user in a context, using past behaviour, item attributes and context, so that the most relevant items appear first. This question gives the map; Chapter 32 covers the modern techniques in depth (32.13 to 32.24).
+
+\textbf{Main families}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Popularity and rules:} trending or best-selling items. A strong baseline and the fallback for cold start, but not personalised.
+\item
+  \textbf{Content-based filtering:} items similar to what the user liked, using item features (see 9.29).
+\item
+  \textbf{Collaborative filtering:} neighbourhood methods (user-user, item-item) and matrix factorisation (see 9.36, 32.13).
+\item
+  \textbf{Hybrid:} combine content and collaborative signals, by weighting, switching or as features in one model.
+\item
+  \textbf{Deep learning:} two-tower retrieval models and deep ranking models (32.14, 32.17).
+\item
+  \textbf{Sequential and session-based:} model the order of interactions with RNNs or Transformers (32.16).
+\item
+  \textbf{Knowledge- or constraint-based:} explicit requirements for rare, high-value purchases (houses, cars, financial products).
+\item
+  \textbf{Graph-based:} graph neural networks over user-item graphs.
+\item
+  \textbf{Context-aware and bandit-based:} use time, device and location; contextual bandits balance exploration and exploitation.
+\item
+  \textbf{LLM-based and conversational:} generate or re-rank from natural-language preferences (32.23).
+\end{enumerate}
+
+\textbf{Typical production architecture}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{millions of items}
+\NormalTok{   {-}\textgreater{} candidate generation (ANN over embeddings, item{-}item CF, popularity)   \textasciitilde{}1,000 items}
+\NormalTok{   {-}\textgreater{} ranking (gradient boosting or deep model on rich features)             \textasciitilde{}100 items}
+\NormalTok{   {-}\textgreater{} re{-}ranking (diversity, freshness, business rules, fairness)            \textasciitilde{}10 shown}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Evaluation:} offline with recall@k, NDCG and MAP on time-based splits, then online A/B tests on click-through, conversion and retention (see 12.17 and 32.21).
+
+\textbf{Common problems:} cold start (32.18), popularity and position bias (32.19), feedback loops, and optimising short-term clicks at the expense of long-term value (32.24).
+
+\section{Explain Genetic programming as it relates to Evolutionary algorithm.}\label{q:9.32}
+
+\subsection*{Genetic Programming in Evolutionary Algorithms}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Genetic Programming (GP)} is a type of \textbf{Evolutionary Algorithm (EA)} that automatically evolves \textbf{computer programs or mathematical expressions} to solve a problem.
+\item
+  It is inspired by \textbf{natural evolution}, where better solutions are selected and improved over generations.
+\item
+  GP represents solutions as \textbf{programs or expression trees}, rather than just numbers or fixed-length strings.
+\end{itemize}
+
+\subsection*{How Genetic Programming Works}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Initialize:} Create a population of random programs.
+\item
+  \textbf{Evaluate:} Calculate the \textbf{fitness} of each program.
+\item
+  \textbf{Select:} Choose the better-performing programs.
+\item
+  \textbf{Crossover:} Combine parts of two programs to create new programs.
+\item
+  \textbf{Mutation:} Make small random changes to programs.
+\item
+  \textbf{Repeat:} Continue for multiple generations until a good solution is found.
+\end{enumerate}
+
+\subsection*{Example}
+
+Suppose we want to find a mathematical expression that predicts house prices.
+
+GP might start with random expressions such as:
+
+\begin{itemize}
+\tightlist
+\item
+  \(x + 5\)
+\item
+  \(x \times 2\)
+\item
+  \((x + 3) \times y\)
+\end{itemize}
+
+It evaluates them and evolves better expressions over generations.
+
+\section{What is an OOB error, and how is it useful?}\label{q:9.33}
+
+\textbf{OOB (out-of-bag) error} is a built-in validation estimate for bagging ensembles such as \textbf{Random Forests}.
+
+\textbf{How it works}
+
+\begin{itemize}
+\tightlist
+\item
+  Each tree is trained on a \textbf{bootstrap sample} (drawn with replacement) of the training set. About \(1 - (1-1/n)^n \approx 0.632\) (63.2\%) of the rows appear in each sample; the remaining \textbf{\textasciitilde36.8\% are "out-of-bag"} for that tree.
+\item
+  For each training row, aggregate predictions \textbf{only from the trees that did not see it}, and compare with the true label.
+\item
+  The OOB error is the error rate (or MSE) over all rows computed this way.
+\end{itemize}
+
+\textbf{Why it\textquotesingle s useful}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Free validation:} an almost unbiased estimate of generalization error without a separate hold-out set or k-fold CV --- valuable when data is scarce or training is expensive.
+\item
+  \textbf{Hyperparameter tuning:} compare \texttt{n\_estimators}, \texttt{max\_features}, \texttt{min\_samples\_leaf} by OOB score.
+\item
+  \textbf{Permutation feature importance} can be computed on OOB samples.
+\item
+  Tracking OOB error versus number of trees shows when adding more trees stops helping.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.ensemble }\ImportTok{import}\NormalTok{ RandomForestClassifier}
+\NormalTok{rf }\OperatorTok{=}\NormalTok{ RandomForestClassifier(n\_estimators}\OperatorTok{=}\DecValTok{500}\NormalTok{, oob\_score}\OperatorTok{=}\VariableTok{True}\NormalTok{, n\_jobs}\OperatorTok{={-}}\DecValTok{1}\NormalTok{).fit(X, y)}
+\BuiltInTok{print}\NormalTok{(rf.oob\_score\_)   }\CommentTok{\# accuracy on out{-}of{-}bag samples}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Caveats:} it assumes i.i.d. rows --- it is optimistic for time-series or grouped data (use time-based/grouped CV instead); it can be slightly pessimistic with few trees; and it does not replace a final untouched test set for reporting.
+
+\section{In what scenario should a decision tree be preferred over random forest?}\label{q:9.34}
+
+A single decision tree is preferable to a random forest when \textbf{interpretability, simplicity or speed} matter more than the last few points of accuracy:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Explainability and auditability:} a shallow tree can be printed as if-then rules and shown to regulators, doctors or business users (credit decisions, clinical triage, policy rules). A forest of 500 trees is a black box without SHAP-style tools.
+\item
+  \textbf{Rules to hand off:} the tree can be converted into SQL \texttt{CASE} statements or business rules engines.
+\item
+  \textbf{Low-latency or constrained environments:} a single tree is tiny and predicts in microseconds --- useful on embedded devices or in very high-QPS paths.
+\item
+  \textbf{Small, clean data with a simple structure:} if a depth-3 tree already captures the signal, a forest adds complexity without real gain.
+\item
+  \textbf{Exploratory analysis:} quickly understanding which features and thresholds split the data.
+\item
+  \textbf{Teaching or baselines.}
+\end{itemize}
+
+\textbf{Trade-off:} single trees have \textbf{high variance} --- small data changes produce very different trees, and they overfit easily. Mitigate with pruning (\texttt{max\_depth}, \texttt{min\_samples\_leaf}, cost-complexity \texttt{ccp\_alpha}) and cross-validation.
+
+\textbf{Middle ground:} train a forest or GBM for accuracy, then \textbf{distill} it into a surrogate tree for explanation, or use a shallow tree when its validated performance is within your tolerance of the ensemble\textquotesingle s.
+
+\section{Why is Logistic Regression called regression?}\label{q:9.35}
+
+Because at its core it \textbf{is a regression model --- a linear regression on the log-odds} --- and only becomes a classifier when you put a threshold on its output.
+
+\[
+\log\frac{p}{1-p} = \beta_0 + \beta_1 x_1 + \dots + \beta_n x_n \quad\Rightarrow\quad p = \sigma(\beta^T x) = \frac{1}{1+e^{-\beta^T x}}
+\]
+
+\begin{itemize}
+\tightlist
+\item
+  It models a \textbf{continuous quantity}: the probability \(p\) (equivalently, the log-odds, which ranges over all reals) as a linear function of the features.
+\item
+  It belongs to the family of \textbf{Generalized Linear Models (GLMs)}, alongside linear regression (identity link) and Poisson regression (log link); logistic regression uses the \textbf{logit link} with a Bernoulli outcome. Statisticians call all of these "regression".
+\item
+  Coefficients are interpreted like regression coefficients: a one-unit increase in \(x_j\) multiplies the odds by \(e^{\beta_j}\).
+\item
+  Classification is a separate \textbf{decision step}: predict class 1 if \(p \gt t\) (e.g., 0.5, or a threshold tuned to business cost).
+\end{itemize}
+
+\textbf{Why this matters in practice:} because it outputs (reasonably calibrated) probabilities, logistic regression is used for risk scoring, ranking and expected-value decisions --- not just hard labels. It is trained with maximum likelihood (log loss), not least squares.
+
+\section{What is Matrix Factorization, and where is it used in Machine Learning?}\label{q:9.36}
+
+\textbf{Matrix factorization} decomposes a matrix \(R\) (\(m \times n\)) into a product of lower-rank matrices, typically \(R \approx U V^T\) with \(U \in \mathbb{R}^{m\times k}\), \(V \in \mathbb{R}^{n\times k}\) and \(k \ll m,n\). Each row of \(U\) and \(V\) is a latent vector, and their dot product reconstructs an entry.
+
+\textbf{Where it is used:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Recommender systems (collaborative filtering):} user--item rating matrix → user and item embeddings; predicted rating \(\hat r_{ui} = u_u^T v_i\) (+ biases). Made famous by the Netflix Prize. Trained with SGD or \textbf{ALS} (Alternating Least Squares, easy to parallelize, e.g. Spark MLlib), with L2 regularization, fitting only the observed entries.
+\item
+  \textbf{Dimensionality reduction:} SVD/PCA, truncated SVD for sparse text matrices (LSA/topic modeling).
+\item
+  \textbf{NMF (non-negative MF):} interpretable parts-based factors for topic modeling, audio source separation, image parts.
+\item
+  \textbf{Compression:} low-rank approximation of neural network weights (the same idea behind LoRA).
+\item
+  \textbf{Imputation} of missing values in matrices.
+\end{itemize}
+
+\textbf{Tradeoffs:} it is fast, scalable and gives reusable embeddings, but has a \textbf{cold-start problem} (new users/items have no vector), is linear (dot-product interactions only), and implicit feedback (clicks) needs weighted variants (e.g. implicit ALS). In production, hybrid models (factorization machines, two-tower networks) add side features to solve cold start.
+
+\section{Explain Pruning in Decision Trees and how it is done}\label{q:9.37}
+
+\textbf{Pruning} reduces the size of a decision tree to stop it from memorizing noise. Fully grown trees have low bias and very high variance.
+
+\textbf{1. Pre-pruning (early stopping)} --- stop growing during construction:
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{max\_depth}, \texttt{min\_samples\_split}, \texttt{min\_samples\_leaf}, \texttt{max\_leaf\_nodes}
+\item
+  \texttt{min\_\allowbreak{}impurity\_\allowbreak{}decrease}: only split if the impurity gain exceeds a threshold.
+\end{itemize}
+
+It is fast, but it can be short-sighted: a split that looks weak now may enable strong splits below it (the "horizon effect").
+
+\textbf{2. Post-pruning} --- grow the full tree, then remove subtrees that don\textquotesingle t help:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Cost-complexity pruning (CART, weakest-link):} minimize \(R_\alpha(T) = R(T) + \alpha \lvert T \rvert\), where \(R(T)\) is the training error and \(\lvert T \rvert\) the number of leaves. Increasing \(\alpha\) gives a nested sequence of smaller trees. Pick \(\alpha\) by cross-validation.
+\item
+  \textbf{Reduced-error pruning:} replace a subtree with a leaf if accuracy on a validation set doesn\textquotesingle t drop.
+\item
+  \textbf{Pessimistic error pruning} (C4.5): uses a statistical upper bound on the error, so no validation set is needed.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.tree }\ImportTok{import}\NormalTok{ DecisionTreeClassifier}
+\NormalTok{path }\OperatorTok{=}\NormalTok{ DecisionTreeClassifier().cost\_complexity\_pruning\_path(X\_tr, y\_tr)}
+\CommentTok{\# grid{-}search ccp\_alpha over path.ccp\_alphas with CV}
+\NormalTok{clf }\OperatorTok{=}\NormalTok{ DecisionTreeClassifier(ccp\_alpha}\OperatorTok{=}\NormalTok{best\_alpha).fit(X\_tr, y\_tr)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Practical note:} inside ensembles, random forests usually use unpruned trees (bagging handles the variance), while gradient boosting uses shallow, pre-pruned trees. Pruning matters most when you need a single interpretable tree.
+
+\section{What is the difference between Gini Impurity and Entropy? Which one is better and why?}\label{q:9.38}
+
+Both measure node impurity for choosing splits in decision trees.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Gini impurity:} \(G = 1 - \sum_k p_k^2\), the probability of misclassifying a random sample if it were labelled at random from the node\textquotesingle s class distribution. Range \([0, 1 - 1/K]\) (0.5 for binary).
+\item
+  \textbf{Entropy:} \(H = -\sum_k p_k \log_2 p_k\), the information content; splitting maximizes \textbf{information gain} (the reduction in entropy). Range \([0, \log_2 K]\) (1 for binary).
+\end{itemize}
+
+\textbf{Differences:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Computation:} Gini avoids logarithms, so it is slightly faster. This is why it is the default in CART/scikit-learn.
+\item
+  \textbf{Behaviour:} entropy penalizes mixed nodes a little more and tends to produce slightly more balanced trees. Gini tends to isolate the most frequent class in its own branch.
+\item
+  \textbf{Origin:} Gini comes from CART; entropy/information gain from ID3/C4.5 (C4.5 uses gain ratio to correct the bias toward many-valued features).
+\end{itemize}
+
+\textbf{Which is better?} Neither, in general. Empirical studies show they pick the same split in roughly 98\% of cases and the accuracy differences are negligible. Choose Gini by default for speed and treat the criterion as a hyperparameter if you care. Pruning, depth limits and ensembling matter far more than the impurity measure.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{DecisionTreeClassifier(criterion}\OperatorTok{=}\StringTok{"gini"}\NormalTok{)      }\CommentTok{\# or "entropy" / "log\_loss"}
+\end{Highlighting}
+\end{Shaded}
+
+\section{Can PCA be used to reduce the dimensionality of a highly nonlinear dataset?}\label{q:9.39}
+
+\textbf{Standard PCA will usually do poorly} on a highly non-linear dataset. PCA finds orthogonal \emph{linear} directions of maximum variance. If the data lies on a curved manifold (a Swiss roll, concentric circles), the important structure isn\textquotesingle t aligned with any linear subspace. PCA will either need many components or squash distinct regions on top of each other.
+
+That said, PCA can still be useful as a \textbf{first step}: to remove noise and redundant dimensions (e.g. 10,000 → 50) before a non-linear method, or simply because a "non-linear" dataset sometimes still has most of its variance in a few linear directions. Check the explained-variance curve and the downstream metric rather than assuming.
+
+\textbf{Better options for non-linear structure:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Kernel PCA} (RBF or polynomial kernel): PCA in an implicit feature space, which can unroll curved structure. Tune the kernel and \(\gamma\) (e.g. by reconstruction error or downstream accuracy). It costs \(O(n^2)\) memory.
+\item
+  \textbf{Manifold learning:} Isomap, LLE, \textbf{t-SNE} and \textbf{UMAP} (t-SNE and UMAP mainly for visualization; UMAP also scales and supports \texttt{transform}).
+\item
+  \textbf{Autoencoders:} neural non-linear compression; scale to large data and support reconstruction.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.decomposition }\ImportTok{import}\NormalTok{ KernelPCA}
+\NormalTok{X\_k }\OperatorTok{=}\NormalTok{ KernelPCA(n\_components}\OperatorTok{=}\DecValTok{2}\NormalTok{, kernel}\OperatorTok{=}\StringTok{"rbf"}\NormalTok{, gamma}\OperatorTok{=}\DecValTok{15}\NormalTok{).fit\_transform(X)}
+\end{Highlighting}
+\end{Shaded}
+
+\section{Once a dataset's dimensionality has been reduced, is it possible to reverse the operation? If so, how? If not, why?}\label{q:9.40}
+
+\textbf{Generally only approximately, and for some methods not at all.} Reducing dimensions throws information away, so an exact inverse is impossible unless the dropped components carried zero variance.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{PCA:} yes, approximately. \(X_{\text{rec}} = Z W^T + \mu\), where \(W\) holds the kept components. The \textbf{reconstruction error} equals the variance in the discarded components. Keeping 95\% of the variance means losing about 5\%. This is used for denoising and compression (\texttt{pca.\allowbreak{}inverse\_\allowbreak{}transform}).
+\item
+  \textbf{Truncated SVD / NMF:} same idea, \(X \approx U\Sigma V^T\) or \(X \approx WH\).
+\item
+  \textbf{Autoencoders:} the decoder \emph{is} the learned inverse, giving an approximate reconstruction.
+\item
+  \textbf{Kernel PCA:} no direct inverse, because the components live in an implicit feature space. You learn an approximate \textbf{pre-image} mapping (\texttt{fit\_\allowbreak{}inverse\_\allowbreak{}transform=\allowbreak{}True} in scikit-learn trains a regression back to input space).
+\item
+  \textbf{t-SNE / UMAP:} t-SNE has no inverse mapping at all, since it optimizes an embedding of the given points only. UMAP offers an approximate \texttt{inverse\_transform}.
+\item
+  \textbf{Feature selection} (dropping columns): the dropped columns are simply gone.
+\end{itemize}
+
+\textbf{Practical use:} reconstruction error is a good \textbf{anomaly-detection} signal. Points the reduced model can\textquotesingle t reconstruct well are unusual (common with PCA or autoencoders on sensor or transaction data).
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{X\_rec }\OperatorTok{=}\NormalTok{ pca.inverse\_transform(pca.transform(X))}
+\NormalTok{err }\OperatorTok{=}\NormalTok{ ((X }\OperatorTok{{-}}\NormalTok{ X\_rec) }\OperatorTok{**} \DecValTok{2}\NormalTok{).mean(axis}\OperatorTok{=}\DecValTok{1}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\section{Why do we always need the intercept term in a regression model?}\label{q:9.41}
+
+The intercept \(\beta_0\) is the predicted value when all features are 0. Without it, the regression line or hyperplane is \textbf{forced through the origin}, which is almost never justified.
+
+\textbf{Why we keep it:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Unbiased fit:} if the true relationship has a non-zero offset, dropping the intercept biases \emph{every} slope coefficient to compensate, and the predictions become systematically wrong.
+\item
+  \textbf{Zero-mean residuals:} with an intercept, OLS guarantees the residuals sum to zero and the fit passes through \((\bar x, \bar y)\).
+\item
+  \textbf{Valid statistics:} \(R^2\) and the usual F-tests assume an intercept. Without one, \(R^2\) is computed against 0 instead of \(\bar y\) and can be misleadingly high, or even negative in some software.
+\item
+  \textbf{Categorical encoding:} with dummy variables, the intercept represents the baseline category. This is why you drop one dummy, to avoid the dummy-variable trap.
+\item
+  In logistic regression, the intercept captures the base-rate log-odds.
+\end{itemize}
+
+\textbf{When you might drop it (rarely):}
+
+\begin{itemize}
+\tightlist
+\item
+  Physics or domain knowledge guarantees \(y = 0\) when \(x = 0\) (e.g. \(\text{distance} = \text{speed} \times \text{time}\)), and even then test it.
+\item
+  All features and the target are mean-centered: the intercept is then 0 anyway.
+\item
+  You include a full set of one-hot dummies (the intercept is then redundant).
+\end{itemize}
+
+Interpretation caveat: the intercept itself often has no practical meaning (age = 0, house size = 0). Centering features makes it the "average case" prediction.
+
+\section{Why is Ridge Regression called Ridge?}\label{q:9.42}
+
+There are two complementary explanations.
+
+\textbf{1. The "ridge" added to the matrix (the original, historical reason).} The OLS solution \(\hat\beta = (X^TX)^{-1}X^Ty\) becomes unstable when features are collinear, because \(X^TX\) is near-singular. Hoerl and Kennard (1970) proposed
+
+\[
+\hat\beta_{\text{ridge}} = (X^TX + \lambda I)^{-1}X^Ty
+\]
+
+Adding \(\lambda I\) puts a constant "ridge" along the diagonal of \(X^TX\). This lifts every eigenvalue by \(\lambda\), makes the matrix invertible and well-conditioned, and stabilizes the coefficients. The name also echoes Hoerl\textquotesingle s earlier "ridge analysis" of response surfaces, where the path of optimal estimates traces a ridge.
+
+\textbf{2. The ridge in the likelihood surface.} With multicollinearity, the loss surface has a long flat valley or ridge: many coefficient combinations fit almost equally well, so the estimates have huge variance. The L2 penalty \(\lambda\lVert\beta\rVert_2^2\) adds curvature, picks the smallest-norm solution along that ridge, and shrinks the coefficients.
+
+\textbf{Why it matters:} ridge trades a little bias for a large reduction in variance, keeps all features (no sparsity, unlike Lasso), and is the go-to when predictors are highly correlated. Equivalent views: L2 regularization, a Gaussian prior on the weights (MAP), and weight decay in neural networks.
+
+\section{Does it make any sense to chain two different dimensionality reduction algorithms?}\label{q:9.43}
+
+\textbf{Yes, and it is common practice.} The typical pattern is a \textbf{cheap linear method first, then an expensive non-linear one}:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{PCA → t-SNE / UMAP:} reduce 10,000-dimensional data (gene expression, embeddings, image pixels) to roughly 50 PCA components, then run t-SNE or UMAP to 2-D. PCA removes noise and redundant dimensions and makes the neighbour computations much faster. scikit-learn\textquotesingle s t-SNE docs recommend exactly this.
+\item
+  \textbf{Feature selection → PCA:} drop irrelevant or noisy features first, then decorrelate.
+\item
+  \textbf{TF-IDF → Truncated SVD (LSA) → UMAP} for visualizing text corpora.
+\item
+  \textbf{Autoencoder → clustering or t-SNE} on the latent space.
+\end{itemize}
+
+\textbf{Why it helps:} speed and memory (manifold methods scale roughly \(O(n^2)\) or worse with dimension-dependent distance costs), denoising, and avoiding the curse of dimensionality in distance-based methods.
+
+\textbf{Cautions:}
+
+\begin{itemize}
+\tightlist
+\item
+  The first step can discard non-linear structure the second needs, so keep enough components (e.g. 50--100 or 90\%+ variance).
+\item
+  Fit the chain on training data only and apply it consistently at inference. t-SNE has no \texttt{transform} for new points, which is a reason to prefer UMAP or parametric methods in production.
+\item
+  Validate with the downstream metric or neighbourhood-preservation scores, not only pretty plots.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.pipeline }\ImportTok{import}\NormalTok{ make\_pipeline}
+\ImportTok{from}\NormalTok{ sklearn.decomposition }\ImportTok{import}\NormalTok{ PCA}
+\ImportTok{import}\NormalTok{ umap}
+\NormalTok{reducer }\OperatorTok{=}\NormalTok{ make\_pipeline(PCA(n\_components}\OperatorTok{=}\DecValTok{50}\NormalTok{), umap.UMAP(n\_components}\OperatorTok{=}\DecValTok{2}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+\section{Is it possible to speed up training of a bagging ensemble by distributing it across multiple servers?}\label{q:9.44}
+
+\textbf{Yes. Bagging is embarrassingly parallel.} Each base model is trained independently on its own bootstrap sample, so there are no dependencies between estimators during training.
+
+\textbf{How:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Single machine:} \texttt{n\_jobs=-1} in scikit-learn\textquotesingle s \texttt{BaggingClassifier} / \texttt{RandomForestClassifier} uses all cores.
+\item
+  \textbf{Multiple servers:} split the \(n\) estimators across workers (e.g. 500 trees → 10 servers × 50 trees), each drawing its own bootstraps with different seeds, and then \textbf{combine the predictions} (average probabilities, or majority vote). Tools: Spark MLlib random forests, Dask/joblib distributed backends, Ray, or simple job arrays.
+\item
+  \textbf{Prediction} parallelizes the same way: each server scores with its trees and the results are aggregated.
+\end{itemize}
+
+\textbf{Contrast with boosting:} boosting (AdaBoost, GBMs) is \textbf{sequential}, because each learner fits the errors of the previous ones, so you can\textquotesingle t distribute across estimators. Systems like XGBoost and LightGBM parallelize \emph{within} a tree instead (split finding over features or histograms, data-parallel gradient sums).
+
+\textbf{Practical considerations:}
+
+\begin{itemize}
+\tightlist
+\item
+  Data distribution: each worker needs access to the data (or its partition); shipping big data can dominate the runtime.
+\item
+  Use distinct random seeds per worker so the ensembles aren\textquotesingle t identical.
+\item
+  If workers sample from different data partitions, bootstrap samples are no longer drawn from the full dataset. That is usually fine with i.i.d. shuffled partitions.
+\item
+  Out-of-bag (OOB) evaluation requires tracking which rows each tree saw.
+\end{itemize}
+
+\section{If a Decision Tree is underfitting the training set, is it a good idea to try scaling the input features?}\label{q:9.45}
+
+\textbf{No.} Decision trees are \textbf{invariant to monotonic feature scaling}. A split asks "is \(x_j \le t\)?", and scaling \(x_j\) (standardization, min-max, even a log transform) just moves the threshold \(t\). The ordering of samples, and therefore the partitions and impurity reductions, stays exactly the same. Scaling won\textquotesingle t change the tree at all, apart from floating-point ties.
+
+\textbf{What actually fixes an underfitting tree} (high bias):
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Loosen the regularization:} increase \texttt{max\_depth} and \texttt{max\_leaf\_nodes}, decrease \texttt{min\_samples\_leaf}, \texttt{min\_samples\_split} and \texttt{min\_\allowbreak{}impurity\_\allowbreak{}decrease}, reduce \texttt{ccp\_alpha}.
+\item
+  \textbf{Better features:} trees struggle with diagonal or additive relationships, because they need many axis-aligned splits. Engineered features like ratios, differences, interactions and aggregates help a lot.
+\item
+  \textbf{Switch to ensembles:} gradient boosting reduces bias by adding trees sequentially. Random forests mostly reduce variance, so they help less with pure underfitting.
+\item
+  Check data quality and label noise. Sometimes the signal just isn\textquotesingle t in the features.
+\end{itemize}
+
+\textbf{When scaling does matter:} distance- or gradient-based models such as KNN, SVM, linear and logistic regression with regularization, neural networks, PCA and k-means. In a mixed pipeline (e.g. trees stacked with logistic regression) you scale for the other models, not for the tree.
+
+\section{Say you trained an SVM classifier with an RBF kernel. It seems to underfit the training set: should you increase or decrease γ (gamma)? What about C?}\label{q:9.46}
+
+\textbf{Increase \(\gamma\) and increase \(C\).} Both reduce regularization and make the model more complex.
+
+\textbf{\(\gamma\) (gamma)} in the RBF kernel \(K(x,x') = \exp(-\gamma\lVert x - x'\rVert^2)\) controls how far a single training example\textquotesingle s influence reaches.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Small \(\gamma\):} wide, smooth Gaussians, a nearly linear and very smooth boundary, which can underfit.
+\item
+  \textbf{Large \(\gamma\):} narrow bells, so each point influences only its neighbourhood and the boundary becomes wiggly; too large overfits.
+\item
+  Underfitting → \textbf{increase \(\gamma\)}.
+\end{itemize}
+
+\textbf{C} is the inverse regularization strength: the penalty for margin violations in the soft-margin objective \(\frac{1}{2}\lVert w\rVert^2 + C\sum_i \xi_i\).
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Small C:} wide margin, tolerates misclassifications, strong regularization, can underfit.
+\item
+  \textbf{Large C:} penalizes errors heavily, narrower margin, fits the training data more closely.
+\item
+  Underfitting → \textbf{increase C}.
+\end{itemize}
+
+\textbf{In practice:} tune them jointly on a log grid (e.g. \(C \in \lbrace 0.1, 1, 10, 100\rbrace\), \(\gamma \in \lbrace 10^{-3}, \dots, 10\rbrace\)) with cross-validation, because they interact. Also make sure the features are \textbf{scaled}: unscaled features make \(\gamma\) meaningless and a common "underfit" cause. If the model still underfits after that, the features may lack signal.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.model\_selection }\ImportTok{import}\NormalTok{ GridSearchCV}
+\ImportTok{from}\NormalTok{ sklearn.pipeline }\ImportTok{import}\NormalTok{ make\_pipeline}
+\NormalTok{grid }\OperatorTok{=}\NormalTok{ GridSearchCV(make\_pipeline(StandardScaler(), SVC(kernel}\OperatorTok{=}\StringTok{"rbf"}\NormalTok{)),}
+\NormalTok{                    \{}\StringTok{"svc\_\_C"}\NormalTok{: [}\FloatTok{0.1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{10}\NormalTok{, }\DecValTok{100}\NormalTok{], }\StringTok{"svc\_\_gamma"}\NormalTok{: [}\FloatTok{1e{-}3}\NormalTok{, }\FloatTok{1e{-}2}\NormalTok{, }\FloatTok{0.1}\NormalTok{, }\DecValTok{1}\NormalTok{]\}, cv}\OperatorTok{=}\DecValTok{5}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\section{How do we interpret weights in linear models?}\label{q:9.47}
+
+In a linear model \(\hat y = \beta_0 + \sum_j \beta_j x_j\), the weight \(\beta_j\) is \textbf{the expected change in the prediction for a one-unit increase in \(x_j\), holding all other features constant}.
+
+\textbf{Variants:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Logistic regression:} \(\beta_j\) is the change in \textbf{log-odds}. \(e^{\beta_j}\) is the \textbf{odds ratio}: e.g. \(\beta = 0.7\) means each unit multiplies the odds by about 2.
+\item
+  \textbf{Log-transformed target} (\(\log y\)): a unit change in \(x_j\) changes \(y\) by about \(100\cdot\beta_j\) percent (exactly \(100(e^{\beta_j} - 1)\) percent).
+\item
+  \textbf{Log-log:} \(\beta_j\) is an \textbf{elasticity}: a 1\% change in \(x_j\) gives a \(\beta_j\) percent change in \(y\).
+\item
+  \textbf{Dummy variable:} the difference from the baseline category.
+\item
+  \textbf{Interaction terms:} the effect of \(x_j\) depends on the value of the interacting feature.
+\end{itemize}
+
+\textbf{Caveats (where interviews dig):}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Scale:} raw weights aren\textquotesingle t comparable across features in different units. Standardize the features to compare magnitudes (the effect of a 1-SD change).
+\item
+  \textbf{Multicollinearity:} correlated features make weights unstable, so signs can flip and the "holding others constant" reading becomes unrealistic. Check VIF.
+\item
+  \textbf{Regularization} shrinks weights (Ridge) or zeroes them (Lasso), so the magnitudes are biased.
+\item
+  \textbf{Statistical significance:} look at standard errors, confidence intervals and p-values, not just point estimates.
+\item
+  \textbf{Correlation \ensuremath{\neq} causation:} weights describe associations conditional on the included features. Omitted-variable bias can distort them.
+\end{itemize}
+
+For complex models, SHAP or partial dependence give comparable per-feature effect interpretations.
+
+\section{Why is it important to scale the inputs when using SVMs?}\label{q:9.48}
+
+SVMs maximize the \textbf{geometric margin}, which is measured with Euclidean distances in feature space. If one feature ranges from 0 to 100,000 (income) and another from 0 to 1 (a ratio), the large-scale feature dominates the distances and the margin. The SVM effectively ignores the small-scale features and finds a poor boundary.
+
+\textbf{Specific effects:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Linear SVM:} the margin \(2/\lVert w\rVert\) and the regularization on \(w\) treat all dimensions equally, so the weight needed for a small-scale feature is heavily penalized and it gets suppressed.
+\item
+  \textbf{RBF kernel:} \(\exp(-\gamma\lVert x - x'\rVert^2)\) depends on raw distances. Without scaling, one feature determines the kernel values and a single \(\gamma\) can\textquotesingle t suit all dimensions.
+\item
+  \textbf{Polynomial kernel:} large values raised to powers cause numerical overflow and instability.
+\item
+  \textbf{Optimization:} solvers (SMO, liblinear) converge much more slowly on badly conditioned data.
+\end{itemize}
+
+\textbf{Practice:}
+
+\begin{itemize}
+\tightlist
+\item
+  Use \textbf{standardization} (zero mean, unit variance) or min-max scaling to \([0,1]\) or \([-1,1]\) (the LIBSVM guide recommends this).
+\item
+  \textbf{Fit the scaler on training data only} and apply the same transform at inference. Put it in a pipeline to avoid leakage and training/serving skew.
+\item
+  For sparse data (TF-IDF), scale without centering (\texttt{MaxAbsScaler}) to keep it sparse.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.pipeline }\ImportTok{import}\NormalTok{ make\_pipeline}
+\ImportTok{from}\NormalTok{ sklearn.preprocessing }\ImportTok{import}\NormalTok{ StandardScaler}
+\ImportTok{from}\NormalTok{ sklearn.svm }\ImportTok{import}\NormalTok{ SVC}
+\NormalTok{clf }\OperatorTok{=}\NormalTok{ make\_pipeline(StandardScaler(), SVC(kernel}\OperatorTok{=}\StringTok{"rbf"}\NormalTok{, C}\OperatorTok{=}\DecValTok{1}\NormalTok{, gamma}\OperatorTok{=}\StringTok{"scale"}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+Tree-based models, by contrast, don\textquotesingle t need scaling.
+
+\section{What is OvR and OvO for multiclass classification, and which machine learning algorithms use them?}\label{q:9.49}
+
+These are two strategies for turning \textbf{binary classifiers into multiclass classifiers}.
+
+\textbf{One-vs-Rest (OvR, also called One-vs-All):}
+
+\begin{itemize}
+\tightlist
+\item
+  Train \(K\) binary classifiers, each separating one class from all others.
+\item
+  Predict the class whose classifier gives the highest score or probability.
+\item
+  \textbf{Pros:} only \(K\) models, simple. \textbf{Cons:} each model trains on the full dataset, it creates artificial class imbalance (1 vs \(K-1\)), and the scores from different models may not be calibrated against each other.
+\end{itemize}
+
+\textbf{One-vs-One (OvO):}
+
+\begin{itemize}
+\tightlist
+\item
+  Train a classifier for every pair of classes: \(K(K-1)/2\) models.
+\item
+  Predict by majority voting (ties broken by confidence).
+\item
+  \textbf{Pros:} each model trains only on two classes\textquotesingle{} data (small and balanced), which suits algorithms that scale badly with \(n\). \textbf{Cons:} the number of models grows quadratically (100 classes give 4,950 models).
+\end{itemize}
+
+\textbf{Which algorithms use which:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{SVMs} are inherently binary. scikit-learn\textquotesingle s \texttt{SVC} uses \textbf{OvO} internally (kernel SVMs scale superlinearly in \(n\), so small pairwise problems are cheaper). \texttt{LinearSVC} uses \textbf{OvR}.
+\item
+  \textbf{Logistic regression} can do OvR, or native multinomial (softmax), which is scikit-learn\textquotesingle s default now.
+\item
+  \textbf{Perceptron, SGDClassifier:} OvR.
+\item
+  \textbf{Natively multiclass, no wrapper needed:} decision trees, random forests, gradient boosting (one tree per class per round, softmax), KNN, Naive Bayes, neural networks (softmax output).
+\end{itemize}
+
+\textbf{Multilabel is different:} when one sample can have several labels at once (an image tagged "dog", "outdoor" and "beach"), train one independent binary classifier per label (binary relevance, \texttt{MultiOutputClassifier}) or a classifier chain that feeds earlier label predictions into later ones. OvR picks one winner; multilabel thresholds each label separately.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.multiclass }\ImportTok{import}\NormalTok{ OneVsRestClassifier, OneVsOneClassifier}
+\NormalTok{OneVsRestClassifier(LogisticRegression()).fit(X, y)}
+\NormalTok{OneVsOneClassifier(SVC()).fit(X, y)}
+\end{Highlighting}
+\end{Shaded}
+
+\section{What are some advantages and Disadvantages of regression models and tree-based models?}\label{q:9.50}
+
+\textbf{Regression (linear/logistic) models}
+
+\emph{Advantages:}
+
+\begin{itemize}
+\tightlist
+\item
+  Highly \textbf{interpretable}: coefficients give direction and magnitude, with confidence intervals and p-values. Preferred in regulated domains (credit scoring).
+\item
+  Fast to train and serve, small memory footprint, works well with few samples.
+\item
+  Extrapolates (linearly) beyond the training range.
+\item
+  Well-calibrated probabilities (logistic regression).
+\item
+  Works well on high-dimensional sparse data (text).
+\end{itemize}
+
+\emph{Disadvantages:}
+
+\begin{itemize}
+\tightlist
+\item
+  Assumes linearity and additivity: needs manual feature engineering for interactions and non-linearities.
+\item
+  Sensitive to outliers, multicollinearity and unscaled features.
+\item
+  Needs careful handling of missing values and categorical encoding.
+\end{itemize}
+
+\textbf{Tree-based models (decision trees, RF, GBMs such as XGBoost/LightGBM)}
+
+\emph{Advantages:}
+
+\begin{itemize}
+\tightlist
+\item
+  Capture \textbf{non-linearities and interactions automatically}.
+\item
+  Robust to outliers in features and monotonic transformations; \textbf{no scaling needed}.
+\item
+  Handle mixed feature types, and some implementations handle missing values natively.
+\item
+  \textbf{State of the art on tabular data} (GBMs).
+\item
+  Built-in feature importance; SHAP for explanations.
+\end{itemize}
+
+\emph{Disadvantages:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Cannot extrapolate}: predictions are piecewise-constant within the training target range (bad for trending time series).
+\item
+  Single trees have high variance and are unstable. Ensembles lose interpretability.
+\item
+  Larger models and slower inference for big ensembles; many hyperparameters to tune.
+\item
+  Probabilities are often poorly calibrated (RF, boosted trees) and need Platt or isotonic calibration.
+\item
+  Weak on very sparse, high-dimensional data compared with linear models.
+\end{itemize}
+
+\textbf{Rule of thumb:} start with a regularized linear baseline for interpretability and sanity, move to GBMs for maximum tabular accuracy, and use a hybrid (linear model plus tree-engineered features, or GBM with monotonic constraints) when you need both.
+
+\section{List some of the drawbacks of a Linear model}\label{q:9.51}
+
+\textbf{Drawbacks of linear models (linear/logistic regression):}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Assumes a linear relationship} between features and target (or log-odds). Real relationships are often nonlinear, causing underfitting (high bias) unless you hand-engineer polynomial terms, splines or interactions.
+\item
+  \textbf{No automatic interactions:} the effect of one feature cannot depend on another unless you add the cross term yourself.
+\item
+  \textbf{Sensitive to outliers} (squared loss), which can drag the fit.
+\item
+  \textbf{Multicollinearity} makes coefficients unstable and hard to interpret.
+\item
+  \textbf{Statistical assumptions} (independent errors, homoscedasticity, normal residuals) are needed for valid confidence intervals and p-values.
+\item
+  \textbf{Needs preprocessing:} scaling for regularization, encoding of categoricals, imputation of missing values.
+\item
+  \textbf{Extrapolation risk:} predictions grow without bound outside the training range.
+\item
+  \textbf{Limited capacity} for high-dimensional raw data like images, audio or text without feature engineering or embeddings.
+\end{itemize}
+
+\textbf{Why they\textquotesingle re still used:} fast, cheap, highly interpretable, robust with little data, easy to regularize (Ridge/Lasso) and to deploy. In production they\textquotesingle re often a strong baseline, a calibrated scoring layer, or the model of choice in regulated domains (credit scoring) where explainability outweighs a few points of accuracy.
+
+\section{What is the difference between a Gaussian Mixture Model and the K-Means Algorithm?}\label{q:9.52}
+
+Both cluster data into \(k\) groups, but GMM is a probabilistic generalization of k-means.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1620}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3892}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4488}}@{}}
+\toprule\noalign{}
+& K-Means & Gaussian Mixture Model \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Assignment & \textbf{Hard}: each point belongs to one cluster & \textbf{Soft}: probability of belonging to each component \\
+Cluster shape & Spherical, similar size (Euclidean distance to centroid) & Elliptical, any orientation and size (full covariance per component) \\
+Parameters & Centroids & Means, covariances, mixing weights \\
+Algorithm & Lloyd\textquotesingle s algorithm (assign, update) & Expectation-Maximization (E-step: responsibilities, M-step: parameters) \\
+Objective & Minimize within-cluster sum of squares & Maximize data likelihood \\
+Output & Labels & Labels + probabilities + a density model \\
+Cost & Fast, scales to large data & Slower; covariance estimation costly in high dimensions \\
+Choosing \(k\) & Elbow, silhouette & \textbf{BIC/AIC} (proper likelihood-based model selection) \\
+\end{longtable}
+}
+
+\textbf{Relationship:} k-means is the limiting case of a GMM with equal, spherical covariances shrinking to zero (so responsibilities become 0/1).
+
+\textbf{When to use GMM:} overlapping or elongated clusters, when you need uncertainty of assignment (e.g. a customer that\textquotesingle s 60\% "bargain hunter", 40\% "loyal"), or when you want a density estimate for anomaly detection (low likelihood = anomaly).
+
+\textbf{When to use k-means:} large datasets, roughly spherical clusters, need for speed and simplicity. A common pattern is initializing GMM with k-means centroids.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.mixture }\ImportTok{import}\NormalTok{ GaussianMixture}
+\NormalTok{gmm }\OperatorTok{=}\NormalTok{ GaussianMixture(n\_components}\OperatorTok{=}\DecValTok{4}\NormalTok{, covariance\_type}\OperatorTok{=}\StringTok{"full"}\NormalTok{).fit(X)}
+\NormalTok{probs }\OperatorTok{=}\NormalTok{ gmm.predict\_proba(X)}
+\end{Highlighting}
+\end{Shaded}
+
+\section{How to select K for K-means?}\label{q:9.53}
+
+\(k\) is a hyperparameter, so you combine quantitative criteria with domain sense:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Elbow method:} plot within-cluster sum of squares (inertia) vs. \(k\) and pick the point where adding clusters stops giving big drops. Easy, but the elbow is often ambiguous.
+\item
+  \textbf{Silhouette score:} for each point, \((b-a)/\max(a,b)\) where \(a\) is mean intra-cluster distance and \(b\) is mean distance to the nearest other cluster. Choose the \(k\) that maximizes the average (range -1 to 1).
+\item
+  \textbf{Gap statistic:} compares inertia against what you\textquotesingle d get on uniformly random reference data; choose the smallest \(k\) within one standard error of the maximum gap.
+\item
+  \textbf{Davies-Bouldin} (lower is better) and \textbf{Calinski-Harabasz} (higher is better) indices.
+\item
+  \textbf{Information criteria:} if you switch to a Gaussian Mixture Model, use BIC/AIC.
+\item
+  \textbf{Stability:} run on bootstrap samples; good \(k\) values give consistent clusters.
+\item
+  \textbf{Business/domain constraints:} marketing may only be able to act on 4--6 segments; that can override a marginally better statistical choice.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.cluster }\ImportTok{import}\NormalTok{ KMeans}
+\ImportTok{from}\NormalTok{ sklearn.metrics }\ImportTok{import}\NormalTok{ silhouette\_score}
+\NormalTok{scores }\OperatorTok{=}\NormalTok{ \{k: silhouette\_score(X, KMeans(k, n\_init}\OperatorTok{=}\DecValTok{10}\NormalTok{, random\_state}\OperatorTok{=}\DecValTok{0}\NormalTok{).fit\_predict(X))}
+          \ControlFlowTok{for}\NormalTok{ k }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{2}\NormalTok{, }\DecValTok{11}\NormalTok{)\}}
+\NormalTok{best\_k }\OperatorTok{=} \BuiltInTok{max}\NormalTok{(scores, key}\OperatorTok{=}\NormalTok{scores.get)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Caveats:} scale features first; k-means assumes roughly spherical clusters, so if no \(k\) looks good, the issue may be the algorithm (try DBSCAN/HDBSCAN or GMM) rather than \(k\).
+
+\section{How do XGBoost, LightGBM and CatBoost differ internally, and how do you choose between them?}\label{q:9.54}
+
+All three implement gradient-boosted decision trees with second-order (gradient and Hessian) leaf estimates and similar regularisation, so on most problems their tuned accuracy is close. They differ in \textbf{how trees are grown, how splits are found and how categorical features are handled}, which drives speed, memory and behaviour on small or categorical-heavy data.
+
+\textbf{Side-by-side}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1297}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2481}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2796}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.3426}}@{}}
+\toprule\noalign{}
+Aspect & XGBoost & LightGBM & CatBoost \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Tree growth & Level-wise (depth-wise) by default; \texttt{lossguide} optional & \textbf{Leaf-wise} (best-first): always split the leaf with the largest gain & \textbf{Symmetric (oblivious) trees}: the same split condition across a whole level \\
+Split finding & Exact greedy or \textbf{histogram} (\texttt{hist}, the modern default) & Histogram-based, plus GOSS and EFB & Histogram-based on quantised features \\
+Categorical features & Native support with \texttt{hist} (newer versions); otherwise encode & Native: sorts categories by gradient statistics to find a good partition & \textbf{Ordered target statistics}: target encoding computed on a random permutation using only "earlier" rows \\
+Leakage control & Standard & Standard & \textbf{Ordered boosting} to avoid prediction shift \\
+Missing values & Learned default direction & Learned default direction & Treated as min or max by default \\
+Speed & Fast, strong GPU support & Usually fastest on CPU for large data & Slower to train on CPU, fast GPU, very fast inference \\
+Defaults & Need some tuning & Need care with \texttt{num\_leaves} on small data & Strong out of the box \\
+\end{longtable}
+}
+
+\textbf{Key mechanisms explained}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Histogram splits:} each feature is bucketed into up to \texttt{max\_bin} bins (255 by default) once. Split search then scans bins instead of sorted values, cutting cost from roughly \(O(n)\) to \(O(\text{bins})\) per feature and node, and the histogram of one child can be obtained by subtracting the sibling\textquotesingle s from the parent\textquotesingle s.
+\item
+  \textbf{Leaf-wise growth:} reaches lower training loss with the same number of leaves, but grows deep, unbalanced trees that overfit small data sets. Control it with \texttt{num\_leaves} (keep it well below \(2^{\text{max depth}}\)), \texttt{min\_data\_in\_leaf} and \texttt{max\_depth}.
+\item
+  \textbf{GOSS (gradient-based one-side sampling):} keep all rows with large gradients, randomly sample the rows with small gradients and up-weight them, so the split statistics stay roughly unbiased while using fewer rows.
+\item
+  \textbf{EFB (exclusive feature bundling):} sparse features that are rarely non-zero together (for example one-hot columns) are bundled into one feature, reducing the effective feature count.
+\item
+  \textbf{Ordered boosting:} in standard boosting, the gradient for a row is computed by a model that was trained on that same row, so residuals on training data are biased compared with unseen data. CatBoost maintains models trained on prefixes of a random permutation and computes each row\textquotesingle s residual from a model that has not seen it. The same idea, applied to target encoding, prevents the leakage that naive mean encoding causes (see 10.6).
+\item
+  \textbf{Oblivious trees:} every node at a given depth uses the same feature and threshold, so a tree is a lookup table indexed by \(d\) binary tests. This acts as regularisation and makes inference very fast and branch-free.
+\end{itemize}
+
+\textbf{How to choose}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Many high-cardinality categorical features, small to medium data, little tuning time:} CatBoost.
+\item
+  \textbf{Very large data (tens of millions of rows), training speed and memory matter:} LightGBM.
+\item
+  \textbf{Mature ecosystem, distributed training (Spark, Dask), GPU, broad deployment tooling:} XGBoost.
+\item
+  \textbf{Inside scikit-learn without extra dependencies:} \texttt{HistGradientBoostingClassifier}, which follows the LightGBM design.
+\end{itemize}
+
+\textbf{Practical guidance}
+
+\begin{itemize}
+\tightlist
+\item
+  Benchmark two of them with the same validation split and early stopping; differences are often within noise, so pick on operational grounds (serving format, latency, team familiarity).
+\item
+  Leaf-wise growth plus a high \texttt{num\_leaves} on 10,000 rows is a common cause of overfitting in LightGBM.
+\item
+  Native categorical handling can overfit rare categories; set minimum counts or smoothing.
+\item
+  Check inference format: all three export to ONNX or have native C APIs, and Treelite can compile XGBoost and LightGBM models for low-latency serving.
+\end{itemize}
+
+\textbf{What interviewers look for:} that you know the libraries are close in accuracy, can explain histogram splits, leaf-wise growth and ordered boosting in a sentence each, and choose based on data shape and operations rather than habit.
+
+\section{How do you interpret tree ensembles with feature importance and SHAP, and what are the pitfalls?}\label{q:9.55}
+
+Tree ensembles offer several importance measures, and they answer different questions. Impurity-based importance is cheap but biased, permutation importance measures dependence of the score on a feature, and SHAP gives additive per-prediction attributions. All of them explain \textbf{the model}, not the real world, and all of them struggle with correlated features.
+
+\textbf{The main tools}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1635}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.3280}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1222}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.3863}}@{}}
+\toprule\noalign{}
+Method & What it measures & Scope & Main weakness \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Impurity (gain) importance & Total loss reduction from splits on the feature & Global & Biased towards continuous and high-cardinality features; computed on training data, so it rewards overfitting \\
+Split count & How often a feature is used & Global & Ignores how useful each split is \\
+Permutation importance & Drop in validation score when the feature is shuffled & Global & Shuffling correlated features creates unrealistic rows; correlated features share and hide importance \\
+SHAP (TreeSHAP) & Shapley-value contribution of each feature to one prediction relative to a baseline & Local and global & Credit splitting under correlation; depends on baseline and output scale \\
+Partial dependence and ICE & Average and per-row prediction as one feature varies & Global and local & Misleading when features are correlated \\
+ALE plots & Local effect within realistic ranges & Global & Harder to explain to stakeholders \\
+\end{longtable}
+}
+
+\textbf{How SHAP works for trees}
+
+\begin{itemize}
+\tightlist
+\item
+  Shapley values from cooperative game theory distribute the difference between a prediction and the average prediction among the features, satisfying additivity: \(f(x) = \phi_0 + \sum_j \phi_j\).
+\item
+  TreeSHAP computes them exactly for tree ensembles in polynomial time rather than over all \(2^d\) feature subsets.
+\item
+  Global importance is the mean absolute SHAP value; beeswarm plots show direction and spread; SHAP interaction values separate pairwise effects.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ shap}
+\NormalTok{explainer }\OperatorTok{=}\NormalTok{ shap.TreeExplainer(model)            }\CommentTok{\# exact for tree models}
+\NormalTok{sv }\OperatorTok{=}\NormalTok{ explainer(X\_valid)                          }\CommentTok{\# explain held{-}out data, not training data}
+\NormalTok{shap.plots.beeswarm(sv)                          }\CommentTok{\# global view with direction}
+\NormalTok{shap.plots.waterfall(sv[}\DecValTok{0}\NormalTok{])                      }\CommentTok{\# reason codes for one prediction}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Pitfalls}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Correlated features:} with two near-duplicate features the model may use either, and credit is split arbitrarily between them. Neither looks important on its own, and dropping one changes the other\textquotesingle s importance. Group correlated features before interpreting, or compute grouped permutation importance.
+\item
+  \textbf{Path-dependent versus interventional SHAP:} the default tree path method respects the data\textquotesingle s correlations as seen in the trees; the interventional method (with a background data set) breaks them. They can give different answers; choose deliberately and state which you used.
+\item
+  \textbf{Output scale:} for classifiers SHAP values are usually in log-odds, not probability; translating them to "percentage points" in a business deck is wrong.
+\item
+  \textbf{Not causal:} a high SHAP value for "number of support calls" in a churn model does not mean reducing calls reduces churn. For intervention questions use causal methods (see Chapter 32).
+\item
+  \textbf{Leakage shows up as importance:} a feature with suspiciously dominant importance is often a leak (see 12.33).
+\item
+  \textbf{Instability:} importances can change a lot between retrains or seeds; look at rankings across bootstraps before acting.
+\item
+  \textbf{Training versus held-out data:} compute importance on validation data; training-set importance reflects memorisation.
+\item
+  \textbf{Explanations can be gamed or misleading} for adversarial or out-of-distribution inputs; they are approximations, not proofs.
+\end{enumerate}
+
+\textbf{When explanations must be reliable} (credit, insurance, healthcare), prefer models that are interpretable by construction or constrained: monotonic constraints in gradient boosting, explainable boosting machines or GAMs, or a scorecard. Use SHAP for reason codes, but validate that they agree with domain knowledge (see 30.44).
+
+\textbf{What interviewers look for:} knowing why default \texttt{feature\_\allowbreak{}importances\_} can mislead, what SHAP does and does not tell you, and how you would explain a decision to a regulator.
+
+\section{Which anomaly detection algorithms are there, how do they compare, and how do you choose one?}\label{q:9.56}
+
+Anomaly detection finds observations that do not fit the normal pattern. Because labelled anomalies are rare, most methods are unsupervised or semi-supervised: they model "normal" and score how far each point is from it. The right algorithm depends on the data type (tabular, time series, high-dimensional), whether any labels exist and whether you need explanations. See 8.23 for the basic definition.
+
+\textbf{Algorithm families}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2351}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2737}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2351}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2560}}@{}}
+\toprule\noalign{}
+Method & Idea & Strengths & Weaknesses \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Robust statistics (z-score, median absolute deviation, IQR) & Distance from a robust centre per feature & Simple, explainable, fast & Univariate; misses unusual combinations \\
+Isolation Forest & Random splits isolate anomalies in fewer steps; score is average path length & Fast, scales, handles many features, little tuning & Struggles with local anomalies in dense regions; axis-aligned splits \\
+Local Outlier Factor (LOF) & Compares a point\textquotesingle s local density with its neighbours\textquotesingle{} & Finds local anomalies between clusters of different density & \(O(n^2)\) without indexing; sensitive to k and scaling \\
+k-NN distance & Distance to the k-th nearest neighbour & Simple, strong baseline & Slow on large data; curse of dimensionality \\
+One-class SVM & Learns a boundary around normal data & Works with kernels on medium data & Hard to tune, does not scale, sensitive to scaling \\
+Gaussian mixture or density models & Low likelihood under a fitted density & Probabilistic score & Assumes a distributional shape \\
+PCA or autoencoder reconstruction & Points the model cannot reconstruct are unusual & Handles correlated, high-dimensional data, images, sensors & Can learn to reconstruct anomalies too; threshold needs care \\
+Forecast residuals (time series) & Large deviation from a seasonal forecast & Handles trend and seasonality & Needs a good forecaster; level shifts confuse it \\
+Supervised classifier & Trained on labelled fraud or failures & Most accurate when labels exist & Labels are scarce, delayed and biased; misses new patterns \\
+\end{longtable}
+}
+
+\textbf{How to choose}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Tabular data, no labels, need a fast first model:} Isolation Forest, compared with a robust-statistics baseline.
+\item
+  \textbf{Clusters of different density:} LOF or k-NN distance.
+\item
+  \textbf{High-dimensional sensors, images or logs:} autoencoder or PCA reconstruction error.
+\item
+  \textbf{Time series:} decompose or forecast, then score residuals (see 32.34).
+\item
+  \textbf{Some labels available:} use them to choose and threshold the unsupervised score, then move to a supervised or semi-supervised model as labels accumulate; combine both, since supervised models catch known patterns and unsupervised ones catch new ones.
+\end{itemize}
+
+\textbf{Evaluation and thresholds}
+
+\begin{itemize}
+\tightlist
+\item
+  With few labels, use precision at k (the top alerts analysts can review) and PR-AUC, not accuracy or ROC-AUC.
+\item
+  The threshold is a capacity decision: if analysts can review 200 alerts a day, set the threshold to produce about 200. The \texttt{contamination} parameter in scikit-learn only sets this cut-off, it does not improve the model.
+\item
+  Base rates make most alerts false positives even for good models (see 9.30), so measure alert precision explicitly.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
+\ImportTok{from}\NormalTok{ sklearn.ensemble }\ImportTok{import}\NormalTok{ IsolationForest}
+\NormalTok{iso }\OperatorTok{=}\NormalTok{ IsolationForest(n\_estimators}\OperatorTok{=}\DecValTok{300}\NormalTok{, contamination}\OperatorTok{=}\StringTok{"auto"}\NormalTok{, random\_state}\OperatorTok{=}\DecValTok{0}\NormalTok{).fit(X\_train)}
+\NormalTok{scores }\OperatorTok{=} \OperatorTok{{-}}\NormalTok{iso.score\_samples(X\_new)               }\CommentTok{\# higher means more anomalous}
+\NormalTok{alerts }\OperatorTok{=}\NormalTok{ X\_new[scores }\OperatorTok{\textgreater{}=}\NormalTok{ np.quantile(scores, }\FloatTok{0.995}\NormalTok{)]   }\CommentTok{\# top 0.5 percent for review}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Production pitfalls}
+
+\begin{itemize}
+\tightlist
+\item
+  "Normal" drifts (seasonality, product launches), so retrain or use rolling baselines.
+\item
+  Unscaled features dominate distance-based methods.
+\item
+  An anomaly score without an explanation is hard to act on; attach the top contributing features.
+\item
+  Feedback from analysts is the most valuable label source; capture it.
+\end{itemize}
+
+System-level designs are in 28.20, 28.23 and 29.40.
+
+\section{How do you approach a new tabular prediction problem in practice, and when is gradient boosting not the right choice?}\label{q:9.57}
+
+For most structured, tabular problems the winning recipe is a careful validation design, a simple baseline, then a tuned gradient boosting model with good features. Most of the real gains come from the validation split, leakage control and features, not from the algorithm choice. This question is the hands-on workflow; see 8.47 for general algorithm selection and 13.90 for trees versus deep learning.
+
+\textbf{Workflow}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Frame the decision:} what action the prediction drives, the cost of each error type, and the metric that reflects it (see 12.11).
+\item
+  \textbf{Design validation to mirror production:} time-based splits when the future is predicted from the past, grouped splits when the same customer or patient appears many times. A random split on such data gives optimistic results that disappear in production.
+\item
+  \textbf{Check for leakage:} features that are only known after the prediction time, IDs that encode the label, aggregates computed over the whole data set (see 8.39 and 10.30).
+\item
+  \textbf{Baselines:} majority class or last value, then a regularised linear model. If gradient boosting cannot beat it clearly, the problem is the data.
+\item
+  \textbf{Gradient boosting with defaults} (LightGBM, XGBoost or CatBoost) and early stopping.
+\item
+  \textbf{Feature engineering:} aggregates over time windows, ratios, recency and frequency, domain features. This usually beats hyperparameter tuning.
+\item
+  \textbf{Tune} a few key parameters with Bayesian search (see 9.9), keeping the same validation design.
+\item
+  \textbf{Calibrate} if decisions use probabilities, choose thresholds from business costs, check performance on important segments.
+\item
+  \textbf{Explain and constrain:} SHAP reason codes, monotonic constraints where the domain requires them.
+\item
+  \textbf{Productionise:} same feature code for training and serving (see 10.34), monitoring for drift and performance.
+\end{enumerate}
+
+\textbf{When something other than gradient boosting is better}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3422}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3680}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2898}}@{}}
+\toprule\noalign{}
+Situation & Better choice & Why \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Very small data (hundreds of rows) & Regularised linear model, or a tabular foundation model such as TabPFN & Trees overfit; strong priors help \\
+Need to extrapolate beyond the training range (trends, prices) & Linear model, or linear trend plus boosting on residuals & Trees predict a constant outside the seen range \\
+Very wide sparse data (text, millions of one-hot columns) & Linear model or factorisation machine & Trees split on one sparse feature at a time \\
+Regulation demands a transparent model & Scorecard, GAM or explainable boosting machine & Inspectable by construction \\
+Rows also contain text, images or long sequences & Neural network, or embeddings fed into boosting & Representation learning \\
+Very large data with many categorical IDs and online updates & Deep models with embeddings (as in recommenders) & Scale and continual training \\
+Strict latency on tiny devices & Small tree or linear model & Hundreds of trees cost memory and time \\
+\end{longtable}
+}
+
+\textbf{Common mistakes}
+
+\begin{itemize}
+\tightlist
+\item
+  Tuning heavily on a validation split that does not match production.
+\item
+  Treating a 0.002 AUC gain as real without checking variance across folds (see 12.34).
+\item
+  Ignoring calibration and thresholds, so a better AUC gives no business gain.
+\item
+  Skipping the linear baseline, which hides that the signal is weak.
+\end{itemize}
+
+\textbf{What interviewers look for:} a validation-first mindset, a default you can justify (gradient boosting), and the judgement to recognise when the default is wrong.

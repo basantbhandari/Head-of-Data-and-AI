@@ -1,0 +1,192 @@
+% ---------------------------------------------------------------------------
+% Preamble for "Head of Data and AI". Compile with XeLaTeX or LuaLaTeX.
+% ---------------------------------------------------------------------------
+
+% ---- Page geometry and layout ---------------------------------------------
+\usepackage[a4paper,inner=25mm,outer=20mm,top=25mm,bottom=25mm,headheight=14pt]{geometry}
+\usepackage{emptypage}
+\setlength{\emergencystretch}{3em}
+\usepackage{microtype}
+\raggedbottom
+
+% ---- Fonts ----------------------------------------------------------------
+\usepackage{amsmath,amssymb}
+\usepackage{fontspec}
+\usepackage{unicode-math}
+% Fonts are loaded by file name so the build works on any TeX Live / MiKTeX /
+% Overleaf installation without system-wide font registration.
+\setmainfont{texgyrepagella}[Extension=.otf, UprightFont=*-regular,
+  BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+\setsansfont{texgyreheros}[Extension=.otf, UprightFont=*-regular,
+  BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic, Scale=0.92]
+\setmathfont{texgyrepagella-math.otf}
+% DejaVu Sans Mono ships with TeX Live and covers the box-drawing and arrow
+% characters used in the ASCII diagrams inside code blocks.
+\setmonofont{DejaVuSansMono}[
+  Extension=.ttf,
+  UprightFont=*,
+  BoldFont=*-Bold,
+  ItalicFont=*-Oblique,
+  BoldItalicFont=*-BoldOblique,
+  Scale=0.82]
+\newfontfamily\fallbackfont{DejaVuSans}[Extension=.ttf, BoldFont=*-Bold, Scale=0.92]
+
+% Characters the main font may lack: use the current font when it has the
+% glyph, otherwise fall back to DejaVu Sans. Do not declare math symbols
+% (sum, approx, le, ...) here: unicode-math uses those characters itself.
+% book/tools/md2tex.py rewrites them as \ensuremath commands in prose.
+\usepackage{newunicodechar}
+\newcommand{\fallbackchar}[1]{\iffontchar\font#1\relax\char#1\relax\else{\fallbackfont\char#1\relax}\fi}
+\newcommand{\declarefallback}[1]{\expandafter\newunicodechar\expandafter{\Uchar#1}{\fallbackchar{#1}}}
+\declarefallback{"2192} % right arrow
+\declarefallback{"2190} % left arrow
+\declarefallback{"2191} % up arrow
+\declarefallback{"2193} % down arrow
+\declarefallback{"2194} % left-right arrow
+\declarefallback{"2198} % south-east arrow
+\declarefallback{"2199} % south-west arrow
+\declarefallback{"21C4} % right over left arrows
+\declarefallback{"25BA} % right pointer
+\declarefallback{"25C4} % left pointer
+\declarefallback{"25B6} % right triangle
+\declarefallback{"25BC} % down triangle
+\declarefallback{"25CF} % black circle
+\declarefallback{"2581} % lower one-eighth block (SentencePiece marker)
+\declarefallback{"2080} % subscript 0
+\declarefallback{"2081} % subscript 1
+\declarefallback{"2082} % subscript 2
+\declarefallback{"2083} % subscript 3
+\declarefallback{"2096} % subscript k
+\declarefallback{"2074} % superscript 4
+\declarefallback{"2075} % superscript 5
+\declarefallback{"2077} % superscript 7
+\declarefallback{"2079} % superscript 9
+\declarefallback{"0120} % G with dot (GPT-2 byte-level BPE marker)
+
+% ---- Colours, links, references ---------------------------------------------
+\usepackage[dvipsnames,svgnames]{xcolor}
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{codebg}{HTML}{F6F8FA}
+\definecolor{quotebar}{HTML}{8FA9C4}
+\usepackage[
+  colorlinks=true,
+  linkcolor=accent,
+  urlcolor=accent,
+  citecolor=accent,
+  bookmarksnumbered=true,
+  pdfusetitle]{hyperref}
+\usepackage{bookmark}
+\usepackage{xurl}
+
+% ---- Headings, headers and footers ----------------------------------------
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\sffamily\huge\bfseries\color{accent}}
+  {\large\MakeUppercase{\chaptertitlename}\ \thechapter}{8pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{0pt}{24pt}
+\titleformat{\section}
+  {\normalfont\sffamily\large\bfseries\color{accent}}{\thesection}{0.8em}{}
+\titleformat{\subsection}
+  {\normalfont\sffamily\normalsize\bfseries}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\itshape}{\thesubsubsection}{0.8em}{}
+\titlespacing*{\section}{0pt}{3.0ex plus 1ex minus .2ex}{1.2ex plus .2ex}
+
+% Each question is a numbered \section (N.M); deeper headings are unnumbered.
+\setcounter{secnumdepth}{1}
+\setcounter{tocdepth}{0}  % main table of contents lists parts and chapters
+
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE]{\small\sffamily\nouppercase{\leftmark}}
+\fancyhead[RO]{\small\sffamily\nouppercase{\rightmark}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\chaptermark}[1]{\markboth{\thechapter.\ #1}{}}
+\renewcommand{\sectionmark}[1]{\markright{Question \thesection}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+% Per-chapter list of questions.
+\usepackage{etoc}
+\newcommand{\chaptertoc}{%
+  \begingroup
+  \etocsettocstyle{\noindent{\sffamily\bfseries\color{accent}Questions in this chapter}\par\smallskip\small}{\par\bigskip}%
+  \etocsetnexttocdepth{section}%
+  \localtableofcontents
+  \endgroup
+  \clearpage}
+
+% ---- Lists, tables, quotes ------------------------------------------------
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+
+\usepackage{longtable,booktabs,array,calc}
+\setlength{\LTpre}{6pt}
+\setlength{\LTpost}{8pt}
+\renewcommand{\arraystretch}{1.15}
+\AtBeginEnvironment{longtable}{\small}
+\usepackage{etoolbox}
+
+% Block quotes (used for "Interview:" one-liners and "See also" notes).
+\usepackage{framed}
+\renewenvironment{quote}{%
+  \def\FrameCommand{{\color{quotebar}\vrule width 2.5pt}\hspace{10pt}}%
+  \MakeFramed{\advance\hsize-\width\FrameRestore}\noindent\ignorespaces}%
+  {\endMakeFramed}
+
+% Horizontal rules from Markdown "---".
+\usepackage{graphicx}
+
+% ---- Code -----------------------------------------------------------------
+\usepackage{fancyvrb}
+\usepackage{fvextra}
+\fvset{breaklines=true,breakanywhere=true,fontsize=\small}
+\newcommand{\VerbBar}{|}
+\newcommand{\VERB}{\Verb[commandchars=\\\{\}]}
+\DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},breaklines=true,breakanywhere=true,fontsize=\small}
+\RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines=true,breakanywhere=true,fontsize=\small}
+\newenvironment{Shaded}{\begin{snugshade}}{\end{snugshade}}
+\colorlet{shadecolor}{codebg}
+\newcommand{\AlertTok}[1]{\textcolor[rgb]{1.00,0.00,0.00}{\textbf{#1}}}
+\newcommand{\AnnotationTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\AttributeTok}[1]{\textcolor[rgb]{0.49,0.56,0.16}{#1}}
+\newcommand{\BaseNTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\BuiltInTok}[1]{\textcolor[rgb]{0.00,0.50,0.00}{#1}}
+\newcommand{\CharTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\CommentTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textit{#1}}}
+\newcommand{\CommentVarTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\ConstantTok}[1]{\textcolor[rgb]{0.53,0.00,0.00}{#1}}
+\newcommand{\ControlFlowTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{\textbf{#1}}}
+\newcommand{\DataTypeTok}[1]{\textcolor[rgb]{0.56,0.13,0.00}{#1}}
+\newcommand{\DecValTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\DocumentationTok}[1]{\textcolor[rgb]{0.73,0.13,0.13}{\textit{#1}}}
+\newcommand{\ErrorTok}[1]{\textcolor[rgb]{1.00,0.00,0.00}{\textbf{#1}}}
+\newcommand{\ExtensionTok}[1]{#1}
+\newcommand{\FloatTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\FunctionTok}[1]{\textcolor[rgb]{0.02,0.16,0.49}{#1}}
+\newcommand{\ImportTok}[1]{\textcolor[rgb]{0.00,0.50,0.00}{\textbf{#1}}}
+\newcommand{\InformationTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\KeywordTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{\textbf{#1}}}
+\newcommand{\NormalTok}[1]{#1}
+\newcommand{\OperatorTok}[1]{\textcolor[rgb]{0.40,0.40,0.40}{#1}}
+\newcommand{\OtherTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{#1}}
+\newcommand{\PreprocessorTok}[1]{\textcolor[rgb]{0.74,0.48,0.00}{#1}}
+\newcommand{\RegionMarkerTok}[1]{#1}
+\newcommand{\SpecialCharTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\SpecialStringTok}[1]{\textcolor[rgb]{0.73,0.40,0.53}{#1}}
+\newcommand{\StringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\VariableTok}[1]{\textcolor[rgb]{0.10,0.09,0.49}{#1}}
+\newcommand{\VerbatimStringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\WarningTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+
+% Pagella Math has no U+29F5 (\setminus); use the small set-minus glyph.
+\AtBeginDocument{\let\setminus\smallsetminus}
+
+% MathJax-style comparison macros used in the source Markdown.
+\providecommand{\gt}{>}
+\providecommand{\lt}{<}
+
+% Pandoc emits \pandocbounded for images; harmless if unused.
+\providecommand{\pandocbounded}[1]{#1}

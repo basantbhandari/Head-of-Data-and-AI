@@ -1,0 +1,3305 @@
+% Chapter 8: Machine Learning Fundamentals
+
+\chapter{Machine Learning Fundamentals}\label{ch:08}
+\chaptertoc
+
+\section{Why do we need machine learning, and where is it used?}\label{q:8.1}
+
+We need machine learning when the rules that map inputs to outputs are too complex, too numerous or too fast-changing to write by hand, but examples of the right behaviour are plentiful. Instead of a programmer anticipating every case, the system learns the mapping from data and keeps improving as more data arrives.
+
+\textbf{Traditional programming versus machine learning:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Traditional:   rules + data      {-}\textgreater{} program {-}\textgreater{} answers}
+\NormalTok{ML:            data + answers    {-}\textgreater{} training {-}\textgreater{} model (the learned rules)}
+\NormalTok{               model + new data  {-}\textgreater{} predictions}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{When ML is the right tool:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Rules are too complex to write down:} recognising handwriting, faces or speech. Nobody can write the if-else rules for "this is a cat".
+\item
+  \textbf{Rules change constantly:} spam, fraud and abuse patterns shift as attackers adapt; a learned model can be retrained instead of rewritten.
+\item
+  \textbf{Decisions must be personalised at scale:} ranking feeds, recommending products or pricing for millions of users, each with different behaviour.
+\item
+  \textbf{Patterns are hidden in large data:} predicting machine failure from thousands of sensor signals, or protein structure from sequences.
+\item
+  \textbf{Humans are the bottleneck:} triaging support tickets, extracting fields from invoices, transcribing calls.
+\end{itemize}
+
+\textbf{Typical applications by domain:}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.2932}}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.7068}}@{}}
+\toprule\noalign{}
+Domain & Examples \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Perception & Image classification, object detection, OCR, speech recognition \\
+Language & Search, translation, summarisation, chatbots, document extraction \\
+Commerce & Recommendations, demand forecasting, dynamic pricing, churn prediction \\
+Finance & Fraud detection, credit scoring, anti-money laundering, algorithmic trading \\
+Healthcare & Medical image analysis, risk scores, drug discovery, protein folding \\
+Operations & Predictive maintenance, route optimisation, anomaly detection, quality control \\
+Autonomy and games & Self-driving perception and planning, robotics, AlphaGo-style game play \\
+\end{longtable}
+}
+
+\textbf{When ML is the wrong tool:} the logic is simple and stable enough for rules, the cost of an error is unacceptable without guarantees, there is little or no representative data, or nobody will act on the prediction. Framing this decision is covered in 8.58.
+
+\textbf{What interviewers look for:} not a list of buzzwords but the reasoning: ML trades explicit logic for learned statistical patterns, which buys flexibility and scale at the cost of guarantees, interpretability and a dependency on data quality.
+
+\section{What is machine learning, formally, and how does it relate to AI and deep learning?}\label{q:8.2}
+
+Machine learning is the study of algorithms that improve their performance on a task from experience (data), without being explicitly programmed with the rules. "Learning" does not mean memorising the training examples; it means extracting a general rule that performs well on new, unseen examples from the same distribution.
+
+\textbf{Mitchell\textquotesingle s classic definition (1997):} a program learns from experience E with respect to a class of tasks T and performance measure P if its performance at tasks in T, as measured by P, improves with experience E.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Spam filter:} T = classify emails, P = precision and recall on new mail, E = a corpus of labelled emails.
+\item
+  \textbf{Chess engine:} T = play chess, P = win rate, E = games played against itself.
+\end{itemize}
+
+\textbf{Statistical-learning formulation:} we have examples \((x_i, y_i)\) drawn from an unknown distribution \(P\), a hypothesis class \(\mathcal{H}\) of candidate functions and a loss \(L\). We want the function with the lowest expected (true) risk, but we can only measure the empirical risk on the sample:
+
+\[
+R(f) = \mathbb{E}_{(x,y) \sim P}\left[L(f(x), y)\right], \qquad \hat{R}(f) = \frac{1}{n}\sum_{i=1}^{n} L(f(x_i), y_i)
+\]
+
+Training is (regularised) empirical risk minimisation: pick \(\hat{f}\) in \(\mathcal{H}\) that makes \(\hat{R}\) small. The central question of ML is when a small \(\hat{R}\) implies a small \(R\), which is generalisation (see 8.4).
+
+\textbf{The three ingredients of every learner:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Representation:} the hypothesis class (linear models, trees, neural networks).
+\item
+  \textbf{Evaluation:} the loss or objective that scores a hypothesis.
+\item
+  \textbf{Optimisation:} the search procedure (closed form, gradient descent, greedy splitting).
+\end{enumerate}
+
+\textbf{How ML relates to AI and deep learning:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Artificial intelligence  (any technique that makes machines act intelligently:}
+\NormalTok{ |                        search, planning, logic, knowledge graphs, ML)}
+\NormalTok{ +{-}{-} Machine learning    (learns behaviour from data)}
+\NormalTok{      +{-}{-} Deep learning  (ML with multi{-}layer neural networks that learn their own features)}
+\NormalTok{           +{-}{-} Foundation models / generative AI (very large pretrained deep networks)}
+\end{Highlighting}
+\end{Shaded}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1409}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4673}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3918}}@{}}
+\toprule\noalign{}
+Aspect & Artificial intelligence & Machine learning \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Scope & The broad goal: systems that perceive, reason, plan and act & One family of methods for reaching that goal \\
+Approach & Can be rule-based, search-based, logic-based or learned & Always learned from data \\
+Example & A chess engine using hand-written search and evaluation & A spam filter trained on labelled email \\
+\end{longtable}
+}
+
+\textbf{Main types:} supervised, unsupervised, semi-supervised, self-supervised and reinforcement learning (see 8.13). Deep learning versus classical ML is compared in 8.32.
+
+\textbf{Interview tip:} give the one-line intuition first, then the formal E/T/P or empirical-risk view. Mentioning that the goal is generalisation, not fitting the training data, is what separates a strong answer.
+
+\section{What is the difference between deduction and induction, and how does machine learning relate to induction?}\label{q:8.3}
+
+Deduction reasons from general rules to a specific conclusion that is guaranteed if the premises are true. Induction reasons from specific observations to a general rule that is probable but never certain. Supervised machine learning is automated induction: it generalises from a finite sample of examples to a rule meant to hold on unseen cases.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1814}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3760}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4426}}@{}}
+\toprule\noalign{}
+& Deduction & Induction \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Direction & General to specific & Specific to general \\
+Certainty & Conclusion is guaranteed if premises are true & Conclusion is probable and can be overturned by new data \\
+Adds new knowledge? & No, it makes implicit knowledge explicit & Yes, it proposes a new general rule \\
+Example & All humans are mortal; Socrates is human; so Socrates is mortal & Every swan I have seen is white; so all swans are white (until a black swan appears) \\
+In AI & Expert systems, logic programming, theorem provers, rule engines & Machine learning, statistical estimation \\
+\end{longtable}
+}
+
+A third mode, \textbf{abduction}, infers the most plausible explanation for an observation (the lawn is wet, so it probably rained). Diagnosis systems and root-cause analysis are abductive.
+
+\textbf{How ML relates to induction:}
+
+\begin{itemize}
+\tightlist
+\item
+  A model is fitted to training examples and then applied to new inputs. That leap from "seen" to "unseen" is inductive.
+\item
+  Because induction is never certain, ML outputs are statistical: we report expected error, confidence intervals and calibration rather than proofs.
+\item
+  Hume\textquotesingle s \textbf{problem of induction} says no finite set of observations logically justifies a general rule. ML sidesteps it with assumptions: the future resembles the past (training and test data come from the same distribution) and the true rule lies in, or near, the model family we chose.
+\item
+  Those assumptions are the learner\textquotesingle s \textbf{inductive bias} (see 8.37). Without some bias, induction is impossible: infinitely many functions agree with any finite training set and disagree everywhere else.
+\end{itemize}
+
+\textbf{Deduction still has a place:} once a model is trained, applying it is deductive (rule plus input gives output). Hybrid systems combine both: business rules or ontologies (see 8.50) constrain learned models, and inductive logic programming (see 8.34) learns logical rules that are then used deductively.
+
+\textbf{Practical consequence:} an inductive system can be confidently wrong when the world changes. That is why production ML needs held-out evaluation, monitoring for distribution shift and fallbacks, whereas a deductive rule engine needs only its rules to be correct.
+
+\section{Why should machine learning work at all? Explain generalisation, PAC learning and VC dimension at an interview level.}\label{q:8.4}
+
+Machine learning works when three things hold: the data contains a real, stable pattern; the training and future data come from the same distribution; and the model family is rich enough to capture the pattern but constrained enough that the sample pins it down. Learning theory makes the last point precise: with enough data relative to model capacity, low training error implies low test error with high probability.
+
+\textbf{Why it can fail entirely:} if labels were pure noise, or the future distribution unrelated to the past, no algorithm could beat guessing. The No Free Lunch theorem (see 8.37) says that averaged over all possible problems no learner wins; ML works because real problems have structure that our inductive biases match.
+
+\textbf{Generalisation gap:} the quantity we care about is the difference between true risk \(R(h)\) and training risk \(\hat{R}(h)\). For a single fixed hypothesis, Hoeffding\textquotesingle s inequality says the training average concentrates around the true risk at rate \(1/\sqrt{n}\). The difficulty is that we choose \(h\) after looking at the data, so we need the bound to hold for every hypothesis in the class at once.
+
+\textbf{PAC learning (Probably Approximately Correct, Valiant 1984):} a class is PAC-learnable if, for any accuracy \(\varepsilon\) and confidence \(\delta\), enough samples guarantee that with probability at least \(1 - \delta\) the learned hypothesis has error at most \(\varepsilon\). For a finite hypothesis class, a union bound gives, simultaneously for all \(h\) in \(\mathcal{H}\):
+
+\[
+R(h) \le \hat{R}(h) + \sqrt{\frac{\ln \lvert \mathcal{H} \rvert + \ln(2/\delta)}{2n}}
+\]
+
+Read it as: the gap shrinks with more data \(n\) and grows (only logarithmically) with the size of the model class.
+
+\textbf{VC dimension (Vapnik and Chervonenkis):} most model classes are infinite, so \(\ln \lvert \mathcal{H} \rvert\) is replaced by a measure of capacity. The VC dimension is the largest number of points the class can \textbf{shatter}, that is, label in every possible way.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.5621}}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4379}}@{}}
+\toprule\noalign{}
+Model class & VC dimension \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Threshold on a line & 1 \\
+Linear classifier in \(d\) dimensions (with bias) & \(d + 1\) \\
+Axis-aligned rectangles in 2D & 4 \\
+Sine classifiers \(\text{sign}(\sin(\omega x))\) & Infinite, despite one parameter \\
+\end{longtable}
+}
+
+The VC bound has the same shape: the gap is roughly of order \(\sqrt{(d_{VC}\log n + \log(1/\delta))/n}\). A rule of thumb that follows is that you want many more examples than the effective capacity of the model.
+
+\textbf{What this explains in practice:}
+
+\begin{itemize}
+\tightlist
+\item
+  Why overfitting happens: high capacity relative to \(n\) makes the gap large (see 8.5 and 8.6).
+\item
+  Why regularisation, simpler models and more data all help: they reduce effective capacity or increase \(n\).
+\item
+  Why the sine example matters: capacity is not the same as parameter count.
+\end{itemize}
+
+\textbf{Where the classical theory falls short:} modern neural networks have enormous VC dimension and can fit random labels (Zhang et al., 2017), yet they generalise well on real data. The classical bounds are vacuous for them. Current explanations involve the implicit bias of SGD, flat minima, margin and norm-based bounds, PAC-Bayes and double descent (see 11.29, 11.30 and 11.31).
+
+\textbf{What interviewers look for:} at a senior level, not derivations but the intuition (gap shrinks with data, grows with capacity), awareness of the i.i.d. assumption behind every guarantee, and honesty that deep learning generalisation is only partly explained by classical theory.
+
+\section{What are overfitting and underfitting, why do they occur, and how do you fix each?}\label{q:8.5}
+
+Overfitting is when a model learns the training data too closely, including its noise, so it performs well on training data and poorly on unseen data (low bias, high variance). Underfitting is when a model is too simple or too constrained to capture the real pattern, so it performs poorly on both (high bias, low variance). The aim is the capacity that minimises error on unseen data.
+
+\textbf{Symptoms:}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1806}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2833}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2165}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.3196}}@{}}
+\toprule\noalign{}
+& Underfitting & Good fit & Overfitting \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Training error & High & Low & Very low \\
+Validation error & High, close to training & Low, close to training & Much higher than training \\
+Bias and variance & High bias, low variance & Balanced & Low bias, high variance \\
+Learning curves & Both plateau high and close together & Converge at a low error & Large gap that narrows slowly with more data \\
+\end{longtable}
+}
+
+"High" is relative to a reference such as human-level or Bayes error (see 8.61). A 10 percent error is underfitting if experts achieve 2 percent, and fine if the labels are 10 percent noisy.
+
+\textbf{Why overfitting occurs:}
+
+\begin{itemize}
+\tightlist
+\item
+  Model capacity is large relative to the amount of data (deep unpruned trees, 1-NN, huge networks on small datasets; see 8.44).
+\item
+  Too many irrelevant or noisy features, especially when features outnumber samples.
+\item
+  Training too long without early stopping, so the network starts memorising.
+\item
+  Too little regularisation.
+\item
+  Noisy labels, which a flexible model will memorise.
+\item
+  Indirect overfitting: tuning many hyperparameters against one validation set, or data leakage that makes validation look better than reality (see 8.39).
+\end{itemize}
+
+\textbf{Why underfitting occurs:}
+
+\begin{itemize}
+\tightlist
+\item
+  The model family cannot express the relationship (a linear model on a strongly non-linear problem).
+\item
+  Missing or poor features: the signal is not in the inputs given to the model.
+\item
+  Too much regularisation, or training stopped too early.
+\item
+  Optimisation problems: learning rate too low or too high, bad initialisation, vanishing gradients.
+\end{itemize}
+
+\textbf{Fixes:}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4386}}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.5614}}@{}}
+\toprule\noalign{}
+Fix overfitting (reduce variance) & Fix underfitting (reduce bias) \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+More, or more diverse, training data; data augmentation & More expressive model (deeper trees, more layers, kernels) \\
+Regularisation (L1, L2, elastic net, weight decay) & Less regularisation \\
+Simpler model, pruning, fewer features & Better features, interactions, domain signals \\
+Early stopping & Train longer, fix the optimiser and learning rate \\
+Dropout (neural networks) & Remove dropout or reduce its rate \\
+Bagging and random forests & Boosting (sequentially reduces bias) \\
+Cross-validation for honest model selection & Check the data pipeline: wrong joins or missing signal often look like underfitting \\
+\end{longtable}
+}
+
+\textbf{A practical diagnostic order:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Make sure the model can overfit a tiny subset. If it cannot, there is a bug or an optimisation problem, not a bias problem.
+\item
+  Compare training error to a target (human level, a strong baseline). If far off, attack bias first.
+\item
+  Compare validation to training error. If the gap is large, attack variance.
+\item
+  Plot learning curves to decide whether more data will help (see 8.60).
+\item
+  Check for leakage and train/serve skew before trusting any improvement.
+\end{enumerate}
+
+\textbf{Pitfall:} "overfitting" also happens to the validation set when you iterate on it many times. Keep a final test set that is used once, and treat large validation-to-test drops as a warning (see 8.54).
+
+\section{Explain the bias-variance trade-off mathematically and practically.}\label{q:8.6}
+
+The bias-variance trade-off says that a model\textquotesingle s expected error on unseen data comes from three sources: bias (systematic error from wrong or overly simple assumptions), variance (sensitivity to the particular training sample) and irreducible noise. Increasing model flexibility usually lowers bias but raises variance, so good generalisation means choosing the capacity, regularisation and data size that minimise their sum.
+
+\textbf{Definitions:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Bias:} how far the average prediction (averaged over many hypothetical training sets) is from the truth. High bias means underfitting.
+\item
+  \textbf{Variance:} how much predictions change when the model is trained on a different sample of the same size. High variance means overfitting.
+\item
+  \textbf{Noise:} randomness in the target that no model can predict, which sets a floor on achievable error.
+\end{itemize}
+
+\textbf{Derivation for squared error.} Assume \(y = f(x) + \varepsilon\) with \(\mathbb{E}[\varepsilon] = 0\) and \(\text{Var}(\varepsilon) = \sigma^2\). Let \(\hat{f}\) be trained on a random dataset \(D\). At a point \(x\), taking expectation over datasets and noise:
+
+\[
+\mathbb{E}\left[(y - \hat{f}(x))^2\right] = \underbrace{\left(\mathbb{E}_D[\hat{f}(x)] - f(x)\right)^2}_{\text{bias}^2} + \underbrace{\mathbb{E}_D\left[\left(\hat{f}(x) - \mathbb{E}_D[\hat{f}(x)]\right)^2\right]}_{\text{variance}} + \underbrace{\sigma^2}_{\text{noise}}
+\]
+
+The cross terms vanish because the noise has zero mean and is independent of \(D\). Averaging over \(x\) gives the expected test MSE.
+
+\textbf{A concrete example, k-nearest neighbours regression:} the variance term is roughly \(\sigma^2 / k\), so a larger \(k\) lowers variance, while averaging over more distant neighbours raises bias. \(k = 1\) has near-zero bias and high variance; \(k = n\) predicts the global mean, with high bias and low variance.
+
+\textbf{How common levers move the two terms:}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4973}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2224}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2803}}@{}}
+\toprule\noalign{}
+Lever & Bias & Variance \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+More flexible model (deeper trees, more features, larger network) & Down & Up \\
+Stronger regularisation (larger \(\lambda\), more dropout) & Up & Down \\
+More training data & Unchanged & Down \\
+Bagging and random forests & Roughly unchanged & Down \\
+Boosting & Down & Can rise with many rounds \\
+Better features & Down & Usually unchanged \\
+\end{longtable}
+}
+
+\textbf{Simulating it in Python} makes the idea concrete in an interview:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
+\ImportTok{from}\NormalTok{ sklearn.tree }\ImportTok{import}\NormalTok{ DecisionTreeRegressor}
+
+\NormalTok{rng }\OperatorTok{=}\NormalTok{ np.random.default\_rng(}\DecValTok{0}\NormalTok{)}
+\NormalTok{f }\OperatorTok{=} \KeywordTok{lambda}\NormalTok{ x: np.sin(}\DecValTok{2} \OperatorTok{*}\NormalTok{ np.pi }\OperatorTok{*}\NormalTok{ x)}
+\NormalTok{x\_test }\OperatorTok{=}\NormalTok{ np.linspace(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{200}\NormalTok{).reshape(}\OperatorTok{{-}}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{)}
+
+\ControlFlowTok{for}\NormalTok{ depth }\KeywordTok{in}\NormalTok{ [}\DecValTok{1}\NormalTok{, }\DecValTok{3}\NormalTok{, }\DecValTok{10}\NormalTok{]:}
+\NormalTok{    preds }\OperatorTok{=}\NormalTok{ []}
+    \ControlFlowTok{for}\NormalTok{ \_ }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{200}\NormalTok{):                      }\CommentTok{\# 200 independent training sets}
+\NormalTok{        x }\OperatorTok{=}\NormalTok{ rng.uniform(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, (}\DecValTok{50}\NormalTok{, }\DecValTok{1}\NormalTok{))}
+\NormalTok{        y }\OperatorTok{=}\NormalTok{ f(x).ravel() }\OperatorTok{+}\NormalTok{ rng.normal(}\DecValTok{0}\NormalTok{, }\FloatTok{0.3}\NormalTok{, }\DecValTok{50}\NormalTok{)}
+\NormalTok{        preds.append(DecisionTreeRegressor(max\_depth}\OperatorTok{=}\NormalTok{depth).fit(x, y).predict(x\_test))}
+\NormalTok{    preds }\OperatorTok{=}\NormalTok{ np.array(preds)}
+\NormalTok{    bias2 }\OperatorTok{=}\NormalTok{ np.mean((preds.mean(}\DecValTok{0}\NormalTok{) }\OperatorTok{{-}}\NormalTok{ f(x\_test).ravel()) }\OperatorTok{**} \DecValTok{2}\NormalTok{)}
+\NormalTok{    var }\OperatorTok{=}\NormalTok{ np.mean(preds.var(}\DecValTok{0}\NormalTok{))}
+    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"depth=}\SpecialCharTok{\{}\NormalTok{depth}\SpecialCharTok{:2d\}}\SpecialStringTok{  bias\^{}2=}\SpecialCharTok{\{}\NormalTok{bias2}\SpecialCharTok{:.3f\}}\SpecialStringTok{  variance=}\SpecialCharTok{\{}\NormalTok{var}\SpecialCharTok{:.3f\}}\SpecialStringTok{"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+Shallow trees show high bias and low variance; deep trees the opposite.
+
+\textbf{Practical use:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Estimate the noise floor (human-level or Bayes error).
+\item
+  The gap between training error and that floor approximates avoidable bias.
+\item
+  The gap between validation and training error approximates variance.
+\item
+  Attack the larger of the two first (see 8.5 for the fixes).
+\end{enumerate}
+
+\textbf{Nuances a senior candidate should mention:}
+
+\begin{itemize}
+\tightlist
+\item
+  The clean decomposition holds for squared error. For 0-1 loss and cross-entropy, analogous decompositions exist but are messier; the intuition still applies.
+\item
+  Very large over-parameterised models break the classic U-shaped curve: test error can fall again past the interpolation threshold (double descent, see 11.30). Implicit regularisation from SGD keeps effective variance low (see 11.31).
+\item
+  Bias in this sense is statistical. It is unrelated to fairness bias in data (see 8.40) and to the bias (intercept) term of a model.
+\end{itemize}
+
+\section{What is the difference between parametric and non-parametric models?}\label{q:8.7}
+
+A parametric model assumes a fixed functional form with a fixed, finite number of parameters chosen before seeing the data; learning means estimating those parameters. A non-parametric model makes weaker assumptions about the form, and its effective number of parameters (its complexity) grows with the amount of data.
+
+\textbf{Parametric models:}
+
+\begin{itemize}
+\tightlist
+\item
+  Assume a specific form or distribution (linear relationship, Gaussian class densities).
+\item
+  Fixed, finite number of parameters, decided before training.
+\item
+  Once trained, the training data can be discarded: the parameters are the model.
+\item
+  Parameters often have a clear statistical interpretation (coefficients, means, variances).
+\item
+  Complexity does not grow with more data.
+\end{itemize}
+
+\textbf{Non-parametric models:}
+
+\begin{itemize}
+\tightlist
+\item
+  Make few or no assumptions about the form of the function or distribution.
+\item
+  The effective number of parameters grows with the size of the data.
+\item
+  Often keep the training data (or a large summary of it) at prediction time.
+\item
+  More flexible, so they need more data and more care to avoid overfitting.
+\end{itemize}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2217}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3552}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4231}}@{}}
+\toprule\noalign{}
+Feature & Parametric & Non-parametric \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Distribution or form assumption & Required & Weak or none \\
+Number of parameters & Fixed & Grows with data \\
+Flexibility & Lower & Higher \\
+Data requirement & Usually less & Usually more \\
+Inference cost & Small and constant & Can grow with the training set \\
+Examples & Linear and logistic regression, Naive Bayes, Gaussian Mixture Models & k-NN, decision trees, random forests, kernel density estimation, Gaussian processes, DBSCAN \\
+\end{longtable}
+}
+
+\textbf{Edge cases worth discussing:}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4785}}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.5215}}@{}}
+\toprule\noalign{}
+Parametric & Non-parametric \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Linear regression & k-NN \\
+Logistic regression & Decision trees (can grow unbounded) \\
+Naive Bayes (with assumed distribution) & Kernel density estimation \\
+Neural nets with fixed architecture* & k-means (arguably semi-parametric, see below) \\
+\end{longtable}
+}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{*Neural nets with a fixed architecture} are technically parametric: the parameter count is set before training and does not grow with the data. In practice, very large networks behave a lot like non-parametric models. They can memorise their training set, and when there is more data we usually pick a bigger architecture, so their effective capacity grows with the data.
+\item
+  \textbf{k-means as "semi-parametric":} once trained, the model is just k centroids (k × d numbers). That is a fixed, finite set of parameters, which points to parametric. But the number of clusters is often chosen from the data (elbow or silhouette), and k-means assumes no distributional form beyond spherical, similarly sized clusters. So it sits between the two. A Gaussian Mixture Model is the clearly parametric probabilistic counterpart.
+\item
+  \textbf{Kernel SVMs} keep a subset of training points (the support vectors), whose number can grow with the data, so they behave non-parametrically.
+\end{itemize}
+
+\textbf{Trade-offs to mention in an interview:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Parametric:} fast, small and easy to interpret. It works with little data but has high bias if the assumed form is wrong (for example, a linear model on a non-linear relationship).
+\item
+  \textbf{Non-parametric:} flexible, with low bias. It needs more data and is prone to overfitting without controls such as k, tree depth or kernel bandwidth. Inference can be expensive because k-NN and KDE keep the whole training set, which matters for latency and memory in production.
+\end{itemize}
+
+\section{What is the difference between online and offline learning, and where is online learning used?}\label{q:8.8}
+
+\textbf{Online learning} updates the model incrementally as each new example (or mini-batch) arrives, typically discarding the data after the update. \textbf{Offline (batch) learning} trains on a fixed, complete dataset at once and is retrained periodically, usually from scratch.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2110}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2819}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.5070}}@{}}
+\toprule\noalign{}
+& Offline / batch & Online \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Data & Full historical dataset available & Streaming, one example or mini-batch at a time \\
+Updates & Periodic full retrains (daily or weekly) & Continuous, incremental \\
+Adaptation to drift & Slow (until the next retrain) & Fast \\
+Compute and memory & High per retrain; needs all data & Low per update; constant memory \\
+Stability and reproducibility & High, easier to validate & Risk of drift, catastrophic forgetting and data poisoning \\
+Algorithms & Most models & SGD-based linear models, online gradient descent, Hoeffding trees, bandits, \texttt{partial\_fit} in scikit-learn, River, Vowpal Wabbit \\
+Example & Training an image classifier on a fixed dataset & Fraud detection adapting to new transactions \\
+\end{longtable}
+}
+
+\textbf{Applications of online learning:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Ad click-through and recommendation ranking}, where user interests change quickly.
+\item
+  \textbf{Fraud and spam detection}, where attackers adapt.
+\item
+  \textbf{Stock and price prediction, dynamic pricing.}
+\item
+  \textbf{News and feed personalisation}, and contextual bandits as an adaptive alternative to A/B tests.
+\item
+  \textbf{IoT and sensor anomaly detection} on streams, and \textbf{datasets too large to fit in memory} (out-of-core learning).
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.linear\_model }\ImportTok{import}\NormalTok{ SGDClassifier}
+
+\NormalTok{model }\OperatorTok{=}\NormalTok{ SGDClassifier(loss}\OperatorTok{=}\StringTok{"log\_loss"}\NormalTok{)}
+\ControlFlowTok{for}\NormalTok{ X\_batch, y\_batch }\KeywordTok{in}\NormalTok{ stream\_of\_batches():          }\CommentTok{\# e.g. read from Kafka or files}
+\NormalTok{    model.partial\_fit(X\_batch, y\_batch, classes}\OperatorTok{=}\NormalTok{[}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{])}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Production concerns:}
+
+\begin{itemize}
+\tightlist
+\item
+  The learning rate controls how fast the model forgets; too high and it chases noise, too low and it does not adapt.
+\item
+  Guard against bad or adversarial data with validation gates and anomaly checks before updates are applied.
+\item
+  Keep shadow evaluation, model snapshots and fast rollback.
+\item
+  Labels often arrive late (a chargeback weeks after a transaction), so "online" is limited by feedback delay.
+\item
+  Many teams use a hybrid: a periodic offline model plus online fine-tuning or recalibration of the last layer or bias terms.
+\end{itemize}
+
+\section{What are epochs, batches, batch size and iterations, and how do you choose the batch size?}\label{q:8.9}
+
+An \textbf{epoch} is one full pass over the training set. A \textbf{batch} (mini-batch) is a subset of examples processed together before one weight update. \textbf{Batch size} is the number of examples in a batch. An \textbf{iteration} (step) is one weight update, that is, one batch processed.
+
+\textbf{The relationship:}
+
+\[
+\text{iterations per epoch} = \left\lceil \frac{N}{B} \right\rceil, \qquad \text{total iterations} = \text{epochs} \times \left\lceil \frac{N}{B} \right\rceil
+\]
+
+\textbf{Worked example:} 1,000 training examples with batch size 100 give 10 iterations per epoch. Training for 5 epochs gives 50 iterations. With 1,050 examples there are 11 iterations per epoch, the last batch holding 50 examples, unless you set \texttt{drop\_last=True}.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ torch.utils.data }\ImportTok{import}\NormalTok{ DataLoader}
+
+\NormalTok{loader }\OperatorTok{=}\NormalTok{ DataLoader(train\_ds, batch\_size}\OperatorTok{=}\DecValTok{100}\NormalTok{, shuffle}\OperatorTok{=}\VariableTok{True}\NormalTok{, drop\_last}\OperatorTok{=}\VariableTok{False}\NormalTok{)}
+\ControlFlowTok{for}\NormalTok{ epoch }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{5}\NormalTok{):}
+    \ControlFlowTok{for}\NormalTok{ X, y }\KeywordTok{in}\NormalTok{ loader:            }\CommentTok{\# one iteration per batch}
+\NormalTok{        optimizer.zero\_grad()}
+\NormalTok{        loss }\OperatorTok{=}\NormalTok{ loss\_fn(model(X), y)}
+\NormalTok{        loss.backward()}
+\NormalTok{        optimizer.step()}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Why not feed the whole dataset at once?}
+
+\begin{itemize}
+\tightlist
+\item
+  It usually does not fit in GPU memory: activations for every example must be stored for backpropagation.
+\item
+  One update per epoch is slow; mini-batches give many cheaper, slightly noisy updates and reach a good solution faster in wall-clock time.
+\item
+  Some gradient noise helps optimisation escape sharp minima and saddle points (see 11.16).
+\end{itemize}
+
+\textbf{Batch size trade-offs:}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2137}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3353}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4510}}@{}}
+\toprule\noalign{}
+& Small batches (for example 16 to 64) & Large batches (for example 1,024 and up) \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Gradient estimate & Noisy (noise falls roughly as \(1/\sqrt{B}\)) & Accurate, smooth \\
+Updates per epoch & Many & Few \\
+Hardware use & Poor GPU utilisation & High throughput, good parallelism \\
+Memory & Low & High \\
+Generalisation & Noise acts as a regulariser & Can converge to sharper minima without retuning (see 11.28) \\
+Learning rate & Smaller & Larger, scaled with batch size plus warmup (see 11.34) \\
+\end{longtable}
+}
+
+\textbf{How to choose in practice:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Start with the largest batch that fits comfortably in memory with a typical value (32 to 512 for most supervised tasks).
+\item
+  When you change batch size, retune the learning rate; the linear scaling rule (multiply the learning rate by the same factor) with warmup is a common starting point.
+\item
+  If the batch you need does not fit, use gradient accumulation (see 11.39) or mixed precision.
+\item
+  Watch for batch-dependent layers: batch normalisation behaves badly with very small batches (see 13.13).
+\item
+  Measure by time-to-target-accuracy, not by epochs, because a larger batch does fewer steps per epoch.
+\end{enumerate}
+
+\textbf{Pitfall:} comparing runs "at 10 epochs" with different batch sizes compares different numbers of updates. Compare at equal compute or equal samples seen.
+
+\section{Compare batch, stochastic and mini-batch gradient descent. Which is used in practice?}\label{q:8.10}
+
+All three minimise the loss by stepping against the gradient; they differ in how many examples are used to estimate each gradient. Batch gradient descent uses the whole dataset, stochastic gradient descent (SGD) uses one example, and mini-batch gradient descent uses a small batch. Almost all modern training uses mini-batches.
+
+The general update with learning rate \(\alpha\) over a set of examples \(S\) is:
+
+\[
+\theta \leftarrow \theta - \alpha \thinspace \frac{1}{\lvert S \rvert} \sum_{i \in S} \nabla_{\theta} L(f_{\theta}(x_i), y_i)
+\]
+
+where \(S\) is the full dataset (batch GD), a single random example (SGD) or a random mini-batch.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2448}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2265}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2664}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2622}}@{}}
+\toprule\noalign{}
+& Batch GD & Stochastic GD & Mini-batch GD \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Examples per update & All \(N\) & 1 & \(B\), typically 32 to 4,096 \\
+Gradient quality & Exact & Very noisy & Noisy but usable \\
+Cost per update & Very high & Very low & Moderate \\
+Updates per epoch & 1 & \(N\) & \(N / B\) \\
+Convergence path & Smooth, deterministic & Erratic, fluctuates around the minimum & Fairly smooth \\
+Hardware & Memory-bound for large data & Cannot use vectorised GPU maths well & Matches GPU parallelism \\
+Escaping saddles and sharp minima & Poor & Good & Good \\
+Typical use & Small convex problems, L-BFGS & Online learning, streaming & Deep learning and most large-scale ML \\
+\end{longtable}
+}
+
+\textbf{Points to make about each:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Batch GD:} with a suitable learning rate it converges steadily to the minimum of a convex loss, but each step needs a full pass over the data, which is impractical for millions of examples.
+\item
+  \textbf{SGD:} each update is cheap and the noise can help escape poor regions, but the path oscillates. A decaying learning rate is needed to settle (see 11.20).
+\item
+  \textbf{Mini-batch GD:} balances both and uses vectorised hardware efficiently. It is the default.
+\end{itemize}
+
+\textbf{Terminology trap:} frameworks call the optimiser "SGD" (\texttt{torch.optim.SGD}) even though it is used with mini-batches. In practice, "SGD" usually means mini-batch SGD, often with momentum.
+
+\textbf{What is used now:} mini-batch training with an adaptive or momentum-based optimiser, usually AdamW for Transformers and SGD with momentum for many vision models (see 11.17). Full-batch methods survive for small convex problems, for example L-BFGS in scikit-learn\textquotesingle s logistic regression.
+
+See 11.12 for a deeper comparison of SGD and GD, and 11.16 for why SGD noise can improve generalisation.
+
+\section{What are embeddings in Machine Learning?}\label{q:8.11}
+
+\begin{quote}
+\textbf{See also:} \hyperref[q:17.15]{Question 17.15 --- What are embeddings?}, which covers the same question from another angle.
+\end{quote}
+
+An \textbf{embedding} is a learned, dense vector representation of an object (a word, sentence, image, product, user or graph node) in which \textbf{geometric closeness reflects similarity that matters for the task}. Embeddings turn discrete or high-dimensional inputs into compact continuous features that models can compare, search and learn from.
+
+\textbf{How embeddings are learned}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{As a by-product of a supervised task:} an embedding layer (a lookup table of trainable vectors) is trained along with the rest of a network, for example user and item IDs in a recommender.
+\item
+  \textbf{Self-supervised objectives:} word2vec predicts neighbouring words; language models learn contextual token embeddings; contrastive learning pulls matching pairs together and pushes others apart (see 8.29).
+\item
+  \textbf{Pretrained encoders:} sentence-embedding models and image encoders (for example CLIP) produce general-purpose embeddings that can be reused without training.
+\end{itemize}
+
+\textbf{Key properties}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Dimensionality:} typically 64 to 4,096 dimensions; far smaller than one-hot encodings of large vocabularies or catalogues.
+\item
+  \textbf{Similarity:} cosine similarity or dot product; the right choice depends on how the model was trained.
+\item
+  \textbf{Static versus contextual:} word2vec gives one vector per word; transformer models give a different vector for the same word in different contexts ("bank" of a river versus a bank account).
+\item
+  \textbf{Task-specific geometry:} an embedding trained for one notion of similarity may be poor for another (see 19.24).
+\end{itemize}
+
+\textbf{Where they are used}
+
+\begin{itemize}
+\tightlist
+\item
+  Features for downstream models (text, categorical IDs, images).
+\item
+  Semantic search, retrieval-augmented generation and recommendation (nearest-neighbour search, see Chapter 19).
+\item
+  Clustering, deduplication, anomaly detection and visualisation.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\tightlist
+\item
+  Embeddings inherit \textbf{biases} in their training data.
+\item
+  Vectors from different models (or model versions) are \textbf{not comparable}; changing the model means re-embedding everything.
+\item
+  High similarity does not guarantee relevance or correctness; evaluate on your own task.
+\end{itemize}
+
+\section{What are logits, softmax and cross-entropy, and how do they fit together?}\label{q:8.12}
+
+Logits are the raw, unnormalised scores a model outputs; softmax turns them into a probability distribution over classes; cross-entropy measures how much probability that distribution assigns to the correct class and is the loss minimised for classification. Together they form the standard output stack of almost every classifier and language model.
+
+\textbf{Logits:} real numbers of any sign and size, one per class, produced by the final linear layer. For binary classification there is often a single logit, which is the log-odds: \(z = \log \frac{p}{1 - p}\).
+
+\textbf{Softmax} converts a logit vector \(z\) into probabilities:
+
+\[
+\text{softmax}(z)_i = \frac{e^{z_i / T}}{\sum_{j} e^{z_j / T}}
+\]
+
+\begin{itemize}
+\tightlist
+\item
+  Outputs lie between 0 and 1 and sum to 1.
+\item
+  It is invariant to adding the same constant to all logits, which is used for numerical stability: subtract \(\max_j z_j\) before exponentiating.
+\item
+  It amplifies differences: the largest logit takes most of the mass.
+\item
+  \textbf{Temperature} \(T\) (normally 1) controls sharpness: \(T \lt 1\) makes the distribution peakier, \(T \gt 1\) flatter. This is what LLM sampling temperature changes.
+\item
+  For two classes, softmax reduces to the sigmoid of the logit difference.
+\end{itemize}
+
+\textbf{Cross-entropy} between the true distribution \(y\) (usually one-hot) and the prediction \(p\):
+
+\[
+L_{\text{CE}} = -\sum_{i} y_i \log p_i, \qquad L_{\text{BCE}} = -\left[y \log p + (1 - y)\log(1 - p)\right]
+\]
+
+\begin{itemize}
+\tightlist
+\item
+  With a one-hot label it is simply \(-\log p_{\text{correct}}\): confident wrong predictions are punished very heavily.
+\item
+  It equals the negative log-likelihood, so minimising it is maximum likelihood estimation.
+\item
+  Cross-entropy equals the entropy of \(y\) plus the KL divergence from \(y\) to \(p\), so minimising it minimises the KL divergence (see 17.74).
+\end{itemize}
+
+\textbf{Why the combination is so convenient:} the gradient of softmax followed by cross-entropy with respect to the logits is simply \(p - y\). It is bounded and well behaved, unlike MSE on sigmoid outputs, which saturates and learns slowly when the model is confidently wrong.
+
+\textbf{In code, pass logits, not probabilities:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ torch}
+\ImportTok{import}\NormalTok{ torch.nn }\ImportTok{as}\NormalTok{ nn}
+
+\NormalTok{logits }\OperatorTok{=}\NormalTok{ model(x)                          }\CommentTok{\# shape (batch, num\_classes), no softmax}
+\NormalTok{loss }\OperatorTok{=}\NormalTok{ nn.CrossEntropyLoss()(logits, y)    }\CommentTok{\# applies log{-}softmax internally, stable}
+
+\NormalTok{binary\_logit }\OperatorTok{=}\NormalTok{ model\_bin(x).squeeze(}\OperatorTok{{-}}\DecValTok{1}\NormalTok{)}
+\NormalTok{loss\_bin }\OperatorTok{=}\NormalTok{ nn.BCEWithLogitsLoss()(binary\_logit, y\_bin.}\BuiltInTok{float}\NormalTok{())}
+
+\NormalTok{probs }\OperatorTok{=}\NormalTok{ torch.softmax(logits, dim}\OperatorTok{={-}}\DecValTok{1}\NormalTok{)      }\CommentTok{\# only for reporting or decisions}
+\end{Highlighting}
+\end{Shaded}
+
+\texttt{CrossEntropyLoss} combines \texttt{log\_softmax} and \texttt{NLLLoss} using the log-sum-exp trick. Applying softmax yourself and then taking the log loses precision and can produce \texttt{-inf} and NaN losses.
+
+\textbf{Practical extras:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Label smoothing} replaces one-hot targets with, for example, 0.9 and 0.1 spread over other classes, which reduces over-confidence.
+\item
+  \textbf{Calibration:} softmax outputs from modern networks are often over-confident; temperature scaling on a validation set fixes this cheaply.
+\item
+  \textbf{Multi-label problems} use independent sigmoids with binary cross-entropy, not softmax (see 8.49).
+\item
+  \textbf{Class imbalance:} use class weights or focal loss (see 8.28).
+\end{itemize}
+
+\section{What are the main types of machine learning, and how do supervised and unsupervised learning differ?}\label{q:8.13}
+
+The main types are defined by the feedback signal available: supervised learning has labelled examples, unsupervised learning has only inputs, semi-supervised learning mixes a few labels with many unlabelled examples, self-supervised learning creates labels from the data itself, and reinforcement learning learns from rewards gained by acting in an environment.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1152}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2977}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2167}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.3703}}@{}}
+\toprule\noalign{}
+Type & Data and signal & Goal & Typical tasks and algorithms \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Supervised & Labelled input-output pairs & Predict the output for new inputs & Classification, regression; linear models, trees, gradient boosting, neural networks \\
+Unsupervised & Inputs only & Discover structure & Clustering (k-means, DBSCAN), dimensionality reduction (PCA, UMAP), density estimation, association rules \\
+Semi-supervised & Few labels, many unlabelled examples & Supervised performance with fewer labels & Pseudo-labelling, consistency regularisation, label propagation (see 8.33) \\
+Self-supervised & Labels generated from the data (next token, masked patch, augmented pair) & Learn general representations & LLM pretraining, BERT, contrastive learning (see 8.29), masked autoencoders \\
+Reinforcement & Scalar rewards from interaction & Learn a policy maximising cumulative reward & Q-learning, policy gradients, PPO (see 8.14) \\
+\end{longtable}
+}
+
+\textbf{Supervised versus unsupervised in more detail:}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1472}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3596}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4932}}@{}}
+\toprule\noalign{}
+Aspect & Supervised & Unsupervised \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Data & Labelled & Unlabelled \\
+Feedback & Direct error signal (prediction versus label) & No ground truth \\
+Main functions & Classification, regression, ranking, forecasting, risk scoring & Clustering, dimensionality reduction, anomaly detection, association rules, feature learning, exploration \\
+Examples & Spam detection, house prices, credit risk & Customer segmentation, market-basket analysis, fraud outliers \\
+Evaluation & Accuracy, F1, ROC-AUC, RMSE on held-out labels & Silhouette score, reconstruction error, downstream usefulness, human review \\
+Main cost & Labelling & Interpreting and validating the output \\
+\end{longtable}
+}
+
+\textbf{Points that show seniority:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Labels are the bottleneck.} Most real projects are limited by label cost and quality, which is why semi-supervised learning, active learning (see 8.43) and weak supervision matter.
+\item
+  \textbf{The boundaries blur.} Self-supervised pretraining followed by supervised fine-tuning is now the dominant recipe for text, images and audio. LLMs are trained self-supervised, then with supervised fine-tuning and RL from feedback.
+\item
+  \textbf{Unsupervised results are hard to validate.} Clusters always appear, whether or not they are meaningful; judge them by stability and by whether they drive a decision.
+\item
+  \textbf{Anomaly detection spans both:} unsupervised when you have no labelled anomalies, supervised when you have enough labelled fraud, and semi-supervised when you train only on known-normal data.
+\end{itemize}
+
+\section{What is Reinforcement Learning?}\label{q:8.14}
+
+\begin{quote}
+\textbf{See also:} \hyperref[q:17.78]{Question 17.78 --- What is reinforcement learning?}, which covers the same question from another angle.
+\end{quote}
+
+\textbf{Reinforcement learning (RL)} trains an \textbf{agent} to choose \textbf{actions} in an \textbf{environment} so as to maximise \textbf{cumulative reward} over time. Unlike supervised learning, there are no labelled correct actions: the agent learns from the consequences of its own actions, and rewards may arrive long after the actions that caused them. Chapter 16 covers RL in depth; this is the overview.
+
+\textbf{Core concepts}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{State:} what the agent observes about the environment.
+\item
+  \textbf{Action:} what the agent can do.
+\item
+  \textbf{Reward:} a scalar signal of how good the immediate outcome was.
+\item
+  \textbf{Policy:} the agent\textquotesingle s strategy, mapping states to actions.
+\item
+  \textbf{Value function:} expected future reward from a state (or state and action) under a policy.
+\item
+  \textbf{Discount factor:} how much future rewards count compared with immediate ones.
+\end{itemize}
+
+\textbf{How it differs from other learning}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2261}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3427}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4312}}@{}}
+\toprule\noalign{}
+Aspect & Supervised learning & Reinforcement learning \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Feedback & Correct label for each example & Reward for the outcome, often delayed \\
+Data & Fixed dataset & Generated by the agent\textquotesingle s own behaviour \\
+Main difficulty & Generalisation & Credit assignment and exploration (see 8.26) \\
+\end{longtable}
+}
+
+\textbf{Main families of methods}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Value-based:} learn action values and act greedily (Q-learning, DQN).
+\item
+  \textbf{Policy-based:} optimise the policy directly (policy gradients, PPO).
+\item
+  \textbf{Actor-critic:} combine both.
+\item
+  \textbf{Model-based:} learn a model of the environment and plan with it (for example MuZero).
+\end{itemize}
+
+\textbf{Where it is used}
+
+\begin{itemize}
+\tightlist
+\item
+  Games and simulation (AlphaGo, AlphaZero), robotics and control, resource allocation, and \textbf{training large language models} (RL from human feedback and RL with verifiable rewards, see Chapter 22).
+\item
+  In business problems, simpler \textbf{bandits} often suffice for decisions such as which content or offer to show (see 16.74 and 28.37).
+\end{itemize}
+
+\textbf{Practical caveats:} RL needs many interactions, careful reward design (agents exploit flawed rewards), and safe exploration; offline RL and simulators are used when real-world exploration is costly.
+
+\section{What is the difference between classification and regression, and what targets does each require?}\label{q:8.15}
+
+Classification predicts a discrete category (a class label or class probabilities); regression predicts a continuous numeric value. The difference is in the type of target variable, which then drives the loss function, the output layer and the evaluation metrics.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1541}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4244}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4216}}@{}}
+\toprule\noalign{}
+Aspect & Classification & Regression \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Target variable & Categorical or discrete, for example \(y \in \lbrace 0, 1 \rbrace\) or one of \(K\) classes & Continuous, \(y \in \mathbb{R}\) \\
+Question answered & "Which category?" & "How much?" \\
+Example & Will this customer churn? Is this email spam? & What will this customer spend next year? What is this house worth? \\
+Output & Class label, or a probability per class & A real number (or a predictive distribution) \\
+Typical loss & Cross-entropy (log loss), hinge & Squared error, absolute error, Huber \\
+Output layer & Sigmoid or softmax & Linear (identity) \\
+Algorithms & Logistic regression, decision trees, random forests, gradient boosting, SVM, neural networks & Linear regression, ridge, lasso, trees and forests, gradient boosting, SVR, neural networks \\
+Metrics & Accuracy, precision, recall, F1, ROC-AUC, PR-AUC, log loss & MAE, MSE, RMSE, MAPE, \(R^2\) \\
+\end{longtable}
+}
+
+\textbf{Nuances interviewers like to probe:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Logistic regression is a classifier} despite its name; it regresses the log-odds and thresholds the probability (see 9.11).
+\item
+  \textbf{Many algorithms do both:} trees split to minimise impurity (classification) or variance (regression); neural networks just change the output layer and loss.
+\item
+  \textbf{Not every numeric target is regression.} Ratings from 1 to 5 are ordinal; treat them with ordinal regression or as classification, depending on whether the gaps are meaningful. Counts are better modelled with Poisson or Tweedie losses than plain MSE.
+\item
+  \textbf{Converting between them:} a regression output can be thresholded into classes (predicted spend above a level means "high value"), and a classification probability is itself a regression on a 0-1 scale. Bucketing a continuous target into classes throws away information and should be a deliberate choice.
+\item
+  \textbf{Probabilistic outputs matter:} in both cases, predicting a distribution (calibrated class probabilities, or quantiles for regression) is often more useful for decisions than a point prediction.
+\item
+  \textbf{Related task types:} ranking (order items), multi-label classification (several labels per item, see 8.49) and forecasting (regression over time with temporal validation).
+\end{itemize}
+
+\section{What are L1 and L2 loss functions, and when would you use each?}\label{q:8.16}
+
+L1 loss (mean absolute error) penalises the absolute difference between prediction and target; L2 loss (mean squared error) penalises the squared difference. The choice decides what the model estimates: minimising L2 gives the conditional \textbf{mean} of the target, minimising L1 gives the conditional \textbf{median}, which is why L1 is far more robust to outliers.
+
+\[
+\text{L1 (MAE)} = \frac{1}{n}\sum_{i=1}^{n} \lvert y_i - \hat{y}_i \rvert, \qquad \text{L2 (MSE)} = \frac{1}{n}\sum_{i=1}^{n} (y_i - \hat{y}_i)^2
+\]
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2215}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4281}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3504}}@{}}
+\toprule\noalign{}
+& L1 / MAE & L2 / MSE \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Optimal constant prediction & Median & Mean \\
+Sensitivity to outliers & Low: an error of 100 costs 100 & High: an error of 100 costs 10,000 \\
+Gradient & Constant magnitude (\(\pm 1\)), undefined at 0 & Proportional to the error, smooth everywhere \\
+Optimisation & Harder: non-smooth, needs subgradients or smaller learning rates near the optimum & Easy: smooth and convex, closed form for linear regression \\
+Statistical view & Maximum likelihood under Laplace noise & Maximum likelihood under Gaussian noise \\
+Interpretation & Same units as the target & Squared units; take the root (RMSE) for reporting \\
+\end{longtable}
+}
+
+\textbf{When to use which:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{L2} when large errors are disproportionately costly, noise is roughly Gaussian and outliers are rare or meaningful.
+\item
+  \textbf{L1} when the data has outliers or heavy tails that you do not want to dominate the fit, or when the business cares about typical (median) error, such as delivery time estimates.
+\item
+  \textbf{Huber loss} (quadratic near zero, linear beyond a threshold \(\delta\)) combines smooth optimisation with robustness; \textbf{quantile (pinball) loss} generalises L1 to any percentile and is used for prediction intervals and demand forecasting.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.linear\_model }\ImportTok{import}\NormalTok{ HuberRegressor, LinearRegression, QuantileRegressor}
+
+\NormalTok{ols }\OperatorTok{=}\NormalTok{ LinearRegression().fit(X, y)                    }\CommentTok{\# L2}
+\NormalTok{huber }\OperatorTok{=}\NormalTok{ HuberRegressor(epsilon}\OperatorTok{=}\FloatTok{1.35}\NormalTok{).fit(X, y)        }\CommentTok{\# robust}
+\NormalTok{median }\OperatorTok{=}\NormalTok{ QuantileRegressor(quantile}\OperatorTok{=}\FloatTok{0.5}\NormalTok{, alpha}\OperatorTok{=}\DecValTok{0}\NormalTok{).fit(X, y)  }\CommentTok{\# L1}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Common confusion to correct:} L1 and L2 \textbf{losses} act on the prediction errors; L1 and L2 \textbf{regularisation} act on the model weights. An L1 loss does not make weights sparse; an L1 penalty on the weights does (see 8.17 and 8.41). The two can be combined freely, for example MSE loss with an L1 penalty (lasso).
+
+\textbf{Metric versus loss:} you can train with one and report another. A model trained on MSE will look worse on MAE than one trained on MAE, so train with the loss that matches the metric the business uses (see 12.12).
+
+\section{What is regularisation? Explain L1 (lasso), L2 (ridge) and elastic net, and how the penalty changes the cost.}\label{q:8.17}
+
+Regularisation is any technique that constrains a model to reduce overfitting and improve generalisation, usually at the cost of a slightly higher training error. The classic form adds a penalty on the size of the weights to the cost function, so the optimiser trades data fit against simplicity, controlled by a hyperparameter \(\lambda\).
+
+\textbf{The regularised cost:}
+
+\[
+J(w) = \underbrace{\frac{1}{n}\sum_{i=1}^{n} L(f_w(x_i), y_i)}_{\text{data fit}} + \lambda \thinspace \Omega(w)
+\]
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2314}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2314}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2402}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2970}}@{}}
+\toprule\noalign{}
+& L1 (lasso) & L2 (ridge) & Elastic net \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Penalty \(\Omega(w)\) & \(\sum_j \lvert w_j \rvert\) & \(\sum_j w_j^2\) & \(\alpha \sum_j \lvert w_j \rvert + (1 - \alpha)\sum_j w_j^2\) \\
+Effect on weights & Drives some exactly to zero & Shrinks all smoothly towards zero & Sparse, but keeps groups of correlated features \\
+Feature selection & Yes & No & Yes \\
+Correlated features & Picks one arbitrarily, unstable & Spreads weight across them & Handles them well \\
+Bayesian view & Laplace prior on weights & Gaussian prior on weights & Mixture of both \\
+Closed form (linear regression) & No & Yes: \((X^\top X + \lambda I)^{-1} X^\top y\) & No \\
+\end{longtable}
+}
+
+\textbf{How the penalty reduces the cost term and the weights:} to minimise \(J\), the optimiser must justify every unit of weight by a matching reduction in data loss. For L2, the gradient step becomes:
+
+\[
+w \leftarrow w - \eta\left(\nabla L + 2\lambda w\right) = (1 - 2\eta\lambda)\thinspace w - \eta \nabla L
+\]
+
+Each step multiplies the weights by a factor slightly below 1, which is why L2 is called \textbf{weight decay}. Weights that the data does not strongly support decay towards zero. The L1 gradient has constant magnitude \(\lambda\), so it pushes small weights all the way to zero (see 8.41 for why).
+
+\textbf{Why it helps:} smaller weights mean a smoother function that reacts less to small input changes and to the quirks of one training sample, which lowers variance at the cost of a little bias (see 8.56).
+
+\textbf{Other regularisers:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Dropout} in neural networks (see 13.10 and 13.73).
+\item
+  \textbf{Early stopping}, which behaves like an L2 penalty for gradient descent (see 13.77).
+\item
+  \textbf{Data augmentation}, \textbf{label smoothing}, \textbf{noise injection}.
+\item
+  \textbf{Structural limits:} maximum tree depth, minimum samples per leaf, pruning, fewer features.
+\item
+  \textbf{Ensembling} (bagging) and \textbf{batch normalisation} have regularising side effects.
+\end{itemize}
+
+\textbf{Practical guidance:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Scale features first.} Penalties compare weights directly, so unscaled features are penalised unequally.
+\item
+  \textbf{Do not penalise the intercept.}
+\item
+  \textbf{Tune \(\lambda\) by cross-validation} on a log scale. In scikit-learn, \texttt{alpha} is \(\lambda\) for \texttt{Ridge} and \texttt{Lasso}, but \texttt{C} in \texttt{LogisticRegression} and SVMs is the inverse (\(C = 1/\lambda\)), so smaller C means stronger regularisation.
+\item
+  \textbf{With Adam, use decoupled weight decay (AdamW)} rather than adding L2 to the loss (see 11.18).
+\end{enumerate}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.linear\_model }\ImportTok{import}\NormalTok{ ElasticNetCV}
+\ImportTok{from}\NormalTok{ sklearn.pipeline }\ImportTok{import}\NormalTok{ make\_pipeline}
+\ImportTok{from}\NormalTok{ sklearn.preprocessing }\ImportTok{import}\NormalTok{ StandardScaler}
+
+\NormalTok{model }\OperatorTok{=}\NormalTok{ make\_pipeline(StandardScaler(), ElasticNetCV(l1\_ratio}\OperatorTok{=}\NormalTok{[}\FloatTok{0.1}\NormalTok{, }\FloatTok{0.5}\NormalTok{, }\FloatTok{0.9}\NormalTok{, }\FloatTok{1.0}\NormalTok{], cv}\OperatorTok{=}\DecValTok{5}\NormalTok{))}
+\NormalTok{model.fit(X\_train, y\_train)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Pitfall:} too much regularisation causes underfitting; if training error is far above the target, reduce \(\lambda\) before adding model complexity.
+
+\section{What is the difference between a loss function, a cost function and an objective function?}\label{q:8.18}
+
+A loss function measures the error on a single example; a cost function aggregates the loss over the training set (usually the average, often plus a regularisation term); and the objective function is whatever quantity the optimiser actually minimises or maximises. In everyday use the terms are often interchanged, but the distinction matters when you design or debug training.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2271}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3147}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4582}}@{}}
+\toprule\noalign{}
+Term & Scope & Example \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Loss \(L(\hat{y}_i, y_i)\) & One example & Squared error \((y_i - \hat{y}_i)^2\); log loss for one prediction \\
+Cost \(J(\theta)\) & Whole training set (or a batch) & Mean squared error over all examples, plus \(\lambda \lVert w \rVert^2\) \\
+Objective & What the optimiser targets & Minimise the cost; or maximise a likelihood or reward \\
+\end{longtable}
+}
+
+\[
+J(\theta) = \frac{1}{n}\sum_{i=1}^{n} L(f_{\theta}(x_i), y_i) + \lambda\thinspace \Omega(\theta)
+\]
+
+The data part of \(J\) is the \textbf{empirical risk}; its expectation over the true distribution is the \textbf{true risk} we actually care about (see 8.2).
+
+\textbf{Why the distinction matters in practice:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Mini-batch training} optimises a noisy estimate of the cost computed on each batch, not the full cost.
+\item
+  \textbf{Losses are often surrogates.} Accuracy (0-1 loss) is not differentiable, so we train on cross-entropy or hinge loss as a convex surrogate and evaluate on accuracy. A model can improve its loss while the metric stays flat.
+\item
+  \textbf{The metric the business uses may differ again} (profit, recall at a fixed precision). Align them through the loss choice, sample weights, threshold tuning or a final selection step (see 11.40).
+\item
+  \textbf{Per-example losses are a debugging tool:} sorting training examples by loss surfaces mislabelled data and hard cases.
+\item
+  \textbf{Reduction matters:} \texttt{reduction="sum"} versus \texttt{"mean"} changes the effective learning rate when batch size changes.
+\end{itemize}
+
+See 11.13 for the same distinction from the optimisation angle.
+
+\section{What is a perceptron, and how does a multilayer perceptron overcome its limits?}\label{q:8.19}
+
+A perceptron is the simplest neural unit: a linear binary classifier that computes a weighted sum of its inputs plus a bias and applies a step function. A multilayer perceptron (MLP) stacks layers of such units with non-linear activations, which lets it represent non-linear decision boundaries that a single perceptron cannot.
+
+\textbf{The perceptron (Rosenblatt, 1958):}
+
+\[
+\hat{y} = \text{step}\left(\sum_{i} w_i x_i + b\right), \qquad w \leftarrow w + \eta\thinspace (y - \hat{y})\thinspace x
+\]
+
+\begin{itemize}
+\tightlist
+\item
+  The update changes weights only on mistakes.
+\item
+  \textbf{Perceptron convergence theorem:} if the data is linearly separable, the algorithm finds a separating hyperplane in a finite number of steps. If it is not separable, it never converges.
+\item
+  \textbf{Limit:} it can only learn linear boundaries. Minsky and Papert (1969) famously showed it cannot learn XOR, which contributed to the first "AI winter".
+\end{itemize}
+
+\textbf{The multilayer perceptron:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{input x  {-}\textgreater{}  [hidden layer: W1 x + b1 {-}\textgreater{} ReLU]  {-}\textgreater{}  [hidden layer ...]  {-}\textgreater{}  [output: softmax or linear]}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{itemize}
+\tightlist
+\item
+  Fully connected feed-forward layers with non-linear activations (ReLU, GELU, tanh).
+\item
+  Trained with backpropagation and gradient descent, which needs differentiable activations, so the step function is replaced (see 13.64).
+\item
+  \textbf{Solves XOR:} one hidden layer with two units can carve the plane into the regions XOR needs.
+\item
+  \textbf{Universal approximation theorem:} one hidden layer with enough units can approximate any continuous function on a compact domain. In practice, depth is far more parameter-efficient than width.
+\item
+  \textbf{Why the non-linearity is essential:} without it, stacked linear layers collapse into a single linear map (see 13.65).
+\end{itemize}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2681}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3044}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4275}}@{}}
+\toprule\noalign{}
+& Perceptron & MLP \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Layers & One (no hidden layer) & One or more hidden layers \\
+Activation & Step function & Differentiable non-linearities \\
+Decision boundary & Linear & Arbitrary non-linear \\
+Training & Perceptron rule & Backpropagation with gradient descent \\
+Output & Hard 0/1 label & Probabilities or real values \\
+\end{longtable}
+}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
+\ImportTok{from}\NormalTok{ sklearn.linear\_model }\ImportTok{import}\NormalTok{ Perceptron}
+\ImportTok{from}\NormalTok{ sklearn.neural\_network }\ImportTok{import}\NormalTok{ MLPClassifier}
+
+\NormalTok{X }\OperatorTok{=}\NormalTok{ np.array([[}\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{], [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], [}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]])}
+\NormalTok{y }\OperatorTok{=}\NormalTok{ np.array([}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{])                                   }\CommentTok{\# XOR}
+\BuiltInTok{print}\NormalTok{(Perceptron().fit(X, y).score(X, y))                    }\CommentTok{\# at most 0.75}
+\NormalTok{mlp }\OperatorTok{=}\NormalTok{ MLPClassifier(hidden\_layer\_sizes}\OperatorTok{=}\NormalTok{(}\DecValTok{4}\NormalTok{,), activation}\OperatorTok{=}\StringTok{"tanh"}\NormalTok{, solver}\OperatorTok{=}\StringTok{"lbfgs"}\NormalTok{, random\_state}\OperatorTok{=}\DecValTok{1}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(mlp.fit(X, y).score(X, y))                             }\CommentTok{\# typically 1.0}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Where MLPs are used today:} as the feed-forward blocks inside every Transformer layer, as classification heads on top of pretrained encoders, and as baselines for tabular data, where gradient-boosted trees usually still win (see 13.90).
+
+\section{Explain Cross-Validation. Why is it used?}\label{q:8.20}
+
+\textbf{Cross-Validation}
+
+\begin{itemize}
+\tightlist
+\item
+  Technique to evaluate model performance by splitting data into multiple train/test subsets
+\item
+  Most common: \textbf{k-fold CV} --- data split into k folds, model trained on k-1 folds, tested on remaining fold, repeated k times
+\item
+  Final performance = average across all folds
+\end{itemize}
+
+\textbf{Why used}
+
+\begin{itemize}
+\tightlist
+\item
+  Gives more reliable performance estimate than a single train/test split
+\item
+  Reduces risk of overfitting to one particular split
+\item
+  Makes better use of limited data
+\item
+  Helps in hyperparameter tuning and model selection
+\end{itemize}
+
+\section{What is Confusion Matrix?}\label{q:8.21}
+
+\begin{quote}
+\textbf{See also:} \hyperref[q:12.3]{Question 12.3 --- What is the confusion matrix, why do we need it, and how do you interpret it?}, which covers the same question from another angle.
+\end{quote}
+
+\textbf{Confusion Matrix}
+
+\begin{itemize}
+\tightlist
+\item
+  Table used to evaluate classification model performance by comparing actual vs predicted labels
+\end{itemize}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+& Predicted Positive & Predicted Negative \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Actual Positive} & TP & FN \\
+\textbf{Actual Negative} & FP & TN \\
+\end{longtable}
+}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{TP}: Correctly predicted positive
+\item
+  \textbf{TN}: Correctly predicted negative
+\item
+  \textbf{FP}: Predicted positive, actually negative (Type I error)
+\item
+  \textbf{FN}: Predicted negative, actually positive (Type II error)
+\item
+  Used to derive accuracy, precision, recall, F1-score
+\end{itemize}
+
+\section{What are precision, recall, and F1-score?}\label{q:8.22}
+
+\textbf{Precision, Recall, F1-Score}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Precision}: Of predicted positives, how many are actually correct → \(\frac{\text{TP}}{\text{TP} + \text{FP}}\), how precise are my positive predictions?
+\item
+  \textbf{Recall}: Of actual positives, how many were correctly identified → \(\frac{\text{TP}}{\text{TP} + \text{FN}}\), how many of the actual positive did i find/recall?
+\item
+  \textbf{F1-Score}: Harmonic mean of precision and recall → \(\frac{2 \times P \times R}{P + R}\)
+\item
+  Precision matters when false positives are costly (e.g., spam detection)
+\item
+  Recall matters when false negatives are costly (e.g., disease detection)
+\item
+  F1 balances both, useful for imbalanced datasets
+\end{itemize}
+
+\section{What is anomaly detection?}\label{q:8.23}
+
+\textbf{Anomaly detection} (outlier or novelty detection) finds observations that deviate from expected behaviour: fraudulent transactions, failing machines, intrusions, data quality errors. The hard part is rarely the algorithm; it is that anomalies are \textbf{rare, varied and often unlabelled}, and that "normal" changes over time.
+
+\textbf{Problem settings}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Unsupervised:} no labels; model normal behaviour and flag what does not fit. The most common case.
+\item
+  \textbf{Semi-supervised (novelty detection):} train only on known-normal data.
+\item
+  \textbf{Supervised:} enough labelled anomalies exist to train a classifier; usually limited to known patterns.
+\end{itemize}
+
+\textbf{Method families}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1962}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4805}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3234}}@{}}
+\toprule\noalign{}
+Family & Examples & Good for \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Statistical & z-score, robust z-score with the median absolute deviation, IQR rules, seasonal baselines & Simple, explainable single metrics \\
+Distance and density & k-nearest neighbours distance, Local Outlier Factor, DBSCAN & Moderate dimensions, local anomalies \\
+Isolation-based & Isolation Forest & Tabular data at scale; fast and robust default \\
+Boundary-based & One-Class SVM & Smaller datasets with clear normal regions \\
+Reconstruction-based & Autoencoders, PCA reconstruction error & High-dimensional data, images, sensor signals \\
+Forecast-based & Large residuals from a time-series forecast & Metrics with trend and seasonality \\
+\end{longtable}
+}
+
+\textbf{Practical design points}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Point, contextual and collective anomalies differ:} a temperature of 30 degrees is normal in summer and anomalous in winter (contextual); a sequence of normal-looking events can be anomalous together (collective).
+\item
+  \textbf{Thresholds drive alert volume:} choose them from the cost of missed anomalies versus analyst time; alert fatigue kills anomaly systems.
+\item
+  \textbf{Evaluation without labels:} inject synthetic anomalies, use past incidents, and track precision of alerts reviewed by people.
+\item
+  \textbf{Drift:} normal behaviour changes; retrain or use adaptive baselines.
+\item
+  \textbf{Explainability:} say \emph{why} something was flagged (which feature, how far from normal).
+\end{itemize}
+
+Chapter 9 compares the algorithms in more detail, and 28.20, 28.23 and 29.40 design production anomaly detection systems.
+
+\section{What is the difference between policy-based and value-based methods?}\label{q:8.24}
+
+\textbf{Policy-Based vs Value-Based Methods (Reinforcement Learning)}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1999}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3717}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4284}}@{}}
+\toprule\noalign{}
+Aspect & Policy-Based & Value-Based \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Learns & Policy directly (mapping states → actions) & Value function (expected reward of states/actions) \\
+Action selection & Sampled directly from policy & Derived from value function (e.g., pick max-value action) \\
+Action space & Works well with continuous action spaces & Better suited for discrete action spaces \\
+Output & Probability distribution over actions & Estimated value (Q-value) \\
+Examples & REINFORCE, PPO, A2C (actor part) & Q-Learning, DQN, SARSA \\
+Convergence & Can converge to local optima, higher variance & More stable but can be less flexible \\
+Exploration & Naturally stochastic (built-in exploration) & Needs explicit strategy (e.g., \(\varepsilon\)-greedy) \\
+\end{longtable}
+}
+
+\section{What is Q-Learning?}\label{q:8.25}
+
+\begin{itemize}
+\tightlist
+\item
+  Model-free, value-based reinforcement learning algorithm
+\item
+  Learns a Q-value function \(Q(s, a)\) representing expected cumulative reward for taking action \(a\) in state \(s\)
+\item
+  \textbf{Update rule}: \(Q(s,a) \leftarrow Q(s,a) + \alpha\left[r + \gamma \max_{a'} Q(s',a') - Q(s,a)\right]\)
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \(\alpha\) = learning rate, \(\gamma\) = discount factor, \(r\) = reward
+  \end{itemize}
+\item
+  Off-policy --- learns optimal policy regardless of agent\textquotesingle s actions during exploration
+\item
+  Uses a Q-table (or neural network in Deep Q-Learning/DQN) to store/approximate values
+\item
+  Agent picks action with highest Q-value (often via \(\varepsilon\)-greedy for exploration)
+\end{itemize}
+
+\section{Explain the concept of exploration vs. exploitation.}\label{q:8.26}
+
+The \textbf{exploration-exploitation trade-off} is the dilemma of any learner that makes decisions under uncertainty: \textbf{exploit} what currently looks best to collect reward now, or \textbf{explore} less-known options to learn something that may pay off later. Too much exploitation locks in a suboptimal choice; too much exploration wastes reward.
+
+\textbf{Where it appears}
+
+\begin{itemize}
+\tightlist
+\item
+  Reinforcement learning agents choosing actions (see 16.7).
+\item
+  \textbf{Multi-armed bandits:} choosing which ad, headline, price or recommendation to show (see 16.74).
+\item
+  Recommender systems, where showing only known favourites creates feedback loops and starves new items (see 32.19).
+\item
+  Hyperparameter search and Bayesian optimisation (acquisition functions balance the two).
+\end{itemize}
+
+\textbf{Common strategies}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2266}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4411}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3323}}@{}}
+\toprule\noalign{}
+Strategy & Idea & Notes \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Epsilon-greedy & With probability \(\varepsilon\) pick a random action, otherwise the best & Simple; usually decay \(\varepsilon\) over time \\
+Softmax (Boltzmann) & Choose actions with probability increasing in their estimated value & Temperature controls exploration \\
+Upper confidence bound (UCB) & Pick the action with the highest optimistic estimate: value plus an uncertainty bonus & Explores where uncertainty is high; strong guarantees \\
+Thompson sampling & Sample a value for each action from its posterior and pick the best sample & Excellent in practice; natural for Bayesian models \\
+Intrinsic motivation & Reward novelty or prediction error & For sparse-reward RL problems \\
+\end{longtable}
+}
+
+\textbf{Practical considerations}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Cost of exploration:} in production, exploring means showing users worse options; limit it to a small share of traffic or to low-risk decisions.
+\item
+  \textbf{Non-stationarity:} when the environment changes, keep exploring a little forever, or use sliding windows.
+\item
+  \textbf{Delayed rewards:} exploration decisions may be judged only days later, which slows learning.
+\item
+  \textbf{Logging:} record the probability with which each action was chosen, so data from exploration can be used for off-policy evaluation later.
+\end{itemize}
+
+\section{What is the curse of dimensionality, and how do you address it?}\label{q:8.27}
+
+The curse of dimensionality is the set of problems that appear as the number of features grows: the space grows exponentially, so data becomes sparse, distances stop discriminating between near and far points, and models need far more data to avoid fitting noise.
+
+\textbf{What goes wrong:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Data becomes sparse:} to keep the same density in 10 dimensions as 10 points give in 1 dimension, you need \(10^{10}\) points. Any fixed dataset covers a high-dimensional space ever more thinly.
+\item
+  \textbf{Volume moves to the edges:} in a unit hypercube, the fraction of volume within 0.05 of the boundary is \(1 - 0.9^d\), which is about 65 percent at \(d = 10\) and over 99 percent at \(d = 50\). "Typical" points are all near the corners.
+\item
+  \textbf{Distances concentrate:} for many distributions the ratio of the farthest to the nearest neighbour distance tends to 1 as dimension grows, which breaks k-NN, k-means, kernel methods with Euclidean distance and density estimation.
+\item
+  \textbf{Overfitting risk rises:} with many features and few samples (\(p \gg n\)), a model can always find spurious patterns that look predictive.
+\item
+  \textbf{Compute and memory cost} grow, and visual inspection becomes impossible.
+\end{itemize}
+
+\textbf{How to address it:}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2736}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4333}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2931}}@{}}
+\toprule\noalign{}
+Approach & Examples & Notes \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Feature selection & Filter methods (mutual information), wrapper methods, L1 regularisation & Keeps features interpretable \\
+Dimensionality reduction & PCA, truncated SVD, autoencoders; UMAP and t-SNE for visualisation only & Loses direct interpretability \\
+Regularisation and simpler models & Ridge, lasso, shallow trees & Controls variance when \(p\) is large \\
+Learned embeddings & Replace huge one-hot or sparse vectors with dense embeddings & Standard for categorical IDs and text \\
+Better distance measures & Cosine similarity on normalised embeddings, learned metrics & Helps retrieval and clustering \\
+More data or domain knowledge & Engineer fewer, more informative features & Often the most effective \\
+\end{longtable}
+}
+
+\textbf{Nuance a senior candidate should add:} real data usually lies near a low-dimensional manifold. Natural images have millions of pixels but far fewer degrees of freedom, which is why deep networks work on them. The curse bites hardest for methods that rely on raw Euclidean distance over many uninformative features. Tree ensembles and regularised linear models cope well with many irrelevant features; k-NN does not.
+
+\textbf{Practical checks:} compare the number of features with the number of examples, look at the explained-variance curve of PCA to estimate intrinsic dimension, and test whether removing feature groups hurts validation performance.
+
+\section{How do you combine losses in multi-task learning? Explain per-task losses, focal loss and gradient blending.}\label{q:8.28}
+
+In multi-task (or multi-modal) learning, one network optimises several objectives at once, and the main difficulty is balancing them: tasks have different loss scales, difficulty, noise and learning speed, so a naive sum lets one task dominate. Per-task losses, loss weighting schemes, focal loss and gradient blending are tools for that balancing.
+
+\textbf{Per-task ("local") losses.} Each task head computes its own loss, and the shared trunk receives a weighted sum:
+
+\[
+L_{\text{total}} = \sum_{k=1}^{K} w_k \thinspace L_k
+\]
+
+"Local loss" is not a standard term; it usually means these per-head or per-branch losses, or auxiliary losses attached to intermediate layers (deep supervision) that give earlier layers a direct training signal. Keeping per-task losses separate also lets you monitor each task independently.
+
+\textbf{Choosing the weights} is the real problem:
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4455}}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.5545}}@{}}
+\toprule\noalign{}
+Method & Idea \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Manual or grid-searched weights & Simple; normalise losses to similar scales first \\
+Uncertainty weighting (Kendall, Gal and Cipolla, 2018) & Learn a noise parameter per task; noisier tasks get lower weight automatically \\
+GradNorm (Chen et al., 2018) & Adjust weights so each task\textquotesingle s gradient norm on shared layers trains at a similar rate \\
+Dynamic weight averaging & Weight tasks by how slowly their loss is falling \\
+PCGrad and other gradient-surgery methods (Yu et al., 2020) & When two task gradients conflict, project one onto the normal plane of the other \\
+\end{longtable}
+}
+
+\textbf{Focal loss (Lin et al., 2017, RetinaNet).} A modified cross-entropy that down-weights easy, well-classified examples so training focuses on hard ones. With \(p_t\) the predicted probability of the true class:
+
+\[
+\text{FL}(p_t) = -\alpha_t \thinspace (1 - p_t)^{\gamma} \log(p_t)
+\]
+
+\begin{itemize}
+\tightlist
+\item
+  \(\gamma = 0\) recovers weighted cross-entropy; \(\gamma = 2\) is the common default.
+\item
+  Designed for extreme foreground-background imbalance in dense object detection; used in multi-task settings when some heads have heavily imbalanced labels.
+\item
+  It distorts probabilities, so recalibrate if you need calibrated outputs.
+\end{itemize}
+
+\textbf{Gradient blending (Wang, Tran and Feiszli, 2020, Facebook AI).} In multi-modal networks (for example audio plus video), the joint model often performs worse than the best single modality, because different modalities overfit at different rates. Gradient blending attaches a classification head to each modality and to the fused representation, estimates each head\textquotesingle s overfitting-to-generalisation ratio on held-out data, and sets the loss weights to favour heads that generalise rather than overfit.
+
+\textbf{Practical guidance:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Start with normalised losses and equal weights; log each task\textquotesingle s loss and metric separately.
+\item
+  If one task degrades when others are added (negative transfer), try uncertainty weighting or GradNorm, then gradient surgery, and finally separate trunks for unrelated tasks.
+\item
+  Use focal loss or class weights per head for imbalanced tasks.
+\item
+  Choose checkpoints by a weighted business metric across tasks, not by the total loss.
+\end{enumerate}
+
+\textbf{What interviewers look for:} recognising that multi-task gains depend on task relatedness, that loss scale and gradient conflict are the failure modes, and that per-task monitoring is essential.
+
+\section{Explain Contrastive Learning}\label{q:8.29}
+
+\textbf{Contrastive learning} learns representations by comparison: an encoder is trained so that \textbf{related pairs} (two views of the same image, an image and its caption, a question and its answer) have similar embeddings, while \textbf{unrelated pairs} have dissimilar ones. It is the main recipe behind modern self-supervised pretraining and embedding models.
+
+\textbf{How it works}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Build \textbf{positive pairs:} two augmentations of one image (crop, colour change), a caption and its image, a query and a relevant passage.
+\item
+  Treat other items in the batch as \textbf{negatives}.
+\item
+  Encode everything, compute similarities, and train with a loss that makes each positive pair score higher than the negatives, usually \textbf{InfoNCE} (a softmax cross-entropy over similarities with a temperature, see 19.23).
+\end{enumerate}
+
+\textbf{Key design choices}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Augmentations} decide what the model learns to ignore; they encode the notion of "sameness".
+\item
+  \textbf{Negatives:} more and harder negatives help; methods use large batches (SimCLR), a queue of past embeddings (MoCo), or hard-negative mining. Some methods avoid explicit negatives altogether (BYOL, DINO, which use a teacher network as the target).
+\item
+  \textbf{Temperature} controls how sharply the loss focuses on hard negatives.
+\item
+  \textbf{False negatives:} items in the batch that are actually related get pushed apart, which hurts; deduplication and careful sampling help.
+\end{itemize}
+
+\textbf{Well-known examples}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{SimCLR, MoCo:} self-supervised image representations.
+\item
+  \textbf{CLIP:} aligns images and text from web image-caption pairs, enabling zero-shot classification and cross-modal search (see 15.28).
+\item
+  \textbf{Sentence and retrieval embedding models:} trained contrastively on query-document pairs.
+\end{itemize}
+
+\textbf{Why it matters in practice:} contrastive pretraining produces general-purpose embeddings from unlabelled or weakly labelled data, so downstream tasks need far fewer labels. Chapter 15 (15.41) covers self-supervised learning for vision in more depth.
+
+\section{What is Generative AI?}\label{q:8.30}
+
+\textbf{Generative AI} refers to models that \textbf{create new content} (text, images, audio, video, code, molecules) by learning the distribution of their training data and sampling from it, as opposed to discriminative models that predict a label or value for a given input (see 8.57 and 13.17).
+
+\textbf{Main model families}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2356}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3727}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3917}}@{}}
+\toprule\noalign{}
+Family & Idea & Typical use \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Autoregressive transformers & Predict the next token given previous ones & Text, code, increasingly images and audio (LLMs) \\
+Diffusion models & Learn to reverse a gradual noising process & Images, video, audio \\
+GANs & A generator and a discriminator trained against each other & Fast image synthesis; largely replaced by diffusion for quality \\
+VAEs and normalising flows & Learn a latent space with explicit probabilistic structure & Representation learning, components of larger systems \\
+\end{longtable}
+}
+
+\textbf{What changed with modern generative AI}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Foundation models:} one large pretrained model adapts to many tasks through prompting, retrieval and fine-tuning, instead of training a model per task.
+\item
+  \textbf{Instruction tuning and alignment} made models follow natural-language requests.
+\item
+  \textbf{Multimodality:} models that read and generate across text, images and audio.
+\end{itemize}
+
+\textbf{Where it creates value}
+
+\begin{itemize}
+\tightlist
+\item
+  Drafting and summarising, coding assistance, customer support, search and question answering over company knowledge, document processing, content generation, synthetic data.
+\end{itemize}
+
+\textbf{Limitations a senior practitioner should name}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Hallucination:} fluent but false output; mitigated with retrieval, grounding and verification.
+\item
+  \textbf{Non-determinism and evaluation difficulty:} quality is hard to measure automatically (see Chapter 24).
+\item
+  \textbf{Cost and latency} of inference at scale (see Chapter 27).
+\item
+  \textbf{Security and safety:} prompt injection, data leakage, harmful content (see Chapter 30).
+\item
+  \textbf{Intellectual property and privacy} questions about training data and outputs.
+\end{itemize}
+
+Part IV of this book (Chapters 17 to 24) covers large language models and generative AI engineering in depth.
+
+\section{What are the training, validation and test sets, and how should you split data?}\label{q:8.31}
+
+The training set is used to fit model parameters, the validation set to choose hyperparameters, features and models, and the test set to estimate final performance on unseen data exactly once. Keeping these roles separate is what makes an offline score a trustworthy estimate of production performance.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1920}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1631}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.3496}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2952}}@{}}
+\toprule\noalign{}
+& Training set & Validation set & Test set \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Purpose & Learn parameters & Tune and select & Final, unbiased estimate \\
+Seen during training? & Yes & Indirectly, through decisions & No \\
+How often used & Every step & Many times & Once, at the end \\
+Main risk & Overfitting & Overfitting to the validation set through repeated tuning & Leakage or reuse, which makes it optimistic \\
+\end{longtable}
+}
+
+\textbf{How to split:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Typical ratios:} 60/20/20 or 70/15/15 for modest data; with millions of examples, 98/1/1 can be enough because 1 percent is already a large, stable test set. What matters is that the validation and test sets are large enough to detect the differences you care about.
+\item
+  \textbf{With little data:} use k-fold cross-validation on the training portion instead of a fixed validation set, and still hold out a test set (see 8.20).
+\item
+  \textbf{Match production:} split by time for anything temporal (train on the past, test on the future), by group for repeated entities (a customer, patient or document should appear in one split only), and stratify by class for imbalanced labels.
+\item
+  \textbf{Make the validation and test sets come from the distribution you will serve.} If production traffic differs from your historical training data, build test data from recent or production-like samples.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.model\_selection }\ImportTok{import}\NormalTok{ GroupShuffleSplit}
+
+\NormalTok{gss }\OperatorTok{=}\NormalTok{ GroupShuffleSplit(n\_splits}\OperatorTok{=}\DecValTok{1}\NormalTok{, test\_size}\OperatorTok{=}\FloatTok{0.2}\NormalTok{, random\_state}\OperatorTok{=}\DecValTok{42}\NormalTok{)}
+\NormalTok{train\_idx, test\_idx }\OperatorTok{=} \BuiltInTok{next}\NormalTok{(gss.split(X, y, groups}\OperatorTok{=}\NormalTok{customer\_id))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Pitfalls:}
+
+\begin{itemize}
+\tightlist
+\item
+  Fitting scalers, encoders or feature selection on all the data before splitting (see 8.39).
+\item
+  Duplicates or near-duplicates across splits.
+\item
+  Repeatedly "peeking" at the test set; once it guides decisions it becomes a second validation set.
+\item
+  Using a random split on time series, which lets the model see the future.
+\end{itemize}
+
+See 10.11 for the mechanics of splitting and 12.23 for time-series validation.
+
+\section{Differentiate between Deep Learning and Machine Learning?}\label{q:8.32}
+
+\subsection*{Deep Learning vs. Machine Learning}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2228}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3837}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3934}}@{}}
+\toprule\noalign{}
+\textbf{Aspect} & \textbf{Machine Learning (ML)} & \textbf{Deep Learning (DL)} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Definition} & Algorithms that learn patterns from data & A subset of ML using multi-layer neural networks \\
+\textbf{Feature Engineering} & Usually requires manual feature engineering & Automatically learns features from raw data \\
+\textbf{Data Requirement} & Generally works well with smaller datasets & Usually requires large datasets \\
+\textbf{Computational Power} & Lower computational requirements & Higher computational requirements, often GPUs \\
+\textbf{Model Examples} & Linear Regression, Decision Trees, SVM, XGBoost & CNN, RNN, Transformer, Autoencoder \\
+\textbf{Best suited for} & Structured/tabular data & Unstructured data such as images, audio, and text \\
+\textbf{Interpretability} & Often more interpretable & Generally more difficult to interpret \\
+\end{longtable}
+}
+
+\section{What is semi-supervised learning, and where is it applied?}\label{q:8.33}
+
+Semi-supervised learning trains a model on a small amount of labelled data together with a large amount of unlabelled data, using the structure of the unlabelled data to improve on what the labels alone could achieve. It is valuable when labels are expensive (they need experts or time) but raw data is plentiful.
+
+\textbf{Example:} 10,000 X-ray images, of which only 500 are labelled by radiologists. The model learns from the 500 and uses the other 9,500 to learn what normal variation looks like.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+Learning type & Labelled data & Unlabelled data \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Supervised & Large amount & Not used \\
+Unsupervised & None & Large amount \\
+Semi-supervised & Small amount & Large amount \\
+\end{longtable}
+}
+
+\textbf{Assumptions that make it work} (if they fail, unlabelled data can hurt):
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Smoothness:} points close together in input space tend to share a label.
+\item
+  \textbf{Cluster assumption:} the decision boundary should pass through low-density regions, between clusters.
+\item
+  \textbf{Manifold assumption:} data lies on a low-dimensional manifold, which unlabelled data helps map out.
+\end{itemize}
+
+\textbf{Common techniques:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Self-training and pseudo-labelling:} train on labelled data, predict on unlabelled data, add high-confidence predictions as labels, retrain.
+\item
+  \textbf{Consistency regularisation:} the model should give the same prediction for different augmentations of an unlabelled input (Mean Teacher, FixMatch, which combines both ideas).
+\item
+  \textbf{Graph-based label propagation:} spread labels along a similarity graph.
+\item
+  \textbf{Self-supervised pretraining then fine-tuning:} pretrain on all unlabelled data (contrastive or masked modelling), then fine-tune on the labelled subset. This is now often the strongest practical approach.
+\end{itemize}
+
+\textbf{Applications:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Medical imaging:} X-rays, MRI and CT with limited expert labels.
+\item
+  \textbf{Speech recognition:} small transcribed sets with large untranscribed audio.
+\item
+  \textbf{Text classification and NLP:} sentiment, intent and document categorisation with few labelled examples.
+\item
+  \textbf{Fraud and cybersecurity:} few confirmed cases among many unlabelled transactions or network events.
+\item
+  \textbf{Web and content classification}, and \textbf{image classification} over large partially labelled collections.
+\end{enumerate}
+
+\textbf{Risks and good practice:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Confirmation bias:} wrong pseudo-labels reinforce themselves. Use confidence thresholds, class-balanced selection and keep a clean labelled validation set.
+\item
+  \textbf{Distribution mismatch} between labelled and unlabelled data (for example unlabelled data containing new classes) degrades results.
+\item
+  Always compare against a supervised baseline trained on the labelled data only; and consider whether labelling more data (with active learning, see 8.43) is cheaper than the added complexity.
+\end{itemize}
+
+\section{What is Inductive Logic Programming?}\label{q:8.34}
+
+\subsection*{Inductive Logic Programming (ILP)}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Inductive Logic Programming (ILP)} is a branch of \textbf{Artificial Intelligence and Machine Learning} that learns \textbf{logical rules from examples and background knowledge}.
+\item
+  It combines \textbf{machine learning with logic programming}.
+\item
+  ILP uses:
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \textbf{Positive examples} --- cases the rule should explain.
+  \item
+    \textbf{Negative examples} --- cases the rule should not explain.
+  \item
+    \textbf{Background knowledge} --- existing facts and relationships.
+  \end{itemize}
+\item
+  From these, ILP automatically learns a \textbf{hypothesis (logic program)} that can be used to make predictions on new data.
+\item
+  It is useful in domains such as \textbf{natural language processing, bioinformatics, and software engineering}.
+\end{itemize}
+
+\textbf{In simple terms:} ILP \textbf{learns logical rules from examples and existing knowledge, then uses those rules to make predictions on new cases}.
+
+\section{How would you differentiate data mining from Machine learning?}\label{q:8.35}
+
+\subsection*{Data Mining vs Machine Learning}
+
+\subsubsection*{1. Data Mining}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Data mining} is the process of discovering \textbf{useful patterns, relationships, trends, and insights} from large datasets.
+\item
+  It focuses on \textbf{extracting valuable information} from existing data.
+\item
+  Common techniques include \textbf{clustering, association rule mining, anomaly detection, and statistical analysis}.
+\item
+  Example: An online store analyzes purchase data to discover that customers who buy \textbf{laptops often buy laptop bags}.
+\end{itemize}
+
+\textbf{In simple terms:} \textbf{Data mining finds useful patterns and insights from data.}
+
+\subsubsection*{2. Machine Learning}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Machine Learning (ML)} is a branch of AI where algorithms \textbf{learn patterns from data and use them to make predictions or decisions}.
+\item
+  It focuses on building models that can \textbf{generalize to new, unseen data}.
+\item
+  Common techniques include \textbf{classification, regression, clustering, and reinforcement learning}.
+\item
+  Example: An online store trains a model to \textbf{predict which products a customer is likely to buy}.
+\end{itemize}
+
+\textbf{In simple terms:} \textbf{Machine learning learns from data to make predictions or decisions.}
+
+\subsubsection*{Key Difference}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.5000}}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+Data Mining & Machine Learning \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Discovers patterns and insights & Learns patterns to make predictions/decisions \\
+Mainly focuses on \textbf{understanding data} & Mainly focuses on \textbf{learning and generalization} \\
+Often exploratory & Often predictive \\
+Uses statistical and computational techniques & Uses algorithms that learn from data \\
+Example: Find purchasing patterns & Example: Predict future purchases \\
+\end{longtable}
+}
+
+\section{What do you mean by the unreasonable effectiveness of data?}\label{q:8.36}
+
+"\textbf{The Unreasonable Effectiveness of Data}" is a 2009 paper by Halevy, Norvig and Pereira (Google), echoing Wigner\textquotesingle s "unreasonable effectiveness of mathematics". The thesis: for many real-world problems, \textbf{simple models trained on very large datasets outperform sophisticated models trained on less data}.
+
+\textbf{Key ideas}
+
+\begin{itemize}
+\tightlist
+\item
+  Evidence from Banko \& Brill (2001): on a word-disambiguation task, simple algorithms\textquotesingle{} accuracy kept rising with more data, and the ranking of algorithms changed --- data volume mattered more than algorithm choice.
+\item
+  Web-scale text (n-gram models for translation, spelling correction, search) captured the messy, long-tailed reality of language better than hand-crafted rules or elaborate grammars.
+\item
+  "Follow the data": instead of building complex theories of the domain, memorize and generalize from huge amounts of examples.
+\end{itemize}
+
+\textbf{Modern relevance}
+
+\begin{itemize}
+\tightlist
+\item
+  It anticipated \textbf{scaling laws} and LLMs: performance improves predictably with more data and compute.
+\item
+  Qualifications today: data \textbf{quality} and deduplication matter as much as quantity (Chinchilla, Phi); diminishing returns follow power laws; labeled data is expensive; and more data can amplify bias.
+\end{itemize}
+
+\textbf{Practical takeaway:} before spending weeks tuning a model, ask whether acquiring, labeling or cleaning more representative data would yield a bigger gain --- it often does. Learning curves tell you which regime you are in (see 8.60).
+
+\section{What is the No Free Lunch theorem, and what does inductive bias mean in practice?}\label{q:8.37}
+
+The No Free Lunch (NFL) theorem (Wolpert, 1996, for supervised learning; Wolpert and Macready, 1997, for optimisation) states that averaged over all possible problems (all possible data-generating functions), every learning algorithm has the same expected performance. No algorithm is universally best: any gain on one class of problems is paid for by losses on another. An algorithm does well only when its \textbf{inductive bias}, the assumptions it brings beyond the data, matches the structure of the real problem.
+
+\textbf{Inductive bias} is everything that makes a learner prefer one hypothesis over another that fits the training data equally well. Without it, learning from a finite sample is impossible.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2779}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3261}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3961}}@{}}
+\toprule\noalign{}
+Model & Inductive bias & Works well when \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Linear and logistic regression & Effects are additive and linear in the features & Relationships are roughly linear, or features are well engineered \\
+Decision trees and gradient boosting & Axis-aligned splits, interactions via hierarchy & Tabular data with heterogeneous features and thresholds \\
+k-NN, kernel methods & Smoothness: similar inputs have similar outputs & Low-dimensional data with a meaningful distance \\
+CNNs & Locality and translation equivariance & Images, audio spectrograms \\
+RNNs and state space models & Sequential order, recency & Time series, streams \\
+Transformers & Weak bias; relations learned via attention & Very large data, where weak bias pays off \\
+Graph neural networks & Permutation invariance over neighbours & Relational and network data \\
+Regularisation, priors & Preference for small or sparse weights & Noisy, limited data \\
+\end{longtable}
+}
+
+\textbf{What NFL means in practice:}
+
+\begin{itemize}
+\tightlist
+\item
+  Real-world problems are not uniformly distributed over "all possible functions": they have structure, so some algorithms are reliably good in particular domains (gradient boosting on tabular data, Transformers on language).
+\item
+  You must \textbf{compare candidate models empirically} on your data with proper validation rather than assuming a favourite always wins.
+\item
+  \textbf{Encoding the right bias is a lever:} data augmentation, architecture choice, monotonic constraints, feature engineering and pretrained representations all inject prior knowledge. The less data you have, the more the right inductive bias matters; with huge data, weaker biases (Transformers) can catch up and surpass stronger ones.
+\end{itemize}
+
+\textbf{Interview framing:} "NFL is why I start with a baseline and a few model families suited to the data type, evaluate them with cross-validation on the metric that matters, and pick based on evidence, while also weighing interpretability, latency and maintenance cost."
+
+\textbf{Common misreading:} NFL does not say all algorithms are equally good on your problem, only when averaged over all conceivable problems, most of which look like random noise.
+
+\section{What are the main differences between Structured and Unstructured Data?}\label{q:8.38}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1644}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4319}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4036}}@{}}
+\toprule\noalign{}
+& Structured data & Unstructured data \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Format & Predefined schema: rows and columns with fixed types & No predefined data model \\
+Examples & Relational tables, CRM records, transactions, sensor readings, spreadsheets & Text, emails, PDFs, images, audio, video, social posts \\
+Storage & RDBMS (Postgres, MySQL), data warehouses (Snowflake, BigQuery) & Data lakes / object storage (S3, ADLS), document stores, vector DBs \\
+Querying & SQL, easy to filter, aggregate and join & Needs parsing, NLP, CV, OCR or embeddings to extract meaning \\
+Analysis/ML & Classical ML (GBMs, regression) on engineered features & Deep learning, foundation models, embeddings \\
+Volume & Smaller share of enterprise data & Estimated \textasciitilde80--90\% of enterprise data \\
+Quality control & Schema validation, constraints & Harder: content-level checks, metadata \\
+\end{longtable}
+}
+
+\textbf{Semi-structured data} sits in between: JSON, XML, logs, Avro/Parquet with nested fields --- self-describing tags but a flexible schema (stored in document DBs or as VARIANT columns in warehouses).
+
+\textbf{Why it matters for a Data/AI lead}
+
+\begin{itemize}
+\tightlist
+\item
+  Architecture: a \textbf{lakehouse} (Delta/Iceberg) lets you keep both kinds and govern them together.
+\item
+  GenAI has made unstructured data far more valuable: RAG, document extraction and VLMs turn PDFs and images into structured fields or searchable embeddings.
+\item
+  Governance differs: PII is easy to locate in columns but hidden inside free text and scans, so unstructured data needs detection and redaction pipelines.
+\end{itemize}
+
+\section{What is data leakage, which forms are hard to detect, and how do you prevent it?}\label{q:8.39}
+
+\textbf{Data leakage} happens when information that would not be available at prediction time gets into training or model selection. The result is optimistic offline metrics that collapse in production. It is one of the most common reasons a model "works in the notebook" and fails when deployed.
+
+\textbf{Common forms:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Target leakage:} features derived from the label or recorded after the outcome (for example \texttt{refund\_issued} when predicting fraud).
+\item
+  \textbf{Train-test contamination:} fitting scalers, imputers, encoders or feature selection on the full dataset before splitting.
+\item
+  \textbf{Temporal leakage:} random splits on time-dependent data; features built with future windows.
+\item
+  \textbf{Group leakage:} the same patient, user or document appears in both train and test.
+\item
+  \textbf{Duplicates and near-duplicates} across splits.
+\end{itemize}
+
+\textbf{Examples that are difficult to detect:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{Post-outcome features:} predicting loan default with \texttt{days\_overdue}, which only takes non-zero values once the customer is already defaulting.
+\item
+  \textbf{Aggregates computed over the whole period:} predicting January behaviour with \texttt{customer\_\allowbreak{}total\_\allowbreak{}transactions} calculated over the whole year.
+\item
+  \textbf{Process-generated features:} predicting fraud with \texttt{fraud\_\allowbreak{}investigation\_\allowbreak{}status}, which exists because the transaction was already suspected.
+\item
+  \textbf{Feature windows that cross the label time:} \texttt{average\_\allowbreak{}support\_\allowbreak{}tickets\_\allowbreak{}before\_\allowbreak{}churn} that accidentally includes tickets raised after the churn date.
+\item
+  \textbf{Preprocessing before splitting:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{scaler.fit(X)                       }\CommentTok{\# learns test{-}set statistics}
+\NormalTok{X }\OperatorTok{=}\NormalTok{ scaler.transform(X)}
+\NormalTok{X\_train, X\_test, y\_train, y\_test }\OperatorTok{=}\NormalTok{ train\_test\_split(X, y)}
+\end{Highlighting}
+\end{Shaded}
+\item
+  \textbf{Imputation or target encoding} computed on the full dataset rather than inside each training fold.
+\item
+  \textbf{Entity leakage:} splitting transactions randomly instead of by customer, so the model learns the customer rather than the pattern.
+\item
+  \textbf{Near-duplicates with different IDs:} the same image resized, the same document re-scanned, the same patient re-registered.
+\item
+  \textbf{Model-selection leakage:} repeatedly tuning against the test set, so it gradually influences decisions even though it is never trained on.
+\item
+  \textbf{Upstream leakage in data pipelines:} tables that are overwritten with corrected values, so the training snapshot contains information that was not available at the original decision time.
+\end{enumerate}
+
+\textbf{How to prevent it:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Split first}, then do all preprocessing inside a \texttt{Pipeline} so it is fitted only on training folds.
+\item
+  Use \textbf{time-based splits} (\texttt{TimeSeriesSplit}, rolling origin) and \textbf{point-in-time correct} feature joins (feature stores with as-of joins).
+\item
+  Use \textbf{group-aware cross-validation} (\texttt{GroupKFold}) for entity-level data.
+\item
+  Audit features: for each one ask "would I know this, with this value, at prediction time?" Treat suspiciously high feature importance or near-perfect AUC as a red flag (see 12.33).
+\item
+  Deduplicate, including near-duplicates, before splitting.
+\item
+  Keep a truly untouched holdout set and validate with a shadow deployment before trusting offline numbers.
+\end{enumerate}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.linear\_model }\ImportTok{import}\NormalTok{ LogisticRegression}
+\ImportTok{from}\NormalTok{ sklearn.model\_selection }\ImportTok{import}\NormalTok{ TimeSeriesSplit, cross\_val\_score}
+\ImportTok{from}\NormalTok{ sklearn.pipeline }\ImportTok{import}\NormalTok{ make\_pipeline}
+\ImportTok{from}\NormalTok{ sklearn.preprocessing }\ImportTok{import}\NormalTok{ StandardScaler}
+
+\NormalTok{pipe }\OperatorTok{=}\NormalTok{ make\_pipeline(StandardScaler(), LogisticRegression(max\_iter}\OperatorTok{=}\DecValTok{1000}\NormalTok{))}
+\NormalTok{scores }\OperatorTok{=}\NormalTok{ cross\_val\_score(pipe, X, y, cv}\OperatorTok{=}\NormalTok{TimeSeriesSplit(n\_splits}\OperatorTok{=}\DecValTok{5}\NormalTok{))   }\CommentTok{\# scaler refitted per fold}
+\end{Highlighting}
+\end{Shaded}
+
+See 10.30 for leakage specific to feature engineering.
+
+\section{What are the different types of bias in Machine Learning?}\label{q:8.40}
+
+"Bias" means two different things in ML. Separate them in an interview.
+
+\textbf{1. Statistical bias (bias--variance):} systematic error from overly simple assumptions, which leads to underfitting. Also the bias/intercept term in models.
+
+\textbf{2. Data and societal biases}, which cause unfair or wrong models:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Selection / sampling bias:} the training data doesn\textquotesingle t represent the population (e.g. a loan model trained only on approved applicants is \emph{survivorship} or \emph{reject-inference} bias).
+\item
+  \textbf{Historical bias:} the data faithfully reflects past discrimination (hiring data).
+\item
+  \textbf{Measurement bias:} proxies or labels are measured differently across groups (arrests as a proxy for crime).
+\item
+  \textbf{Label / annotator bias:} subjective or inconsistent labelling.
+\item
+  \textbf{Representation bias:} under-represented groups get poor accuracy (face recognition on darker skin tones).
+\item
+  \textbf{Exclusion bias:} dropping features or records that matter.
+\item
+  \textbf{Confirmation bias:} analysts favour results that match their expectations.
+\item
+  \textbf{Aggregation bias:} one model for heterogeneous subgroups.
+\item
+  \textbf{Evaluation bias:} benchmarks that don\textquotesingle t reflect the deployment population.
+\item
+  \textbf{Feedback-loop / automation bias:} model outputs shape future training data (recommenders, predictive policing), and humans over-trust model output.
+\item
+  \textbf{Algorithmic / inductive bias:} assumptions built into the learner.
+\end{itemize}
+
+\textbf{Mitigation:} audit data coverage, use stratified sampling, compute per-group metrics (equal opportunity, demographic parity), reweight or resample, apply fairness constraints, use diverse annotators with clear guidelines, monitor slices in production, and keep a human review for high-stakes decisions.
+
+\section{Why does L1 regularisation give sparse coefficients while L2 does not? Explain geometrically.}\label{q:8.41}
+
+L1 (lasso) produces exact zeros; L2 (ridge) only shrinks coefficients towards zero. (A common trick question asks why L2 gives sparse coefficients: the premise is wrong.) The reason can be seen three ways: from the gradient, from the geometry of the constraint region and from the Bayesian prior.
+
+\textbf{Gradient view:}
+
+\begin{itemize}
+\tightlist
+\item
+  L2 penalty \(\lambda \sum_j w_j^2\) has gradient \(2\lambda w_j\), which shrinks in proportion to the weight. As \(w_j\) gets small, the push gets small too, so weights become tiny but almost never exactly zero.
+\item
+  L1 penalty \(\lambda \sum_j \lvert w_j \rvert\) has a constant-magnitude subgradient \(\lambda \thinspace \text{sign}(w_j)\), so it keeps pushing small weights at the same rate until they reach exactly zero. For an orthonormal design, the lasso solution is the soft-thresholding operator, which sets every coefficient whose least-squares value is below \(\lambda\) in magnitude to zero:
+\end{itemize}
+
+\[
+w_j = \text{sign}(z_j)\max(\lvert z_j \rvert - \lambda, 0)
+\]
+
+\textbf{Geometric view.} The penalised problem is equivalent to minimising the loss subject to a budget on the weights, \(\lVert w \rVert_1 \le t\) or \(\lVert w \rVert_2^2 \le t\). Picture the elliptical contours of the loss growing out from the unregularised optimum until they first touch the constraint region.
+
+For two weights, the L1 region \(\lvert w_1 \rvert + \lvert w_2 \rvert \le t\) is a diamond with corners on the axes:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{          w2}
+\NormalTok{           |}
+\NormalTok{          /\textbackslash{}}
+\NormalTok{         /  \textbackslash{}}
+\NormalTok{        /    \textbackslash{}}
+\NormalTok{{-}{-}{-}{-}{-}{-}{-}+{-}{-}{-}{-}{-}{-}+{-}{-}{-}{-}{-}{-}{-} w1}
+\NormalTok{        \textbackslash{}    /}
+\NormalTok{         \textbackslash{}  /}
+\NormalTok{          \textbackslash{}/}
+\end{Highlighting}
+\end{Shaded}
+
+The expanding ellipse usually touches the diamond at a corner, where one coordinate is exactly zero. In many dimensions the L1 ball has many corners and edges lying in coordinate subspaces, so many weights end up at zero.
+
+The L2 region \(w_1^2 + w_2^2 \le t\) is a circle:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{          w2}
+\NormalTok{           |}
+\NormalTok{        .{-}{-}{-}{-}{-}.}
+\NormalTok{      .\textquotesingle{}       \textquotesingle{}.}
+\NormalTok{     /           \textbackslash{}}
+\NormalTok{{-}{-}{-}{-}+{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}+{-}{-}{-}{-} w1}
+\NormalTok{     \textbackslash{}           /}
+\NormalTok{      \textquotesingle{}.       .\textquotesingle{}}
+\NormalTok{        \textquotesingle{}{-}{-}{-}{-}{-}\textquotesingle{}}
+\end{Highlighting}
+\end{Shaded}
+
+It has no corners, so the contact point is generically off the axes: weights are small but non-zero.
+
+\textbf{Bayesian view:} L1 corresponds to a Laplace prior, sharply peaked at zero; L2 to a Gaussian prior, smooth at zero. The MAP estimate under a Laplace prior often sits exactly at the peak.
+
+\textbf{Memory aid:} L1 = diamond = sparse; L2 = circle = small weights.
+
+\textbf{Practical use:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{L1} for feature selection and interpretability with many candidate features. It is unstable with correlated features: it picks one of a correlated group somewhat arbitrarily.
+\item
+  \textbf{L2} for stability under multicollinearity and when most features carry some signal.
+\item
+  \textbf{Elastic net} for both: sparse, while keeping groups of correlated features together.
+\item
+  Sparsity also needs scaled features; otherwise the penalty zeros out features measured in large units first.
+\end{itemize}
+
+\section{List some ways using which you can improve a model's performance.}\label{q:8.42}
+
+Work systematically: diagnose first, then pick the lever.
+
+\textbf{1. Diagnose:} compare train vs validation error. A high-bias model underfits; a high-variance model overfits. Do error analysis on misclassified examples and slices. Learning curves show whether more data would help (see 8.60).
+
+\textbf{2. Data (usually the biggest win):}
+
+\begin{itemize}
+\tightlist
+\item
+  More or better labelled data; fix label noise; active learning.
+\item
+  Better feature engineering: domain features, interactions, aggregates, time features.
+\item
+  Handle missing values, outliers and class imbalance properly.
+\item
+  Data augmentation (images, text, audio).
+\end{itemize}
+
+\textbf{3. Model:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Underfitting:} a more expressive model, more features, less regularization, longer training.
+\item
+  \textbf{Overfitting:} regularization (L1/L2, dropout), simpler model, early stopping, more data.
+\item
+  Try stronger algorithm families (gradient boosting for tabular data, pretrained models for text and vision with fine-tuning).
+\end{itemize}
+
+\textbf{4. Hyperparameter tuning:} random search or Bayesian optimization (Optuna) with proper CV.
+
+\textbf{5. Ensembling:} bagging, boosting, stacking or blending diverse models.
+
+\textbf{6. Objective and threshold:} optimize the loss that matches the business metric, tune the decision threshold, calibrate probabilities.
+
+\textbf{7. Validation hygiene:} make sure the CV scheme reflects production (time splits, groups) and that there is no leakage. Many "improvements" are just overfitting the validation set.
+
+\textbf{Production angle:} measure gains against latency, cost and maintainability, and confirm them with an A/B test, because an offline lift is not a business lift.
+
+\section{What is active learning, and where is it useful?}\label{q:8.43}
+
+\textbf{Active learning} is a semi-supervised loop in which the model \textbf{chooses which unlabelled examples a human should label next}, so you reach a target accuracy with far fewer labels.
+
+\textbf{Loop:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Train on a small labelled seed set.
+\item
+  Score the unlabelled pool.
+\item
+  Select the most informative samples using a query strategy.
+\item
+  Send them to annotators, add them to the training set, retrain, repeat until budget or performance targets are met.
+\end{enumerate}
+
+\textbf{Query strategies:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Uncertainty sampling:} least confidence, smallest margin between the top-2 classes, or highest entropy.
+\item
+  \textbf{Query-by-committee:} samples where an ensemble disagrees most.
+\item
+  \textbf{Expected model change / expected error reduction:} more principled but expensive.
+\item
+  \textbf{Diversity / density-based} (core-set, clustering): avoids picking many near-duplicate uncertain points. In practice, combine uncertainty with diversity and do batch selection.
+\end{itemize}
+
+\textbf{Where it\textquotesingle s useful:} labelling is expensive or needs experts (medical imaging, legal document review, fraud investigation), unlabelled data is plentiful (support tickets, images, logs), and domains shift over time (refresh labels on new patterns). It is common in document AI and in LLM evaluation and fine-tuning data curation.
+
+\textbf{Pitfalls:} the selected samples are biased (not i.i.d.), so keep a \textbf{random, separately labelled test set}. Cold start needs a reasonable seed. Pure uncertainty sampling can chase label noise and outliers. Factor annotator latency into the batch size.
+
+\section{What types of models tend to overfit?}\label{q:8.44}
+
+Models with \textbf{high capacity and few built-in constraints} relative to the amount of data overfit most easily.
+
+\textbf{Prone to overfitting:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Deep, unpruned decision trees:} can create one leaf per sample. The classic high-variance model.
+\item
+  \textbf{KNN with small k} (k = 1 memorizes the training set).
+\item
+  \textbf{Kernel SVM with large \(\gamma\) and large \(C\).}
+\item
+  \textbf{High-degree polynomial regression} and linear models with many features relative to samples (\(p \gg n\)) and no regularization.
+\item
+  \textbf{Large neural networks} trained long on small datasets without dropout, weight decay, augmentation or early stopping.
+\item
+  \textbf{Gradient boosting} with too many rounds, deep trees or a high learning rate. Boosting keeps fitting residuals, including the noise.
+\item
+  \textbf{Non-parametric and flexible models} in general (Gaussian processes with short length scales, splines with many knots).
+\item
+  Complex ensembles like stacking, if the meta-learner is fit on in-sample predictions.
+\end{itemize}
+
+\textbf{Less prone:} regularized linear models, Naive Bayes, shallow trees, random forests (bagging averages away variance), large-k KNN. These tend to underfit instead.
+
+\textbf{Aggravating factors (model-independent):} small or noisy datasets, too many features, data leakage, heavy hyperparameter tuning on one validation set, and training on non-representative data.
+
+\textbf{Controls:} regularization, pruning, early stopping, dropout, cross-validation, more data or augmentation, feature selection and ensembling. The bias--variance tradeoff says to match model capacity to data size and noise.
+
+\section{Can you tell the complete life cycle of a data science project?}\label{q:8.45}
+
+A typical end-to-end lifecycle (CRISP-DM extended with MLOps):
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Problem framing:} understand the business objective, define success metrics (business KPI and ML metric), constraints (latency, cost, interpretability, regulation), and whether ML is even needed. Agree on a baseline (e.g. the current rule-based system).
+\item
+  \textbf{Data acquisition:} identify sources, access, governance and privacy (PII, consent), and labelling strategy. Check volume, freshness and point-in-time availability.
+\item
+  \textbf{Data understanding / EDA:} distributions, missing values, outliers, leakage risks, class balance, data quality issues. Iterate with domain experts.
+\item
+  \textbf{Data preparation and feature engineering:} cleaning, imputation, encoding, scaling, feature creation, train/validation/test split that mirrors production (time or group splits). Build reproducible pipelines, possibly a feature store.
+\item
+  \textbf{Modeling:} start with simple baselines, then iterate on algorithms. Hyperparameter tuning with proper cross-validation, experiment tracking (MLflow, W\&B).
+\item
+  \textbf{Evaluation:} offline metrics on a holdout set, error analysis by slice, fairness and robustness checks, calibration. Sign-off against the agreed success criteria.
+\item
+  \textbf{Deployment:} package the model (container, model registry), serve it batch or real-time, test it (unit, integration, data contracts), roll out via shadow, canary or A/B test.
+\item
+  \textbf{Monitoring:} data and prediction drift, model performance as labels arrive, latency, cost, errors. Alerting and dashboards.
+\item
+  \textbf{Maintenance and iteration:} retraining (scheduled or drift-triggered), feedback loops, versioning of data, code and models, rollback plans, eventually deprecation.
+\item
+  \textbf{Communication throughout:} stakeholder updates, documentation (model cards), and translating results into business impact.
+\end{enumerate}
+
+The process is \textbf{iterative, not linear}. Most time goes into the data steps, and most failures come from poor problem framing or missing monitoring, not from the choice of algorithm.
+
+\section{What are the properties of a good ML model?}\label{q:8.46}
+
+A good ML model is judged by more than its validation score:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Generalizes:} performs well on unseen data from the production distribution, not only on the test split (low variance, low enough bias).
+\item
+  \textbf{Fit for the business metric:} optimizes the thing the business cares about (cost of errors, revenue, latency), not just accuracy.
+\item
+  \textbf{Robust:} stable under noise, outliers, missing values and moderate distribution shift; small input changes don\textquotesingle t flip predictions wildly.
+\item
+  \textbf{Calibrated:} predicted probabilities mean what they say, so thresholds and downstream decisions are trustworthy.
+\item
+  \textbf{Interpretable enough:} stakeholders and regulators can understand why it made a decision (inherently simple models or SHAP-style explanations).
+\item
+  \textbf{Fair:} no unjustified performance gaps across user groups.
+\item
+  \textbf{Efficient:} meets latency, memory and cost budgets at serving time; trains in a reasonable time.
+\item
+  \textbf{Reproducible and maintainable:} versioned data, code and config; simple enough to retrain and debug.
+\item
+  \textbf{Monitorable:} you can detect drift and degradation after deployment.
+\end{itemize}
+
+\textbf{Interview angle:} the "best" model is often not the most accurate one. A gradient-boosted model 0.5\% worse in AUC but 10x cheaper, explainable and easy to retrain usually wins in production. Frame the answer as a tradeoff between accuracy, cost, risk and maintainability.
+
+\section{Given a dataset, how do you decide which machine learning algorithm to use?}\label{q:8.47}
+
+There is no universally best algorithm (see 8.37), so the choice is driven by the problem, the data and the constraints, then confirmed empirically against a baseline.
+
+\textbf{1. Define the problem:} supervised (classification, regression, ranking), unsupervised (clustering, anomaly detection) or sequential decision-making (reinforcement learning or bandits). Which metric matters, and what does each kind of error cost?
+
+\textbf{2. Look at the data:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Size:} a few hundred rows favours simple, regularised models (logistic regression, Naive Bayes, small trees, SVMs); hundreds of thousands or more allows gradient boosting and neural networks.
+\item
+  \textbf{Type:} tabular data, use gradient boosting (XGBoost, LightGBM, CatBoost) as the usual strong default; text, a TF-IDF plus linear baseline and then fine-tuned Transformers; images and audio, CNNs or vision Transformers via transfer learning; time series, seasonal naive baselines, then ARIMA or boosting with lag features.
+\item
+  \textbf{Structure:} is the boundary likely linear? Dimensionality, sparsity, missing values, high-cardinality categoricals, label noise, class imbalance. Trees handle missing values and mixed types well; k-NN suffers in high dimensions; Naive Bayes is robust with tiny data.
+\end{itemize}
+
+\textbf{3. Constraints:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Interpretability or regulation:} logistic regression, shallow trees, or boosting with monotonic constraints and SHAP explanations.
+\item
+  \textbf{Latency and memory at inference:} edge or high-QPS services favour small linear or tree models.
+\item
+  \textbf{Calibrated probabilities:} logistic regression is naturally well calibrated; others may need Platt or isotonic calibration.
+\item
+  \textbf{Training budget and retraining frequency}, and the team\textquotesingle s ability to maintain the model.
+\end{itemize}
+
+\textbf{4. Empirical process:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Start with a trivial baseline (majority class, mean, current rule) and a simple model.
+\item
+  Shortlist two to four model families and evaluate them with cross-validation that mirrors production (stratified, grouped or time-based) on the business metric, for example PR-AUC for rare fraud.
+\item
+  Tune the best one or two; inspect errors per segment; check calibration and latency.
+\item
+  Pick the simplest model within noise of the best, and confirm on the untouched test set.
+\end{enumerate}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4202}}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.5798}}@{}}
+\toprule\noalign{}
+Situation & Sensible first choices \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Small tabular data, explanation needed & Regularised logistic or linear regression \\
+Medium to large tabular data & LightGBM, XGBoost or CatBoost \\
+Text classification & TF-IDF plus logistic regression, then a fine-tuned encoder or LLM \\
+Images, audio & Pretrained CNN or ViT, fine-tuned \\
+Unlabelled data, find groups & k-means or GMM, HDBSCAN for irregular shapes \\
+Rare-event detection without labels & Isolation Forest, autoencoders \\
+\end{longtable}
+}
+
+\textbf{Examples:}
+
+\begin{itemize}
+\tightlist
+\item
+  Churn prediction on 200k rows of tabular CRM data with a requirement to explain decisions: logistic regression baseline, then LightGBM with SHAP; pick LightGBM only if the uplift justifies the extra complexity.
+\item
+  Loan default with 50k rows, mixed features and regulatory explainability: logistic regression versus LightGBM with monotonic constraints and SHAP.
+\end{itemize}
+
+\textbf{What interviewers look for:} a process, not a favourite algorithm: baseline first, a few candidates chosen for the data type, validation that mirrors production and a decision that weighs accuracy against cost, latency and explainability.
+
+\section{Is more data always better?}\label{q:8.48}
+
+\textbf{No.} More data usually helps, but not always, and not for free.
+
+\textbf{When more data helps:}
+
+\begin{itemize}
+\tightlist
+\item
+  The model has \textbf{high variance} (overfitting): learning curves show a train/validation gap that shrinks as data grows.
+\item
+  The new data covers \textbf{underrepresented cases} (rare classes, new regions, edge cases).
+\item
+  High-capacity models (deep nets, LLMs) that keep improving with scale.
+\end{itemize}
+
+\textbf{When it doesn\textquotesingle t help or hurts:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{High bias:} a too-simple model plateaus; learning curves are flat and close together. You need better features or a more expressive model, not more rows.
+\item
+  \textbf{Low quality:} noisy labels, duplicates, or wrong data can lower performance. Quality beats quantity (a key lesson from LLM data curation).
+\item
+  \textbf{Distribution mismatch:} data from a different population, an outdated period, or another domain can pull the model away from what production sees.
+\item
+  \textbf{Bias amplification:} more of a skewed source makes the imbalance worse.
+\item
+  \textbf{Cost:} labeling, storage, compute, privacy and compliance risk all grow; returns are typically diminishing (often roughly logarithmic).
+\end{itemize}
+
+\textbf{How to decide in practice:} plot a \textbf{learning curve} (validation score vs. training-set size). If it\textquotesingle s still rising, collecting data is worthwhile; if it has flattened, invest in features, model changes or label quality instead (see 8.60 and 8.59). Targeted collection via active learning or error analysis usually beats collecting more of the same.
+
+\section{How would you differentiate between multi-label and multi-class classification?}\label{q:8.49}
+
+\textbf{Multi-class:} each sample belongs to \textbf{exactly one} of \(K \gt 2\) mutually exclusive classes.
+Example: classifying a digit as 0--9, or a ticket as Billing / Technical / Sales.
+
+\begin{itemize}
+\tightlist
+\item
+  Output layer: \(K\) units with \textbf{softmax} (probabilities sum to 1); predict the argmax.
+\item
+  Loss: categorical cross-entropy.
+\item
+  Metrics: accuracy, macro/micro F1, confusion matrix.
+\item
+  Strategies for binary algorithms: One-vs-Rest, One-vs-One.
+\end{itemize}
+
+\textbf{Multi-label:} each sample can have \textbf{zero, one or several} labels at once.
+Example: tagging a movie as Action + Comedy, or an image containing both a dog and a car.
+
+\begin{itemize}
+\tightlist
+\item
+  Output layer: \(K\) independent \textbf{sigmoid} units; a threshold per label (tuned separately, not necessarily 0.5).
+\item
+  Loss: binary cross-entropy summed over labels.
+\item
+  Metrics: Hamming loss, subset accuracy (exact match), per-label and micro/macro F1, precision@k.
+\item
+  Strategies: Binary Relevance (one classifier per label), Classifier Chains (capture label correlations), or a single network with sigmoid outputs.
+\end{itemize}
+
+\textbf{Quick test:} "Can two labels be true at the same time?" If yes, it\textquotesingle s multi-label.
+
+\textbf{Production gotchas:} multi-label often has strong label imbalance (rare tags), so threshold tuning per label and label co-occurrence analysis matter. Using softmax for a multi-label problem silently forces labels to compete and caps recall.
+
+\section{What is an AI ontology?}\label{q:8.50}
+
+In AI, an \textbf{ontology} is a formal, explicit model of a domain: the \textbf{concepts} (classes), their \textbf{properties}, the \textbf{relationships} between them, and \textbf{rules/constraints}, expressed in a machine-readable way so software can reason over it.
+
+\textbf{Example (finance):} \texttt{Company} ---\emph{issues}→ \texttt{Invoice}; \texttt{Invoice} \emph{hasAmount} \texttt{Money}; \texttt{Subsidiary} \emph{subClassOf} \texttt{Company}; rule: every \texttt{Invoice} must have exactly one \texttt{Issuer}.
+
+\textbf{Building blocks and standards:} classes and hierarchies (is-a), object/data properties, axioms; languages like \textbf{RDF, RDFS, OWL}; queried with \textbf{SPARQL}; validated with SHACL. Well-known ontologies: schema.org, SNOMED CT (medicine), FIBO (finance), Wikidata.
+
+\textbf{Ontology vs. related terms:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Taxonomy:} just a hierarchy; an ontology adds arbitrary relations and logic.
+\item
+  \textbf{Knowledge graph:} the actual data (instances/facts) organized according to an ontology (the schema).
+\end{itemize}
+
+\textbf{Why it matters in modern AI/LLM systems:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{GraphRAG / knowledge graphs:} an ontology defines which entity and relation types the LLM extracts, enabling multi-hop, relationship-aware retrieval.
+\item
+  \textbf{Grounding and consistency:} constrains LLM outputs to valid entities and relations; reduces hallucinated or inconsistent facts.
+\item
+  \textbf{Data integration:} a shared vocabulary aligns data from different systems (the semantic layer of a data platform).
+\item
+  \textbf{Explainability and compliance:} rules are explicit and auditable, important in regulated domains.
+\item
+  \textbf{Agents and tools:} an ontology (e.g. Palantir-style) gives agents typed objects and actions to operate on rather than raw tables.
+\end{itemize}
+
+\textbf{Tradeoffs:} expensive to design and maintain, requires domain experts, can be rigid. A pragmatic approach is a lightweight ontology for core entities, extended with LLM-assisted extraction and human review.
+
+\section{Can AI systems be conscious?}\label{q:8.51}
+
+In an AI interview this usually means: \textbf{can AI systems be conscious, and how should engineers think about the claim?}
+
+\textbf{What the term means:} consciousness is subjective experience, "what it is like" to be something (phenomenal consciousness), as distinct from intelligence or behaviour. Chalmers\textquotesingle{} "hard problem" is explaining why physical processing produces experience at all. Related but different: \textbf{self-awareness}, \textbf{sentience} (capacity to feel), and \textbf{access consciousness} (information available for reasoning and report).
+
+\textbf{Main theories, and what they say about AI:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Global Workspace Theory:} consciousness = information broadcast to many specialized modules; some argue Transformer-plus-agent architectures could partially satisfy this.
+\item
+  \textbf{Integrated Information Theory (IIT):} consciousness = integrated causal structure (\(\Phi\)); suggests standard digital hardware has very low integration regardless of behaviour.
+\item
+  \textbf{Higher-order theories:} requires representations of one\textquotesingle s own mental states.
+\item
+  \textbf{Biological views:} consciousness may depend on living, embodied substrates.
+\end{itemize}
+
+\textbf{Current consensus:} there is no scientific test for consciousness and no agreement that today\textquotesingle s LLMs are conscious. LLMs can \textbf{talk} convincingly about feelings because they were trained on human text, so self-reports are weak evidence. Researchers (e.g. Butlin, Long et al., 2023) propose checklists of "indicator properties" from these theories; current systems satisfy few.
+
+\textbf{Why engineers should care:}
+
+\begin{itemize}
+\tightlist
+\item
+  Avoid anthropomorphizing in product design and user communications (users over-trusting or forming attachments).
+\item
+  Don\textquotesingle t confuse fluent behaviour with understanding when evaluating reliability.
+\item
+  Model welfare is an emerging research and policy topic; some labs study it precautionarily.
+\end{itemize}
+
+A good interview answer is calibrated: explain the distinctions, note the uncertainty, and tie it back to practical concerns like trust, safety and honest UX.
+
+\section{What is unsupervised learning through compression?}\label{q:8.52}
+
+The idea: \textbf{learning = compression}. A model that can compress data well must have captured its underlying structure, so you can learn useful representations without labels by training a model to compress (or predict) the data.
+
+\textbf{Theory:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Minimum Description Length (MDL) / Kolmogorov complexity:} the best explanation of data is the one that gives the shortest total description (model + data given the model). Regularities are exactly what allow compression.
+\item
+  \textbf{Prediction ⇔ compression:} with arithmetic coding, a model that assigns probability \(p(x)\) can encode \(x\) in about \(-\log_2 p(x)\) bits. So minimizing cross-entropy (next-token prediction) \textbf{is} minimizing compressed size. An LLM\textquotesingle s training loss is literally its compression rate in bits per token.
+\item
+  \textbf{Ilya Sutskever\textquotesingle s argument:} a good compressor of a dataset X will find the shared structure that also helps with a related task Y, which explains why unsupervised pretraining transfers to downstream tasks.
+\end{itemize}
+
+\textbf{Practical forms:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Autoencoders / VAEs:} squeeze input through a bottleneck and reconstruct; the bottleneck code is the learned representation.
+\item
+  \textbf{PCA:} optimal linear compression.
+\item
+  \textbf{Language-model pretraining} (GPT): predict the next token, i.e. compress text; representations emerge for free.
+\item
+  \textbf{Masked modeling} (BERT, MAE) and \textbf{JEPA}-style latent prediction.
+\item
+  Clustering / vector quantization (VQ-VAE codebooks).
+\end{itemize}
+
+\textbf{Evidence:} DeepMind\textquotesingle s "Language Modeling Is Compression" (2023) showed LLMs compress images and audio better than PNG/FLAC when used as compressors with arithmetic coding.
+
+\textbf{Caveats:} compressing raw pixels perfectly wastes capacity on irrelevant details (noise, texture), which motivates predicting in latent space (JEPA) instead of reconstructing inputs; and good compression doesn\textquotesingle t guarantee representations aligned with the downstream task.
+
+\section{Why can a model with lower training loss have worse test performance?}\label{q:8.53}
+
+A lower training loss does not guarantee better test performance, because \textbf{training loss measures fit to the training data}, while \textbf{test performance measures generalization to unseen data}.
+
+\subsection*{Intuition}
+
+Suppose two models:
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+Model & Training loss & Test loss \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Model A & 0.05 & 0.20 \\
+Model B & 0.15 & 0.12 \\
+\end{longtable}
+}
+
+Model A fits the training data better, but its test performance is worse because it has \textbf{overfit}.
+
+\subsection*{Mathematically}
+
+Training minimizes empirical risk:
+
+\[
+\hat{R}(f) = \frac{1}{n}\sum_{i=1}^{n} L(f(x_i), y_i)
+\]
+
+But what we actually care about is the expected/test risk:
+
+\[
+R(f) = \mathbb{E}_{(x,y)\sim P}\left[L(f(x), y)\right]
+\]
+
+A model can have:
+
+\[
+\hat{R}(f_A) < \hat{R}(f_B)
+\]
+
+while:
+
+\[
+R(f_A) > R(f_B)
+\]
+
+because \(f_A\) has learned \textbf{training-specific patterns/noise} rather than general patterns.
+
+\subsection*{Why this happens}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Overfitting:} Model memorizes training examples.
+\item
+  \textbf{High variance:} Small changes in data can significantly change the model.
+\item
+  \textbf{Noise fitting:} Model learns random patterns in labels/features.
+\item
+  \textbf{Distribution differences:} Test data may differ from training data.
+\item
+  \textbf{Insufficient regularization:} Model has too much freedom to fit the training set.
+\end{itemize}
+
+\subsection*{Key idea}
+
+\begin{quote}
+\textbf{Lower training loss \ensuremath{\neq} better generalization.}
+\end{quote}
+
+\section{How do you detect overfitting beyond simply comparing train and validation accuracy?}\label{q:8.54}
+
+You can detect overfitting using several signals beyond just train vs validation accuracy:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Train vs validation loss curves}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Training loss keeps decreasing.
+  \item
+    Validation loss starts increasing.
+  \item
+    This is a strong overfitting signal.
+  \end{itemize}
+\item
+  \textbf{Learning curves}Plot performance against training-set size.
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Large train/validation gap that persists → likely high variance/overfitting.
+  \item
+    Validation performance improves as more data is added → model may be data-limited.
+  \end{itemize}
+\item
+  \textbf{Cross-validation}Train using multiple folds.
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Large variation in validation performance across folds suggests high variance and possible overfitting.
+  \end{itemize}
+\item
+  \textbf{Performance on truly unseen data}Evaluate on a held-out test set that was never used for hyperparameter tuning.
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Large drop from validation to test performance can indicate validation-set overfitting.
+  \end{itemize}
+\item
+  \textbf{Regularization sensitivity}Increase dropout, weight decay, data augmentation, or reduce model capacity.
+
+  \begin{itemize}
+  \tightlist
+  \item
+    If generalization improves substantially, the original model was likely overfitting.
+  \end{itemize}
+\item
+  \textbf{Training-set memorization}Check whether the model performs unusually well on individual training examples but poorly on perturbed or similar unseen examples.
+\item
+  \textbf{Prediction confidence}An overfit classifier may produce \textbf{very high-confidence predictions on incorrect test examples}.
+\end{enumerate}
+
+\section{What is the difference between model capacity and model complexity?}\label{q:8.55}
+
+\subsection*{Model Capacity vs Model Complexity}
+
+\textbf{Model capacity} = how much a model is \textbf{capable of learning}.
+
+\textbf{Model complexity} = how \textbf{complicated the particular model/solution actually is}.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1784}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3707}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4510}}@{}}
+\toprule\noalign{}
+& Capacity & Complexity \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Meaning & Potential ability to represent functions & Complexity of the learned solution \\
+Example & A 100-layer neural network has high capacity & A trained model may use a relatively simple decision boundary \\
+Controlled by & Parameters, architecture, hypothesis class & Architecture + learned weights + regularization \\
+Main concern & Underfitting vs ability to fit data & Overfitting and generalization \\
+\end{longtable}
+}
+
+\subsection*{Example}
+
+Consider polynomial regression:
+
+\[
+y = w_0 + w_1 x + w_2 x^2 + \dots + w_{10} x^{10}
+\]
+
+A degree-10 polynomial has \textbf{higher capacity} than a degree-2 polynomial because it can represent more functions.
+
+But if the learned degree-10 polynomial happens to have small higher-order coefficients:
+
+\[
+w_7 \approx 0,\quad w_8 \approx 0,\quad w_9 \approx 0,\quad w_{10} \approx 0
+\]
+
+the \textbf{effective complexity of the learned solution} may still be low.
+
+\section{Why does regularization reduce variance?}\label{q:8.56}
+
+Regularization reduces \textbf{variance} because it prevents the model from becoming overly sensitive to the particular training dataset.
+
+\subsection*{Intuition}
+
+A high-variance model learns not only the true pattern but also \textbf{noise and small fluctuations} in the training data.
+
+Regularization adds a constraint or penalty that discourages overly flexible solutions:
+
+\[
+\text{Loss}_{\text{regularized}} = \text{Training Loss} + \lambda \cdot \text{Complexity Penalty}
+\]
+
+For example, L2 regularization adds:
+
+\[
+\lambda \sum_i w_i^2
+\]
+
+This encourages smaller weights.
+
+\subsection*{Why does that reduce variance?}
+
+Suppose you train the same model on slightly different training datasets:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Without regularization:}
+
+\NormalTok{Dataset A → Model A}
+\NormalTok{Dataset B → Model B}
+\NormalTok{Dataset C → Model C}
+
+\NormalTok{Models are very different → high variance}
+\end{Highlighting}
+\end{Shaded}
+
+With regularization:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Dataset A → Model A\textquotesingle{}}
+\NormalTok{Dataset B → Model B\textquotesingle{}}
+\NormalTok{Dataset C → Model C\textquotesingle{}}
+
+\NormalTok{Models are more similar → lower variance}
+\end{Highlighting}
+\end{Shaded}
+
+The penalty makes the model \textbf{less sensitive to individual training examples}, so changes in the training data cause smaller changes in the learned function.
+
+\section{What is the difference between generative and discriminative models?}\label{q:8.57}
+
+The key difference is \textbf{what probability distribution they learn}.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2279}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3218}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4503}}@{}}
+\toprule\noalign{}
+& Generative & Discriminative \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Learns & \(P(X,Y)\) or \(P(X\mid Y)\) & \(P(Y\mid X)\) \\
+Goal & Model how data is generated & Separate/predict classes \\
+Can generate data? & Yes & Usually no \\
+Examples & Naive Bayes, GMM, VAE, GAN, LLMs & Logistic Regression, SVM, discriminative neural networks \\
+\end{longtable}
+}
+
+\subsection*{1. Generative model}
+
+A generative model tries to understand \textbf{how the data is generated}.
+
+For classification, it can learn:
+
+\[
+P(X \mid Y)\thinspace P(Y)
+\]
+
+and then use Bayes\textquotesingle{} rule:
+
+\[
+P(Y \mid X) = \frac{P(X \mid Y)\thinspace P(Y)}{P(X)}
+\]
+
+\textbf{Example:} Naive Bayes learns what spam and non-spam emails look like, then estimates whether a new email is spam.
+
+Generative models can potentially \textbf{create new samples} similar to the training data.
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection*{2. Discriminative model}
+
+A discriminative model directly learns the relationship between input and target:
+
+\[
+P(Y \mid X)
+\]
+
+or directly learns a decision boundary:
+
+\[
+f(X) \rightarrow Y
+\]
+
+\textbf{Example:} Logistic regression learns:
+
+\[
+P(\text{spam} \mid \text{email})
+\]
+
+without explicitly modeling how spam emails themselves are generated.
+
+\section{How do you frame a business problem as a machine learning problem, and when should you not use machine learning?}\label{q:8.58}
+
+Framing means translating a business goal into a precise prediction or decision task: what is predicted, for whom, when, with what data, how the prediction changes an action and how success is measured. Most failed ML projects fail here, not in modelling, so a senior engineer starts by asking whether ML is needed at all.
+
+\textbf{A framing checklist:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Decision first:} what action will change because of the prediction, who takes it and how often? "Predict churn" is not a framing; "each Monday, rank active subscribers by 60-day churn risk so the retention team can call the top 500" is.
+\item
+  \textbf{Target definition:} the exact label, observation window and prediction horizon. What counts as churn: cancelled, inactive for 30 days or downgraded? When is the label known?
+\item
+  \textbf{Prediction point and available features:} what is known at the moment of prediction? This defines the point-in-time data you may use and prevents leakage (see 8.39).
+\item
+  \textbf{Task type:} classification, regression, ranking, forecasting, anomaly detection, recommendation, or a bandit or RL problem when actions influence future data.
+\item
+  \textbf{Success metrics at three levels:} business KPI (retained revenue), ML metric aligned to it (precision in the top 500), and guardrails (latency, fairness, cost per prediction, complaint rate).
+\item
+  \textbf{Baseline:} the current process or a simple rule. The model must beat it by enough to pay for itself.
+\item
+  \textbf{Value of being right and cost of being wrong:} the cost of a false positive versus a false negative sets the threshold and tells you whether the economics work.
+\item
+  \textbf{Constraints:} latency, batch versus real time, explainability, regulation, privacy, retraining cadence.
+\item
+  \textbf{Feedback loop:} how will labels arrive after deployment, and will the model\textquotesingle s own actions bias them (treated customers stop churning, so future labels change)?
+\end{enumerate}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Business goal  {-}\textgreater{}  Decision/action  {-}\textgreater{}  Prediction target + horizon  {-}\textgreater{}  Data at prediction time}
+\NormalTok{      |                                                                       |}
+\NormalTok{      +{-}{-} KPI and guardrails  \textless{}{-}{-}  Offline metric  \textless{}{-}{-}  Baseline  \textless{}{-}{-}  Model  +}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{When not to use machine learning:}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.5101}}>{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.4899}}@{}}
+\toprule\noalign{}
+Situation & Better alternative \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+The logic is simple, stable and known & Rules, SQL or a lookup table \\
+A heuristic gets 90 percent of the value & Ship the heuristic; revisit later \\
+Errors are unacceptable and must be guaranteed & Deterministic logic, formal verification, human decision \\
+No representative data or labels, and no way to get them & Collect data first, or use rules with logging \\
+Nobody will act on the prediction & Fix the process; a model adds nothing \\
+Full explainability is legally required and a simple model is not good enough & Redesign the decision or keep a human in the loop \\
+The environment changes faster than you can retrain & Rules owned by domain experts, or online learning with strong safeguards \\
+The cost of building and running the system exceeds the value & Do nothing, or buy a product \\
+\end{longtable}
+}
+
+\textbf{A quick value estimate} often settles it: number of decisions per year times uplift per decision times the share that changes because of the model, minus build, run and maintenance cost.
+
+\textbf{Rules of thumb:}
+
+\begin{itemize}
+\tightlist
+\item
+  Start with the simplest thing that could work and log everything, so you collect the data a model would need later.
+\item
+  If you cannot describe how the prediction will be used in one sentence, the problem is not yet framed.
+\item
+  Agree on the success criteria and the go/no-go threshold with stakeholders before modelling, not after seeing the results.
+\end{itemize}
+
+\textbf{What interviewers look for:} questions before solutions, a clear link from decision to label to metric, attention to leakage and feedback loops, and the confidence to recommend not using ML when it does not pay.
+
+\section{What is the difference between data-centric and model-centric improvement, and when should you focus on each?}\label{q:8.59}
+
+Model-centric improvement keeps the data fixed and iterates on the algorithm, architecture, hyperparameters and training procedure. Data-centric improvement keeps the model fairly fixed and systematically improves the data: labels, coverage, consistency and features. On most real projects, once a reasonable model family is in place, data work delivers larger and more durable gains, which is the point of the "data-centric AI" movement popularised by Andrew Ng.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.1495}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3671}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.4834}}@{}}
+\toprule\noalign{}
+& Model-centric & Data-centric \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+What changes & Architecture, loss, hyperparameters, ensembles & Labels, label guidelines, coverage of rare cases, data cleaning, augmentation, features \\
+Typical tools & Hyperparameter search, new architectures, distillation & Error analysis, label audits, confident learning, active learning, slice-based evaluation, data validation \\
+Gains & Often small once a strong model family is used & Often large, especially for noisy or narrow datasets \\
+Where it shines & Benchmarks with fixed, clean data; large-scale pretraining research & Industrial applications with small, messy or shifting data \\
+Durability & Gains can disappear when data changes & Better data helps every future model \\
+\end{longtable}
+}
+
+\textbf{Signals that the data is the bottleneck:}
+
+\begin{itemize}
+\tightlist
+\item
+  Different strong model families plateau at the same error.
+\item
+  Error analysis shows mistakes clustered on specific slices (a region, device type, rare class) or on ambiguous examples.
+\item
+  Annotators disagree with each other at rates close to the model\textquotesingle s error rate.
+\item
+  Many "errors" turn out to be wrong labels on inspection.
+\item
+  Learning curves are still rising, but only for some slices (see 8.60).
+\end{itemize}
+
+\textbf{Signals that the model is the bottleneck:}
+
+\begin{itemize}
+\tightlist
+\item
+  Training error is high even on clean, unambiguous examples (high bias).
+\item
+  A clearly better inductive bias exists for the data type (pretrained encoders for text, CNNs or ViTs for images).
+\item
+  The model ignores obviously useful signals because of its form (a linear model with strong interactions).
+\end{itemize}
+
+\textbf{A data-centric workflow:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Fix the evaluation set first: clean, representative, with slices that matter to the business.
+\item
+  Run error analysis: sample errors, categorise them (label noise, ambiguity, missing coverage, missing feature) and count each category.
+\item
+  Fix the largest category: rewrite label guidelines, relabel, collect targeted examples, add augmentation or features.
+\item
+  Retrain the same model and measure, then repeat.
+\end{enumerate}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\CommentTok{\# find likely label errors with out{-}of{-}fold predicted probabilities}
+\ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
+\ImportTok{from}\NormalTok{ sklearn.model\_selection }\ImportTok{import}\NormalTok{ cross\_val\_predict}
+
+\NormalTok{proba }\OperatorTok{=}\NormalTok{ cross\_val\_predict(model, X, y, cv}\OperatorTok{=}\DecValTok{5}\NormalTok{, method}\OperatorTok{=}\StringTok{"predict\_proba"}\NormalTok{)}
+\NormalTok{self\_confidence }\OperatorTok{=}\NormalTok{ proba[np.arange(}\BuiltInTok{len}\NormalTok{(y)), y]          }\CommentTok{\# probability of the given label}
+\NormalTok{suspects }\OperatorTok{=}\NormalTok{ np.argsort(self\_confidence)[:}\DecValTok{200}\NormalTok{]           }\CommentTok{\# send to human review}
+\end{Highlighting}
+\end{Shaded}
+
+Libraries such as cleanlab implement this idea (confident learning) more rigorously.
+
+\textbf{For a data or AI leader:} data-centric work needs investment in labelling tools, guidelines, annotator training, data versioning and quality monitoring, which are organisational capabilities rather than individual model tweaks. The same principle drives LLM work today: curated, deduplicated, high-quality training and fine-tuning data routinely beats more data or bigger models (see 8.36).
+
+\textbf{Balanced answer:} both matter. Use a strong standard model to get to a reasonable baseline quickly, then let error analysis decide whether the next week is better spent on the data or on the model.
+
+\section{How do you use learning curves to diagnose whether more data, more capacity or better features will help?}\label{q:8.60}
+
+A learning curve plots training and validation performance against the size of the training set (sometimes also against training time). Its shape tells you whether the model is limited by variance, in which case more data helps, or by bias, in which case more data will not help and you need more capacity or better features. It is the cheapest way to answer "should we pay to label more data?".
+
+\textbf{How to read it:}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3698}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2794}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3508}}@{}}
+\toprule\noalign{}
+Pattern & Diagnosis & What helps \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Large gap between training and validation; validation still improving as data grows & High variance & More data, augmentation, regularisation, simpler model \\
+Both curves converge quickly at a poor level, small gap & High bias & More capacity, better features, less regularisation; more data will not help \\
+Both curves converge at a good level & Well fitted & Stop or focus on cost and robustness \\
+Validation curve noisy or non-monotonic & Small or unrepresentative validation set, or leakage & Larger validation set, repeated cross-validation, check splits \\
+Training score falls as data grows, validation flat & Model capacity saturated & Bigger model or better features \\
+\end{longtable}
+}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{ error}
+\NormalTok{   |  validation \textbackslash{}}
+\NormalTok{   |              \textbackslash{}\_\_\_\_\_\_\_\_\_\_\_\_\_\_   \textless{}{-} plateau: more data will not help}
+\NormalTok{   |                \_\_\_\_\_\_\_\_\_\_\_\_\_\_   \textless{}{-} gap = variance}
+\NormalTok{   |  training  \_\_\_/}
+\NormalTok{   +{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-}{-} training set size}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Computing one in Python:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
+\ImportTok{from}\NormalTok{ sklearn.model\_selection }\ImportTok{import}\NormalTok{ learning\_curve, StratifiedKFold}
+
+\NormalTok{sizes, train\_scores, val\_scores }\OperatorTok{=}\NormalTok{ learning\_curve(}
+\NormalTok{    model, X, y,}
+\NormalTok{    train\_sizes}\OperatorTok{=}\NormalTok{np.linspace(}\FloatTok{0.1}\NormalTok{, }\FloatTok{1.0}\NormalTok{, }\DecValTok{8}\NormalTok{),}
+\NormalTok{    cv}\OperatorTok{=}\NormalTok{StratifiedKFold(}\DecValTok{5}\NormalTok{, shuffle}\OperatorTok{=}\VariableTok{True}\NormalTok{, random\_state}\OperatorTok{=}\DecValTok{0}\NormalTok{),}
+\NormalTok{    scoring}\OperatorTok{=}\StringTok{"roc\_auc"}\NormalTok{, n\_jobs}\OperatorTok{={-}}\DecValTok{1}\NormalTok{,}
+\NormalTok{)}
+\ControlFlowTok{for}\NormalTok{ n, tr, va }\KeywordTok{in} \BuiltInTok{zip}\NormalTok{(sizes, train\_scores.mean(}\DecValTok{1}\NormalTok{), val\_scores.mean(}\DecValTok{1}\NormalTok{)):}
+    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"}\SpecialCharTok{\{}\NormalTok{n}\SpecialCharTok{:\textgreater{}7d\}}\SpecialStringTok{  train=}\SpecialCharTok{\{}\NormalTok{tr}\SpecialCharTok{:.3f\}}\SpecialStringTok{  val=}\SpecialCharTok{\{}\NormalTok{va}\SpecialCharTok{:.3f\}}\SpecialStringTok{"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Extrapolating the value of more data:} validation error often follows an approximate power law in the number of examples, \(\text{error}(n) \approx a \thinspace n^{-b} + c\). Fitting this to the curve, ideally on a log-log plot, gives a rough forecast of the gain from doubling the data and of the asymptotic floor \(c\). Treat it as an estimate, not a promise.
+
+\textbf{Related diagnostic curves:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Validation (complexity) curves:} performance against a hyperparameter such as tree depth or \(\lambda\), which shows where underfitting turns into overfitting (\texttt{validation\_curve} in scikit-learn).
+\item
+  \textbf{Training curves:} loss against epochs, for spotting overfitting during training and choosing early stopping (see 11.41).
+\item
+  \textbf{Per-slice learning curves:} the overall curve may be flat while a rare segment is still improving; targeted collection for that segment is then the best investment.
+\end{itemize}
+
+\textbf{Pitfalls:}
+
+\begin{itemize}
+\tightlist
+\item
+  Use the same validation set (or the same folds) at every training size, and subsample training data in a way that preserves class balance and time order.
+\item
+  For time series, grow the training window forward in time rather than sampling randomly.
+\item
+  Report variance across folds; with small data, differences between points can be noise.
+\item
+  The curve tells you about more data \textbf{from the same distribution}. If production data differs, collecting more historical data may not help at all.
+\end{itemize}
+
+\textbf{What interviewers look for:} the ability to turn the plot into a decision with a cost attached ("labelling 20k more examples should gain about one point of AUC, worth X; feature work on the bias side is cheaper").
+
+\section{What is Bayes error, how do you estimate the best achievable performance, and how do you know when to stop improving a model?}\label{q:8.61}
+
+Bayes error is the lowest error any model could achieve on a problem, because the inputs do not fully determine the target: noise, missing information and ambiguous labels put a floor under the error. Knowing roughly where that floor is tells you whether remaining error is fixable (avoidable bias or variance) or not, and therefore when further model work stops paying.
+
+\textbf{Formally,} for classification the Bayes-optimal classifier predicts the most probable class given \(x\), and its error is:
+
+\[
+\varepsilon_{\text{Bayes}} = \mathbb{E}_x\left[1 - \max_k P(y = k \mid x)\right]
+\]
+
+It is zero only if the label is a deterministic function of the features. It depends on the features you have: adding an informative feature lowers the Bayes error itself.
+
+\textbf{Ways to estimate the floor in practice:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Human-level performance} as a proxy, especially for perception tasks. Use the best achievable human performance (a panel of experts), not the average annotator.
+\item
+  \textbf{Inter-annotator agreement:} have several people label the same sample. If experts disagree on 8 percent of cases, expecting a model to be 99 percent accurate against those labels is unrealistic.
+\item
+  \textbf{Duplicate inputs with different labels:} identical feature vectors with conflicting labels give a direct lower bound on irreducible error for those features.
+\item
+  \textbf{Repeated measurements:} in regression, the variance between repeated measurements of the same quantity estimates the noise term \(\sigma^2\).
+\item
+  \textbf{Strong-model plateau:} if very different high-capacity models, more data and more tuning all converge at the same error, you are probably near the floor for the current features.
+\item
+  \textbf{Label audits:} relabel a random sample carefully and measure how often the original label was wrong.
+\end{itemize}
+
+\textbf{Using it to decide what to do next} (Andrew Ng\textquotesingle s framing):
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3553}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3078}}>{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3369}}@{}}
+\toprule\noalign{}
+Gap & Meaning & Action \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Training error minus Bayes estimate & Avoidable bias & Bigger model, better features, train longer \\
+Validation error minus training error & Variance & More data, regularisation \\
+Test or production error minus validation error & Mismatch or overfitting to validation & Fix splits, collect production-like data \\
+\end{longtable}
+}
+
+\textbf{Knowing when to stop:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{The model is near the estimated floor:} further gains need new information (new features or data sources, cleaner labels), not more tuning.
+\item
+  \textbf{Marginal gains are below marginal value:} estimate the business value of one more point of the metric and compare it with engineering cost, compute and added complexity.
+\item
+  \textbf{Offline gains no longer translate online:} if the last improvements did not move the A/B test, the offline metric has stopped being a good proxy.
+\item
+  \textbf{Gains are within noise:} differences smaller than the confidence interval across folds or seeds are not real improvements (see 12.34).
+\item
+  \textbf{Other properties matter more:} at this point, calibration, robustness, latency, monitoring and fairness often deliver more value than another 0.2 percent of accuracy.
+\end{enumerate}
+
+\textbf{Pitfalls:}
+
+\begin{itemize}
+\tightlist
+\item
+  Measuring "human level" with a single non-expert, which makes the floor look higher than it is.
+\item
+  Assuming the floor is fixed: better sensors, features or problem reformulation can lower it.
+\item
+  Super-human results against noisy labels usually mean the model has learned annotator biases or leakage, not that it is better than experts.
+\end{itemize}
+
+\section{What is the i.i.d. assumption, and what happens to generalisation when it breaks?}\label{q:8.62}
+
+Almost every guarantee and evaluation practice in ML assumes training and test examples are independent and identically distributed (i.i.d.): each example is drawn independently from the same fixed distribution. When this holds, a held-out score is an unbiased estimate of future performance. In production it rarely holds exactly, and most "the model worked offline but failed in production" stories are i.i.d. violations.
+
+\textbf{The two parts:}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Independent:} knowing one example tells you nothing extra about another. Violated by repeated entities, time dependence, network effects and duplicates.
+\item
+  \textbf{Identically distributed:} training, validation, test and production data come from the same distribution. Violated by drift, selection effects and feedback loops.
+\end{itemize}
+
+\textbf{Common violations and their consequences:}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1556}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2555}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2742}}>{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.3148}}@{}}
+\toprule\noalign{}
+Violation & Example & Consequence & Mitigation \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Temporal dependence & Daily sales, sensor readings & Random splits leak future into past; optimistic scores & Time-based splits, rolling-origin validation (see 12.23) \\
+Grouped data & Many rows per customer or patient & Model memorises entities; scores inflated & Group-aware splits (\texttt{GroupKFold}) \\
+Covariate shift & New market, new device, new customer mix & Inputs move to regions the model has rarely seen & Monitoring, importance weighting, adversarial validation (see 10.37) \\
+Label shift & Fraud rate doubles during an attack & Probabilities miscalibrated, thresholds wrong & Recalibrate priors, monitor prediction distribution \\
+Concept drift & Customer behaviour changes after a price change & The same input now means a different outcome & Retraining, online updates, drift detection (see 26.65) \\
+Selection bias & Credit model trained only on approved applicants & Model never sees the population it will score & Reject inference, exploration, randomised holdouts \\
+Feedback loops & Recommender trained on clicks it caused & Model reinforces its own past choices & Exploration traffic, logging propensities, counterfactual evaluation \\
+Adversarial behaviour & Spammers adapting to the filter & Distribution moves in response to the model & Frequent retraining, robust features, red-teaming \\
+\end{longtable}
+}
+
+\textbf{Why it matters for generalisation theory:} the bounds in 8.4 hold only under the i.i.d. assumption. Under shift, low test error on old data says little about future error, and capacity control alone cannot fix it.
+
+\textbf{Designing evaluation around the real deployment:}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Ask how the model will be used: on new customers, on future time periods, in new regions? Build the test set the same way (future time slice, unseen groups, new region).
+\item
+  Compare a random split with the deployment-like split. A large difference reveals how much your random-split score overstates performance.
+\item
+  Use adversarial validation to check whether training and recent production data are distinguishable.
+\item
+  Monitor input, prediction and outcome distributions after launch, and define what triggers retraining.
+\end{enumerate}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ sklearn.model\_selection }\ImportTok{import}\NormalTok{ GroupKFold, TimeSeriesSplit, cross\_val\_score}
+
+\NormalTok{random\_cv }\OperatorTok{=}\NormalTok{ cross\_val\_score(model, X, y, cv}\OperatorTok{=}\DecValTok{5}\NormalTok{).mean()}
+\NormalTok{group\_cv }\OperatorTok{=}\NormalTok{ cross\_val\_score(model, X, y, cv}\OperatorTok{=}\NormalTok{GroupKFold(}\DecValTok{5}\NormalTok{), groups}\OperatorTok{=}\NormalTok{customer\_id).mean()}
+\NormalTok{time\_cv }\OperatorTok{=}\NormalTok{ cross\_val\_score(model, X\_sorted, y\_sorted, cv}\OperatorTok{=}\NormalTok{TimeSeriesSplit(}\DecValTok{5}\NormalTok{)).mean()}
+\BuiltInTok{print}\NormalTok{(random\_cv, group\_cv, time\_cv)   }\CommentTok{\# a big drop exposes dependence the random split hid}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{What interviewers look for:} recognising that the held-out score is only as good as the match between the split and deployment, naming the specific violation in a scenario, and proposing both an evaluation fix and a production safeguard.
