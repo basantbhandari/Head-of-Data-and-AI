@@ -22,7 +22,6 @@ The book is built with MacTeX using `latexmk` and XeLaTeX. Install MacTeX with `
 | `make` | Build `build/main.pdf` |
 | `make watch` | Rebuild on every save and keep the PDF open |
 | `make chapter CH=05` | Build only chapter 5 into `build/chapter-05.pdf` (fast while writing) |
-| `make book` | Full build, then copy it to `Head-of-Data-and-AI.pdf` for committing |
 | `make clean` | Remove `build/` |
 
 `latexmk` alone does the same as `make`; its settings are in `.latexmkrc`. Every chapter starts with `% !TEX root = ../main.tex`, so TeXShop (installed with MacTeX) compiles the whole book when you typeset from a chapter file.
