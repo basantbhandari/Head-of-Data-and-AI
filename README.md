@@ -2,7 +2,9 @@
 
 Interview questions and answers for the path from senior Data and AI engineer to Head of Data and AI, written as a LaTeX book.
 
-**[Download the PDF](main.pdf)** · [Contributing](CONTRIBUTING.md) · [Licence](#licence)
+[Contributing](CONTRIBUTING.md) · [Licence](#licence)
+
+The PDF is not stored in the repository. Build it with `make` (see [Building](#building)), or download it from the artifacts of the latest [Build book](../../actions/workflows/build.yml) run.
 
 ## Layout
 
@@ -15,7 +17,6 @@ index.ist           index style (letter headings)
 Makefile            build shortcuts
 .latexmkrc          latexmk configuration (XeLaTeX, output in build/)
 tools/              check-book.sh: label and reference check
-main.pdf            the built book
 ```
 
 ## Building

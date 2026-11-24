@@ -21,8 +21,6 @@ Thanks for helping improve the book. Corrections, clearer answers and new questi
 
 4. Open a pull request. CI builds the book and runs the same check; the PDF is attached to the run as an artifact.
 
-Do not commit `main.pdf` in your pull request. The maintainer rebuilds and commits it after merging, which avoids merge conflicts on the binary file.
-
 ## Adding or removing a question
 
 Question labels must equal the printed number: `\label{q:17.40}` is question 17.40.
