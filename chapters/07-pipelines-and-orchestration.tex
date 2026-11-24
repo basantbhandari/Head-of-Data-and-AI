@@ -1,9 +1,11 @@
+% !TEX root = ../main.tex
 % Chapter 7: Pipelines and Orchestration
 
 \chapter{Pipelines and Orchestration}\label{ch:07}
 \chaptertoc
 
 \section{What is the difference between ETL and ELT?}\label{q:7.1}
+\index{etl@ETL}
 
 \textbf{ETL (Extract, Transform, Load)} and \textbf{ELT (Extract, Load, Transform)} describe the order in which data moves through a pipeline, and that ordering has real consequences.
 
@@ -11,13 +13,9 @@
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  Extract data from source systems
-\item
-  Transform it (clean, join, aggregate, reshape) on a separate processing engine
-\item
-  Load the finished, transformed data into the target system (usually a data warehouse)
+\item Extract data from source systems
+\item Transform it (clean, join, aggregate, reshape) on a separate processing engine
+\item Load the finished, transformed data into the target system (usually a data warehouse)
 \end{enumerate}
 
 The transformation happens \emph{before} the data lands in its final home. This was the standard approach when warehouses were expensive and had limited compute, so you did the heavy lifting elsewhere first.
@@ -26,26 +24,21 @@ The transformation happens \emph{before} the data lands in its final home. This 
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  Extract data from source systems
-\item
-  Load the raw data directly into the target system
-\item
-  Transform it \emph{inside} the target system using its own compute
+\item Extract data from source systems
+\item Load the raw data directly into the target system
+\item Transform it \emph{inside} the target system using its own compute
 \end{enumerate}
 
 This became popular once cloud data warehouses (like Snowflake, BigQuery, Redshift) got cheap and powerful enough to handle transformation workloads themselves.
 
 \textbf{Key differences:}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.2789}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.3454}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.3757}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.279}Y{0.345}Y{0.376}@{}}
+\toprule
 & ETL & ELT \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 Where transformation happens & External engine & Inside the target warehouse \\
 Raw data stored? & Usually not & Yes, raw data is kept \\
@@ -54,9 +47,9 @@ Flexibility & Rigid --- must know schema/needs upfront & Flexible --- can re-tra
 Infrastructure cost & Separate transformation servers & Relies on warehouse compute (can get pricey) \\
 Common tools & Informatica, Talend, SSIS & dbt, Fivetran + warehouse-native SQL \\
 \end{longtable}
-}
 
-\textbf{In short:} ETL transforms data \emph{before} loading it, which is more controlled but less flexible. ELT loads raw data first and transforms it \emph{inside} the destination, which is more flexible and scales better with modern cloud warehouses, but means you\textquotesingle re storing and processing raw (sometimes messy) data at scale.
+
+\textbf{In short:} ETL transforms data \emph{before} loading it, which is more controlled but less flexible. ELT loads raw data first and transforms it \emph{inside} the destination, which is more flexible and scales better with modern cloud warehouses, but means you're storing and processing raw (sometimes messy) data at scale.
 
 \section{What is Apache Airflow, what problems does it solve, and how do you design a workflow (DAG) in it?}\label{q:7.2}
 
@@ -64,104 +57,88 @@ Apache Airflow is an open-source platform for authoring, scheduling and monitori
 
 \textbf{What it solves compared with cron and scripts}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 4\tabcolsep) * \real{0.4377}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 4\tabcolsep) * \real{0.5623}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.438}Y{0.562}@{}}
+\toprule
 Problem with cron and scripts & What Airflow provides \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 No dependencies between jobs, only guessed start times & Explicit task dependencies, cross-DAG triggers and asset-based scheduling \\
 Failures noticed only when someone complains & Retries with backoff, timeouts, failure callbacks and alerting \\
 No history of what ran for which period & A run per data interval, with state, logs and duration kept in a metadata database \\
-Reprocessing a past day is manual and risky & Backfills and clearing tasks for specific intervals (see 7.5) \\
+Reprocessing a past day is manual and risky & Backfills and clearing tasks for specific intervals (see \qref{7.5}) \\
 Credentials scattered in scripts & Connections and secrets backends \\
 No visibility & A UI with graph and grid views, logs, and run history \\
 Resource contention & Pools, concurrency limits and priorities \\
 \end{longtable}
-}
+
 
 \textbf{Architecture (Airflow 3)}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{DAG files (Python) {-}\textgreater{} DAG processor parses them {-}\textgreater{} serialised DAGs in the metadata DB}
-\NormalTok{Scheduler: creates DAG runs, queues task instances when dependencies are met}
-\NormalTok{Executor (Local, Celery, Kubernetes, ...): launches tasks on workers (see 7.17)}
-\NormalTok{Workers: run tasks and talk to the API server (Task Execution Interface)}
-\NormalTok{Triggerer: runs async triggers for deferred tasks (see 7.18)}
-\NormalTok{API server + UI: REST API, web UI}
-\NormalTok{Metadata DB (PostgreSQL): state of every DAG run and task instance}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+DAG files (Python) -> DAG processor parses them -> serialised DAGs in the metadata DB
+Scheduler: creates DAG runs, queues task instances when dependencies are met
+Executor (Local, Celery, Kubernetes, ...): launches tasks on workers (see 7.17)
+Workers: run tasks and talk to the API server (Task Execution Interface)
+Triggerer: runs async triggers for deferred tasks (see 7.18)
+API server + UI: REST API, web UI
+Metadata DB (PostgreSQL): state of every DAG run and task instance
+\end{minted}
 
 \textbf{Designing a workflow}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Decide the unit of scheduling:} what data interval each run covers (hourly, daily) or which asset update triggers it.
-\item
-  \textbf{Split work into tasks that are idempotent, retryable and meaningful to rerun on their own:} extract, load, transform, validate, publish. Too coarse and a retry repeats hours of work; too fine and scheduling overhead and UI noise grow.
-\item
-  \textbf{Define dependencies} and branching (\texttt{@task.branch}), and use task groups for readability.
-\item
-  \textbf{Pass only metadata between tasks} (paths, IDs, counts), not data (see 7.6).
-\item
-  \textbf{Template inputs with the run\textquotesingle s data interval}, so reruns and backfills process exactly the right slice.
-\item
-  \textbf{Add quality gates} before publishing (see 7.16), and set retries, timeouts, owners and alerts.
+\item \textbf{Decide the unit of scheduling:} what data interval each run covers (hourly, daily) or which asset update triggers it.
+\item \textbf{Split work into tasks that are idempotent, retryable and meaningful to rerun on their own:} extract, load, transform, validate, publish. Too coarse and a retry repeats hours of work; too fine and scheduling overhead and UI noise grow.
+\item \textbf{Define dependencies} and branching (\texttt{@task.branch}), and use task groups for readability.
+\item \textbf{Pass only metadata between tasks} (paths, IDs, counts), not data (see \qref{7.6}).
+\item \textbf{Template inputs with the run's data interval}, so reruns and backfills process exactly the right slice.
+\item \textbf{Add quality gates} before publishing (see \qref{7.16}), and set retries, timeouts, owners and alerts.
 \end{enumerate}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ pendulum}
-\ImportTok{from}\NormalTok{ airflow.sdk }\ImportTok{import}\NormalTok{ dag, task}
+\begin{minted}{python}
+import pendulum
+from airflow.sdk import dag, task
 
-\AttributeTok{@dag}\NormalTok{(schedule}\OperatorTok{=}\StringTok{"@daily"}\NormalTok{, start\_date}\OperatorTok{=}\NormalTok{pendulum.datetime(}\DecValTok{2026}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, tz}\OperatorTok{=}\StringTok{"UTC"}\NormalTok{),}
-\NormalTok{     catchup}\OperatorTok{=}\VariableTok{False}\NormalTok{, max\_active\_runs}\OperatorTok{=}\DecValTok{1}\NormalTok{,}
-\NormalTok{     default\_args}\OperatorTok{=}\NormalTok{\{}\StringTok{"retries"}\NormalTok{: }\DecValTok{3}\NormalTok{, }\StringTok{"retry\_exponential\_backoff"}\NormalTok{: }\VariableTok{True}\NormalTok{\},}
-\NormalTok{     tags}\OperatorTok{=}\NormalTok{[}\StringTok{"orders"}\NormalTok{, }\StringTok{"tier{-}1"}\NormalTok{])}
-\KeywordTok{def}\NormalTok{ orders\_pipeline():}
+@dag(schedule="@daily", start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
+     catchup=False, max_active_runs=1,
+     default_args={"retries": 3, "retry_exponential_backoff": True},
+     tags=["orders", "tier-1"])
+def orders_pipeline():
 
-    \AttributeTok{@task}
-    \KeywordTok{def}\NormalTok{ extract(data\_interval\_start}\OperatorTok{=}\VariableTok{None}\NormalTok{, data\_interval\_end}\OperatorTok{=}\VariableTok{None}\NormalTok{) }\OperatorTok{{-}\textgreater{}} \BuiltInTok{str}\NormalTok{:}
-\NormalTok{        path }\OperatorTok{=} \SpecialStringTok{f"s3://raw/orders/}\SpecialCharTok{\{}\NormalTok{data\_interval\_start}\SpecialCharTok{:}\OperatorTok{\%}\NormalTok{Y}\OperatorTok{{-}\%}\NormalTok{m}\OperatorTok{{-}\%}\NormalTok{d}\SpecialCharTok{\}}\SpecialStringTok{/"}
-\NormalTok{        export\_orders(data\_interval\_start, data\_interval\_end, path)  }\CommentTok{\# idempotent overwrite}
-        \ControlFlowTok{return}\NormalTok{ path}
+    @task
+    def extract(data_interval_start=None, data_interval_end=None) -> str:
+        path = f"s3://raw/orders/{data_interval_start:%Y-%m-%d}/"
+        export_orders(data_interval_start, data_interval_end, path)  # idempotent overwrite
+        return path
 
-    \AttributeTok{@task}
-    \KeywordTok{def}\NormalTok{ load(path: }\BuiltInTok{str}\NormalTok{) }\OperatorTok{{-}\textgreater{}} \BuiltInTok{int}\NormalTok{:}
-        \ControlFlowTok{return}\NormalTok{ merge\_into\_silver(path)             }\CommentTok{\# MERGE on order\_id, returns row count}
+    @task
+    def load(path: str) -> int:
+        return merge_into_silver(path)             # MERGE on order_id, returns row count
 
-    \AttributeTok{@task}
-    \KeywordTok{def}\NormalTok{ validate(rows: }\BuiltInTok{int}\NormalTok{) }\OperatorTok{{-}\textgreater{}} \VariableTok{None}\NormalTok{:}
-        \ControlFlowTok{if}\NormalTok{ rows }\OperatorTok{==} \DecValTok{0}\NormalTok{:}
-            \ControlFlowTok{raise} \PreprocessorTok{ValueError}\NormalTok{(}\StringTok{"No orders loaded for this interval"}\NormalTok{)}
+    @task
+    def validate(rows: int) -> None:
+        if rows == 0:
+            raise ValueError("No orders loaded for this interval")
 
-\NormalTok{    validate(load(extract()))}
+    validate(load(extract()))
 
-\NormalTok{orders\_pipeline()}
-\end{Highlighting}
-\end{Shaded}
+orders_pipeline()
+\end{minted}
 
 \textbf{Where Airflow is a weak fit}
 
 \begin{itemize}
-\tightlist
-\item
-  Low-latency or streaming work (use Kafka, Flink or Structured Streaming; Airflow can deploy and monitor them).
-\item
-  Thousands of very short tasks per minute; per-task scheduling overhead is seconds.
-\item
-  Passing large data between tasks.
+\item Low-latency or streaming work (use Kafka, Flink or Structured Streaming; Airflow can deploy and monitor them).
+\item Thousands of very short tasks per minute; per-task scheduling overhead is seconds.
+\item Passing large data between tasks.
 \end{itemize}
 
-Alternatives such as Dagster (asset-first, see 7.20), Prefect, and platform-native schedulers (Databricks Workflows, dbt Cloud) are worth considering; for ML pipelines see 26.83.
+Alternatives such as Dagster (asset-first, see \qref{7.20}), Prefect, and platform-native schedulers (Databricks Workflows, dbt Cloud) are worth considering; for ML pipelines see \qref{26.83}.
 
-\textbf{What interviewers look for:} understanding that Airflow orchestrates rather than processes, that tasks must be idempotent and parameterised by the data interval, and awareness of the production concerns covered in 7.17 to 7.20.
+\textbf{What interviewers look for:} understanding that Airflow orchestrates rather than processes, that tasks must be idempotent and parameterised by the data interval, and awareness of the production concerns covered in \qref{7.17} to \qref{7.20}.
 
 \section{How do you handle pipeline failures in production?}\label{q:7.3}
 
@@ -169,83 +146,65 @@ Design for failure in four layers: \textbf{prevent} what you can (tests, contrac
 
 \textbf{1. Classify the failure, because handling differs}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.2074}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.3558}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.4367}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.207}Y{0.356}Y{0.437}@{}}
+\toprule
 Failure type & Examples & Handling \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 Transient infrastructure & Network timeouts, throttling, spot node loss & Automatic retries with exponential backoff and jitter \\
 Upstream late or missing & Source file not delivered, API down & Wait with deferrable sensors and a timeout; alert the source owner; mark data stale \\
 Bad data & Schema change, nulls in keys, duplicates, impossible values & Quarantine bad records or block publication; do not retry blindly \\
 Code or logic bug & Exception on every run, wrong join & Fail fast, alert, fix and redeploy; retries waste time \\
-Resource & OOM, disk full, quota exceeded & Fix sizing or data skew (see 6.14); retries rarely help \\
-Silent failure & Job succeeds but loads half the rows & Only caught by data checks and anomaly detection (see 4.28) \\
+Resource & OOM, disk full, quota exceeded & Fix sizing or data skew (see \qref{6.14}); retries rarely help \\
+Silent failure & Job succeeds but loads half the rows & Only caught by data checks and anomaly detection (see \qref{4.28}) \\
 \end{longtable}
-}
+
 
 \textbf{2. Contain}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Idempotent tasks} so any retry or rerun is safe (see 4.7 and 7.14).
-\item
-  \textbf{Write-Audit-Publish:} consumers only see data that passed checks (see 7.16).
-\item
-  \textbf{Dead letter queues and quarantine tables} for record-level errors, with a threshold that fails the run if too many records are rejected (see 6.28).
-\item
-  \textbf{Circuit breakers:} stop downstream jobs when an upstream quality check fails, rather than propagating bad data.
-\item
-  \textbf{Last good data with a staleness flag} on dashboards, rather than empty or wrong numbers.
+\item \textbf{Idempotent tasks} so any retry or rerun is safe (see \qref{4.7} and \qref{7.14}).
+\item \textbf{Write-Audit-Publish:} consumers only see data that passed checks (see \qref{7.16}).
+\item \textbf{Dead letter queues and quarantine tables} for record-level errors, with a threshold that fails the run if too many records are rejected (see \qref{6.28}).
+\item \textbf{Circuit breakers:} stop downstream jobs when an upstream quality check fails, rather than propagating bad data.
+\item \textbf{Last good data with a staleness flag} on dashboards, rather than empty or wrong numbers.
 \end{itemize}
 
 \textbf{3. Detect}
 
 \begin{itemize}
-\tightlist
-\item
-  Task failure callbacks to the owning team\textquotesingle s channel and paging for tier-1 pipelines.
-\item
-  \textbf{Freshness SLO monitoring} per dataset: a job that never started does not fail, so you must alert on missing data, not just failed tasks (see 7.12).
-\item
-  Volume, schema and distribution anomaly detection.
-\item
-  Alert hygiene: deduplicate, include links to logs, the run, the runbook and affected downstream assets.
+\item Task failure callbacks to the owning team's channel and paging for tier-1 pipelines.
+\item \textbf{Freshness SLO monitoring} per dataset: a job that never started does not fail, so you must alert on missing data, not just failed tasks (see \qref{7.12}).
+\item Volume, schema and distribution anomaly detection.
+\item Alert hygiene: deduplicate, include links to logs, the run, the runbook and affected downstream assets.
 \end{itemize}
 
 \textbf{4. Recover}
 
 \begin{itemize}
-\tightlist
-\item
-  Runbooks for each tier-1 pipeline: common failures, how to rerun, whom to contact.
-\item
-  Safe reprocessing: clear and rerun specific intervals, or run a backfill with concurrency limits (see 7.5).
-\item
-  Communicate with consumers: an incident note with impact, expected recovery time and whether published numbers changed.
+\item Runbooks for each tier-1 pipeline: common failures, how to rerun, whom to contact.
+\item Safe reprocessing: clear and rerun specific intervals, or run a backfill with concurrency limits (see \qref{7.5}).
+\item Communicate with consumers: an incident note with impact, expected recovery time and whether published numbers changed.
 \end{itemize}
 
 \textbf{5. Learn}
 
 Blameless postmortems for significant incidents, tracking time to detect and time to resolve, and fixing classes of problems (a contract with the source team, a new check, a template change) rather than single occurrences.
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ datetime }\ImportTok{import}\NormalTok{ timedelta}
+\begin{minted}{python}
+from datetime import timedelta
 
-\NormalTok{default\_args }\OperatorTok{=}\NormalTok{ \{}
-    \StringTok{"retries"}\NormalTok{: }\DecValTok{3}\NormalTok{,}
-    \StringTok{"retry\_delay"}\NormalTok{: timedelta(minutes}\OperatorTok{=}\DecValTok{2}\NormalTok{),}
-    \StringTok{"retry\_exponential\_backoff"}\NormalTok{: }\VariableTok{True}\NormalTok{,}
-    \StringTok{"max\_retry\_delay"}\NormalTok{: timedelta(minutes}\OperatorTok{=}\DecValTok{30}\NormalTok{),}
-    \StringTok{"execution\_timeout"}\NormalTok{: timedelta(hours}\OperatorTok{=}\DecValTok{1}\NormalTok{),}
-    \StringTok{"on\_failure\_callback"}\NormalTok{: notify\_owner,     }\CommentTok{\# posts run URL, log link, runbook}
-\NormalTok{\}}
-\end{Highlighting}
-\end{Shaded}
+default_args = {
+    "retries": 3,
+    "retry_delay": timedelta(minutes=2),
+    "retry_exponential_backoff": True,
+    "max_retry_delay": timedelta(minutes=30),
+    "execution_timeout": timedelta(hours=1),
+    "on_failure_callback": notify_owner,     # posts run URL, log link, runbook
+}
+\end{minted}
 
 \textbf{Pitfalls:} retrying non-idempotent tasks (retries become duplicates), retrying deterministic failures for hours, alert channels so noisy that people mute them, and treating "the DAG is green" as "the data is correct".
 
@@ -255,178 +214,140 @@ An \textbf{operator} is a template for one task: it defines what the task does w
 
 \textbf{How they fit together}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Connection (host, login, secret from a secrets backend)}
-\NormalTok{      {-}\textgreater{} Hook (authenticated client, e.g. SnowflakeHook)}
-\NormalTok{            {-}\textgreater{} Operator (task logic, e.g. SQLExecuteQueryOperator) {-}\textgreater{} Task instance in a DAG run}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+Connection (host, login, secret from a secrets backend)
+      -> Hook (authenticated client, e.g. SnowflakeHook)
+            -> Operator (task logic, e.g. SQLExecuteQueryOperator) -> Task instance in a DAG run
+\end{minted}
 
 \textbf{Operator families}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.1925}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.4312}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.3763}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.193}Y{0.431}Y{0.376}@{}}
+\toprule
 Kind & Examples & Notes \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 Action operators & \texttt{SQLExecuteQueryOperator}, \texttt{DatabricksSubmitRunOperator}, \texttt{GlueJobOperator} & Trigger work in external systems \\
 Transfer operators & \texttt{S3ToSnowflakeOperator}, \texttt{GCSToBigQueryOperator} & Move data between systems; fine for modest volumes \\
-Sensors & \texttt{S3KeySensor}, \texttt{ExternalTaskSensor} & Wait for a condition; prefer deferrable mode (see 7.18) \\
+Sensors & \texttt{S3KeySensor}, \texttt{ExternalTaskSensor} & Wait for a condition; prefer deferrable mode (see \qref{7.18}) \\
 Python & \texttt{@task} (TaskFlow), \texttt{@task.virtualenv}, \texttt{@task.docker}, \texttt{@task.kubernetes} & Custom logic, isolated dependencies \\
 Container & \texttt{KubernetesPodOperator} & Any language or dependency set in its own pod \\
 \end{longtable}
-}
+
 
 \textbf{Writing a custom operator with a hook}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ airflow.models }\ImportTok{import}\NormalTok{ BaseOperator}
-\ImportTok{from}\NormalTok{ airflow.providers.http.hooks.http }\ImportTok{import}\NormalTok{ HttpHook}
+\begin{minted}{python}
+from airflow.models import BaseOperator
+from airflow.providers.http.hooks.http import HttpHook
 
-\KeywordTok{class}\NormalTok{ ExportCrmAccountsOperator(BaseOperator):}
-\NormalTok{    template\_fields }\OperatorTok{=}\NormalTok{ (}\StringTok{"target\_path"}\NormalTok{, }\StringTok{"since"}\NormalTok{)}
+class ExportCrmAccountsOperator(BaseOperator):
+    template_fields = ("target_path", "since")
 
-    \KeywordTok{def} \FunctionTok{\_\_init\_\_}\NormalTok{(}\VariableTok{self}\NormalTok{, target\_path: }\BuiltInTok{str}\NormalTok{, since: }\BuiltInTok{str}\NormalTok{, http\_conn\_id: }\BuiltInTok{str} \OperatorTok{=} \StringTok{"crm\_api"}\NormalTok{, }\OperatorTok{**}\NormalTok{kw):}
-        \BuiltInTok{super}\NormalTok{().}\FunctionTok{\_\_init\_\_}\NormalTok{(}\OperatorTok{**}\NormalTok{kw)}
-        \VariableTok{self}\NormalTok{.target\_path, }\VariableTok{self}\NormalTok{.since, }\VariableTok{self}\NormalTok{.http\_conn\_id }\OperatorTok{=}\NormalTok{ target\_path, since, http\_conn\_id}
+    def __init__(self, target_path: str, since: str, http_conn_id: str = "crm_api", **kw):
+        super().__init__(**kw)
+        self.target_path, self.since, self.http_conn_id = target_path, since, http_conn_id
 
-    \KeywordTok{def}\NormalTok{ execute(}\VariableTok{self}\NormalTok{, context):}
-\NormalTok{        hook }\OperatorTok{=}\NormalTok{ HttpHook(method}\OperatorTok{=}\StringTok{"GET"}\NormalTok{, http\_conn\_id}\OperatorTok{=}\VariableTok{self}\NormalTok{.http\_conn\_id)}
-\NormalTok{        resp }\OperatorTok{=}\NormalTok{ hook.run(}\StringTok{"/v2/accounts"}\NormalTok{, data}\OperatorTok{=}\NormalTok{\{}\StringTok{"updated\_since"}\NormalTok{: }\VariableTok{self}\NormalTok{.since\})}
-\NormalTok{        write\_json\_to\_s3(resp.json(), }\VariableTok{self}\NormalTok{.target\_path)     }\CommentTok{\# idempotent overwrite}
-        \ControlFlowTok{return} \VariableTok{self}\NormalTok{.target\_path                             }\CommentTok{\# pushed to XCom}
-\end{Highlighting}
-\end{Shaded}
+    def execute(self, context):
+        hook = HttpHook(method="GET", http_conn_id=self.http_conn_id)
+        resp = hook.run("/v2/accounts", data={"updated_since": self.since})
+        write_json_to_s3(resp.json(), self.target_path)     # idempotent overwrite
+        return self.target_path                             # pushed to XCom
+\end{minted}
 
 \textbf{Design guidance}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Prefer provider operators} to hand-written API calls: they handle authentication, retries, deferrable modes and logging.
-\item
-  \textbf{Keep operators thin.} Business logic in a plain Python package that the operator calls is easier to unit test than logic inside \texttt{execute()}.
-\item
-  \textbf{Use \texttt{template\_fields}} so values like \texttt{\{\{\ ds\ \}\}} are rendered per run.
-\item
-  \textbf{Never create hooks or connections at DAG-file top level;} they run on every parse (see 7.19).
-\item
-  \textbf{Pin provider versions} and test upgrades; provider changes are a common source of breakage.
-\item
-  \textbf{Avoid using transfer operators for large volumes;} they move data through the worker. Use the platform\textquotesingle s bulk load (\texttt{COPY\ INTO}, Spark) instead.
+\item \textbf{Prefer provider operators} to hand-written API calls: they handle authentication, retries, deferrable modes and logging.
+\item \textbf{Keep operators thin.} Business logic in a plain Python package that the operator calls is easier to unit test than logic inside \texttt{execute()}.
+\item \textbf{Use \texttt{template\_fields}} so values like \texttt{\{\{\ ds\ \}\}} are rendered per run.
+\item \textbf{Never create hooks or connections at DAG-file top level;} they run on every parse (see \qref{7.19}).
+\item \textbf{Pin provider versions} and test upgrades; provider changes are a common source of breakage.
+\item \textbf{Avoid using transfer operators for large volumes;} they move data through the worker. Use the platform's bulk load (\texttt{COPY INTO}, Spark) instead.
 \end{itemize}
 
 \section{What is "Backfilling" in Airflow, and how do you run backfills safely?}\label{q:7.5}
 
-Backfilling means running a pipeline for past data intervals: to populate history for a new pipeline, to reprocess after a bug fix or a logic change, or to recover after an outage. In Airflow a backfill creates DAG runs for each logical date in a range; because well-designed tasks read only their run\textquotesingle s data interval and write idempotently, each run reprocesses exactly its slice.
+Backfilling means running a pipeline for past data intervals: to populate history for a new pipeline, to reprocess after a bug fix or a logic change, or to recover after an outage. In Airflow a backfill creates DAG runs for each logical date in a range; because well-designed tasks read only their run's data interval and write idempotently, each run reprocesses exactly its slice.
 
 \textbf{Ways to backfill in Airflow}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Backfill command or UI / API (Airflow 3):} backfills are first-class objects run by the scheduler, with options such as \texttt{max\_active\_runs}, reprocessing behaviour (only missing runs, failed runs, or all) and run order (newest first is often useful).
+\item \textbf{Backfill command or UI / API (Airflow 3):} backfills are first-class objects run by the scheduler, with options such as \texttt{max\_active\_runs}, reprocessing behaviour (only missing runs, failed runs, or all) and run order (newest first is often useful).
 \end{itemize}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\ExtensionTok{airflow}\NormalTok{ backfill create }\AttributeTok{{-}{-}dag{-}id}\NormalTok{ orders\_pipeline }\DataTypeTok{\textbackslash{}}
-  \AttributeTok{{-}{-}from{-}date}\NormalTok{ 2026{-}01{-}01 }\AttributeTok{{-}{-}to{-}date}\NormalTok{ 2026{-}03{-}31 }\DataTypeTok{\textbackslash{}}
-  \AttributeTok{{-}{-}max{-}active{-}runs}\NormalTok{ 4 }\AttributeTok{{-}{-}reprocess{-}behavior}\NormalTok{ failed}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{bash}
+airflow backfill create --dag-id orders_pipeline \
+  --from-date 2026-01-01 --to-date 2026-03-31 \
+  --max-active-runs 4 --reprocess-behavior failed
+\end{minted}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{\texttt{catchup=True}:} the scheduler automatically creates runs for all intervals since \texttt{start\_date} that have not run. Convenient for new pipelines, dangerous when turned on by accident (hundreds of runs at once). Airflow 3 defaults it to \texttt{False}.
-\item
-  \textbf{Clearing tasks} for specific past runs reruns them, including downstream tasks if selected.
+\item \textbf{\texttt{catchup=True}:} the scheduler automatically creates runs for all intervals since \texttt{start\_date} that have not run. Convenient for new pipelines, dangerous when turned on by accident (hundreds of runs at once). Airflow 3 defaults it to \texttt{False}.
+\item \textbf{Clearing tasks} for specific past runs reruns them, including downstream tasks if selected.
 \end{itemize}
 
 \textbf{What makes a backfill safe}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Idempotent writes:} partition overwrite or \texttt{MERGE} (see 7.14). A backfill of an append-only task duplicates data.
-\item
-  \textbf{Inputs bound to the data interval,} never \texttt{now()} or "latest". Watch for dimension lookups that use current values when history needs point-in-time values (see 7.15).
-\item
-  \textbf{Concurrency limits:} \texttt{max\_active\_runs}, pools and warehouse or cluster sizing so a backfill does not starve production runs or hit source API limits.
-\item
-  \textbf{Source availability:} retention in the source system or Kafka may not cover the whole range; bronze tables in the lakehouse are often the better replay source.
-\item
-  \textbf{Downstream impact:} reprocessing silver invalidates gold tables, ML features and reports for the same periods. Plan the cascade, or use asset-based orchestration that tracks stale partitions (see 7.20).
-\item
-  \textbf{Communication:} tell consumers which periods will change and when.
+\item \textbf{Idempotent writes:} partition overwrite or \texttt{MERGE} (see \qref{7.14}). A backfill of an append-only task duplicates data.
+\item \textbf{Inputs bound to the data interval,} never \texttt{now()} or "latest". Watch for dimension lookups that use current values when history needs point-in-time values (see \qref{7.15}).
+\item \textbf{Concurrency limits:} \texttt{max\_active\_runs}, pools and warehouse or cluster sizing so a backfill does not starve production runs or hit source API limits.
+\item \textbf{Source availability:} retention in the source system or Kafka may not cover the whole range; bronze tables in the lakehouse are often the better replay source.
+\item \textbf{Downstream impact:} reprocessing silver invalidates gold tables, ML features and reports for the same periods. Plan the cascade, or use asset-based orchestration that tracks stale partitions (see \qref{7.20}).
+\item \textbf{Communication:} tell consumers which periods will change and when.
 \end{enumerate}
 
 \textbf{Large backfills: often better outside the daily DAG}
 
 Running 1,000 daily DAG runs for three years of history is slow and creates scheduler load. For big reprocessing, a single bulk job (one Spark job over the whole range, or a dbt full refresh or microbatch backfill) is usually faster and cheaper, followed by normal incremental runs.
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\CommentTok{\# Bulk reprocessing in one Spark job, partition{-}overwrite semantics}
-\NormalTok{(spark.table(}\StringTok{"bronze.orders"}\NormalTok{)}
-\NormalTok{     .}\BuiltInTok{filter}\NormalTok{(}\StringTok{"ingest\_date BETWEEN \textquotesingle{}2024{-}01{-}01\textquotesingle{} AND \textquotesingle{}2026{-}03{-}31\textquotesingle{}"}\NormalTok{)}
-\NormalTok{     .transform(build\_silver\_orders)}
-\NormalTok{     .write.mode(}\StringTok{"overwrite"}\NormalTok{).option(}\StringTok{"partitionOverwriteMode"}\NormalTok{, }\StringTok{"dynamic"}\NormalTok{)}
-\NormalTok{     .insertInto(}\StringTok{"silver.orders"}\NormalTok{))}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{python}
+# Bulk reprocessing in one Spark job, partition-overwrite semantics
+(spark.table("bronze.orders")
+     .filter("ingest_date BETWEEN '2024-01-01' AND '2026-03-31'")
+     .transform(build_silver_orders)
+     .write.mode("overwrite").option("partitionOverwriteMode", "dynamic")
+     .insertInto("silver.orders"))
+\end{minted}
 
 \textbf{Pitfalls:} backfilling with new code that silently changes historical numbers without anyone agreeing to the restatement; forgetting that a changed \texttt{start\_date} or schedule creates unexpected runs; and backfills competing with production for the same warehouse.
 
 \section{How do you pass data between Airflow tasks?}\label{q:7.6}
 
-Pass \textbf{metadata} through XCom (cross-communication): file paths, table names, partition identifiers, row counts, job IDs. Pass the \textbf{data itself} through external storage: the upstream task writes to object storage or a table, and the downstream task reads from the location it receives. Airflow\textquotesingle s metadata database is not designed to hold datasets.
+Pass \textbf{metadata} through XCom (cross-communication): file paths, table names, partition identifiers, row counts, job IDs. Pass the \textbf{data itself} through external storage: the upstream task writes to object storage or a table, and the downstream task reads from the location it receives. Airflow's metadata database is not designed to hold datasets.
 
 \textbf{How XCom works}
 
 \begin{itemize}
-\tightlist
-\item
-  A task pushes a value (implicitly by returning it from a \texttt{@task} function or an operator\textquotesingle s \texttt{execute}, or explicitly with \texttt{xcom\_push}), stored with the DAG run, task and key.
-\item
-  Downstream tasks pull it (\texttt{ti.xcom\_pull}, templates like \texttt{\{\{\ ti.\allowbreak{}xcom\_\allowbreak{}pull(\allowbreak{}task\_\allowbreak{}ids=\allowbreak{}\textquotesingle{}extract\textquotesingle{})\ \}\}}, or automatically in TaskFlow when you pass one task\textquotesingle s output to another).
-\item
-  Values must be JSON-serialisable (or handled by a custom serialiser).
+\item A task pushes a value (implicitly by returning it from a \texttt{@task} function or an operator's \texttt{execute}, or explicitly with \texttt{xcom\_push}), stored with the DAG run, task and key.
+\item Downstream tasks pull it (\texttt{ti.xcom\_pull}, templates like \texttt{\{\{\ ti.\allowbreak{}xcom\_\allowbreak{}pull(\allowbreak{}task\_\allowbreak{}ids=\allowbreak{}'extract')\ \}\}}, or automatically in TaskFlow when you pass one task's output to another).
+\item Values must be JSON-serialisable (or handled by a custom serialiser).
 \end{itemize}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\AttributeTok{@task}
-\KeywordTok{def}\NormalTok{ extract(data\_interval\_start}\OperatorTok{=}\VariableTok{None}\NormalTok{) }\OperatorTok{{-}\textgreater{}} \BuiltInTok{dict}\NormalTok{:}
-\NormalTok{    path }\OperatorTok{=} \SpecialStringTok{f"s3://staging/orders/}\SpecialCharTok{\{}\NormalTok{data\_interval\_start}\SpecialCharTok{:}\OperatorTok{\%}\NormalTok{Y}\OperatorTok{{-}\%}\NormalTok{m}\OperatorTok{{-}\%}\NormalTok{d}\SpecialCharTok{\}}\SpecialStringTok{/part.parquet"}
-\NormalTok{    df }\OperatorTok{=}\NormalTok{ fetch\_orders(data\_interval\_start)}
-\NormalTok{    df.to\_parquet(path)                       }\CommentTok{\# data goes to storage}
-    \ControlFlowTok{return}\NormalTok{ \{}\StringTok{"path"}\NormalTok{: path, }\StringTok{"rows"}\NormalTok{: }\BuiltInTok{len}\NormalTok{(df)\}    }\CommentTok{\# metadata goes to XCom}
+\begin{minted}{python}
+@task
+def extract(data_interval_start=None) -> dict:
+    path = f"s3://staging/orders/{data_interval_start:%Y-%m-%d}/part.parquet"
+    df = fetch_orders(data_interval_start)
+    df.to_parquet(path)                       # data goes to storage
+    return {"path": path, "rows": len(df)}    # metadata goes to XCom
 
-\AttributeTok{@task}
-\KeywordTok{def}\NormalTok{ load(meta: }\BuiltInTok{dict}\NormalTok{) }\OperatorTok{{-}\textgreater{}} \VariableTok{None}\NormalTok{:}
-\NormalTok{    copy\_into\_warehouse(meta[}\StringTok{"path"}\NormalTok{])         }\CommentTok{\# downstream reads from storage}
-    \ControlFlowTok{assert}\NormalTok{ meta[}\StringTok{"rows"}\NormalTok{] }\OperatorTok{\textgreater{}} \DecValTok{0}
-\end{Highlighting}
-\end{Shaded}
+@task
+def load(meta: dict) -> None:
+    copy_into_warehouse(meta["path"])         # downstream reads from storage
+    assert meta["rows"] > 0
+\end{minted}
 
 \textbf{Why not put data in XCom}
 
 \begin{itemize}
-\tightlist
-\item
-  XComs live in the metadata database by default; large values bloat it and slow the scheduler and UI for everyone.
-\item
-  Tasks may run on different machines or pods, so passing in-memory objects is impossible anyway.
-\item
-  Data in storage is inspectable, reusable for reruns and debugging, and covered by normal access controls and lineage.
+\item XComs live in the metadata database by default; large values bloat it and slow the scheduler and UI for everyone.
+\item Tasks may run on different machines or pods, so passing in-memory objects is impossible anyway.
+\item Data in storage is inspectable, reusable for reruns and debugging, and covered by normal access controls and lineage.
 \end{itemize}
 
 \textbf{Custom XCom backends and object storage}
@@ -436,16 +357,12 @@ You can configure an XCom backend that stores values in S3, GCS or Azure Blob st
 \textbf{Alternatives and related features}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Assets (formerly datasets):} a task declares the asset it updates; downstream DAGs are triggered by that update (see 7.20).
-\item
-  \textbf{Dynamic task mapping:} an upstream task returns a list (of files, partitions or tenants) and Airflow creates one mapped task instance per item. Keep the list to IDs or paths.
-\item
-  \textbf{Staging tables} in the warehouse when the next step is SQL anyway.
+\item \textbf{Assets (formerly datasets):} a task declares the asset it updates; downstream DAGs are triggered by that update (see \qref{7.20}).
+\item \textbf{Dynamic task mapping:} an upstream task returns a list (of files, partitions or tenants) and Airflow creates one mapped task instance per item. Keep the list to IDs or paths.
+\item \textbf{Staging tables} in the warehouse when the next step is SQL anyway.
 \end{itemize}
 
-\textbf{Pitfalls:} returning a DataFrame from a TaskFlow task by accident (it gets serialised into XCom), writing intermediate files to the worker\textquotesingle s local disk (the next task may run elsewhere), and non-deterministic paths that break reruns. Derive paths from the data interval, not from the current time.
+\textbf{Pitfalls:} returning a DataFrame from a TaskFlow task by accident (it gets serialised into XCom), writing intermediate files to the worker's local disk (the next task may run elsewhere), and non-deterministic paths that break reruns. Derive paths from the data interval, not from the current time.
 
 \section{What is "Functional Data Engineering", and why do functional programming ideas matter in pipelines?}\label{q:7.7}
 
@@ -453,73 +370,60 @@ Functional programming favours \textbf{pure functions} (output depends only on i
 
 \textbf{Core principles applied to pipelines}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 4\tabcolsep) * \real{0.2981}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 4\tabcolsep) * \real{0.7019}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.298}Y{0.702}@{}}
+\toprule
 Functional idea & Pipeline practice \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 Pure functions & Tasks depend only on their inputs and the data interval, not on \texttt{now()}, global state or "latest" data \\
 Immutability & Raw data is append-only and never edited; corrections create new versions \\
-No side effects & A task\textquotesingle s only effect is overwriting its own output partition; no in-place \texttt{UPDATE} of shared state \\
+No side effects & A task's only effect is overwriting its own output partition; no in-place \texttt{UPDATE} of shared state \\
 Referential transparency & Rerunning a task for 2026-03-01 always produces the same partition \\
 Composition & Small transformations chained into larger ones \\
 \end{longtable}
-}
+
 
 \textbf{Why it helps}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Idempotency and safe retries} come for free (see 4.7).
-\item
-  \textbf{Backfills and reproducibility:} rebuilding history means rerunning functions over immutable inputs.
-\item
-  \textbf{Testability:} pure transformation functions can be unit tested with small inputs (see 4.29).
-\item
-  \textbf{Parallelism:} independent partitions can be processed concurrently without coordination.
-\item
-  \textbf{Distributed engines rely on it:} Spark recomputes lost partitions from lineage, which only works if transformations are deterministic (see 6.8). DataFrames are immutable; every transformation returns a new one.
+\item \textbf{Idempotency and safe retries} come for free (see \qref{4.7}).
+\item \textbf{Backfills and reproducibility:} rebuilding history means rerunning functions over immutable inputs.
+\item \textbf{Testability:} pure transformation functions can be unit tested with small inputs (see \qref{4.29}).
+\item \textbf{Parallelism:} independent partitions can be processed concurrently without coordination.
+\item \textbf{Distributed engines rely on it:} Spark recomputes lost partitions from lineage, which only works if transformations are deterministic (see \qref{6.8}). DataFrames are immutable; every transformation returns a new one.
 \end{itemize}
 
 \textbf{In code: pure transformations, I/O at the edges}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ pyspark.sql }\ImportTok{import}\NormalTok{ DataFrame, functions }\ImportTok{as}\NormalTok{ F}
+\begin{minted}{python}
+from pyspark.sql import DataFrame, functions as F
 
-\KeywordTok{def}\NormalTok{ clean\_orders(orders: DataFrame) }\OperatorTok{{-}\textgreater{}}\NormalTok{ DataFrame:              }\CommentTok{\# pure}
-    \ControlFlowTok{return}\NormalTok{ (orders.}\BuiltInTok{filter}\NormalTok{(F.col(}\StringTok{"order\_id"}\NormalTok{).isNotNull())}
-\NormalTok{                  .withColumn(}\StringTok{"amount"}\NormalTok{, F.col(}\StringTok{"amount"}\NormalTok{).cast(}\StringTok{"decimal(18,2)"}\NormalTok{)))}
+def clean_orders(orders: DataFrame) -> DataFrame:              # pure
+    return (orders.filter(F.col("order_id").isNotNull())
+                  .withColumn("amount", F.col("amount").cast("decimal(18,2)")))
 
-\KeywordTok{def}\NormalTok{ daily\_revenue(orders: DataFrame) }\OperatorTok{{-}\textgreater{}}\NormalTok{ DataFrame:             }\CommentTok{\# pure}
-    \ControlFlowTok{return}\NormalTok{ orders.groupBy(}\StringTok{"order\_date"}\NormalTok{, }\StringTok{"country"}\NormalTok{).agg(F.}\BuiltInTok{sum}\NormalTok{(}\StringTok{"amount"}\NormalTok{).alias(}\StringTok{"revenue"}\NormalTok{))}
+def daily_revenue(orders: DataFrame) -> DataFrame:             # pure
+    return orders.groupBy("order_date", "country").agg(F.sum("amount").alias("revenue"))
 
-\KeywordTok{def}\NormalTok{ run(spark, ds: }\BuiltInTok{str}\NormalTok{) }\OperatorTok{{-}\textgreater{}} \VariableTok{None}\NormalTok{:                               }\CommentTok{\# I/O only here}
-\NormalTok{    src }\OperatorTok{=}\NormalTok{ spark.table(}\StringTok{"bronze.orders"}\NormalTok{).}\BuiltInTok{filter}\NormalTok{(F.col(}\StringTok{"order\_date"}\NormalTok{) }\OperatorTok{==}\NormalTok{ ds)}
-\NormalTok{    out }\OperatorTok{=}\NormalTok{ src.transform(clean\_orders).transform(daily\_revenue)}
-\NormalTok{    (out.write.mode(}\StringTok{"overwrite"}\NormalTok{)}
-\NormalTok{        .option(}\StringTok{"replaceWhere"}\NormalTok{, }\SpecialStringTok{f"order\_date = \textquotesingle{}}\SpecialCharTok{\{}\NormalTok{ds}\SpecialCharTok{\}}\SpecialStringTok{\textquotesingle{}"}\NormalTok{)}
-\NormalTok{        .saveAsTable(}\StringTok{"gold.daily\_revenue"}\NormalTok{))}
-\end{Highlighting}
-\end{Shaded}
+def run(spark, ds: str) -> None:                               # I/O only here
+    src = spark.table("bronze.orders").filter(F.col("order_date") == ds)
+    out = src.transform(clean_orders).transform(daily_revenue)
+    (out.write.mode("overwrite")
+        .option("replaceWhere", f"order_date = '{ds}'")
+        .saveAsTable("gold.daily_revenue"))
+\end{minted}
 
 \textbf{Where the purity has to bend}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Slowly changing dimensions and snapshots} depend on history; model them as functions of the full change log, or isolate them clearly (see 7.21).
-\item
-  \textbf{Mutable entities} (CDC \texttt{MERGE}) are not pure overwrites; make them idempotent with ordering guards (see 7.14 and 7.23).
-\item
-  \textbf{Storage cost of immutability:} keeping all versions costs money; use retention policies.
+\item \textbf{Slowly changing dimensions and snapshots} depend on history; model them as functions of the full change log, or isolate them clearly (see \qref{7.21}).
+\item \textbf{Mutable entities} (CDC \texttt{MERGE}) are not pure overwrites; make them idempotent with ordering guards (see \qref{7.14} and \qref{7.23}).
+\item \textbf{Storage cost of immutability:} keeping all versions costs money; use retention policies.
 \end{itemize}
 
-\textbf{Interview angle:} the value is not functional programming syntax (\texttt{map}, \texttt{lambda}), which is covered in Chapter 2, but the discipline: deterministic tasks, immutable inputs, partition overwrites, and side effects only at clearly defined edges.
+\textbf{Interview angle:} the value is not functional programming syntax (\texttt{map}, \texttt{lambda}), which is covered in Chapter~\ref{ch:02}, but the discipline: deterministic tasks, immutable inputs, partition overwrites, and side effects only at clearly defined edges.
 
 \section{How do you choose between pandas, Polars, DuckDB and Spark for a pipeline step, and how do you process data larger than memory in Python?}\label{q:7.8}
 
@@ -527,13 +431,12 @@ Choose the simplest engine that comfortably handles the data volume and the team
 
 \textbf{Comparison}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.1200}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.3050}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.2650}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.3100}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.137}Y{0.299}Y{0.260}Y{0.304}@{}}
+\toprule
 Engine & Model & Sweet spot & Limits \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 pandas & Eager, mostly single-threaded, in memory & Up to a few GB; rich ecosystem; ML preprocessing & Memory often 5 to 10 times the file size; slow on wide joins and group-bys \\
 Polars & Columnar (Arrow), multi-threaded, lazy query optimiser, streaming engine & Single machine, GB to hundreds of GB & Single node; API differs from pandas \\
@@ -541,149 +444,125 @@ DuckDB & In-process analytical SQL database, vectorised, spills to disk & SQL ov
 Spark (PySpark) & Distributed, lazy, Catalyst optimiser & Terabytes, cluster-scale joins, existing Spark platforms & Cluster cost and overhead; slow for small data \\
 Dask, Ray & Distributed Python & Scaling Python and pandas-like code, ML workloads & More operational complexity \\
 \end{longtable}
-}
+
 
 \textbf{Processing data larger than memory in Python}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Read only what you need:} select columns and filter at read time (Parquet makes this cheap).
-\item
-  \textbf{Stream instead of loading:} generators and chunked readers process records in constant memory (generator mechanics are covered in 2.45).
-\item
-  \textbf{Use a lazy, out-of-core engine:} Polars lazy queries and DuckDB plan the whole query and stream or spill.
-\item
-  \textbf{Push work into the database or warehouse} when the data already lives there.
-\item
-  \textbf{Distribute} only when single-node approaches are exhausted.
+\item \textbf{Read only what you need:} select columns and filter at read time (Parquet makes this cheap).
+\item \textbf{Stream instead of loading:} generators and chunked readers process records in constant memory (generator mechanics are covered in \qref{2.45}).
+\item \textbf{Use a lazy, out-of-core engine:} Polars lazy queries and DuckDB plan the whole query and stream or spill.
+\item \textbf{Push work into the database or warehouse} when the data already lives there.
+\item \textbf{Distribute} only when single-node approaches are exhausted.
 \end{enumerate}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ polars }\ImportTok{as}\NormalTok{ pl, duckdb, pandas }\ImportTok{as}\NormalTok{ pd}
+\begin{minted}{python}
+import polars as pl, duckdb, pandas as pd
 
-\CommentTok{\# Polars: lazy scan, only needed columns and rows are read, streaming execution}
-\NormalTok{daily }\OperatorTok{=}\NormalTok{ (pl.scan\_parquet(}\StringTok{"s3://lake/events/*.parquet"}\NormalTok{)}
-\NormalTok{           .}\BuiltInTok{filter}\NormalTok{(pl.col(}\StringTok{"event\_type"}\NormalTok{) }\OperatorTok{==} \StringTok{"purchase"}\NormalTok{)}
-\NormalTok{           .group\_by(}\StringTok{"country"}\NormalTok{)}
-\NormalTok{           .agg(pl.col(}\StringTok{"amount"}\NormalTok{).}\BuiltInTok{sum}\NormalTok{())}
-\NormalTok{           .collect(engine}\OperatorTok{=}\StringTok{"streaming"}\NormalTok{))}
+# Polars: lazy scan, only needed columns and rows are read, streaming execution
+daily = (pl.scan_parquet("s3://lake/events/*.parquet")
+           .filter(pl.col("event_type") == "purchase")
+           .group_by("country")
+           .agg(pl.col("amount").sum())
+           .collect(engine="streaming"))
 
-\CommentTok{\# DuckDB: SQL over Parquet, spills to disk if needed}
-\NormalTok{top }\OperatorTok{=}\NormalTok{ duckdb.sql(}\StringTok{"""SELECT customer\_id, sum(amount) AS total}
-\StringTok{                    FROM \textquotesingle{}orders/*.parquet\textquotesingle{} GROUP BY 1 ORDER BY 2 DESC LIMIT 100"""}\NormalTok{).df()}
+# DuckDB: SQL over Parquet, spills to disk if needed
+top = duckdb.sql("""SELECT customer_id, sum(amount) AS total
+                    FROM 'orders/*.parquet' GROUP BY 1 ORDER BY 2 DESC LIMIT 100""").df()
 
-\CommentTok{\# pandas with chunks: constant memory for row{-}wise cleaning of a huge CSV}
-\ControlFlowTok{for}\NormalTok{ i, chunk }\KeywordTok{in} \BuiltInTok{enumerate}\NormalTok{(pd.read\_csv(}\StringTok{"big.csv"}\NormalTok{, chunksize}\OperatorTok{=}\DecValTok{500\_000}\NormalTok{, dtype}\OperatorTok{=}\NormalTok{\{}\StringTok{"id"}\NormalTok{: }\StringTok{"string"}\NormalTok{\})):}
-\NormalTok{    clean(chunk).to\_parquet(}\SpecialStringTok{f"out/part{-}}\SpecialCharTok{\{}\NormalTok{i}\SpecialCharTok{:05d\}}\SpecialStringTok{.parquet"}\NormalTok{, index}\OperatorTok{=}\VariableTok{False}\NormalTok{)}
-\end{Highlighting}
-\end{Shaded}
+# pandas with chunks: constant memory for row-wise cleaning of a huge CSV
+for i, chunk in enumerate(pd.read_csv("big.csv", chunksize=500_000, dtype={"id": "string"})):
+    clean(chunk).to_parquet(f"out/part-{i:05d}.parquet", index=False)
+\end{minted}
 
 \textbf{When not to use pandas}
 
 \begin{itemize}
-\tightlist
-\item
-  Data that does not fit comfortably in memory, or grows towards it.
-\item
-  Heavy joins and aggregations over many millions of rows when Polars or DuckDB would be several times faster.
-\item
-  Long-running production pipelines where dtype inference surprises (mixed types, integer columns turning into floats on nulls) cause bugs. Declare dtypes or use Arrow-backed dtypes.
+\item Data that does not fit comfortably in memory, or grows towards it.
+\item Heavy joins and aggregations over many millions of rows when Polars or DuckDB would be several times faster.
+\item Long-running production pipelines where dtype inference surprises (mixed types, integer columns turning into floats on nulls) cause bugs. Declare dtypes or use Arrow-backed dtypes.
 \end{itemize}
 
-\textbf{Senior guidance:} standardise on a small set of engines, use Arrow and Parquet to move between them without conversion cost, and right-size infrastructure. A single large VM running DuckDB or Polars often replaces a Spark cluster for mid-sized data at a fraction of the cost and complexity. For general Python performance techniques see 2.68.
+\textbf{Senior guidance:} standardise on a small set of engines, use Arrow and Parquet to move between them without conversion cost, and right-size infrastructure. A single large VM running DuckDB or Polars often replaces a Spark cluster for mid-sized data at a fraction of the cost and complexity. For general Python performance techniques see \qref{2.68}.
 
 \section{How do you ingest data from external APIs reliably, including rate limiting, retries and pagination?}\label{q:7.9}
+\index{api@API}
 
-Treat an external API as an unreliable, rate-limited dependency. A reliable ingestion job \textbf{respects the provider\textquotesingle s limits proactively} (throttling below the quota), \textbf{retries only transient errors} with exponential backoff and jitter while honouring \texttt{Retry-After}, \textbf{paginates and extracts incrementally} using cursors or updated-since filters, \textbf{writes idempotently} so reruns are safe, and \textbf{records progress} so it can resume after failure.
+Treat an external API as an unreliable, rate-limited dependency. A reliable ingestion job \textbf{respects the provider's limits proactively} (throttling below the quota), \textbf{retries only transient errors} with exponential backoff and jitter while honouring \texttt{Retry-After}, \textbf{paginates and extracts incrementally} using cursors or updated-since filters, \textbf{writes idempotently} so reruns are safe, and \textbf{records progress} so it can resume after failure.
 
 \textbf{Error handling by status}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.3252}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.2725}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.4023}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.325}Y{0.273}Y{0.402}@{}}
+\toprule
 Response & Meaning & Action \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 429 Too Many Requests & Rate limited & Wait for \texttt{Retry-After} if given, else exponential backoff with jitter \\
 500, 502, 503, 504, timeouts, connection resets & Transient server or network problem & Retry with backoff, bounded attempts \\
 400, 404, 422 & Bad request or missing resource & Do not retry; log, quarantine or fail \\
 401, 403 & Authentication or permission & Refresh token once; otherwise fail and alert \\
 \end{longtable}
-}
 
-\textbf{A retry decorator (decorator mechanics are covered in 2.6)}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ random, time, functools, requests}
+\textbf{A retry decorator (decorator mechanics are covered in \qref{2.6})}
 
-\NormalTok{TRANSIENT }\OperatorTok{=}\NormalTok{ \{}\DecValTok{429}\NormalTok{, }\DecValTok{500}\NormalTok{, }\DecValTok{502}\NormalTok{, }\DecValTok{503}\NormalTok{, }\DecValTok{504}\NormalTok{\}}
+\begin{minted}{python}
+import random, time, functools, requests
 
-\KeywordTok{def}\NormalTok{ retry(max\_attempts}\OperatorTok{=}\DecValTok{6}\NormalTok{, base}\OperatorTok{=}\FloatTok{1.0}\NormalTok{, cap}\OperatorTok{=}\FloatTok{60.0}\NormalTok{):}
-    \KeywordTok{def}\NormalTok{ wrap(fn):}
-        \AttributeTok{@functools.wraps}\NormalTok{(fn)}
-        \KeywordTok{def}\NormalTok{ inner(}\OperatorTok{*}\NormalTok{args, }\OperatorTok{**}\NormalTok{kwargs):}
-            \ControlFlowTok{for}\NormalTok{ attempt }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{1}\NormalTok{, max\_attempts }\OperatorTok{+} \DecValTok{1}\NormalTok{):}
-                \ControlFlowTok{try}\NormalTok{:}
-\NormalTok{                    resp }\OperatorTok{=}\NormalTok{ fn(}\OperatorTok{*}\NormalTok{args, }\OperatorTok{**}\NormalTok{kwargs)}
-                    \ControlFlowTok{if}\NormalTok{ resp.status\_code }\KeywordTok{not} \KeywordTok{in}\NormalTok{ TRANSIENT:}
-\NormalTok{                        resp.raise\_for\_status()}
-                        \ControlFlowTok{return}\NormalTok{ resp}
-\NormalTok{                    delay }\OperatorTok{=} \BuiltInTok{float}\NormalTok{(resp.headers.get(}\StringTok{"Retry{-}After"}\NormalTok{, }\DecValTok{0}\NormalTok{)) }\KeywordTok{or} \BuiltInTok{min}\NormalTok{(cap, base }\OperatorTok{*} \DecValTok{2} \OperatorTok{**}\NormalTok{ attempt)}
-                \ControlFlowTok{except}\NormalTok{ (requests.}\PreprocessorTok{ConnectionError}\NormalTok{, requests.Timeout):}
-\NormalTok{                    delay }\OperatorTok{=} \BuiltInTok{min}\NormalTok{(cap, base }\OperatorTok{*} \DecValTok{2} \OperatorTok{**}\NormalTok{ attempt)}
-                \ControlFlowTok{if}\NormalTok{ attempt }\OperatorTok{==}\NormalTok{ max\_attempts:}
-                    \ControlFlowTok{raise} \PreprocessorTok{RuntimeError}\NormalTok{(}\SpecialStringTok{f"giving up after }\SpecialCharTok{\{}\NormalTok{attempt}\SpecialCharTok{\}}\SpecialStringTok{ attempts"}\NormalTok{)}
-\NormalTok{                time.sleep(delay }\OperatorTok{*}\NormalTok{ random.uniform(}\FloatTok{0.5}\NormalTok{, }\FloatTok{1.0}\NormalTok{))     }\CommentTok{\# jitter}
-        \ControlFlowTok{return}\NormalTok{ inner}
-    \ControlFlowTok{return}\NormalTok{ wrap}
+TRANSIENT = {429, 500, 502, 503, 504}
 
-\AttributeTok{@retry}\NormalTok{()}
-\KeywordTok{def}\NormalTok{ get\_page(session, url, params):}
-    \ControlFlowTok{return}\NormalTok{ session.get(url, params}\OperatorTok{=}\NormalTok{params, timeout}\OperatorTok{=}\DecValTok{30}\NormalTok{)}
-\end{Highlighting}
-\end{Shaded}
+def retry(max_attempts=6, base=1.0, cap=60.0):
+    def wrap(fn):
+        @functools.wraps(fn)
+        def inner(*args, **kwargs):
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    resp = fn(*args, **kwargs)
+                    if resp.status_code not in TRANSIENT:
+                        resp.raise_for_status()
+                        return resp
+                    delay = float(resp.headers.get("Retry-After", 0)) or min(cap, base * 2 ** attempt)
+                except (requests.ConnectionError, requests.Timeout):
+                    delay = min(cap, base * 2 ** attempt)
+                if attempt == max_attempts:
+                    raise RuntimeError(f"giving up after {attempt} attempts")
+                time.sleep(delay * random.uniform(0.5, 1.0))     # jitter
+        return inner
+    return wrap
+
+@retry()
+def get_page(session, url, params):
+    return session.get(url, params=params, timeout=30)
+\end{minted}
 
 Libraries such as \texttt{tenacity} (retries) and \texttt{pyrate-limiter} or a token bucket (proactive throttling) do the same with less code.
 
 \textbf{Pagination and incremental extraction}
 
 \begin{itemize}
-\tightlist
-\item
-  Prefer \textbf{cursor-based pagination} (a \texttt{next} token) over offset pagination, which skips or duplicates records when data changes during extraction.
-\item
-  Extract incrementally with \texttt{updated\_since} and an overlap window, then deduplicate on the record ID (see 7.14).
-\item
-  Save the cursor or high-watermark \textbf{after} each page or batch is durably written, so a crash resumes rather than restarts.
+\item Prefer \textbf{cursor-based pagination} (a \texttt{next} token) over offset pagination, which skips or duplicates records when data changes during extraction.
+\item Extract incrementally with \texttt{updated\_since} and an overlap window, then deduplicate on the record ID (see \qref{7.14}).
+\item Save the cursor or high-watermark \textbf{after} each page or batch is durably written, so a crash resumes rather than restarts.
 \end{itemize}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\KeywordTok{def}\NormalTok{ extract\_all(session, since):}
-\NormalTok{    params, url }\OperatorTok{=}\NormalTok{ \{}\StringTok{"updated\_since"}\NormalTok{: since, }\StringTok{"limit"}\NormalTok{: }\DecValTok{500}\NormalTok{\}, }\StringTok{"https://api.example.com/v2/orders"}
-    \ControlFlowTok{while}\NormalTok{ url:}
-\NormalTok{        page }\OperatorTok{=}\NormalTok{ get\_page(session, url, params).json()}
-        \ControlFlowTok{yield}\NormalTok{ page[}\StringTok{"data"}\NormalTok{]}
-\NormalTok{        url, params }\OperatorTok{=}\NormalTok{ page.get(}\StringTok{"next"}\NormalTok{), }\VariableTok{None}          \CommentTok{\# next URL carries the cursor}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{python}
+def extract_all(session, since):
+    params, url = {"updated_since": since, "limit": 500}, "https://api.example.com/v2/orders"
+    while url:
+        page = get_page(session, url, params).json()
+        yield page["data"]
+        url, params = page.get("next"), None          # next URL carries the cursor
+\end{minted}
 
 \textbf{Throughput and politeness}
 
 \begin{itemize}
-\tightlist
-\item
-  Use a \texttt{requests.Session} (connection reuse) or an async client with bounded concurrency.
-\item
-  Throttle proactively with a token bucket set below the published limit, shared across workers (for example in Redis or via an Airflow pool) so parallel tasks do not collectively exceed it.
-\item
-  Prefer bulk export endpoints, webhooks or change feeds over polling when the provider offers them.
+\item Use a \texttt{requests.Session} (connection reuse) or an async client with bounded concurrency.
+\item Throttle proactively with a token bucket set below the published limit, shared across workers (for example in Redis or via an Airflow pool) so parallel tasks do not collectively exceed it.
+\item Prefer bulk export endpoints, webhooks or change feeds over polling when the provider offers them.
 \end{itemize}
 
 \textbf{Landing the data}
@@ -693,61 +572,50 @@ Write raw responses to bronze storage unchanged (with request metadata), then pa
 \textbf{Pitfalls:} retrying non-idempotent \texttt{POST} calls without idempotency keys, infinite retry loops, ignoring \texttt{Retry-After}, not handling token expiry during long extractions, and building custom connectors for common SaaS sources that managed tools (Fivetran, Airbyte, dlt) already maintain.
 
 \section{What is the purpose of a "Staging Area"?}\label{q:7.10}
+\index{staging area@staging area}
 
 A staging area is an intermediate storage zone where data lands after extraction and before it is integrated into curated, consumer-facing tables. It decouples extraction from transformation, keeps a copy of what was received, and gives the pipeline a place to validate, deduplicate and reconcile data before it can affect the "source of truth" that dashboards and models read.
 
 \textbf{What it is used for}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Decoupling:} extraction from source systems can run on the source\textquotesingle s schedule and within its load windows; transformation runs later, independently, and can be retried without hitting the source again.
-\item
-  \textbf{Validation and quality gates:} schema checks, row counts against source, deduplication, type conversion, before publishing (see 7.16).
-\item
-  \textbf{Reconciliation and audit:} compare staged data with source control totals; keep evidence of what was received and when.
-\item
-  \textbf{Change detection:} compare the staged snapshot with the current target to derive inserts, updates and deletes when the source has no CDC.
-\item
-  \textbf{Performance:} bulk-load into staging with fast loaders (\texttt{COPY\ INTO}), then apply set-based \texttt{MERGE} into targets.
+\item \textbf{Decoupling:} extraction from source systems can run on the source's schedule and within its load windows; transformation runs later, independently, and can be retried without hitting the source again.
+\item \textbf{Validation and quality gates:} schema checks, row counts against source, deduplication, type conversion, before publishing (see \qref{7.16}).
+\item \textbf{Reconciliation and audit:} compare staged data with source control totals; keep evidence of what was received and when.
+\item \textbf{Change detection:} compare the staged snapshot with the current target to derive inserts, updates and deletes when the source has no CDC.
+\item \textbf{Performance:} bulk-load into staging with fast loaders (\texttt{COPY INTO}), then apply set-based \texttt{MERGE} into targets.
 \end{itemize}
 
 \textbf{Transient versus persistent staging}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.2264}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.2581}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.2730}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.2426}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.226}Y{0.258}Y{0.273}Y{0.243}@{}}
+\toprule
 Type & Behaviour & Pros & Cons \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 Transient & Truncated and reloaded every run & Simple, cheap & No history; cannot replay past loads \\
 Persistent (persistent staging area, PSA) & Keeps every load, append-only, with load timestamps & Full replay and audit; rebuild downstream models anytime & Storage cost, retention and privacy management \\
 \end{longtable}
-}
 
-In lakehouse terms, a persistent staging area is essentially the \textbf{bronze layer} (see 4.4), and in dbt projects the \texttt{staging} models are a light cleaning layer (renaming, casting) on top of raw sources.
+
+In lakehouse terms, a persistent staging area is essentially the \textbf{bronze layer} (see \qref{4.4}), and in dbt projects the \texttt{staging} models are a light cleaning layer (renaming, casting) on top of raw sources.
 
 \textbf{Design guidance}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Keep data close to source form} in staging: type casting and renaming are fine, business logic belongs downstream.
-\item
-  \textbf{Add metadata columns:} load timestamp, batch or run ID, source file name, source system.
-\item
-  \textbf{Restrict access:} staging often contains raw PII and unvalidated data; consumers should not query it directly.
-\item
-  \textbf{Make loads idempotent:} reloading the same batch replaces it (partition by load date or batch ID).
-\item
-  \textbf{Apply retention} to transient and persistent staging, aligned with privacy rules.
+\item \textbf{Keep data close to source form} in staging: type casting and renaming are fine, business logic belongs downstream.
+\item \textbf{Add metadata columns:} load timestamp, batch or run ID, source file name, source system.
+\item \textbf{Restrict access:} staging often contains raw PII and unvalidated data; consumers should not query it directly.
+\item \textbf{Make loads idempotent:} reloading the same batch replaces it (partition by load date or batch ID).
+\item \textbf{Apply retention} to transient and persistent staging, aligned with privacy rules.
 \end{itemize}
 
 \textbf{Pitfalls:} staging areas that become an undocumented dumping ground used by analysts; unbounded growth of persistent staging without retention; and "staging" tables that contain business logic, which then has to be reverse-engineered when it breaks.
 
 \section{What is "Change Data Capture" (CDC)?}\label{q:7.11}
+\index{change data capture cdc@change data capture (CDC)}
 
 \textbf{Change Data Capture (CDC)} is a technique for identifying and capturing changes (inserts, updates, deletes) made to data in a source system, so those changes can be propagated elsewhere --- typically to a data warehouse, another database, or a downstream application --- without having to reprocess the entire dataset every time.
 
@@ -757,50 +625,40 @@ In lakehouse terms, a persistent staging area is essentially the \textbf{bronze 
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Log-based CDC} --- Reads the database\textquotesingle s transaction log (e.g., MySQL binlog, PostgreSQL WAL) to detect changes. This is the most efficient and least invasive method since it doesn\textquotesingle t add load to the source database with extra queries.
-\item
-  \textbf{Trigger-based CDC} --- Database triggers fire on insert/update/delete and write the change to a separate tracking table.
-\item
-  \textbf{Timestamp/column-based CDC} --- Relies on a "last modified" column and periodically queries for rows changed since the last check. Simple, but can miss deletes and adds query load.
-\item
-  \textbf{Snapshot diffing} --- Compares full snapshots of data over time to infer what changed. Least efficient, used when nothing else is available.
+\item \textbf{Log-based CDC} --- Reads the database's transaction log (e.g., MySQL binlog, PostgreSQL WAL) to detect changes. This is the most efficient and least invasive method since it doesn't add load to the source database with extra queries.
+\item \textbf{Trigger-based CDC} --- Database triggers fire on insert/update/delete and write the change to a separate tracking table.
+\item \textbf{Timestamp/column-based CDC} --- Relies on a "last modified" column and periodically queries for rows changed since the last check. Simple, but can miss deletes and adds query load.
+\item \textbf{Snapshot diffing} --- Compares full snapshots of data over time to infer what changed. Least efficient, used when nothing else is available.
 \end{enumerate}
 
 \textbf{Common use cases:}
 
 \begin{itemize}
-\tightlist
-\item
-  Keeping a data warehouse in near real-time sync with an operational database
-\item
-  Feeding event streams (e.g., into Kafka) for real-time analytics
-\item
-  Data replication between databases
-\item
-  Powering microservices with up-to-date data without tight coupling to the source database
+\item Keeping a data warehouse in near real-time sync with an operational database
+\item Feeding event streams (e.g., into Kafka) for real-time analytics
+\item Data replication between databases
+\item Powering microservices with up-to-date data without tight coupling to the source database
 \end{itemize}
 
 \textbf{Popular tools:} Debezium (log-based, open source), Fivetran, AWS DMS, Qlik Replicate, Striim.
 
 \textbf{How it connects to ETL/ELT:} CDC is often the \emph{extraction} mechanism feeding an ETL or ELT pipeline --- instead of doing a full extract each run, the pipeline just picks up the changes CDC has captured.
 
-The end-to-end design of a log-based CDC pipeline into a lakehouse (snapshots, ordering, deletes, schema changes) is covered in 7.23.
+The end-to-end design of a log-based CDC pipeline into a lakehouse (snapshots, ordering, deletes, schema changes) is covered in \qref{7.23}.
 
 \section{What is an "SLA" in data engineering, and how do you define and monitor SLAs, SLOs and SLIs for data?}\label{q:7.12}
+\index{sla@SLA}
 
 A data SLA is a commitment to the consumers of a dataset about its service level, most often \textbf{freshness} ("orders for yesterday are available by 07:00 UTC"), but also completeness, quality and availability. Borrowing from site reliability engineering: \textbf{SLIs} are the measurements (hours since last successful update), \textbf{SLOs} are internal targets for them (fresh by 07:00 on 99 percent of days per quarter), and the \textbf{SLA} is the agreement with consumers, sometimes with consequences, which should be looser than the SLO.
 
 \textbf{Dimensions to cover}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.2094}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.4121}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.3785}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.209}Y{0.412}Y{0.379}@{}}
+\toprule
 Dimension & Example SLI & Example SLO \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 Freshness / timeliness & Time between event and availability, or time of last successful load & Daily table ready by 07:00 UTC on 99 percent of days \\
 Completeness & Row count versus source, late-arriving share & At least 99.5 percent of source rows present by publication \\
@@ -808,47 +666,36 @@ Quality / validity & Share of quality checks passing & No critical check failure
 Availability & Query success rate for a serving table or API & 99.9 percent monthly \\
 Latency (streaming) & End-to-end lag p95 & Under 60 seconds \\
 \end{longtable}
-}
+
 
 \textbf{How to set them}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Start from the consumer\textquotesingle s decision:} when does the finance team actually need the numbers? Many "real-time" requirements become "by 9 am" after this conversation.
-\item
-  \textbf{Tier datasets:} tier 1 (executive, regulatory, customer-facing) gets strict SLOs, on-call and redundancy; tier 3 gets best effort.
-\item
-  \textbf{Derive pipeline deadlines backwards} from the SLA through the dependency chain, including source delivery times, which you do not control; reflect upstream SLAs in your own.
-\item
-  \textbf{Write them down} in the catalog or data contract, with owner and escalation path (see 4.27).
+\item \textbf{Start from the consumer's decision:} when does the finance team actually need the numbers? Many "real-time" requirements become "by 9 am" after this conversation.
+\item \textbf{Tier datasets:} tier 1 (executive, regulatory, customer-facing) gets strict SLOs, on-call and redundancy; tier 3 gets best effort.
+\item \textbf{Derive pipeline deadlines backwards} from the SLA through the dependency chain, including source delivery times, which you do not control; reflect upstream SLAs in your own.
+\item \textbf{Write them down} in the catalog or data contract, with owner and escalation path (see \qref{4.27}).
 \end{enumerate}
 
 \textbf{Monitoring}
 
 \begin{itemize}
-\tightlist
-\item
-  Freshness checks on the \textbf{data} (latest partition or \texttt{max(updated\_at)}), not just on job success, because a job that never started produces no failure.
-\item
-  Alert \textbf{before} a breach, when the expected completion time is at risk (an upstream delay predicts a miss), so there is time to act or warn consumers.
-\item
-  Publish an SLO dashboard per tier, and review breaches in a regular operations meeting.
+\item Freshness checks on the \textbf{data} (latest partition or \texttt{max(updated\_at)}), not just on job success, because a job that never started produces no failure.
+\item Alert \textbf{before} a breach, when the expected completion time is at risk (an upstream delay predicts a miss), so there is time to act or warn consumers.
+\item Publish an SLO dashboard per tier, and review breaches in a regular operations meeting.
 \end{itemize}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ datetime }\ImportTok{import}\NormalTok{ datetime, timezone}
+\begin{minted}{python}
+from datetime import datetime, timezone
 
-\KeywordTok{def}\NormalTok{ freshness\_hours(spark, table: }\BuiltInTok{str}\NormalTok{, ts\_col: }\BuiltInTok{str}\NormalTok{) }\OperatorTok{{-}\textgreater{}} \BuiltInTok{float}\NormalTok{:}
-\NormalTok{    latest }\OperatorTok{=}\NormalTok{ spark.table(table).agg(\{ts\_col: }\StringTok{"max"}\NormalTok{\}).collect()[}\DecValTok{0}\NormalTok{][}\DecValTok{0}\NormalTok{]}
-    \ControlFlowTok{return}\NormalTok{ (datetime.now(timezone.utc) }\OperatorTok{{-}}\NormalTok{ latest).total\_seconds() }\OperatorTok{/} \DecValTok{3600}
+def freshness_hours(spark, table: str, ts_col: str) -> float:
+    latest = spark.table(table).agg({ts_col: "max"}).collect()[0][0]
+    return (datetime.now(timezone.utc) - latest).total_seconds() / 3600
 
-\ControlFlowTok{if}\NormalTok{ freshness\_hours(spark, }\StringTok{"gold.orders\_daily"}\NormalTok{, }\StringTok{"loaded\_at"}\NormalTok{) }\OperatorTok{\textgreater{}} \DecValTok{26}\NormalTok{:}
-\NormalTok{    page(}\StringTok{"orders\_daily freshness SLO breached"}\NormalTok{)}
-\end{Highlighting}
-\end{Shaded}
+if freshness_hours(spark, "gold.orders_daily", "loaded_at") > 26:
+    page("orders_daily freshness SLO breached")
+\end{minted}
 
 In Airflow, deadline alerts (Airflow 3.1+, replacing the old SLA miss feature) or external freshness monitors, dbt source freshness checks, and observability tools all provide this.
 
@@ -862,77 +709,59 @@ ML pipelines need everything a normal analytics pipeline needs (idempotency, qua
 
 \textbf{What "clean and reliable" means for ML}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.2126}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.3733}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.4141}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.213}Y{0.373}Y{0.414}@{}}
+\toprule
 Property & What it means & How to enforce \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 Valid & Types, ranges, allowed values, no corrupt records & Schema validation at ingestion (pydantic, pandera, Great Expectations) \\
 Complete and representative & Missing data handled explicitly; no silent drops that bias the sample & Track drop rates per reason; check class and segment distributions \\
-Leakage-free & No future information in features or labels & Point-in-time joins, label cut-offs (see 26.79 and 10.30) \\
-Consistent & Same definitions in training and serving & Shared feature code or a feature store (see 26.55 and 26.66) \\
-Versioned & Exact training data can be recreated & Table snapshots or time travel, dataset versions logged with the model (see 26.67) \\
-Fresh & Features updated within their expected window & Freshness SLOs on feature tables (see 7.12) \\
-Monitored & Drift and quality issues caught after deployment & Feature and prediction drift monitoring (see 26.62) \\
+Leakage-free & No future information in features or labels & Point-in-time joins, label cut-offs (see \qref{26.79} and \qref{10.30}) \\
+Consistent & Same definitions in training and serving & Shared feature code or a feature store (see \qref{26.55} and \qref{26.66}) \\
+Versioned & Exact training data can be recreated & Table snapshots or time travel, dataset versions logged with the model (see \qref{26.67}) \\
+Fresh & Features updated within their expected window & Freshness SLOs on feature tables (see \qref{7.12}) \\
+Monitored & Drift and quality issues caught after deployment & Feature and prediction drift monitoring (see \qref{26.62}) \\
 \end{longtable}
-}
+
 
 \textbf{Training pipeline}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Ingest and validate} raw data into bronze and silver with quality checks and quarantine of malformed records (counted and reported, not silently dropped).
-\item
-  \textbf{Build features} with point-in-time correct joins against the label timestamp.
-\item
-  \textbf{Create the training set} from a fixed snapshot (Delta or Iceberg version, or a materialised dataset), record its version and statistics.
-\item
-  \textbf{Split} by time or entity to avoid leakage between train and test.
-\item
-  \textbf{Log} data version, feature code version and data statistics in the experiment tracker with the model.
+\item \textbf{Ingest and validate} raw data into bronze and silver with quality checks and quarantine of malformed records (counted and reported, not silently dropped).
+\item \textbf{Build features} with point-in-time correct joins against the label timestamp.
+\item \textbf{Create the training set} from a fixed snapshot (Delta or Iceberg version, or a materialised dataset), record its version and statistics.
+\item \textbf{Split} by time or entity to avoid leakage between train and test.
+\item \textbf{Log} data version, feature code version and data statistics in the experiment tracker with the model.
 \end{enumerate}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\CommentTok{\# Point{-}in{-}time join: latest feature value at or before each label time}
-\NormalTok{labels }\OperatorTok{=}\NormalTok{ labels.sort\_values(}\StringTok{"label\_time"}\NormalTok{)}
-\NormalTok{features }\OperatorTok{=}\NormalTok{ features.sort\_values(}\StringTok{"feature\_time"}\NormalTok{)}
-\NormalTok{training }\OperatorTok{=}\NormalTok{ pd.merge\_asof(labels, features,}
-\NormalTok{                         left\_on}\OperatorTok{=}\StringTok{"label\_time"}\NormalTok{, right\_on}\OperatorTok{=}\StringTok{"feature\_time"}\NormalTok{,}
-\NormalTok{                         by}\OperatorTok{=}\StringTok{"customer\_id"}\NormalTok{, direction}\OperatorTok{=}\StringTok{"backward"}\NormalTok{,}
-\NormalTok{                         tolerance}\OperatorTok{=}\NormalTok{pd.Timedelta(}\StringTok{"30D"}\NormalTok{))}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{python}
+# Point-in-time join: latest feature value at or before each label time
+labels = labels.sort_values("label_time")
+features = features.sort_values("feature_time")
+training = pd.merge_asof(labels, features,
+                         left_on="label_time", right_on="feature_time",
+                         by="customer_id", direction="backward",
+                         tolerance=pd.Timedelta("30D"))
+\end{minted}
 
 \textbf{Inference pipeline}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Batch inference:} read features for the scoring date, validate them against training statistics (schema, ranges, null rates), score, write predictions idempotently with model version and timestamp (see 26.84).
-\item
-  \textbf{Online inference:} serve features from an online store populated by the same transformation code; log the features actually used for each prediction so training data for the next model matches serving exactly.
-\item
-  \textbf{Fallbacks:} default values or a fallback model when features are missing or stale, with monitoring of how often fallbacks are used.
+\item \textbf{Batch inference:} read features for the scoring date, validate them against training statistics (schema, ranges, null rates), score, write predictions idempotently with model version and timestamp (see \qref{26.84}).
+\item \textbf{Online inference:} serve features from an online store populated by the same transformation code; log the features actually used for each prediction so training data for the next model matches serving exactly.
+\item \textbf{Fallbacks:} default values or a fallback model when features are missing or stale, with monitoring of how often fallbacks are used.
 \end{itemize}
 
 \textbf{Common failure modes}
 
 \begin{itemize}
-\tightlist
-\item
-  Training-serving skew from re-implementing feature logic in a different language or service.
-\item
-  Leakage from joining on current dimension values instead of historical ones (see 7.15).
-\item
-  Silent upstream changes (a unit change, a new category) that do not break schemas but shift distributions.
-\item
-  Training on data that no longer exists, making the model irreproducible.
+\item Training-serving skew from re-implementing feature logic in a different language or service.
+\item Leakage from joining on current dimension values instead of historical ones (see \qref{7.15}).
+\item Silent upstream changes (a unit change, a new category) that do not break schemas but shift distributions.
+\item Training on data that no longer exists, making the model irreproducible.
 \end{itemize}
 
 \textbf{Senior framing:} treat features and training sets as data products with owners, contracts and SLOs; most ML incidents in production are data incidents.
@@ -943,13 +772,12 @@ An incremental load processes only new or changed data rather than the whole sou
 
 \textbf{Full vs incremental}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.2142}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.4358}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.3500}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.214}Y{0.436}Y{0.350}@{}}
+\toprule
 & Full load & Incremental load \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 Logic & Truncate and reload, or swap in a new table & Process only a window or a delta \\
 Idempotency & Trivially idempotent & Must be designed in \\
@@ -957,48 +785,39 @@ Cost & Grows with table size & Grows with change volume \\
 Handles deletes & Yes, automatically & Only with CDC or soft-delete flags \\
 Use when & Small dimensions, sources with no change tracking & Large facts, frequent runs \\
 \end{longtable}
-}
+
 
 \textbf{Choosing the window}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{High-watermark column.} Store the maximum \texttt{updated\_at} (or a monotonic ID or log sequence number) that was loaded successfully, then extract \texttt{WHERE\ updated\_\allowbreak{}at\ \textgreater{}\ :\allowbreak{}last\_\allowbreak{}watermark}. Commit the new watermark only after the load has been written, in the same transaction or the step right after it. Pitfalls: long-running source transactions commit rows with timestamps older than the watermark you already saved; clock skew between replicas causes the same problem; and \texttt{updated\_at} columns maintained by application code are sometimes not updated at all. To guard against all three, subtract a safety overlap (for example 15 minutes) from the watermark and rely on an idempotent write to absorb the duplicates.
-\item
-  \textbf{Logical-date window.} In an orchestrated batch, derive the window from the run\textquotesingle s data interval (\texttt{data\_\allowbreak{}interval\_\allowbreak{}start} to \texttt{data\_interval\_end}) rather than from \texttt{now()}. A rerun of the 3 March run then always processes 3 March.
+\item \textbf{High-watermark column.} Store the maximum \texttt{updated\_at} (or a monotonic ID or log sequence number) that was loaded successfully, then extract \texttt{WHERE updated\_\allowbreak{}at \textgreater{} :\allowbreak{}last\_\allowbreak{}watermark}. Commit the new watermark only after the load has been written, in the same transaction or the step right after it. Pitfalls: long-running source transactions commit rows with timestamps older than the watermark you already saved; clock skew between replicas causes the same problem; and \texttt{updated\_at} columns maintained by application code are sometimes not updated at all. To guard against all three, subtract a safety overlap (for example 15 minutes) from the watermark and rely on an idempotent write to absorb the duplicates.
+\item \textbf{Logical-date window.} In an orchestrated batch, derive the window from the run's data interval (\texttt{data\_\allowbreak{}interval\_\allowbreak{}start} to \texttt{data\_interval\_end}) rather than from \texttt{now()}. A rerun of the 3 March run then always processes 3 March.
 \end{itemize}
 
 \textbf{Choosing the write}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Partition overwrite.} Recompute whole partitions and replace them atomically, for example with \texttt{INSERT\ OVERWRITE}, Delta\textquotesingle s \texttt{replaceWhere}, or Spark dynamic partition overwrite. This is idempotent by construction and needs no key. It is the right choice for append-mostly event facts that are partitioned by event date.
-\item
-  \textbf{MERGE (upsert) on a business key.} Use it when rows change after they are first written (orders, accounts) or when changes cut across partitions. It is idempotent only if the source batch is deduplicated to one row per key first; otherwise the engine raises a "multiple source rows matched" error or the result depends on which duplicate it processes.
-\item
-  \textbf{Plain append} is not idempotent. Use it only with a downstream dedup step or exactly-once sink semantics.
+\item \textbf{Partition overwrite.} Recompute whole partitions and replace them atomically, for example with \texttt{INSERT OVERWRITE}, Delta's \texttt{replaceWhere}, or Spark dynamic partition overwrite. This is idempotent by construction and needs no key. It is the right choice for append-mostly event facts that are partitioned by event date.
+\item \textbf{MERGE (upsert) on a business key.} Use it when rows change after they are first written (orders, accounts) or when changes cut across partitions. It is idempotent only if the source batch is deduplicated to one row per key first; otherwise the engine raises a "multiple source rows matched" error or the result depends on which duplicate it processes.
+\item \textbf{Plain append} is not idempotent. Use it only with a downstream dedup step or exactly-once sink semantics.
 \end{itemize}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\KeywordTok{MERGE} \KeywordTok{INTO}\NormalTok{ silver.orders t}
-\KeywordTok{USING}\NormalTok{ (}
-  \KeywordTok{SELECT} \OperatorTok{*} \KeywordTok{FROM}\NormalTok{ staging.orders\_batch}
-\NormalTok{  QUALIFY }\FunctionTok{ROW\_NUMBER}\NormalTok{() }\KeywordTok{OVER}\NormalTok{ (}\KeywordTok{PARTITION} \KeywordTok{BY}\NormalTok{ order\_id }\KeywordTok{ORDER} \KeywordTok{BY}\NormalTok{ updated\_at }\KeywordTok{DESC}\NormalTok{) }\OperatorTok{=} \DecValTok{1}
-\NormalTok{) s}
-\KeywordTok{ON}\NormalTok{ t.order\_id }\OperatorTok{=}\NormalTok{ s.order\_id}
-\ControlFlowTok{WHEN}\NormalTok{ MATCHED }\KeywordTok{AND}\NormalTok{ s.updated\_at }\OperatorTok{\textgreater{}}\NormalTok{ t.updated\_at }\ControlFlowTok{THEN} \KeywordTok{UPDATE} \KeywordTok{SET} \OperatorTok{*}
-\ControlFlowTok{WHEN} \KeywordTok{NOT}\NormalTok{ MATCHED }\ControlFlowTok{THEN} \KeywordTok{INSERT} \OperatorTok{*}\NormalTok{;}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{sql}
+MERGE INTO silver.orders t
+USING (
+  SELECT * FROM staging.orders_batch
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1
+) s
+ON t.order_id = s.order_id
+WHEN MATCHED AND s.updated_at > t.updated_at THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+\end{minted}
 
-The \texttt{s.\allowbreak{}updated\_\allowbreak{}at\ \textgreater{}\ t.\allowbreak{}updated\_\allowbreak{}at} guard keeps a replayed older batch from overwriting newer data.
+The \texttt{s.\allowbreak{}updated\_\allowbreak{}at \textgreater{} t.\allowbreak{}updated\_\allowbreak{}at} guard keeps a replayed older batch from overwriting newer data.
 
 \textbf{Reprocessing windows}
 
-Real data arrives late and gets corrected, so each run should rebuild a trailing window, for example the last 3 days of partitions, rather than only the newest one. Base the window size on measured lateness: if 99.9\% of events arrive within 48 hours, reprocess 3 days, and handle anything older with an explicit backfill. The trade-off is compute cost against correctness, and that trade-off belongs in the dataset\textquotesingle s SLA.
+Real data arrives late and gets corrected, so each run should rebuild a trailing window, for example the last 3 days of partitions, rather than only the newest one. Base the window size on measured lateness: if 99.9\% of events arrive within 48 hours, reprocess 3 days, and handle anything older with an explicit backfill. The trade-off is compute cost against correctness, and that trade-off belongs in the dataset's SLA.
 
 \textbf{Checklist:} deterministic inputs (the data interval, not \texttt{now()}), atomic writes, dedup before merge, the watermark committed after the data, and a tested rerun that produces identical row counts and checksums.
 
@@ -1011,63 +830,48 @@ The two problems run in opposite directions. A \textbf{late-arriving fact} is an
 Example: a mobile app buffers events offline and uploads them two days later.
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Partition by event time, not load time,} and keep both timestamps (\texttt{event\_ts}, \texttt{ingested\_at}).
-\item
-  \textbf{Reprocess a trailing window} of partitions on each run (see 7.14), sized from the observed lateness distribution.
-\item
-  \textbf{For older stragglers,} either route them through a targeted backfill of the affected partitions or accept them into a "late" partition and document the policy.
-\item
-  \textbf{Use point-in-time dimension lookups.} When joining a late fact to an SCD Type 2 dimension, look up the version that was valid at \texttt{event\_ts}, not the current version:
+\item \textbf{Partition by event time, not load time,} and keep both timestamps (\texttt{event\_ts}, \texttt{ingested\_at}).
+\item \textbf{Reprocess a trailing window} of partitions on each run (see \qref{7.14}), sized from the observed lateness distribution.
+\item \textbf{For older stragglers,} either route them through a targeted backfill of the affected partitions or accept them into a "late" partition and document the policy.
+\item \textbf{Use point-in-time dimension lookups.} When joining a late fact to an SCD Type 2 dimension, look up the version that was valid at \texttt{event\_ts}, not the current version:
 \end{itemize}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\KeywordTok{JOIN}\NormalTok{ dim\_customer d}
-  \KeywordTok{ON}\NormalTok{ f.customer\_id }\OperatorTok{=}\NormalTok{ d.customer\_id}
- \KeywordTok{AND}\NormalTok{ f.event\_ts }\OperatorTok{\textgreater{}=}\NormalTok{ d.valid\_from}
- \KeywordTok{AND}\NormalTok{ f.event\_ts }\OperatorTok{\textless{}}\NormalTok{  d.valid\_to}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{sql}
+JOIN dim_customer d
+  ON f.customer_id = d.customer_id
+ AND f.event_ts >= d.valid_from
+ AND f.event_ts <  d.valid_to
+\end{minted}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Downstream aggregates} must be recomputed for every affected period. This is where asset- or partition-aware orchestration helps, because it knows which downstream partitions a late partition invalidates.
-\item
-  \textbf{In streaming,} watermarks and allowed lateness decide how long a window stays open. Events that arrive after the watermark are dropped or sent to a side output, and you reconcile them in batch later.
+\item \textbf{Downstream aggregates} must be recomputed for every affected period. This is where asset- or partition-aware orchestration helps, because it knows which downstream partitions a late partition invalidates.
+\item \textbf{In streaming,} watermarks and allowed lateness decide how long a window stays open. Events that arrive after the watermark are dropped or sent to a side output, and you reconcile them in batch later.
 \end{itemize}
 
 \textbf{Late-arriving dimensions}
 
-Example: an order arrives referencing \texttt{customer\_id\ =\ 991}, but the CRM extract containing that customer lands six hours later.
+Example: an order arrives referencing \texttt{customer\_id = 991}, but the CRM extract containing that customer lands six hours later.
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.1685}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.5611}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.2704}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.187}Y{0.549}Y{0.264}@{}}
+\toprule
 Strategy & How it works & Trade-off \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
-Inferred member (placeholder) & Insert a dimension row with the natural key and "Unknown" attributes, flagged \texttt{is\_\allowbreak{}inferred\ =\allowbreak{}\ true}. The fact gets a real surrogate key. When the real row arrives, update the placeholder in place (a Type 1 overwrite even on a Type 2 dimension) and clear the flag. & Best general answer. Facts never wait and joins never drop rows. \\
+Inferred member (placeholder) & Insert a dimension row with the natural key and "Unknown" attributes, flagged \texttt{is\_\allowbreak{}inferred =\allowbreak{} true}. The fact gets a real surrogate key. When the real row arrives, update the placeholder in place (a Type 1 overwrite even on a Type 2 dimension) and clear the flag. & Best general answer. Facts never wait and joins never drop rows. \\
 Default "Unknown" key (-1) & Point the fact at a single unknown member. & Simple, but needs a later re-keying pass, which is easy to forget. \\
 Hold and retry & Park the fact in a pending table and retry the lookup on each run. & Exact, but delays data and needs a timeout policy. \\
 Natural keys in facts & Store the natural key and resolve it at query time. & Common in lakehouse designs that skip surrogate keys. Pushes cost to queries. \\
 \end{longtable}
-}
+
 
 \textbf{Production concerns}
 
 \begin{itemize}
-\tightlist
-\item
-  Monitor the count and age of inferred members. A rising count usually means an upstream feed is broken, not late.
-\item
-  Make the placeholder insert idempotent (\texttt{MERGE} on the natural key) so that parallel loads do not create duplicate placeholders.
-\item
-  Agree with stakeholders on how much restatement of past numbers is acceptable. Late data changes published history, so dashboards should say "data for the last 72 hours is provisional".
+\item Monitor the count and age of inferred members. A rising count usually means an upstream feed is broken, not late.
+\item Make the placeholder insert idempotent (\texttt{MERGE} on the natural key) so that parallel loads do not create duplicate placeholders.
+\item Agree with stakeholders on how much restatement of past numbers is acceptable. Late data changes published history, so dashboards should say "data for the last 72 hours is provisional".
 \end{itemize}
 
 \section{What is the Write-Audit-Publish pattern and how do you implement it?}\label{q:7.16}
@@ -1078,74 +882,60 @@ Write-Audit-Publish (WAP) is a pattern in which a pipeline writes new data somew
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Write.} Produce the output into an isolated location: a staging table, a branch, or an unpublished snapshot.
-\item
-  \textbf{Audit.} Run checks against that isolated output: schema, row counts against the source, nulls and uniqueness on keys, referential integrity, distribution drift against recent runs, and business rules (revenue is not negative).
-\item
-  \textbf{Publish.} Atomically expose the audited data: a pointer swap, a branch fast-forward, or a metadata commit. If the audit fails, alert, keep the staged data for debugging, and leave production untouched.
+\item \textbf{Write.} Produce the output into an isolated location: a staging table, a branch, or an unpublished snapshot.
+\item \textbf{Audit.} Run checks against that isolated output: schema, row counts against the source, nulls and uniqueness on keys, referential integrity, distribution drift against recent runs, and business rules (revenue is not negative).
+\item \textbf{Publish.} Atomically expose the audited data: a pointer swap, a branch fast-forward, or a metadata commit. If the audit fails, alert, keep the staged data for debugging, and leave production untouched.
 \end{enumerate}
 
 \textbf{Implementation options}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.1913}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.3869}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.4218}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.191}Y{0.387}Y{0.422}@{}}
+\toprule
 Platform & Write & Publish \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 Apache Iceberg (branches) & Write to a branch such as \texttt{audit\_0315} (Spark: \texttt{spark.wap.branch}) & \texttt{fast\_forward} the \texttt{main} branch to the audit branch \\
 Apache Iceberg (WAP id) & Set \texttt{write.\allowbreak{}wap.\allowbreak{}enabled=\allowbreak{}true} and write with a \texttt{spark.wap.id}. The snapshot is staged but not current. & \texttt{cherrypick\_snapshot} \\
-Delta Lake / generic warehouse & Write to \texttt{orders\_\_staging} & \texttt{CREATE\ OR\ REPLACE\ TABLE\ .\allowbreak{}.\allowbreak{}.\allowbreak{}\ CLONE}, a table rename or swap, or \texttt{INSERT\ OVERWRITE} from staging inside a transaction \\
-Snowflake & Build in a staging schema & \texttt{ALTER\ TABLE\ .\allowbreak{}.\allowbreak{}.\allowbreak{}\ SWAP\ WITH} or zero-copy clone \\
+Delta Lake / generic warehouse & Write to \texttt{orders\_\_staging} & \texttt{CREATE OR REPLACE TABLE .\allowbreak{}.\allowbreak{}.\allowbreak{} CLONE}, a table rename or swap, or \texttt{INSERT OVERWRITE} from staging inside a transaction \\
+Snowflake & Build in a staging schema & \texttt{ALTER TABLE .\allowbreak{}.\allowbreak{}.\allowbreak{} SWAP WITH} or zero-copy clone \\
 lakeFS / Nessie & Commit on a data branch & Merge the branch into main \\
-dbt & Build models into a staging schema with \texttt{dbt\ build} (tests run inside the build) & Swap or clone into production, or deploy views over the audited tables \\
+dbt & Build models into a staging schema with \texttt{dbt build} (tests run inside the build) & Swap or clone into production, or deploy views over the audited tables \\
 \end{longtable}
-}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\CommentTok{{-}{-} Iceberg example (Spark SQL)}
-\KeywordTok{ALTER} \KeywordTok{TABLE}\NormalTok{ db.orders }\KeywordTok{CREATE}\NormalTok{ BRANCH audit\_20260315;}
-\KeywordTok{SET}\NormalTok{ spark.wap.branch }\OperatorTok{=}\NormalTok{ audit\_20260315;}
-\KeywordTok{INSERT} \KeywordTok{INTO}\NormalTok{ db.orders }\KeywordTok{SELECT} \OperatorTok{*} \KeywordTok{FROM}\NormalTok{ staging\_orders;}
-\CommentTok{{-}{-} run checks against db.orders.branch\_audit\_20260315 ...}
-\KeywordTok{CALL}\NormalTok{ catalog.}\KeywordTok{system}\NormalTok{.fast\_forward(}\StringTok{\textquotesingle{}db.orders\textquotesingle{}}\NormalTok{, }\StringTok{\textquotesingle{}main\textquotesingle{}}\NormalTok{, }\StringTok{\textquotesingle{}audit\_20260315\textquotesingle{}}\NormalTok{);}
-\end{Highlighting}
-\end{Shaded}
+
+\begin{minted}{sql}
+-- Iceberg example (Spark SQL)
+ALTER TABLE db.orders CREATE BRANCH audit_20260315;
+SET spark.wap.branch = audit_20260315;
+INSERT INTO db.orders SELECT * FROM staging_orders;
+-- run checks against db.orders.branch_audit_20260315 ...
+CALL catalog.system.fast_forward('db.orders', 'main', 'audit_20260315');
+\end{minted}
 
 \textbf{Design considerations}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Atomicity across tables.} Publishing one table is easy. Publishing a consistent set of ten related tables needs either catalog-level branching (Nessie, lakeFS) or publishing views that are all switched in one transaction.
-\item
-  \textbf{Audit cost.} Full-table checks on very large outputs are expensive. Audit the new partitions plus a few aggregate reconciliations.
-\item
-  \textbf{Blocking vs warning.} Classify checks by severity. A broken primary key blocks the publish; a 5\% volume dip warns. If too many checks block, people learn to bypass the gate.
-\item
-  \textbf{Freshness trade-off.} WAP adds latency and a new failure mode, data that is stale because it was held back. Alert on held publishes as urgently as on failed jobs.
-\item
-  \textbf{Cleanup.} Expire abandoned branches and staging snapshots so they do not pile up storage.
+\item \textbf{Atomicity across tables.} Publishing one table is easy. Publishing a consistent set of ten related tables needs either catalog-level branching (Nessie, lakeFS) or publishing views that are all switched in one transaction.
+\item \textbf{Audit cost.} Full-table checks on very large outputs are expensive. Audit the new partitions plus a few aggregate reconciliations.
+\item \textbf{Blocking vs warning.} Classify checks by severity. A broken primary key blocks the publish; a 5\% volume dip warns. If too many checks block, people learn to bypass the gate.
+\item \textbf{Freshness trade-off.} WAP adds latency and a new failure mode, data that is stale because it was held back. Alert on held publishes as urgently as on failed jobs.
+\item \textbf{Cleanup.} Expire abandoned branches and staging snapshots so they do not pile up storage.
 \end{itemize}
 
 \section{What are Airflow executors, and how do you choose one?}\label{q:7.17}
 
-The executor is the part of Airflow that decides where and how queued task instances actually run. The scheduler decides when a task should run; the executor launches it. The executor sets the deployment\textquotesingle s isolation, scaling behaviour and operating cost. In Airflow 3, tasks talk to the API server through the Task Execution Interface instead of connecting to the metadata database directly, which makes remote and edge execution much cleaner.
+The executor is the part of Airflow that decides where and how queued task instances actually run. The scheduler decides when a task should run; the executor launches it. The executor sets the deployment's isolation, scaling behaviour and operating cost. In Airflow 3, tasks talk to the API server through the Task Execution Interface instead of connecting to the metadata database directly, which makes remote and edge execution much cleaner.
 
 \textbf{The main executors}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.2400}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.2197}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.2569}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.2833}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.249}Y{0.217}Y{0.254}Y{0.280}@{}}
+\toprule
 Executor & How tasks run & Strengths & Weaknesses \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 LocalExecutor & Subprocesses on the scheduler host & Zero extra infrastructure, low latency. The default. & Limited to one machine. A noisy task affects the scheduler. \\
 CeleryExecutor & A pool of long-running workers that pull from a broker (Redis or RabbitMQ) & Fast task start, horizontal scaling, queues for routing to specialised workers & Workers idle when nothing runs. Shared Python environment across tasks. Broker to operate. \\
@@ -1153,43 +943,34 @@ KubernetesExecutor & One pod per task instance & Strong isolation, per-task imag
 EdgeExecutor (Edge3 provider) & Lightweight workers in remote sites that poll the API server over HTTPS & Runs tasks in other networks, on-prem or other clouds, without opening inbound ports & Newer and less mature. You manage remote workers. \\
 AWS ECS / Batch executors (Amazon provider) & One container or job per task on managed AWS compute & Serverless-style isolation without running Kubernetes & Tied to a cloud. Container start latency. \\
 \end{longtable}
-}
+
 
 \textbf{Hybrid execution}
 
-The old hybrid executors (CeleryKubernetesExecutor and LocalKubernetesExecutor) were removed in Airflow 3.0. Instead, Airflow supports \textbf{multiple executors at once}: list them in \texttt{{[}core{]}\ executor} (the first one is the default), then choose per DAG or per task.
+The old hybrid executors (CeleryKubernetesExecutor and LocalKubernetesExecutor) were removed in Airflow 3.0. Instead, Airflow supports \textbf{multiple executors at once}: list them in \texttt{[core] executor} (the first one is the default), then choose per DAG or per task.
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{[core]}
-\NormalTok{executor = CeleryExecutor,KubernetesExecutor}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+[core]
+executor = CeleryExecutor,KubernetesExecutor
+\end{minted}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\AttributeTok{@task}\NormalTok{(executor}\OperatorTok{=}\StringTok{"KubernetesExecutor"}\NormalTok{)}
-\KeywordTok{def}\NormalTok{ train\_model(): ...}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{python}
+@task(executor="KubernetesExecutor")
+def train_model(): ...
+\end{minted}
 
 A typical setup sends many short SQL-triggering tasks to Celery for low latency, and sends heavy, dependency-conflicting or GPU tasks to Kubernetes for isolation.
 
 \textbf{How to choose}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Small team, modest load:} LocalExecutor on a decent VM, or a managed service (MWAA, Cloud Composer, Astronomer), where the choice is mostly made for you.
-\item
-  \textbf{High task volume, short tasks, homogeneous dependencies:} Celery, with autoscaled workers (KEDA on queue depth) and queues per workload class.
-\item
-  \textbf{Heterogeneous dependencies, strict isolation, bursty load, existing Kubernetes platform:} KubernetesExecutor.
-\item
-  \textbf{Tasks that must run near data in another network:} add EdgeExecutor alongside your main executor.
+\item \textbf{Small team, modest load:} LocalExecutor on a decent VM, or a managed service (MWAA, Cloud Composer, Astronomer), where the choice is mostly made for you.
+\item \textbf{High task volume, short tasks, homogeneous dependencies:} Celery, with autoscaled workers (KEDA on queue depth) and queues per workload class.
+\item \textbf{Heterogeneous dependencies, strict isolation, bursty load, existing Kubernetes platform:} KubernetesExecutor.
+\item \textbf{Tasks that must run near data in another network:} add EdgeExecutor alongside your main executor.
 \end{itemize}
 
-\textbf{A senior point:} most production Airflow tasks should be thin. They trigger work in Spark, a warehouse or dbt and wait. In that case the executor matters less than the waiting pattern, which is why deferrable operators (7.18) often save more money than tuning the executor. Also watch the controls that apply to every executor: \texttt{parallelism}, \texttt{max\_\allowbreak{}active\_\allowbreak{}tasks\_\allowbreak{}per\_\allowbreak{}dag}, pools, and worker concurrency.
+\textbf{A senior point:} most production Airflow tasks should be thin. They trigger work in Spark, a warehouse or dbt and wait. In that case the executor matters less than the waiting pattern, which is why deferrable operators (\qref{7.18}) often save more money than tuning the executor. Also watch the controls that apply to every executor: \texttt{parallelism}, \texttt{max\_\allowbreak{}active\_\allowbreak{}tasks\_\allowbreak{}per\_\allowbreak{}dag}, pools, and worker concurrency.
 
 \section{What is the difference between sensors and deferrable operators in Airflow?}\label{q:7.18}
 
@@ -1197,71 +978,54 @@ A sensor is a task that waits for a condition (a file lands, a partition exists,
 
 \textbf{Three ways to wait}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.2267}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.3495}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.2323}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.1915}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.236}Y{0.345}Y{0.229}Y{0.190}@{}}
+\toprule
 Mode & What happens while waiting & Cost & When to use \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 Sensor, \texttt{mode="poke"} & The task holds a worker slot and sleeps between pokes & One worker slot per waiting task, for the whole wait & Very short waits (seconds to a minute) \\
 Sensor, \texttt{mode="reschedule"} & The task exits between pokes, enters \texttt{up\_for\_reschedule}, and the scheduler runs it again later & No slot between pokes, but a full task start every interval, plus scheduler load & Legacy pattern for long waits when no async trigger exists \\
 Deferrable (\texttt{deferrable=True}) & The task raises \texttt{TaskDeferred}, frees its slot, and the triggerer runs an \texttt{async} trigger. When the trigger fires, the task resumes on a worker at a named method. & Thousands of waits share one triggerer event loop & Long waits: external jobs, files, time delays \\
 \end{longtable}
-}
+
 
 \textbf{How deferral works}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  The operator starts work (for example, submits a Databricks run) and calls \texttt{self.\allowbreak{}defer(\allowbreak{}trigger=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}\ method\_\allowbreak{}name=\allowbreak{}"execute\_\allowbreak{}complete")}.
-\item
-  The task instance moves to the \texttt{deferred} state and releases its worker or pod.
-\item
-  The triggerer process runs the trigger\textquotesingle s \texttt{async\ def\ run()} coroutine, which polls or listens without blocking other triggers.
-\item
-  When the trigger yields a \texttt{TriggerEvent}, the scheduler requeues the task, and a worker calls \texttt{execute\_complete} with the event payload.
+\item The operator starts work (for example, submits a Databricks run) and calls \texttt{self.\allowbreak{}defer(\allowbreak{}trigger=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{} method\_\allowbreak{}name=\allowbreak{}"execute\_\allowbreak{}complete")}.
+\item The task instance moves to the \texttt{deferred} state and releases its worker or pod.
+\item The triggerer process runs the trigger's \texttt{async def run()} coroutine, which polls or listens without blocking other triggers.
+\item When the trigger yields a \texttt{TriggerEvent}, the scheduler requeues the task, and a worker calls \texttt{execute\_complete} with the event payload.
 \end{enumerate}
 
 \textbf{Why it matters in production}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Cost and capacity.} With poke sensors, 300 DAGs each waiting two hours on an S3 file tie up 300 worker slots, and on KubernetesExecutor that means 300 idle pods. Deferred, they cost a few coroutines.
-\item
-  \textbf{Deadlock avoidance.} Sensors in poke mode can fill every pool slot, so the very tasks that would satisfy them never get scheduled. Deferral removes that failure mode.
-\item
-  \textbf{Timeouts still apply.} Set \texttt{timeout} on sensors and \texttt{execution\_timeout} on tasks so that a wait which never ends fails loudly instead of running forever.
+\item \textbf{Cost and capacity.} With poke sensors, 300 DAGs each waiting two hours on an S3 file tie up 300 worker slots, and on KubernetesExecutor that means 300 idle pods. Deferred, they cost a few coroutines.
+\item \textbf{Deadlock avoidance.} Sensors in poke mode can fill every pool slot, so the very tasks that would satisfy them never get scheduled. Deferral removes that failure mode.
+\item \textbf{Timeouts still apply.} Set \texttt{timeout} on sensors and \texttt{execution\_timeout} on tasks so that a wait which never ends fails loudly instead of running forever.
 \end{itemize}
 
 \textbf{Pitfalls}
 
 \begin{itemize}
-\tightlist
-\item
-  The triggerer must be deployed and highly available (run at least two). If it is down, deferred tasks never resume.
-\item
-  Trigger code must be truly async. A blocking call such as \texttt{requests.get} or \texttt{time.sleep} inside \texttt{run()} stalls every trigger in that process.
-\item
-  Triggers must be serializable and are re-created after a triggerer restart, so they cannot hold in-memory state.
-\item
-  \textbf{Often the best sensor is no sensor.} If the upstream is another DAG or a dataset you own, use asset-based scheduling (7.20) instead of polling for it.
+\item The triggerer must be deployed and highly available (run at least two). If it is down, deferred tasks never resume.
+\item Trigger code must be truly async. A blocking call such as \texttt{requests.get} or \texttt{time.sleep} inside \texttt{run()} stalls every trigger in that process.
+\item Triggers must be serializable and are re-created after a triggerer restart, so they cannot hold in-memory state.
+\item \textbf{Often the best sensor is no sensor.} If the upstream is another DAG or a dataset you own, use asset-based scheduling (\qref{7.20}) instead of polling for it.
 \end{itemize}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{wait }\OperatorTok{=}\NormalTok{ S3KeySensor(}
-\NormalTok{    task\_id}\OperatorTok{=}\StringTok{"wait\_for\_export"}\NormalTok{,}
-\NormalTok{    bucket\_key}\OperatorTok{=}\StringTok{"s3://raw/orders/}\SpecialCharTok{\{\{}\StringTok{ ds }\SpecialCharTok{\}\}}\StringTok{/\_SUCCESS"}\NormalTok{,}
-\NormalTok{    deferrable}\OperatorTok{=}\VariableTok{True}\NormalTok{,}
-\NormalTok{    timeout}\OperatorTok{=}\DecValTok{6} \OperatorTok{*} \DecValTok{60} \OperatorTok{*} \DecValTok{60}\NormalTok{,}
-\NormalTok{)}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{python}
+wait = S3KeySensor(
+    task_id="wait_for_export",
+    bucket_key="s3://raw/orders/{{ ds }}/_SUCCESS",
+    deferrable=True,
+    timeout=6 * 60 * 60,
+)
+\end{minted}
 
 \section{What are the most important Airflow best practices for production DAGs?}\label{q:7.19}
 
@@ -1270,109 +1034,81 @@ Treat a DAG file as configuration that is parsed constantly and a task as a tran
 \textbf{1. Idempotent, deterministic tasks}
 
 \begin{itemize}
-\tightlist
-\item
-  A rerun of a task for the same data interval must produce the same result. Use partition overwrite or \texttt{MERGE}, never a blind \texttt{INSERT} (see 7.14).
-\item
-  Read inputs for the run\textquotesingle s interval, never "latest", and never use \texttt{datetime.now()} in business logic.
+\item A rerun of a task for the same data interval must produce the same result. Use partition overwrite or \texttt{MERGE}, never a blind \texttt{INSERT} (see \qref{7.14}).
+\item Read inputs for the run's interval, never "latest", and never use \texttt{datetime.now()} in business logic.
 \end{itemize}
 
 \textbf{2. Template with logical dates}
 
 \begin{itemize}
-\tightlist
-\item
-  Use \texttt{\{\{\ data\_\allowbreak{}interval\_\allowbreak{}start\ \}\}}, \texttt{\{\{\ data\_\allowbreak{}interval\_\allowbreak{}end\ \}\}} and \texttt{\{\{\ ds\ \}\}} in templated fields so that backfills and reruns process the right slice.
-\item
-  In Airflow 3, manually triggered or asset-triggered runs may have no logical date. Design those DAGs to read the triggering event or parameters instead.
+\item Use \texttt{\{\{\ data\_\allowbreak{}interval\_\allowbreak{}start\ \}\}}, \texttt{\{\{\ data\_\allowbreak{}interval\_\allowbreak{}end\ \}\}} and \texttt{\{\{\ ds\ \}\}} in templated fields so that backfills and reruns process the right slice.
+\item In Airflow 3, manually triggered or asset-triggered runs may have no logical date. Design those DAGs to read the triggering event or parameters instead.
 \end{itemize}
 
 \textbf{3. Keep top-level code trivial}
 
 \begin{itemize}
-\tightlist
-\item
-  The DAG processor re-parses every file continually. No database queries, API calls, \texttt{Variable.get()} or heavy imports (pandas, ML libraries) at module level. Move them inside task callables or use Jinja such as \texttt{\{\{\ var.\allowbreak{}value.\allowbreak{}x\ \}\}}.
-\item
-  Measure parse time (\texttt{python\ dag.py} and the DAG processor metrics). Generating DAGs dynamically from a config file is fine; generating them from a live database query is not.
+\item The DAG processor re-parses every file continually. No database queries, API calls, \texttt{Variable.get()} or heavy imports (pandas, ML libraries) at module level. Move them inside task callables or use Jinja such as \texttt{\{\{\ var.\allowbreak{}value.\allowbreak{}x\ \}\}}.
+\item Measure parse time (\texttt{python dag.py} and the DAG processor metrics). Generating DAGs dynamically from a config file is fine; generating them from a live database query is not.
 \end{itemize}
 
 \textbf{4. Be deliberate about scheduling and catchup}
 
 \begin{itemize}
-\tightlist
-\item
-  Airflow 3 changed the default of \texttt{catchup} to \texttt{False}. Set it explicitly on every DAG anyway, and use \texttt{max\_active\_runs} to limit how many historical runs execute in parallel.
-\item
-  Use a static \texttt{start\_date}, never a dynamic one such as \texttt{datetime.now()}.
+\item Airflow 3 changed the default of \texttt{catchup} to \texttt{False}. Set it explicitly on every DAG anyway, and use \texttt{max\_active\_runs} to limit how many historical runs execute in parallel.
+\item Use a static \texttt{start\_date}, never a dynamic one such as \texttt{datetime.now()}.
 \end{itemize}
 
 \textbf{5. Use XCom for metadata only}
 
 \begin{itemize}
-\tightlist
-\item
-  Pass paths, IDs and row counts, not dataframes. Large XComs bloat the metadata database or need a custom object-storage backend. Write data to S3 or a table and pass the URI.
+\item Pass paths, IDs and row counts, not dataframes. Large XComs bloat the metadata database or need a custom object-storage backend. Write data to S3 or a table and pass the URI.
 \end{itemize}
 
 \textbf{6. Retries, timeouts and alerts}
 
 \begin{itemize}
-\tightlist
-\item
-  Set \texttt{retries}, \texttt{retry\_delay} and \texttt{retry\_\allowbreak{}exponential\_\allowbreak{}backoff} in \texttt{default\_args}, and \texttt{execution\_timeout} on every task.
-\item
-  Retries help with transient errors only. A non-idempotent task that retries becomes a data-corruption bug.
-\item
-  Use \texttt{on\_\allowbreak{}failure\_\allowbreak{}callback} for alerting, and track dataset freshness as well, since the absence of a run is also a failure.
+\item Set \texttt{retries}, \texttt{retry\_delay} and \texttt{retry\_\allowbreak{}exponential\_\allowbreak{}backoff} in \texttt{default\_args}, and \texttt{execution\_timeout} on every task.
+\item Retries help with transient errors only. A non-idempotent task that retries becomes a data-corruption bug.
+\item Use \texttt{on\_\allowbreak{}failure\_\allowbreak{}callback} for alerting, and track dataset freshness as well, since the absence of a run is also a failure.
 \end{itemize}
 
 \textbf{7. Control concurrency with pools}
 
 \begin{itemize}
-\tightlist
-\item
-  Create pools per constrained resource (for example, \texttt{snowflake\_pool} with 10 slots, or an API rate limit) so that a backfill cannot overwhelm a shared system. Use \texttt{priority\_weight} to protect critical paths.
+\item Create pools per constrained resource (for example, \texttt{snowflake\_pool} with 10 slots, or an API rate limit) so that a backfill cannot overwhelm a shared system. Use \texttt{priority\_weight} to protect critical paths.
 \end{itemize}
 
 \textbf{8. Thin orchestration, heavy work elsewhere}
 
 \begin{itemize}
-\tightlist
-\item
-  Airflow coordinates; Spark, the warehouse or dbt compute. Use deferrable operators for long waits (7.18). Run conflicting dependencies with \texttt{KubernetesPodOperator}, \texttt{@task.virtualenv} or \texttt{@task.docker}.
+\item Airflow coordinates; Spark, the warehouse or dbt compute. Use deferrable operators for long waits (\qref{7.18}). Run conflicting dependencies with \texttt{KubernetesPodOperator}, \texttt{@task.virtualenv} or \texttt{@task.docker}.
 \end{itemize}
 
 \textbf{9. Secrets and configuration}
 
 \begin{itemize}
-\tightlist
-\item
-  Use Connections and a secrets backend (Vault, AWS Secrets Manager), never hard-coded credentials. Parameterize environments with variables, not code forks.
+\item Use Connections and a secrets backend (Vault, AWS Secrets Manager), never hard-coded credentials. Parameterize environments with variables, not code forks.
 \end{itemize}
 
 \textbf{10. Test and lint in CI}
 
 \begin{itemize}
-\tightlist
-\item
-  A DagBag import test (no import errors, required tags and owners, no cycles), unit tests for task logic, \texttt{ruff\ -\allowbreak{}\/\allowbreak{}-\allowbreak{}select\ AIR} for deprecated patterns, and a staging deployment before production.
+\item A DagBag import test (no import errors, required tags and owners, no cycles), unit tests for task logic, \texttt{ruff -\allowbreak{}\/\allowbreak{}-\allowbreak{}select AIR} for deprecated patterns, and a staging deployment before production.
 \end{itemize}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\AttributeTok{@dag}\NormalTok{(}
-\NormalTok{    schedule}\OperatorTok{=}\StringTok{"@daily"}\NormalTok{,}
-\NormalTok{    start\_date}\OperatorTok{=}\NormalTok{pendulum.datetime(}\DecValTok{2026}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, tz}\OperatorTok{=}\StringTok{"UTC"}\NormalTok{),}
-\NormalTok{    catchup}\OperatorTok{=}\VariableTok{False}\NormalTok{,}
-\NormalTok{    max\_active\_runs}\OperatorTok{=}\DecValTok{3}\NormalTok{,}
-\NormalTok{    default\_args}\OperatorTok{=}\NormalTok{\{}\StringTok{"retries"}\NormalTok{: }\DecValTok{3}\NormalTok{, }\StringTok{"retry\_exponential\_backoff"}\NormalTok{: }\VariableTok{True}\NormalTok{,}
-                  \StringTok{"execution\_timeout"}\NormalTok{: timedelta(hours}\OperatorTok{=}\DecValTok{1}\NormalTok{)\},}
-\NormalTok{    tags}\OperatorTok{=}\NormalTok{[}\StringTok{"orders"}\NormalTok{, }\StringTok{"tier{-}1"}\NormalTok{],}
-\NormalTok{)}
-\KeywordTok{def}\NormalTok{ orders\_daily(): ...}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{python}
+@dag(
+    schedule="@daily",
+    start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
+    catchup=False,
+    max_active_runs=3,
+    default_args={"retries": 3, "retry_exponential_backoff": True,
+                  "execution_timeout": timedelta(hours=1)},
+    tags=["orders", "tier-1"],
+)
+def orders_daily(): ...
+\end{minted}
 
 \section{Compare task-based orchestration (Airflow) with asset-based orchestration (Dagster, Airflow assets).}\label{q:7.20}
 
@@ -1380,13 +1116,12 @@ Task-based orchestration models a pipeline as \textbf{steps to run}: "run extrac
 
 \textbf{Comparison}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.2021}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.3790}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.4189}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.202}Y{0.379}Y{0.419}@{}}
+\toprule
 Dimension & Task-based (classic Airflow DAGs) & Asset-based (Dagster, Airflow 3 assets) \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 Primary unit & Task / operator & Asset (table, file, model) with its upstream assets \\
 Lineage & Implicit, inferred from task names or external tools & Explicit and built in, so a catalog comes for free \\
@@ -1396,28 +1131,21 @@ Backfills & By DAG run and logical date & By asset partition, including the down
 Observability & "Did the task succeed?" & "Is this table fresh, and did its checks pass?" \\
 Fit & Heterogeneous operational workflows: API calls, ML jobs, infrastructure tasks & Analytics and ML data platforms built around tables and models \\
 \end{longtable}
-}
+
 
 \textbf{How each tool does it}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Dagster} is asset-first. You declare \texttt{@asset} functions whose parameters name their upstream assets. You get partitioning (time, static, dynamic, multi-dimensional), asset checks, IO managers that separate storage from logic, and declarative automation (automation conditions such as "materialize when upstream updates" or "on cron if missing"). Its dbt integration maps each dbt model to an asset.
-\item
-  \textbf{Airflow} added data-aware scheduling with \textbf{Datasets} in 2.4. These were renamed \textbf{Assets} in 3.0 (\texttt{airflow.sdk.Asset}). A task declares \texttt{outlets=\allowbreak{}{[}Asset(\allowbreak{}"s3:\allowbreak{}/\allowbreak{}/\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}/\allowbreak{}orders"){]}}, and a DAG with \texttt{schedule=\allowbreak{}{[}Asset(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}){]}} runs when the asset is updated. Airflow 3 also adds the \texttt{@asset} decorator, asset aliases, conditional logic (\texttt{asset\_\allowbreak{}a\ \&\ (\allowbreak{}asset\_\allowbreak{}b\ \textbar{}\ asset\_\allowbreak{}c)}), and event-driven scheduling from external sources through asset watchers (for example, a message queue). In Airflow, though, the asset is still mainly a scheduling signal: tasks stay the unit of execution, and partition-level asset backfills are less mature than in Dagster.
+\item \textbf{Dagster} is asset-first. You declare \texttt{@asset} functions whose parameters name their upstream assets. You get partitioning (time, static, dynamic, multi-dimensional), asset checks, IO managers that separate storage from logic, and declarative automation (automation conditions such as "materialize when upstream updates" or "on cron if missing"). Its dbt integration maps each dbt model to an asset.
+\item \textbf{Airflow} added data-aware scheduling with \textbf{Datasets} in 2.4. These were renamed \textbf{Assets} in 3.0 (\texttt{airflow.sdk.Asset}). A task declares \texttt{outlets=\allowbreak{}[Asset(\allowbreak{}"s3:\allowbreak{}/\allowbreak{}/\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}/\allowbreak{}orders")]}, and a DAG with \texttt{schedule=\allowbreak{}[Asset(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})]} runs when the asset is updated. Airflow 3 also adds the \texttt{@asset} decorator, asset aliases, conditional logic (\texttt{asset\_\allowbreak{}a \& (\allowbreak{}asset\_\allowbreak{}b \textbar{} asset\_\allowbreak{}c)}), and event-driven scheduling from external sources through asset watchers (for example, a message queue). In Airflow, though, the asset is still mainly a scheduling signal: tasks stay the unit of execution, and partition-level asset backfills are less mature than in Dagster.
 \end{itemize}
 
 \textbf{How to decide}
 
 \begin{itemize}
-\tightlist
-\item
-  Choose \textbf{asset-based} when most of the work produces tables and models, many teams depend on one another\textquotesingle s outputs, and you want lineage, freshness and partition backfills to be built in.
-\item
-  Choose \textbf{task-based} when the work is procedural (file transfers, triggering SaaS jobs, operational automation) or when you have a large Airflow estate. In that case, adopt Airflow assets incrementally to replace cross-DAG sensors.
-\item
-  A mixed pattern is common: Airflow orchestrates ingestion and operational work, while dbt or Dagster manages the asset graph for transformations.
+\item Choose \textbf{asset-based} when most of the work produces tables and models, many teams depend on one another's outputs, and you want lineage, freshness and partition backfills to be built in.
+\item Choose \textbf{task-based} when the work is procedural (file transfers, triggering SaaS jobs, operational automation) or when you have a large Airflow estate. In that case, adopt Airflow assets incrementally to replace cross-DAG sensors.
+\item A mixed pattern is common: Airflow orchestrates ingestion and operational work, while dbt or Dagster manages the asset graph for transformations.
 \end{itemize}
 
 \textbf{The senior point:} asset-based orchestration pushes teams to think in terms of data contracts and SLAs per data product, and that habit matters more than the tool. The cost is that it fits poorly with work that has no meaningful output asset, and moving a large task-based codebase over is a real investment.
@@ -1428,24 +1156,21 @@ An \textbf{incremental model} builds the full table on its first run (or with \t
 
 \textbf{Incremental models}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{\{\{ config(}\KeywordTok{materialized}\OperatorTok{=}\StringTok{\textquotesingle{}incremental\textquotesingle{}}\NormalTok{, unique\_key}\OperatorTok{=}\StringTok{\textquotesingle{}order\_id\textquotesingle{}}\NormalTok{,}
-\NormalTok{          incremental\_strategy}\OperatorTok{=}\StringTok{\textquotesingle{}merge\textquotesingle{}}\NormalTok{, on\_schema\_change}\OperatorTok{=}\StringTok{\textquotesingle{}append\_new\_columns\textquotesingle{}}\NormalTok{) \}\}}
-\KeywordTok{select} \OperatorTok{*} \KeywordTok{from}\NormalTok{ \{\{ }\FunctionTok{ref}\NormalTok{(}\StringTok{\textquotesingle{}stg\_orders\textquotesingle{}}\NormalTok{) \}\}}
-\NormalTok{\{\% }\ControlFlowTok{if}\NormalTok{ is\_incremental() \%\}}
-  \KeywordTok{where}\NormalTok{ updated\_at }\OperatorTok{\textgreater{}}\NormalTok{ (}\KeywordTok{select} \FunctionTok{max}\NormalTok{(updated\_at) }\KeywordTok{from}\NormalTok{ \{\{ this \}\}) }\OperatorTok{{-}} \DataTypeTok{interval} \StringTok{\textquotesingle{}3 days\textquotesingle{}}
-\NormalTok{\{\% endif \%\}}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{sql}
+{{ config(materialized='incremental', unique_key='order_id',
+          incremental_strategy='merge', on_schema_change='append_new_columns') }}
+select * from {{ ref('stg_orders') }}
+{% if is_incremental() %}
+  where updated_at > (select max(updated_at) from {{ this }}) - interval '3 days'
+{% endif %}
+\end{minted}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.2074}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.3797}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.4129}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.224}Y{0.372}Y{0.404}@{}}
+\toprule
 Strategy & Behaviour & Good for \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 \texttt{append} & Insert only & Immutable logs where duplicates are handled downstream \\
 \texttt{merge} & Upsert on \texttt{unique\_key} & Mutable entities \\
@@ -1453,133 +1178,101 @@ Strategy & Behaviour & Good for \\
 \texttt{insert\_overwrite} & Replace whole partitions & Large date-partitioned facts (BigQuery, Spark, Databricks) \\
 \texttt{microbatch} & dbt splits the run into time batches by \texttt{event\_time}, with \texttt{batch\_size}, \texttt{begin} and \texttt{lookback} & Very large time series. Batches can be retried and backfilled individually, and can run in parallel. \\
 \end{longtable}
-}
+
 
 \textbf{Incremental pitfalls}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Late data is missed} if the filter is a strict \texttt{\textgreater{}\ max(\allowbreak{}updated\_\allowbreak{}at)}. Add a lookback window and make sure the strategy is idempotent for the overlap.
-\item
-  \textbf{Duplicates.} \texttt{append} with an overlap duplicates rows, and \texttt{merge} fails or misbehaves when the source batch has two rows for one key. Deduplicate inside the model.
-\item
-  \textbf{Logic drift.} If you change the SQL, history is not recomputed. Old rows keep the old logic until a full refresh, which can be very expensive on big tables, so plan for it (or use microbatch backfills of selected ranges).
-\item
-  \textbf{Schema changes.} The default \texttt{on\_\allowbreak{}schema\_\allowbreak{}change=\allowbreak{}\textquotesingle{}ignore\textquotesingle{}} silently drops new columns. Choose \texttt{append\_new\_columns}, \texttt{sync\_all\_columns} or \texttt{fail} deliberately.
-\item
-  \textbf{Merge cost.} A merge without a partition predicate scans the whole target. Use \texttt{incremental\_\allowbreak{}predicates} or \texttt{insert\_overwrite} for large tables.
-\item
-  \textbf{Deletes} do not propagate unless the source exposes them (soft-delete flags or CDC).
+\item \textbf{Late data is missed} if the filter is a strict \texttt{\textgreater{} max(\allowbreak{}updated\_\allowbreak{}at)}. Add a lookback window and make sure the strategy is idempotent for the overlap.
+\item \textbf{Duplicates.} \texttt{append} with an overlap duplicates rows, and \texttt{merge} fails or misbehaves when the source batch has two rows for one key. Deduplicate inside the model.
+\item \textbf{Logic drift.} If you change the SQL, history is not recomputed. Old rows keep the old logic until a full refresh, which can be very expensive on big tables, so plan for it (or use microbatch backfills of selected ranges).
+\item \textbf{Schema changes.} The default \texttt{on\_\allowbreak{}schema\_\allowbreak{}change=\allowbreak{}\textquotesingle{}ignore\textquotesingle{}} silently drops new columns. Choose \texttt{append\_new\_columns}, \texttt{sync\_all\_columns} or \texttt{fail} deliberately.
+\item \textbf{Merge cost.} A merge without a partition predicate scans the whole target. Use \texttt{incremental\_\allowbreak{}predicates} or \texttt{insert\_overwrite} for large tables.
+\item \textbf{Deletes} do not propagate unless the source exposes them (soft-delete flags or CDC).
 \end{itemize}
 
 \textbf{Snapshots}
 
-In dbt 1.9 and later, snapshots are defined in YAML (\texttt{relation}, \texttt{unique\_key}, \texttt{strategy}), and \texttt{dbt\ snapshot} runs them.
+In dbt 1.9 and later, snapshots are defined in YAML (\texttt{relation}, \texttt{unique\_key}, \texttt{strategy}), and \texttt{dbt snapshot} runs them.
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{\texttt{timestamp} strategy} (preferred): a row has changed if its \texttt{updated\_at} is newer.
-\item
-  \textbf{\texttt{check} strategy:} compares the listed \texttt{check\_cols}. Use it when there is no reliable timestamp.
-\item
-  \textbf{\texttt{hard\_deletes}:} \texttt{ignore} (default), \texttt{invalidate} (close the row), or \texttt{new\_record} (add a row with \texttt{dbt\_\allowbreak{}is\_\allowbreak{}deleted\ =\allowbreak{}\ true}).
-\item
-  \textbf{\texttt{dbt\_\allowbreak{}valid\_\allowbreak{}to\_\allowbreak{}current}:} set an end date such as \texttt{9999-12-31} for current rows instead of NULL, which simplifies range joins.
+\item \textbf{\texttt{timestamp} strategy} (preferred): a row has changed if its \texttt{updated\_at} is newer.
+\item \textbf{\texttt{check} strategy:} compares the listed \texttt{check\_cols}. Use it when there is no reliable timestamp.
+\item \textbf{\texttt{hard\_deletes}:} \texttt{ignore} (default), \texttt{invalidate} (close the row), or \texttt{new\_record} (add a row with \texttt{dbt\_\allowbreak{}is\_\allowbreak{}deleted =\allowbreak{} true}).
+\item \textbf{\texttt{dbt\_\allowbreak{}valid\_\allowbreak{}to\_\allowbreak{}current}:} set an end date such as \texttt{9999-12-31} for current rows instead of NULL, which simplifies range joins.
 \end{itemize}
 
 \textbf{Snapshot pitfalls}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{History is only as fine as your schedule.} Snapshotting daily misses a row that changed three times in a day. For full fidelity, use CDC instead.
-\item
-  \textbf{Snapshots cannot be rebuilt.} \texttt{-\/-full-refresh} does not apply to them, and if you lose the table, the history is gone. Keep snapshots in a protected schema with restricted grants and backups.
-\item
-  \textbf{A non-unique \texttt{unique\_key}} corrupts history with overlapping validity ranges. Test the source\textquotesingle s uniqueness.
-\item
-  \textbf{The \texttt{check} strategy with \texttt{all} columns} creates spurious versions when unimportant columns churn, and becomes fragile as columns are added.
-\item
-  \textbf{Do not transform heavily inside a snapshot.} Snapshot the raw-ish source and model on top of it, because a logic bug would be baked permanently into history.
-\item
-  \textbf{Removed or retyped source columns} are not dropped or altered in the snapshot table.
+\item \textbf{History is only as fine as your schedule.} Snapshotting daily misses a row that changed three times in a day. For full fidelity, use CDC instead.
+\item \textbf{Snapshots cannot be rebuilt.} \texttt{-\/-full-refresh} does not apply to them, and if you lose the table, the history is gone. Keep snapshots in a protected schema with restricted grants and backups.
+\item \textbf{A non-unique \texttt{unique\_key}} corrupts history with overlapping validity ranges. Test the source's uniqueness.
+\item \textbf{The \texttt{check} strategy with \texttt{all} columns} creates spurious versions when unimportant columns churn, and becomes fragile as columns are added.
+\item \textbf{Do not transform heavily inside a snapshot.} Snapshot the raw-ish source and model on top of it, because a logic bug would be baked permanently into history.
+\item \textbf{Removed or retyped source columns} are not dropped or altered in the snapshot table.
 \end{itemize}
 
 \section{How do you test data pipelines and set up CI/CD for them?}\label{q:7.22}
+\index{cicd@CI/CD}
 
 Pipelines need two kinds of tests. \textbf{Code tests} check that the logic is correct for known inputs, and they run in CI before merge. \textbf{Data tests} check that real data meets expectations, and they run in CI and on every production run. Mature teams combine both with isolated environments and a deployment pipeline that builds only what changed.
 
 \textbf{The testing layers}
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.1467}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.3912}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.2662}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 8\tabcolsep) * \real{0.1959}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.162}Y{0.384}Y{0.261}Y{0.193}@{}}
+\toprule
 Layer & What it verifies & Tools & Where it runs \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 Unit tests & Transformation functions on small fixture data, including edge cases (nulls, duplicates, time zones, late records) & pytest with local Spark or DuckDB, dbt unit tests (dbt 1.8+) & Every commit \\
-DAG integrity & DAGs import, have no cycles, and carry owners, tags, retries and timeouts & pytest over DagBag, \texttt{ruff\ -\allowbreak{}\/\allowbreak{}-\allowbreak{}select\ AIR} & Every commit \\
+DAG integrity & DAGs import, have no cycles, and carry owners, tags, retries and timeouts & pytest over DagBag, \texttt{ruff -\allowbreak{}\/\allowbreak{}-\allowbreak{}select AIR} & Every commit \\
 Integration tests & Components work together against real engines, for example ingest to staging to model on a sample & Docker Compose, Testcontainers, a CI warehouse schema & Pull request \\
 Data tests & Uniqueness, not-null, accepted values, referential integrity, freshness, volume and distribution & dbt data tests, Great Expectations, Soda, dbt-expectations & CI and every production run \\
 Contracts & Column names and types match what consumers expect & dbt model contracts, schema registry compatibility rules & CI (breaking changes fail the build) \\
 Regression / diff & Output did not change unexpectedly compared with production & Data-diff tooling, row-count and aggregate comparisons & Pull request \\
 \end{longtable}
-}
+
 
 \textbf{dbt specifics}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Unit tests} mock the inputs to a model and assert the expected output, which makes them ideal for complex \texttt{CASE} logic and incremental logic.
-\item
-  \textbf{Data tests} (\texttt{unique}, \texttt{not\_null}, \texttt{relationships}, \texttt{accepted\_values}, plus custom singular tests) run inside \texttt{dbt\ build}, so a failing test stops dependent models from building.
-\item
-  \textbf{Slim CI:} build only modified models and their downstream dependents, and defer unchanged upstream references to production artifacts.
+\item \textbf{Unit tests} mock the inputs to a model and assert the expected output, which makes them ideal for complex \texttt{CASE} logic and incremental logic.
+\item \textbf{Data tests} (\texttt{unique}, \texttt{not\_null}, \texttt{relationships}, \texttt{accepted\_values}, plus custom singular tests) run inside \texttt{dbt build}, so a failing test stops dependent models from building.
+\item \textbf{Slim CI:} build only modified models and their downstream dependents, and defer unchanged upstream references to production artifacts.
 \end{itemize}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\ExtensionTok{dbt}\NormalTok{ build }\AttributeTok{{-}{-}select}\NormalTok{ state:modified+ }\AttributeTok{{-}{-}defer} \AttributeTok{{-}{-}state}\NormalTok{ ./prod{-}artifacts }\AttributeTok{{-}{-}target}\NormalTok{ ci}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{bash}
+dbt build --select state:modified+ --defer --state ./prod-artifacts --target ci
+\end{minted}
 
-Add \texttt{dbt\ clone} (zero-copy clones of production tables) to create realistic CI inputs cheaply. Write each PR to its own schema (\texttt{ci\_pr\_1234}) and drop it afterwards.
+Add \texttt{dbt clone} (zero-copy clones of production tables) to create realistic CI inputs cheaply. Write each PR to its own schema (\texttt{ci\_pr\_1234}) and drop it afterwards.
 
 \textbf{Environments}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{dev:} each engineer works in a personal schema or branch, with sampled or limited data.
-\item
-  \textbf{CI:} an ephemeral schema per pull request, built automatically.
-\item
-  \textbf{staging / pre-production:} production-like data volume, used to run the full DAG before release. Catalog branching (Iceberg, Nessie, lakeFS) or zero-copy clones make this affordable.
-\item
-  \textbf{prod:} deploys only from the main branch, through the pipeline, never by hand.
+\item \textbf{dev:} each engineer works in a personal schema or branch, with sampled or limited data.
+\item \textbf{CI:} an ephemeral schema per pull request, built automatically.
+\item \textbf{staging / pre-production:} production-like data volume, used to run the full DAG before release. Catalog branching (Iceberg, Nessie, lakeFS) or zero-copy clones make this affordable.
+\item \textbf{prod:} deploys only from the main branch, through the pipeline, never by hand.
 \end{itemize}
 
 \textbf{A CI/CD pipeline in practice}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  On pull request: lint (SQLFluff, ruff), unit tests, DAG integrity tests, then slim CI \texttt{dbt\ build} with tests and contract checks, and a data diff against production posted as a PR comment.
-\item
-  On merge: build versioned artifacts (a Docker image, the dbt manifest), deploy to staging, run smoke tests, then promote to production.
-\item
-  In production: data tests and freshness checks gate the publish (Write-Audit-Publish, 7.16), and anomaly monitoring catches what the fixed tests missed.
+\item On pull request: lint (SQLFluff, ruff), unit tests, DAG integrity tests, then slim CI \texttt{dbt build} with tests and contract checks, and a data diff against production posted as a PR comment.
+\item On merge: build versioned artifacts (a Docker image, the dbt manifest), deploy to staging, run smoke tests, then promote to production.
+\item In production: data tests and freshness checks gate the publish (Write-Audit-Publish, \qref{7.16}), and anomaly monitoring catches what the fixed tests missed.
 \end{enumerate}
 
 \textbf{Pitfalls:} tests that only ever run on clean fixture data, CI that builds the whole project (slow and expensive, so people skip it), production credentials in CI, and treating test failures as noise. Every test should either block or have a named owner who responds to it.
 
 \section{How would you build a log-based CDC pipeline from an OLTP database into a lakehouse, and what is the transactional outbox pattern?}\label{q:7.23}
+\index{change data capture cdc@change data capture (CDC)}
+\index{oltp@OLTP}
 
 The standard design is: \textbf{source database transaction log, then Debezium (on Kafka Connect), then Kafka, then a stream or micro-batch job that applies changes with \texttt{MERGE} into Iceberg or Delta tables.} The hard parts are not moving bytes. They are the initial snapshot, ordering, deletes, schema changes, and applying changes idempotently.
 
@@ -1587,44 +1280,30 @@ The standard design is: \textbf{source database transaction log, then Debezium (
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Source setup.} Enable logical replication: for PostgreSQL, \texttt{wal\_level=logical}, a replication slot and a publication; for MySQL, row-based binlog with full row images. Monitor slot lag, because an inactive Debezium connector makes the PostgreSQL WAL grow until the disk fills.
-\item
-  \textbf{Debezium connector.} Reads the log and emits one event per row change, with \texttt{before}, \texttt{after}, \texttt{op} (\texttt{c}, \texttt{u}, \texttt{d}, \texttt{r} for snapshot reads) and source metadata (LSN or binlog position, transaction ID, timestamp). Topics are typically one per table, keyed by primary key.
-\item
-  \textbf{Kafka.} Serialize with Avro or Protobuf through a schema registry. Partition by primary key so that all changes to a row stay in order. Ordering is guaranteed only within a partition, which is enough for per-row correctness.
-\item
-  \textbf{Apply job.} Spark Structured Streaming, Flink or Kafka Connect sinks (for example the Iceberg sink) deduplicate each micro-batch to the latest event per key, then \texttt{MERGE} into the target.
+\item \textbf{Source setup.} Enable logical replication: for PostgreSQL, \texttt{wal\_level=logical}, a replication slot and a publication; for MySQL, row-based binlog with full row images. Monitor slot lag, because an inactive Debezium connector makes the PostgreSQL WAL grow until the disk fills.
+\item \textbf{Debezium connector.} Reads the log and emits one event per row change, with \texttt{before}, \texttt{after}, \texttt{op} (\texttt{c}, \texttt{u}, \texttt{d}, \texttt{r} for snapshot reads) and source metadata (LSN or binlog position, transaction ID, timestamp). Topics are typically one per table, keyed by primary key.
+\item \textbf{Kafka.} Serialize with Avro or Protobuf through a schema registry. Partition by primary key so that all changes to a row stay in order. Ordering is guaranteed only within a partition, which is enough for per-row correctness.
+\item \textbf{Apply job.} Spark Structured Streaming, Flink or Kafka Connect sinks (for example the Iceberg sink) deduplicate each micro-batch to the latest event per key, then \texttt{MERGE} into the target.
 \end{enumerate}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\KeywordTok{MERGE} \KeywordTok{INTO}\NormalTok{ lake.customers t}
-\KeywordTok{USING}\NormalTok{ (latest event per }\KeywordTok{id} \KeywordTok{in}\NormalTok{ this batch, ordered }\KeywordTok{by} \KeywordTok{source}\NormalTok{ LSN) s}
-\KeywordTok{ON}\NormalTok{ t.}\KeywordTok{id} \OperatorTok{=}\NormalTok{ s.}\KeywordTok{id}
-\ControlFlowTok{WHEN}\NormalTok{ MATCHED }\KeywordTok{AND}\NormalTok{ s.op }\OperatorTok{=} \StringTok{\textquotesingle{}d\textquotesingle{}} \ControlFlowTok{THEN} \KeywordTok{DELETE}
-\ControlFlowTok{WHEN}\NormalTok{ MATCHED }\KeywordTok{AND}\NormalTok{ s.lsn }\OperatorTok{\textgreater{}}\NormalTok{ t.lsn }\ControlFlowTok{THEN} \KeywordTok{UPDATE} \KeywordTok{SET} \OperatorTok{*}
-\ControlFlowTok{WHEN} \KeywordTok{NOT}\NormalTok{ MATCHED }\KeywordTok{AND}\NormalTok{ s.op }\OperatorTok{\textless{}\textgreater{}} \StringTok{\textquotesingle{}d\textquotesingle{}} \ControlFlowTok{THEN} \KeywordTok{INSERT} \OperatorTok{*}\NormalTok{;}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{sql}
+MERGE INTO lake.customers t
+USING (latest event per id in this batch, ordered by source LSN) s
+ON t.id = s.id
+WHEN MATCHED AND s.op = 'd' THEN DELETE
+WHEN MATCHED AND s.lsn > t.lsn THEN UPDATE SET *
+WHEN NOT MATCHED AND s.op <> 'd' THEN INSERT *;
+\end{minted}
 
 \textbf{The hard parts}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Initial snapshot.} Debezium first takes a consistent snapshot of existing rows, then streams changes from the log position recorded at snapshot time. For large tables, use \textbf{incremental snapshots} (triggered through a signalling table or Kafka signal topic). They read in chunks, interleave with live streaming, can be resumed, and can re-snapshot one table without stopping the connector.
-\item
-  \textbf{Ordering and idempotency.} Delivery is at-least-once, so expect duplicates after restarts. Order by a source position (LSN or binlog offset), not by wall-clock timestamp, and make the merge reject older positions. Keeping the position on the target row makes replays safe.
-\item
-  \textbf{Deletes and tombstones.} A delete emits a \texttt{d} event (with the \texttt{before} image) followed by a Kafka \textbf{tombstone} (the key with a null value), which lets log compaction eventually purge the key. Your apply job must turn \texttt{d} into a \texttt{DELETE} or a soft-delete flag and ignore the tombstones. If you flatten events with the \texttt{ExtractNewRecordState} transform, configure how deletes are rewritten so they are not silently lost.
-\item
-  \textbf{Schema changes.} Additive changes (a new nullable column) flow through the schema registry with backward compatibility and can map to Iceberg or Delta schema evolution. Renames, type narrowing and dropped columns need a coordinated plan: registry compatibility rules that reject the change, an alert, and a controlled migration. Do not let the sink auto-evolve into a mess.
-\item
-  \textbf{Lakehouse table health.} Frequent merges create many small files and delete files. Schedule compaction, snapshot expiry and (on Iceberg) rewriting of position deletes. Consider merge-on-read for write-heavy tables. A common pattern keeps an append-only bronze change log (useful for audit and replay) and builds a merged silver table from it.
-\item
-  \textbf{Transactions.} Changes from one source transaction can land in different topics. If consumers need transactional consistency, use Debezium\textquotesingle s transaction metadata topic or accept per-row eventual consistency.
+\item \textbf{Initial snapshot.} Debezium first takes a consistent snapshot of existing rows, then streams changes from the log position recorded at snapshot time. For large tables, use \textbf{incremental snapshots} (triggered through a signalling table or Kafka signal topic). They read in chunks, interleave with live streaming, can be resumed, and can re-snapshot one table without stopping the connector.
+\item \textbf{Ordering and idempotency.} Delivery is at-least-once, so expect duplicates after restarts. Order by a source position (LSN or binlog offset), not by wall-clock timestamp, and make the merge reject older positions. Keeping the position on the target row makes replays safe.
+\item \textbf{Deletes and tombstones.} A delete emits a \texttt{d} event (with the \texttt{before} image) followed by a Kafka \textbf{tombstone} (the key with a null value), which lets log compaction eventually purge the key. Your apply job must turn \texttt{d} into a \texttt{DELETE} or a soft-delete flag and ignore the tombstones. If you flatten events with the \texttt{ExtractNewRecordState} transform, configure how deletes are rewritten so they are not silently lost.
+\item \textbf{Schema changes.} Additive changes (a new nullable column) flow through the schema registry with backward compatibility and can map to Iceberg or Delta schema evolution. Renames, type narrowing and dropped columns need a coordinated plan: registry compatibility rules that reject the change, an alert, and a controlled migration. Do not let the sink auto-evolve into a mess.
+\item \textbf{Lakehouse table health.} Frequent merges create many small files and delete files. Schedule compaction, snapshot expiry and (on Iceberg) rewriting of position deletes. Consider merge-on-read for write-heavy tables. A common pattern keeps an append-only bronze change log (useful for audit and replay) and builds a merged silver table from it.
+\item \textbf{Transactions.} Changes from one source transaction can land in different topics. If consumers need transactional consistency, use Debezium's transaction metadata topic or accept per-row eventual consistency.
 \end{itemize}
 
 \textbf{The transactional outbox pattern}
@@ -1633,4 +1312,4 @@ The problem: a service that writes to its database and then publishes an event t
 
 The outbox fixes this. Within the \textbf{same local transaction} as the business change, the service inserts an event row into an \texttt{outbox} table (\texttt{id}, \texttt{aggregate\_type}, \texttt{aggregate\_id}, \texttt{type}, \texttt{payload}). Debezium tails the outbox table, and its \textbf{Outbox Event Router} transform routes each row to a topic based on \texttt{aggregate\_type}, keyed by \texttt{aggregate\_id}. The outbox rows can be deleted right after insert, because the event is already in the log.
 
-Why it matters for data platforms: CDC on internal tables couples the warehouse to the service\textquotesingle s private schema, so any refactor breaks the pipelines. Outbox events are a \textbf{published contract}: domain events with stable, versioned schemas that the service owns. Use raw table CDC for replication and analytics on legacy systems. Prefer the outbox for events between services and for data products whose producers can commit to a contract. Consumers must still be idempotent, because delivery remains at-least-once.
+Why it matters for data platforms: CDC on internal tables couples the warehouse to the service's private schema, so any refactor breaks the pipelines. Outbox events are a \textbf{published contract}: domain events with stable, versioned schemas that the service owns. Use raw table CDC for replication and analytics on legacy systems. Prefer the outbox for events between services and for data products whose producers can commit to a contract. Consumers must still be idempotent, because delivery remains at-least-once.

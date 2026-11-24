@@ -1,5 +1,5 @@
 % ---------------------------------------------------------------------------
-% Preamble for "Head of Data and AI". Compile with XeLaTeX or LuaLaTeX.
+% Preamble for "Head of Data and AI". Compiled with XeLaTeX from MacTeX.
 % ---------------------------------------------------------------------------
 
 % ---- Page geometry and layout ---------------------------------------------
@@ -14,14 +14,14 @@
 \usepackage{amsmath,amssymb}
 \usepackage{fontspec}
 \usepackage{unicode-math}
-% Fonts are loaded by file name so the build works on any TeX Live / MiKTeX /
-% Overleaf installation without system-wide font registration.
+% Fonts are loaded by file name from the MacTeX distribution, so no system-wide
+% font installation is needed.
 \setmainfont{texgyrepagella}[Extension=.otf, UprightFont=*-regular,
   BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
 \setsansfont{texgyreheros}[Extension=.otf, UprightFont=*-regular,
   BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic, Scale=0.92]
 \setmathfont{texgyrepagella-math.otf}
-% DejaVu Sans Mono ships with TeX Live and covers the box-drawing and arrow
+% DejaVu Sans Mono ships with MacTeX and covers the box-drawing and arrow
 % characters used in the ASCII diagrams inside code blocks.
 \setmonofont{DejaVuSansMono}[
   Extension=.ttf,
@@ -63,6 +63,12 @@
 \declarefallback{"2077} % superscript 7
 \declarefallback{"2079} % superscript 9
 \declarefallback{"0120} % G with dot (GPT-2 byte-level BPE marker)
+
+% ---- Index ------------------------------------------------------------------
+% \index{sortkey@Shown term} after a \section marks where a term is answered.
+\usepackage[noautomatic]{imakeidx} % latexmk runs makeindex (see .latexmkrc)
+\makeindex[intoc, columns=2, columnsep=2em]
+\newcommand{\indexletter}[1]{\par\medskip{\sffamily\bfseries\color{accent}#1}\par\nopagebreak\smallskip}
 
 % ---- Colours, links, references ---------------------------------------------
 \usepackage[dvipsnames,svgnames]{xcolor}
@@ -124,69 +130,62 @@
   \clearpage}
 \makeatother
 
-% ---- Lists, tables, quotes ------------------------------------------------
+% ---- Lists and tables ------------------------------------------------------
 \usepackage{enumitem}
-\setlist{itemsep=2pt,topsep=4pt}
-\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\setlist{itemsep=1pt,topsep=4pt,parsep=0pt}
 
 \usepackage{longtable,booktabs,array,calc}
 \setlength{\LTpre}{6pt}
 \setlength{\LTpost}{8pt}
 \renewcommand{\arraystretch}{1.15}
-\AtBeginEnvironment{longtable}{\small}
 \usepackage{etoolbox}
+\AtBeginEnvironment{longtable}{\small}
+% Y{0.25}: a ragged-right column taking 25% of the line. The \hspace{0pt}
+% lets TeX hyphenate the first word of a cell.
+\newcolumntype{Y}[1]{>{\raggedright\arraybackslash\hspace{0pt}}p{\dimexpr #1\linewidth-2\tabcolsep\relax}}
 
-% Block quotes (used for "Interview:" one-liners and "See also" notes).
+% ---- Book-specific blocks -------------------------------------------------
+\usepackage[most]{tcolorbox}
+
+% The short answer to give in the interview.
+\newtcolorbox{interviewanswer}{enhanced, breakable,
+  colback=accent!5, colframe=accent, boxrule=0pt, leftrule=2.5pt, arc=0pt,
+  left=8pt, right=8pt, top=5pt, bottom=5pt, before skip=8pt, after skip=10pt,
+  fontupper=\itshape,
+  title={In the interview}, coltitle=accent, colbacktitle=accent!5,
+  fonttitle=\sffamily\bfseries\small, attach title to upper={\par\smallskip}}
+
+% \qref{8.11} -> clickable "8.11"; \qtitle{8.11} -> that question's title.
+\newcommand{\qref}[1]{\ref{q:#1}}
+\newcommand{\qtitle}[1]{\nameref{q:#1}}
+
+% \alsoasked{17.72}: pointer to a question that answers the same thing from another angle.
+\newcommand{\alsoasked}[1]{%
+  \par\smallskip\noindent{\small\sffamily\color{accent}\textbf{See also}}\enspace
+  {\small Question~\qref{#1}, \emph{\qtitle{#1}}}\par\smallskip}
+
+% Plain block quotes (examples, prompts, sample outputs).
 \usepackage{framed}
 \renewenvironment{quote}{%
   \def\FrameCommand{{\color{quotebar}\vrule width 2.5pt}\hspace{10pt}}%
   \MakeFramed{\advance\hsize-\width\FrameRestore}\noindent\ignorespaces}%
   {\endMakeFramed}
 
-% Horizontal rules from Markdown "---".
 \usepackage{graphicx}
 
 % ---- Code -----------------------------------------------------------------
-\usepackage{fancyvrb}
+% Code is written as plain text in minted blocks and highlighted at build time:
+%   \begin{minted}{python} ... \end{minted}     (also sql, yaml, bash, json, text)
 \usepackage{fvextra}
-\fvset{breaklines=true,breakanywhere=true,fontsize=\small}
-\newcommand{\VerbBar}{|}
-\newcommand{\VERB}{\Verb[commandchars=\\\{\}]}
-\DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},breaklines=true,breakanywhere=true,fontsize=\small}
+\usepackage{minted}
+\setminted{
+  fontsize=\small,
+  breaklines=true,
+  breakanywhere=true,
+  bgcolor=codebg,
+  style=friendly,
+  tabsize=4}
 \RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines=true,breakanywhere=true,fontsize=\small}
-\newenvironment{Shaded}{\begin{snugshade}}{\end{snugshade}}
-\colorlet{shadecolor}{codebg}
-\newcommand{\AlertTok}[1]{\textcolor[rgb]{1.00,0.00,0.00}{\textbf{#1}}}
-\newcommand{\AnnotationTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
-\newcommand{\AttributeTok}[1]{\textcolor[rgb]{0.49,0.56,0.16}{#1}}
-\newcommand{\BaseNTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
-\newcommand{\BuiltInTok}[1]{\textcolor[rgb]{0.00,0.50,0.00}{#1}}
-\newcommand{\CharTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
-\newcommand{\CommentTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textit{#1}}}
-\newcommand{\CommentVarTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
-\newcommand{\ConstantTok}[1]{\textcolor[rgb]{0.53,0.00,0.00}{#1}}
-\newcommand{\ControlFlowTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{\textbf{#1}}}
-\newcommand{\DataTypeTok}[1]{\textcolor[rgb]{0.56,0.13,0.00}{#1}}
-\newcommand{\DecValTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
-\newcommand{\DocumentationTok}[1]{\textcolor[rgb]{0.73,0.13,0.13}{\textit{#1}}}
-\newcommand{\ErrorTok}[1]{\textcolor[rgb]{1.00,0.00,0.00}{\textbf{#1}}}
-\newcommand{\ExtensionTok}[1]{#1}
-\newcommand{\FloatTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
-\newcommand{\FunctionTok}[1]{\textcolor[rgb]{0.02,0.16,0.49}{#1}}
-\newcommand{\ImportTok}[1]{\textcolor[rgb]{0.00,0.50,0.00}{\textbf{#1}}}
-\newcommand{\InformationTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
-\newcommand{\KeywordTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{\textbf{#1}}}
-\newcommand{\NormalTok}[1]{#1}
-\newcommand{\OperatorTok}[1]{\textcolor[rgb]{0.40,0.40,0.40}{#1}}
-\newcommand{\OtherTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{#1}}
-\newcommand{\PreprocessorTok}[1]{\textcolor[rgb]{0.74,0.48,0.00}{#1}}
-\newcommand{\RegionMarkerTok}[1]{#1}
-\newcommand{\SpecialCharTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
-\newcommand{\SpecialStringTok}[1]{\textcolor[rgb]{0.73,0.40,0.53}{#1}}
-\newcommand{\StringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
-\newcommand{\VariableTok}[1]{\textcolor[rgb]{0.10,0.09,0.49}{#1}}
-\newcommand{\VerbatimStringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
-\newcommand{\WarningTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
 
 % Pagella Math has no U+29F5 (\setminus); use the small set-minus glyph.
 \AtBeginDocument{\let\setminus\smallsetminus}
@@ -195,5 +194,3 @@
 \providecommand{\gt}{>}
 \providecommand{\lt}{<}
 
-% Pandoc emits \pandocbounded for images; harmless if unused.
-\providecommand{\pandocbounded}[1]{#1}

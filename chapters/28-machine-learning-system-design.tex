@@ -1,3 +1,4 @@
+% !TEX root = ../main.tex
 % Chapter 28: Machine Learning System Design
 
 \chapter{Machine Learning System Design}\label{ch:28}
@@ -7,13 +8,12 @@
 
 ML system design interviews are open-ended on purpose. Interviewers score structure, trade-offs and judgement more than any single model choice. A repeatable framework keeps the 45 minutes on track and makes sure nothing important is skipped.
 
-{\def\LTcaptype{none} % do not increment counter
-\begin{longtable}[]{@{}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.2506}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.1208}}>{\raggedright\arraybackslash\hspace{0pt}}p{(\linewidth - 6\tabcolsep) * \real{0.6286}}@{}}
-\toprule\noalign{}
+\begin{longtable}[]{@{}Y{0.251}Y{0.121}Y{0.629}@{}}
+\toprule
 Step & Time & What to cover \\
-\midrule\noalign{}
+\midrule
 \endhead
-\bottomrule\noalign{}
+\bottomrule
 \endlastfoot
 1. Clarify the problem & 5 min & Business goal, users, surfaces, scale (users, items, QPS), latency budget, constraints (privacy, regulation, cost) \\
 2. Frame it as ML & 5 min & Is ML needed at all? The ML task (classification, ranking, regression, retrieval), the objective, and how labels are obtained \\
@@ -23,24 +23,17 @@ Step & Time & What to cover \\
 6. Serving and architecture & 8 min & Batch or real time, feature store, latency budget per stage, caching, scaling, fallbacks \\
 7. Monitoring and iteration & 4 min & Data and prediction drift, retraining cadence, feedback loops, failure modes, fairness and safety \\
 \end{longtable}
-}
+
 
 \textbf{Habits that score well}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{State assumptions with numbers.} "Assume 100M daily users, 10k candidate items per request, 200 ms p99." Numbers drive architecture choices.
-\item
-  \textbf{Start simple.} A heuristic or logistic regression baseline shows judgement and gives something to beat.
-\item
-  \textbf{Separate the offline and online metrics,} and explain how they connect to the business goal (AUC up does not always mean revenue up).
-\item
-  \textbf{Name the trade-offs} explicitly: precision against recall, freshness against cost, model size against latency, personalisation against privacy.
-\item
-  \textbf{Cover the unglamorous parts:} label delay, position bias, cold start, training and serving skew, and what happens when a dependency is down.
-\item
-  \textbf{Drive the conversation,} but check in: "I will go deeper on ranking unless you would prefer serving."
+\item \textbf{State assumptions with numbers.} "Assume 100M daily users, 10k candidate items per request, 200 ms p99." Numbers drive architecture choices.
+\item \textbf{Start simple.} A heuristic or logistic regression baseline shows judgement and gives something to beat.
+\item \textbf{Separate the offline and online metrics,} and explain how they connect to the business goal (AUC up does not always mean revenue up).
+\item \textbf{Name the trade-offs} explicitly: precision against recall, freshness against cost, model size against latency, personalisation against privacy.
+\item \textbf{Cover the unglamorous parts:} label delay, position bias, cold start, training and serving skew, and what happens when a dependency is down.
+\item \textbf{Drive the conversation,} but check in: "I will go deeper on ranking unless you would prefer serving."
 \end{itemize}
 
 \textbf{Common mistakes:} jumping straight to a deep model; no clarifying questions; ignoring how labels are obtained; random train and test splits on time-dependent data; and no plan for monitoring or retraining.
@@ -55,16 +48,14 @@ Step & Time & What to cover \\
 
 \textbf{Model:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{1B videos ──► Candidate generation (several sources, \textasciitilde{}1000s)}
-\NormalTok{               • two{-}tower retrieval (user tower vs. video tower, ANN via ScaNN/FAISS)}
-\NormalTok{               • co{-}watch / item{-}item, subscriptions, trending, fresh uploads}
-\NormalTok{          ──► Light ranker (\textasciitilde{}500, small DNN/GBDT)}
-\NormalTok{          ──► Heavy ranker (\textasciitilde{}50, multi{-}task DNN: P(click), E[watch time], P(like), P(dismiss))}
-\NormalTok{          ──► Re{-}ranking: diversity, freshness, policy filters, dedupe, creator caps}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+1B videos ──► Candidate generation (several sources, ~1000s)
+               • two-tower retrieval (user tower vs. video tower, ANN via ScaNN/FAISS)
+               • co-watch / item-item, subscriptions, trending, fresh uploads
+          ──► Light ranker (~500, small DNN/GBDT)
+          ──► Heavy ranker (~50, multi-task DNN: P(click), E[watch time], P(like), P(dismiss))
+          ──► Re-ranking: diversity, freshness, policy filters, dedupe, creator caps
+\end{minted}
 
 The final score is a weighted combination of the task heads. The weights are tuned through A/B tests.
 
@@ -86,14 +77,12 @@ The final score is a weighted combination of the task heads. The weights are tun
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{query ─► spell{-}correct / normalize / intent ─► }
-\NormalTok{   ├─ lexical retrieval (inverted index, BM25 on title/desc/transcript)}
-\NormalTok{   └─ semantic retrieval (dual encoder: query tower vs. video tower; ANN)}
-\NormalTok{   ─► merge (\textasciitilde{}1000) ─► LTR ranker (GBDT or cross{-}encoder on top{-}100) ─► personalization + policy filters ─► results}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+query ─► spell-correct / normalize / intent ─►
+   ├─ lexical retrieval (inverted index, BM25 on title/desc/transcript)
+   └─ semantic retrieval (dual encoder: query tower vs. video tower; ANN)
+   ─► merge (~1000) ─► LTR ranker (GBDT or cross-encoder on top-100) ─► personalization + policy filters ─► results
+\end{minted}
 
 Video embeddings are built offline when a video is uploaded (the text encoder uses the transcript; vision uses CLIP-style frame embeddings), so text queries can match visual content.
 
@@ -113,15 +102,13 @@ Video embeddings are built offline when a video is uploaded (the text encoder us
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Inventory (friends\textquotesingle{} posts + recommended pool via two{-}tower retrieval)}
-\NormalTok{  ─► filter (seen, blocked, integrity)}
-\NormalTok{  ─► first{-}pass ranker (lightweight)}
-\NormalTok{  ─► main ranker (multi{-}task DNN / DLRM{-}style with embedding tables)}
-\NormalTok{  ─► final pass: diversity (no 3 videos in a row), author caps, ads insertion, freshness}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+Inventory (friends' posts + recommended pool via two-tower retrieval)
+  ─► filter (seen, blocked, integrity)
+  ─► first-pass ranker (lightweight)
+  ─► main ranker (multi-task DNN / DLRM-style with embedding tables)
+  ─► final pass: diversity (no 3 videos in a row), author caps, ads insertion, freshness
+\end{minted}
 
 \textbf{Metrics:} offline per-head AUC, normalised entropy and calibration. Online: meaningful interactions, time spent, DAU/retention, and hide/report rates. Use guardrails on integrity metrics and creator ecosystem health.
 
@@ -141,14 +128,12 @@ Video embeddings are built offline when a video is uploaded (the text encoder us
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{upload ─► hash matching (PhotoDNA/perceptual hashes for known bad content)}
-\NormalTok{       ─► fast multimodal classifier (sync, blocks obvious violations)}
-\NormalTok{       ─► async heavier models + re{-}scoring as reports/engagement arrive}
-\NormalTok{       ─► decision engine (thresholds per class/region) ─► remove | demote | human review queue (prioritized by severity × reach)}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+upload ─► hash matching (PhotoDNA/perceptual hashes for known bad content)
+       ─► fast multimodal classifier (sync, blocks obvious violations)
+       ─► async heavier models + re-scoring as reports/engagement arrive
+       ─► decision engine (thresholds per class/region) ─► remove | demote | human review queue (prioritized by severity × reach)
+\end{minted}
 
 Reviewer decisions flow back as training labels (active learning). For the uncertain middle band, and for new policies with few labels, a heavier policy-conditioned classifier or LLM judge (Llama Guard-style, or a vision-language model for images) can score zero-shot or few-shot from the written policy text.
 
@@ -160,20 +145,18 @@ Reviewer decisions flow back as training labels (active learning). For the uncer
 
 \section{Design a Machine Learning System for Similar Listings on Airbnb.}\label{q:28.6}
 
-\textbf{Clarify:} a "similar listings" carousel on a listing page. The goal is to raise bookings. Millions of listings, and the results must respect the viewer\textquotesingle s dates and destination.
+\textbf{Clarify:} a "similar listings" carousel on a listing page. The goal is to raise bookings. Millions of listings, and the results must respect the viewer's dates and destination.
 
-\textbf{Framing:} item-to-item retrieval and ranking. The core idea (from Airbnb\textquotesingle s KDD 2018 paper) is to learn \textbf{listing embeddings} from user click sessions, treating each session as a "sentence" of listing IDs and training skip-gram (word2vec) on them. Listings clicked in the same session end up close together. The booked listing is added as a \emph{global context} to every session that ended in a booking, which pushes embeddings toward conversion. Negatives are sampled from the same market, so the model learns within-market distinctions rather than only geography.
+\textbf{Framing:} item-to-item retrieval and ranking. The core idea (from Airbnb's KDD 2018 paper) is to learn \textbf{listing embeddings} from user click sessions, treating each session as a "sentence" of listing IDs and training skip-gram (word2vec) on them. Listings clicked in the same session end up close together. The booked listing is added as a \emph{global context} to every session that ended in a booking, which pushes embeddings toward conversion. Negatives are sampled from the same market, so the model learns within-market distinctions rather than only geography.
 
 \textbf{Features for ranking:} embedding similarity, price difference, distance, room type, capacity, rating, availability for the dates, and host quality.
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{offline: sessions ─► skip{-}gram training ─► listing embeddings ─► ANN index per market}
-\NormalTok{online:  anchor listing ─► ANN top{-}k (same market, available for dates) ─► GBDT ranker ─► carousel}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+offline: sessions ─► skip-gram training ─► listing embeddings ─► ANN index per market
+online:  anchor listing ─► ANN top-k (same market, available for dates) ─► GBDT ranker ─► carousel
+\end{minted}
 
 \textbf{Cold start:} a new listing with no sessions gets the average embedding of the 3 nearest listings by location, type and price, or a content-based embedding from photos and text.
 
@@ -191,13 +174,11 @@ Reviewer decisions flow back as training labels (active learning). For the uncer
 
 \textbf{Model:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{candidate gen: same/adjacent category + embedding ANN (text/image) + co{-}view{-}not{-}co{-}buy graph}
-\NormalTok{ranker: GBDT or pairwise DNN on (original, candidate, user) features}
-\NormalTok{hard constraints: dietary/allergen rules, size bounds, price ceiling}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+candidate gen: same/adjacent category + embedding ANN (text/image) + co-view-not-co-buy graph
+ranker: GBDT or pairwise DNN on (original, candidate, user) features
+hard constraints: dietary/allergen rules, size bounds, price ceiling
+\end{minted}
 
 \textbf{Metrics:} offline AUC and acceptance-rate prediction. Online: substitution acceptance rate, refund and return rate, order completion, and customer satisfaction.
 
@@ -212,17 +193,11 @@ Reviewer decisions flow back as training labels (active learning). For the uncer
 \textbf{Features:}
 
 \begin{itemize}
-\tightlist
-\item
-  \emph{Location:} distance from the user, walk score and travel-time buckets, same city.
-\item
-  \emph{Time:} time until the event, day of week, overlap with the user\textquotesingle s usual free times.
-\item
-  \emph{Social:} friends registered, friends who are hosts, invitations.
-\item
-  \emph{User-event similarity:} category match with history, text embedding of the description versus user interest embedding.
-\item
-  \emph{Event quality and price:} host\textquotesingle s past events, price relative to the user\textquotesingle s typical spend.
+\item \emph{Location:} distance from the user, walk score and travel-time buckets, same city.
+\item \emph{Time:} time until the event, day of week, overlap with the user's usual free times.
+\item \emph{Social:} friends registered, friends who are hosts, invitations.
+\item \emph{User-event similarity:} category match with history, text embedding of the description versus user interest embedding.
+\item \emph{Event quality and price:} host's past events, price relative to the user's typical spend.
 \end{itemize}
 
 \textbf{Model:} start with GBDT (strong on tabular features, easy to interpret), then move to a DNN with embeddings. Candidate generation filters by geography, date window and availability.
@@ -243,14 +218,12 @@ Reviewer decisions flow back as training labels (active learning). For the uncer
 
 \textbf{Model evolution:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Logistic regression + hashed crosses (baseline, very fast)}
-\NormalTok{ → GBDT leaves as features + LR (Facebook 2014)}
-\NormalTok{ → Factorization Machines / FFM}
-\NormalTok{ → Deep models: Wide \& Deep, DeepFM, DCN{-}v2, DLRM (embedding tables + interaction layers)}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+Logistic regression + hashed crosses (baseline, very fast)
+ → GBDT leaves as features + LR (Facebook 2014)
+ → Factorization Machines / FFM
+ → Deep models: Wide & Deep, DeepFM, DCN-v2, DLRM (embedding tables + interaction layers)
+\end{minted}
 
 \textbf{Training:} continuous or online learning, because ads and users change hourly. \textbf{Negative downsampling} of non-clicks cuts cost. After downsampling, recalibrate with \(p = \frac{p'}{p' + (1 - p')/w}\), where \(w\) is the sampling rate.
 
@@ -269,15 +242,10 @@ Reviewer decisions flow back as training labels (active learning). For the uncer
 \textbf{Features:}
 
 \begin{itemize}
-\tightlist
-\item
-  \emph{Restaurant:} historical prep time by hour, current order queue, cuisine, order size.
-\item
-  \emph{Courier and supply:} available couriers nearby, current utilisation.
-\item
-  \emph{Route:} distance, routing-engine travel time, traffic, weather.
-\item
-  \emph{Temporal:} hour, day of week, holidays, live demand surge.
+\item \emph{Restaurant:} historical prep time by hour, current order queue, cuisine, order size.
+\item \emph{Courier and supply:} available couriers nearby, current utilisation.
+\item \emph{Route:} distance, routing-engine travel time, traffic, weather.
+\item \emph{Temporal:} hour, day of week, holidays, live demand surge.
   Real-time features come from streaming aggregates.
 \end{itemize}
 
@@ -287,12 +255,10 @@ Reviewer decisions flow back as training labels (active learning). For the uncer
 
 \textbf{Serving:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{order request ─► feature fetch (online store: restaurant load, courier supply) ─► model ─► ETA (+ buffer by uncertainty)}
-\NormalTok{stream events (prep ready, GPS) ─► re{-}estimate ─► push update to app}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+order request ─► feature fetch (online store: restaurant load, courier supply) ─► model ─► ETA (+ buffer by uncertainty)
+stream events (prep ready, GPS) ─► re-estimate ─► push update to app
+\end{minted}
 
 \textbf{Pitfalls:} label noise (couriers mark "picked up" late). Distribution shift during storms and holidays. Feedback loops (shown ETAs change demand). Leakage from features that are only known after the order.
 
@@ -306,12 +272,10 @@ Reviewer decisions flow back as training labels (active learning). For the uncer
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{offline: images ─► encoder ─► embeddings ─► ANN index (FAISS IVF{-}PQ / HNSW), sharded}
-\NormalTok{online:  query image ─► (object detection/crop) ─► encoder ─► ANN top{-}k ─► re{-}rank (engagement, freshness, dedupe, safety) ─► results}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+offline: images ─► encoder ─► embeddings ─► ANN index (FAISS IVF-PQ / HNSW), sharded
+online:  query image ─► (object detection/crop) ─► encoder ─► ANN top-k ─► re-rank (engagement, freshness, dedupe, safety) ─► results
+\end{minted}
 
 Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and PQ brings it to about 64 bytes.
 
@@ -327,16 +291,14 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \textbf{Candidate generation:} the main source is \textbf{friends-of-friends (2-hop)}, which covers most accepted links. Add same school, employer or location, contact-book uploads, and graph-embedding neighbours (node2vec or GNN).
 
-\textbf{Ranking features:} mutual friend count and their closeness, Adamic-Adar and Jaccard scores, shared groups and schools, geographic distance, profile similarity, candidate\textquotesingle s acceptance rate, and recency of the graph changes. A GBDT ranker or GNN (GraphSAGE / PinSage-style) produces the score.
+\textbf{Ranking features:} mutual friend count and their closeness, Adamic-Adar and Jaccard scores, shared groups and schools, geographic distance, profile similarity, candidate's acceptance rate, and recency of the graph changes. A GBDT ranker or GNN (GraphSAGE / PinSage-style) produces the score.
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{nightly batch: graph processing (Spark/GraphX) ─► 2{-}hop candidates + features per user (precomputed top{-}1000)}
-\NormalTok{online: fetch precomputed candidates ─► refresh real{-}time features ─► rank ─► filter (blocked, already requested) ─► display}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+nightly batch: graph processing (Spark/GraphX) ─► 2-hop candidates + features per user (precomputed top-1000)
+online: fetch precomputed candidates ─► refresh real-time features ─► rank ─► filter (blocked, already requested) ─► display
+\end{minted}
 
 2-hop expansion for heavy users is very expensive, so cap the fan-out and sample.
 
@@ -346,7 +308,7 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \section{Design a Machine Learning Product Recommendation System for an e-commerce platform.}\label{q:28.13}
 
-\textbf{See also:} 29.17 designs a real-time AI recommendation system, and Chapter 32 covers recommender techniques.
+\textbf{See also:} 29.17 designs a real-time AI recommendation system, and Chapter~\ref{ch:32} covers recommender techniques.
 
 \textbf{Clarify:} surfaces are the homepage, product page ("similar"/"bought together") and cart. Catalogue of 10M+ SKUs, 100M users. The goals are GMV and conversion, with guardrails on returns.
 
@@ -355,15 +317,10 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 \textbf{Candidate generation:}
 
 \begin{itemize}
-\tightlist
-\item
-  Collaborative: matrix factorisation / ALS, or two-tower on user-item interactions.
-\item
-  Item-item co-view and co-purchase graphs (complements for the cart page).
-\item
-  Session-based sequence models (GRU4Rec, SASRec) for short-term intent.
-\item
-  Content-based retrieval for new items (text and image embeddings).
+\item Collaborative: matrix factorisation / ALS, or two-tower on user-item interactions.
+\item Item-item co-view and co-purchase graphs (complements for the cart page).
+\item Session-based sequence models (GRU4Rec, SASRec) for short-term intent.
+\item Content-based retrieval for new items (text and image embeddings).
 \end{itemize}
 
 \textbf{Ranking:} a DNN or GBDT with user features (history embeddings, price affinity, brand affinity), item features (category, price, rating, stock, margin, delivery time), and context (surface, device, season, promotions).
@@ -389,15 +346,10 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 \textbf{Features (most of the signal):}
 
 \begin{itemize}
-\tightlist
-\item
-  \emph{Velocity aggregates:} transactions per card in the last 1 min, 1 h and 24 h, amount sums, distinct merchants and countries.
-\item
-  \emph{Deviation from the user\textquotesingle s profile:} amount z-score, new device, new geo, impossible travel.
-\item
-  \emph{Merchant and device risk:} merchant fraud rate, device fingerprint, IP reputation.
-\item
-  \emph{Graph features:} shared devices, emails and cards across accounts, which expose fraud rings.
+\item \emph{Velocity aggregates:} transactions per card in the last 1 min, 1 h and 24 h, amount sums, distinct merchants and countries.
+\item \emph{Deviation from the user's profile:} amount z-score, new device, new geo, impossible travel.
+\item \emph{Merchant and device risk:} merchant fraud rate, device fingerprint, IP reputation.
+\item \emph{Graph features:} shared devices, emails and cards across accounts, which expose fraud rings.
   These need a streaming feature pipeline (Kafka → Flink → online store) with point-in-time-correct offline backfill.
 \end{itemize}
 
@@ -405,12 +357,10 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{txn ─► feature service (real{-}time aggregates) ─► rules engine + ML score ─► decision policy (thresholds per segment)}
-\NormalTok{     ─► approve / step{-}up / decline ─► case management (analyst review) ─► labels back to training}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+txn ─► feature service (real-time aggregates) ─► rules engine + ML score ─► decision policy (thresholds per segment)
+     ─► approve / step-up / decline ─► case management (analyst review) ─► labels back to training
+\end{minted}
 
 \textbf{Metrics:} PR-AUC (not accuracy), recall at a fixed false-positive rate, dollar-weighted fraud caught, and the decline rate of good customers.
 
@@ -422,70 +372,46 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Clarify the decision:} the forecast horizon (next hour or next quarter), granularity, number of series (1 or 100k SKUs), whether a point forecast or prediction intervals are needed, and the cost of over- versus under-forecasting.
-\item
-  \textbf{EDA:} trend, seasonality (daily, weekly, yearly), holidays and events, structural breaks such as COVID, missing data, outliers, and stationarity (ADF test). Decompose with STL.
-\item
-  \textbf{Baselines first:} naive (last value), seasonal naive, and moving average. Many fancy models fail to beat seasonal naive.
-\item
-  \textbf{Model families:}
+\item \textbf{Clarify the decision:} the forecast horizon (next hour or next quarter), granularity, number of series (1 or 100k SKUs), whether a point forecast or prediction intervals are needed, and the cost of over- versus under-forecasting.
+\item \textbf{EDA:} trend, seasonality (daily, weekly, yearly), holidays and events, structural breaks such as COVID, missing data, outliers, and stationarity (ADF test). Decompose with STL.
+\item \textbf{Baselines first:} naive (last value), seasonal naive, and moving average. Many fancy models fail to beat seasonal naive.
+\item \textbf{Model families:}
 
   \begin{itemize}
-  \tightlist
-  \item
-    \emph{Statistical:} ETS and ARIMA/SARIMA, which are strong for a few well-behaved series. Prophet when there are many holidays and changepoints.
-  \item
-    \emph{ML on lag features:} GBDT with lags, rolling stats, calendar and promotion features. A single \textbf{global model} across many series often wins (M5 competition).
-  \item
-    \emph{Deep:} DeepAR, N-BEATS/N-HiTS, Temporal Fusion Transformer, and foundation models (TimesFM, Chronos) for zero-shot.
+  \item \emph{Statistical:} ETS and ARIMA/SARIMA, which are strong for a few well-behaved series. Prophet when there are many holidays and changepoints.
+  \item \emph{ML on lag features:} GBDT with lags, rolling stats, calendar and promotion features. A single \textbf{global model} across many series often wins (M5 competition).
+  \item \emph{Deep:} DeepAR, N-BEATS/N-HiTS, Temporal Fusion Transformer, and foundation models (TimesFM, Chronos) for zero-shot.
   \end{itemize}
-\item
-  \textbf{Validation:} \textbf{time-based backtesting} (rolling-origin cross-validation), never random splits. Features must only use information available at forecast time.
-\item
-  \textbf{Metrics:} MAE, RMSE, MAPE (breaks near zero), sMAPE/MASE, WAPE for retail, and pinball loss for quantiles.
-\item
-  \textbf{Production:} retrain on a schedule, monitor forecast error and bias by segment, reconcile hierarchical forecasts (store → region → total), and let planners override with tracked adjustments.
+\item \textbf{Validation:} \textbf{time-based backtesting} (rolling-origin cross-validation), never random splits. Features must only use information available at forecast time.
+\item \textbf{Metrics:} MAE, RMSE, MAPE (breaks near zero), sMAPE/MASE, WAPE for retail, and pinball loss for quantiles.
+\item \textbf{Production:} retrain on a schedule, monitor forecast error and bias by segment, reconcile hierarchical forecasts (store → region → total), and let planners override with tracked adjustments.
 \end{enumerate}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ statsforecast }\ImportTok{import}\NormalTok{ StatsForecast}
-\ImportTok{from}\NormalTok{ statsforecast.models }\ImportTok{import}\NormalTok{ AutoETS, SeasonalNaive}
-\NormalTok{sf }\OperatorTok{=}\NormalTok{ StatsForecast(models}\OperatorTok{=}\NormalTok{[AutoETS(season\_length}\OperatorTok{=}\DecValTok{7}\NormalTok{), SeasonalNaive(}\DecValTok{7}\NormalTok{)], freq}\OperatorTok{=}\StringTok{"D"}\NormalTok{)}
-\NormalTok{cv }\OperatorTok{=}\NormalTok{ sf.cross\_validation(df}\OperatorTok{=}\NormalTok{df, h}\OperatorTok{=}\DecValTok{14}\NormalTok{, n\_windows}\OperatorTok{=}\DecValTok{4}\NormalTok{)   }\CommentTok{\# rolling{-}origin backtest}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{python}
+from statsforecast import StatsForecast
+from statsforecast.models import AutoETS, SeasonalNaive
+sf = StatsForecast(models=[AutoETS(season_length=7), SeasonalNaive(7)], freq="D")
+cv = sf.cross_validation(df=df, h=14, n_windows=4)   # rolling-origin backtest
+\end{minted}
 
 \section{Describe how you would implement an image classification system.}\label{q:28.16}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Define the problem:} the classes, single- or multi-label, accuracy versus latency targets, deployment target (cloud GPU or mobile), and data volume.
-\item
-  \textbf{Data:} collect and label (labelling vendors, active learning to prioritise uncertain samples), write clear labelling guidelines, audit inter-annotator agreement, and split by source or time to avoid leakage (near-duplicates across splits inflate metrics).
-\item
-  \textbf{Model: use transfer learning.} Start from a pretrained backbone (ResNet-50, EfficientNet, ConvNeXt, ViT). With little data, freeze the backbone and train the head, then unfreeze and fine-tune with a lower learning rate. With very little data, use zero-shot CLIP or a linear probe on CLIP embeddings.
-\item
-  \textbf{Training tricks:} augmentation (random resized crop, flips, colour jitter, MixUp/CutMix, RandAugment), label smoothing, a cosine LR schedule with warmup, mixed precision, early stopping. For class imbalance, use weighted loss, oversampling or focal loss.
-\item
-  \textbf{Evaluation:} per-class precision, recall and F1, the confusion matrix, top-k accuracy, and calibration (temperature scaling). Do error analysis on misclassified images to find label noise or data gaps.
-\item
-  \textbf{Deployment:} export to ONNX or TorchScript, then optimise (TensorRT, quantisation; MobileNet with TFLite/Core ML for mobile). Batch requests on a GPU server (Triton). Preprocessing must match training exactly.
-\item
-  \textbf{Monitoring:} input drift (brightness, resolution, new camera types), confidence distribution, and periodic human-labelled samples to estimate live accuracy. Feed back hard examples.
+\item \textbf{Define the problem:} the classes, single- or multi-label, accuracy versus latency targets, deployment target (cloud GPU or mobile), and data volume.
+\item \textbf{Data:} collect and label (labelling vendors, active learning to prioritise uncertain samples), write clear labelling guidelines, audit inter-annotator agreement, and split by source or time to avoid leakage (near-duplicates across splits inflate metrics).
+\item \textbf{Model: use transfer learning.} Start from a pretrained backbone (ResNet-50, EfficientNet, ConvNeXt, ViT). With little data, freeze the backbone and train the head, then unfreeze and fine-tune with a lower learning rate. With very little data, use zero-shot CLIP or a linear probe on CLIP embeddings.
+\item \textbf{Training tricks:} augmentation (random resized crop, flips, colour jitter, MixUp/CutMix, RandAugment), label smoothing, a cosine LR schedule with warmup, mixed precision, early stopping. For class imbalance, use weighted loss, oversampling or focal loss.
+\item \textbf{Evaluation:} per-class precision, recall and F1, the confusion matrix, top-k accuracy, and calibration (temperature scaling). Do error analysis on misclassified images to find label noise or data gaps.
+\item \textbf{Deployment:} export to ONNX or TorchScript, then optimise (TensorRT, quantisation; MobileNet with TFLite/Core ML for mobile). Batch requests on a GPU server (Triton). Preprocessing must match training exactly.
+\item \textbf{Monitoring:} input drift (brightness, resolution, new camera types), confidence distribution, and periodic human-labelled samples to estimate live accuracy. Feed back hard examples.
 \end{enumerate}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ timm, torch}
-\NormalTok{model }\OperatorTok{=}\NormalTok{ timm.create\_model(}\StringTok{"convnext\_tiny"}\NormalTok{, pretrained}\OperatorTok{=}\VariableTok{True}\NormalTok{, num\_classes}\OperatorTok{=}\DecValTok{12}\NormalTok{)}
-\NormalTok{opt }\OperatorTok{=}\NormalTok{ torch.optim.AdamW(model.parameters(), lr}\OperatorTok{=}\FloatTok{3e{-}4}\NormalTok{, weight\_decay}\OperatorTok{=}\FloatTok{0.05}\NormalTok{)}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{python}
+import timm, torch
+model = timm.create_model("convnext_tiny", pretrained=True, num_classes=12)
+opt = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=0.05)
+\end{minted}
 
 \section{What approach would you take for a sentiment analysis task?}\label{q:28.17}
 
@@ -495,15 +421,10 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Lexicon / rule-based} (VADER): no training data needed, an instant baseline, but weak on sarcasm and domain slang.
-\item
-  \textbf{Classical ML:} TF-IDF n-grams with logistic regression or linear SVM. Fast, interpretable, and a surprisingly strong baseline.
-\item
-  \textbf{Fine-tuned transformer} (DistilBERT/RoBERTa, or XLM-R for multilingual): the best accuracy/cost balance with a few thousand labels.
-\item
-  \textbf{LLM zero- or few-shot prompting:} quick to start, handles aspect-based sentiment and nuance well. Expensive at scale, so often used to \emph{label data} and then distilled into a small model.
+\item \textbf{Lexicon / rule-based} (VADER): no training data needed, an instant baseline, but weak on sarcasm and domain slang.
+\item \textbf{Classical ML:} TF-IDF n-grams with logistic regression or linear SVM. Fast, interpretable, and a surprisingly strong baseline.
+\item \textbf{Fine-tuned transformer} (DistilBERT/RoBERTa, or XLM-R for multilingual): the best accuracy/cost balance with a few thousand labels.
+\item \textbf{LLM zero- or few-shot prompting:} quick to start, handles aspect-based sentiment and nuance well. Expensive at scale, so often used to \emph{label data} and then distilled into a small model.
 \end{enumerate}
 
 \textbf{Data:} domain-labelled data matters more than model choice. Handle negation, emojis, sarcasm and mixed sentiment. Check the label balance, because neutral is often the majority.
@@ -512,48 +433,36 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \textbf{Production:} batch scoring for analytics dashboards and real-time scoring for ticket routing. Monitor drift, since new products and slang appear. Keep a human-labelled sample each month to track true accuracy.
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ transformers }\ImportTok{import}\NormalTok{ pipeline}
-\NormalTok{clf }\OperatorTok{=}\NormalTok{ pipeline(}\StringTok{"sentiment{-}analysis"}\NormalTok{, model}\OperatorTok{=}\StringTok{"cardiffnlp/twitter{-}roberta{-}base{-}sentiment{-}latest"}\NormalTok{)}
-\NormalTok{clf([}\StringTok{"Delivery was late but support fixed it fast"}\NormalTok{])}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{python}
+from transformers import pipeline
+clf = pipeline("sentiment-analysis", model="cardiffnlp/twitter-roberta-base-sentiment-latest")
+clf(["Delivery was late but support fixed it fast"])
+\end{minted}
 
 \section{How would you design a customer churn prediction model?}\label{q:28.18}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Define churn precisely:} contractual (cancelled subscription) or non-contractual (no purchase in 60 days). Fix a \textbf{prediction window} ("will churn in the next 30 days") and an \textbf{observation window} for features. Be clear about the action: a retention offer or a CSM call, which sets the precision and recall needs.
-\item
-  \textbf{Labels and leakage:} build snapshots. For each customer at date T, features use only data before T, and the label looks at T to T+30. Exclude signals that only appear after a churn decision, such as a "cancellation page visited" feature captured after the decision.
-\item
-  \textbf{Features:} tenure, plan and price, usage trends (week-over-week decline is very predictive), engagement recency/frequency/monetary value, support tickets and sentiment, payment failures, feature adoption, NPS, and contract renewal date.
-\item
-  \textbf{Model:} GBDT (XGBoost/LightGBM) on tabular snapshots is the default. Logistic regression gives an interpretable baseline. Survival models (Cox, or survival forests for time-to-churn) help when \emph{when} matters.
-\item
-  \textbf{Evaluation:} time-based split, PR-AUC, lift and precision in the top decile (the customers you can actually contact), and calibration.
-\item
-  \textbf{Make it actionable:} churn probability alone is not enough. The aim is \textbf{uplift}: who will \emph{stay because of} the intervention. Use uplift modelling or A/B-tested treatment policies. Otherwise discounts go to people who would have stayed anyway, and the "sleeping dogs" whom contact triggers to churn get woken up.
-\item
-  \textbf{Production:} a daily or weekly batch score pushed to the CRM, with SHAP reason codes ("usage down 40\%, 2 failed payments") so account teams know what to do. Monitor drift and measure retention lift against a holdout.
+\item \textbf{Define churn precisely:} contractual (cancelled subscription) or non-contractual (no purchase in 60 days). Fix a \textbf{prediction window} ("will churn in the next 30 days") and an \textbf{observation window} for features. Be clear about the action: a retention offer or a CSM call, which sets the precision and recall needs.
+\item \textbf{Labels and leakage:} build snapshots. For each customer at date T, features use only data before T, and the label looks at T to T+30. Exclude signals that only appear after a churn decision, such as a "cancellation page visited" feature captured after the decision.
+\item \textbf{Features:} tenure, plan and price, usage trends (week-over-week decline is very predictive), engagement recency/frequency/monetary value, support tickets and sentiment, payment failures, feature adoption, NPS, and contract renewal date.
+\item \textbf{Model:} GBDT (XGBoost/LightGBM) on tabular snapshots is the default. Logistic regression gives an interpretable baseline. Survival models (Cox, or survival forests for time-to-churn) help when \emph{when} matters.
+\item \textbf{Evaluation:} time-based split, PR-AUC, lift and precision in the top decile (the customers you can actually contact), and calibration.
+\item \textbf{Make it actionable:} churn probability alone is not enough. The aim is \textbf{uplift}: who will \emph{stay because of} the intervention. Use uplift modelling or A/B-tested treatment policies. Otherwise discounts go to people who would have stayed anyway, and the "sleeping dogs" whom contact triggers to churn get woken up.
+\item \textbf{Production:} a daily or weekly batch score pushed to the CRM, with SHAP reason codes ("usage down 40\%, 2 failed payments") so account teams know what to do. Monitor drift and measure retention lift against a holdout.
 \end{enumerate}
 
 \section{What would be your approach to ranking search results?}\label{q:28.19}
 
 \textbf{Multi-stage pipeline:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{query understanding (spell, synonyms, intent, entities)}
-\NormalTok{ ─► retrieval: lexical (BM25) + semantic (dense bi{-}encoder ANN) ─► \textasciitilde{}1000 candidates}
-\NormalTok{ ─► L1 ranker: GBDT LambdaMART on cheap features ─► \textasciitilde{}100}
-\NormalTok{ ─► L2 ranker: cross{-}encoder / deep model ─► top 10–20}
-\NormalTok{ ─► business re{-}ranking: diversity, freshness, personalization, sponsored, policy}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+query understanding (spell, synonyms, intent, entities)
+ ─► retrieval: lexical (BM25) + semantic (dense bi-encoder ANN) ─► ~1000 candidates
+ ─► L1 ranker: GBDT LambdaMART on cheap features ─► ~100
+ ─► L2 ranker: cross-encoder / deep model ─► top 10–20
+ ─► business re-ranking: diversity, freshness, personalization, sponsored, policy
+\end{minted}
 
 \textbf{Labels:} human relevance judgements (graded) give clean but expensive labels. Click logs give scale but are biased by position and presentation. Debias them with click models (cascade, DBN) or inverse propensity scoring estimated from randomisation experiments. Treat long clicks and conversions as stronger signals.
 
@@ -569,31 +478,24 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \textbf{Clarify:} the goal (intrusion/DDoS detection, data exfiltration, misconfigurations), the data (NetFlow/IPFIX, packet headers, firewall and DNS logs), the volume (millions of flows a second), and response time (seconds for DDoS). Labels are scarce, so this is \textbf{mostly unsupervised or semi-supervised}.
 
-\textbf{Features:} aggregates per host, subnet and port in time windows: bytes and packets per second, connection count, distinct destination IPs and ports (scans), SYN/ACK ratios, flow duration, protocol mix, DNS query entropy (DGA/tunnelling), geo and ASN of peers, and deviation from each host\textquotesingle s baseline by time of day.
+\textbf{Features:} aggregates per host, subnet and port in time windows: bytes and packets per second, connection count, distinct destination IPs and ports (scans), SYN/ACK ratios, flow duration, protocol mix, DNS query entropy (DGA/tunnelling), geo and ASN of peers, and deviation from each host's baseline by time of day.
 
 \textbf{Models (layered):}
 
 \begin{itemize}
-\tightlist
-\item
-  \emph{Statistical baselines:} per-entity seasonal baselines with z-score or EWMA thresholds. Cheap and explainable.
-\item
-  \emph{Unsupervised ML:} Isolation Forest, autoencoders (high reconstruction error means anomalous), or LSTM forecasters on per-host series.
-\item
-  \emph{Supervised:} GBDT trained on known attacks (CIC-IDS datasets plus labelled incidents) for known patterns.
-\item
-  \emph{Graph:} new or unusual edges in the host communication graph (lateral movement).
+\item \emph{Statistical baselines:} per-entity seasonal baselines with z-score or EWMA thresholds. Cheap and explainable.
+\item \emph{Unsupervised ML:} Isolation Forest, autoencoders (high reconstruction error means anomalous), or LSTM forecasters on per-host series.
+\item \emph{Supervised:} GBDT trained on known attacks (CIC-IDS datasets plus labelled incidents) for known patterns.
+\item \emph{Graph:} new or unusual edges in the host communication graph (lateral movement).
 \end{itemize}
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{flow collectors ─► Kafka ─► stream processing (Flink: windowed aggregates) ─► scoring service}
-\NormalTok{   ─► alert correlation/dedup ─► SIEM / SOC dashboard ─► analyst feedback (true/false positive) ─► retraining \& thresholds}
-\NormalTok{raw data ─► data lake for forensics + offline training}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+flow collectors ─► Kafka ─► stream processing (Flink: windowed aggregates) ─► scoring service
+   ─► alert correlation/dedup ─► SIEM / SOC dashboard ─► analyst feedback (true/false positive) ─► retraining & thresholds
+raw data ─► data lake for forensics + offline training
+\end{minted}
 
 \textbf{Metrics:} precision of alerts (alert fatigue kills these systems), detection latency, and recall on red-team or injected attacks.
 
@@ -608,25 +510,17 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 \textbf{3. Features / signals}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Content:} TF-IDF n-grams, embeddings (a fine-tuned DistilBERT or similar), URLs and their reputation, attachments, obfuscation (l33t speak, hidden text, Unicode homoglyphs).
-\item
-  \textbf{Sender and metadata:} sender reputation and domain age, SPF/DKIM/DMARC results, IP reputation, sending volume and velocity, header anomalies.
-\item
-  \textbf{Behavioral / graph:} recipient engagement, how many users received similar content (campaign clustering via MinHash), sender-recipient graph.
+\item \textbf{Content:} TF-IDF n-grams, embeddings (a fine-tuned DistilBERT or similar), URLs and their reputation, attachments, obfuscation (l33t speak, hidden text, Unicode homoglyphs).
+\item \textbf{Sender and metadata:} sender reputation and domain age, SPF/DKIM/DMARC results, IP reputation, sending volume and velocity, header anomalies.
+\item \textbf{Behavioral / graph:} recipient engagement, how many users received similar content (campaign clustering via MinHash), sender-recipient graph.
 \end{itemize}
 
 \textbf{4. Models (layered)}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Rules and blocklists} for known-bad items. Fast, explainable.
-\item
-  \textbf{GBDT} (LightGBM) on reputation and metadata features, plus a \textbf{text model} (logistic regression on TF-IDF as a baseline, a transformer for quality). Combine via stacking.
-\item
-  Optional: an \textbf{LLM} for borderline cases or a phishing-intent explanation, where cost allows.
+\item \textbf{Rules and blocklists} for known-bad items. Fast, explainable.
+\item \textbf{GBDT} (LightGBM) on reputation and metadata features, plus a \textbf{text model} (logistic regression on TF-IDF as a baseline, a transformer for quality). Combine via stacking.
+\item Optional: an \textbf{LLM} for borderline cases or a phishing-intent explanation, where cost allows.
 \end{itemize}
 
 \textbf{5. Serving:} a real-time scoring service with a feature store (precomputed reputations), thresholds for inbox / spam folder / quarantine / block, and per-user personalization (what one user calls spam is a newsletter to another).
@@ -641,26 +535,18 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \textbf{Pipeline:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Ingest (S3/queue) → Parse/OCR → Clean + language detect → Feature/embedding → Classifier → Confidence routing → Store labels + index}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+Ingest (S3/queue) → Parse/OCR → Clean + language detect → Feature/embedding → Classifier → Confidence routing → Store labels + index
+\end{minted}
 
 \textbf{Modelling choices (cheapest that works):}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Baseline:} TF-IDF + logistic regression/linear SVM --- fast, strong, explainable.
-\item
-  \textbf{Fine-tuned encoder} (DeBERTa/BERT/multilingual) for higher accuracy; truncate or chunk long docs and aggregate (max/mean pooling or hierarchical model).
-\item
-  \textbf{Embeddings + lightweight classifier} for many classes and easy retraining.
-\item
-  \textbf{LLMs} zero/few-shot for bootstrapping labels, rare classes or long-tail; distil into a smaller model for volume because LLMs are expensive at millions of docs.
-\item
-  Hierarchical classification for large taxonomies.
+\item \textbf{Baseline:} TF-IDF + logistic regression/linear SVM --- fast, strong, explainable.
+\item \textbf{Fine-tuned encoder} (DeBERTa/BERT/multilingual) for higher accuracy; truncate or chunk long docs and aggregate (max/mean pooling or hierarchical model).
+\item \textbf{Embeddings + lightweight classifier} for many classes and easy retraining.
+\item \textbf{LLMs} zero/few-shot for bootstrapping labels, rare classes or long-tail; distil into a smaller model for volume because LLMs are expensive at millions of docs.
+\item Hierarchical classification for large taxonomies.
 \end{itemize}
 
 \textbf{Labels:} start with weak supervision / LLM labelling, then human review via active learning (label the most uncertain samples).
@@ -668,45 +554,34 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 \textbf{Scale and ops:}
 
 \begin{itemize}
-\tightlist
-\item
-  Batch inference on Spark/Ray with GPU workers; streaming path for new docs; ONNX/quantisation for throughput.
-\item
-  \textbf{Confidence thresholds:} auto-accept high confidence, route low confidence to humans; their corrections feed retraining.
-\item
-  Calibrate probabilities; per-class precision/recall and confusion matrix, macro-F1 for imbalanced classes.
-\item
-  Monitor class distribution and drift; version models and data; keep audit trail of predictions.
+\item Batch inference on Spark/Ray with GPU workers; streaming path for new docs; ONNX/quantisation for throughput.
+\item \textbf{Confidence thresholds:} auto-accept high confidence, route low confidence to humans; their corrections feed retraining.
+\item Calibrate probabilities; per-class precision/recall and confusion matrix, macro-F1 for imbalanced classes.
+\item Monitor class distribution and drift; version models and data; keep audit trail of predictions.
 \end{itemize}
 
 \section{Design a real-time anomaly detection pipeline.}\label{q:28.23}
+\index{anomaly detection@anomaly detection}
 
 \textbf{Use case:} detect anomalies in metrics, logs, transactions or IoT sensor streams within seconds, with low false-alert rates.
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Sources → Kafka/Kinesis → Stream processor (Flink/Spark Streaming)}
-\NormalTok{        → Feature windows → Detector(s) → Alert scoring/dedup → Alerting (PagerDuty/Slack) + dashboards}
-\NormalTok{        → Raw + scored events to lake for training/backtesting}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+Sources → Kafka/Kinesis → Stream processor (Flink/Spark Streaming)
+        → Feature windows → Detector(s) → Alert scoring/dedup → Alerting (PagerDuty/Slack) + dashboards
+        → Raw + scored events to lake for training/backtesting
+\end{minted}
 
 \textbf{Feature engineering on the stream:} sliding/tumbling windows (counts, means, percentiles, rates of change), seasonality-aware baselines (hour-of-day, day-of-week), per-entity state (per device/user/service).
 
 \textbf{Detectors (layered, cheap first):}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Statistical:} z-score/robust MAD, EWMA, seasonal decomposition (STL), control charts --- fast and explainable.
-\item
-  \textbf{ML:} Isolation Forest, one-class models, autoencoders (reconstruction error), forecasting models (Prophet, LSTM) flagging large residuals.
-\item
-  \textbf{Rules} for known critical conditions.
-\item
-  Models trained offline, scored online; state in a fast store (Redis/RocksDB).
+\item \textbf{Statistical:} z-score/robust MAD, EWMA, seasonal decomposition (STL), control charts --- fast and explainable.
+\item \textbf{ML:} Isolation Forest, one-class models, autoencoders (reconstruction error), forecasting models (Prophet, LSTM) flagging large residuals.
+\item \textbf{Rules} for known critical conditions.
+\item Models trained offline, scored online; state in a fast store (Redis/RocksDB).
 \end{itemize}
 
 \textbf{Reducing noise:} require persistence (N anomalous windows), combine signals, group related alerts, severity scoring, suppression during deploys/maintenance, and feedback buttons so operators label alerts.
@@ -715,39 +590,27 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \section{Design a personalized search engine.}\label{q:28.24}
 
-\textbf{Goal:} return results ranked by relevance to the query \textbf{and} the individual user\textquotesingle s preferences, within \textasciitilde100--200 ms.
+\textbf{Goal:} return results ranked by relevance to the query \textbf{and} the individual user's preferences, within \textasciitilde100--200 ms.
 
 \textbf{Pipeline:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Query → Query understanding → Retrieval (lexical + semantic) → Personalised ranking → Re{-}ranking → Results}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+Query → Query understanding → Retrieval (lexical + semantic) → Personalised ranking → Re-ranking → Results
+\end{minted}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Query understanding:} spell correction, tokenisation, synonym expansion, intent and entity detection, category prediction, query embedding.
-\item
-  \textbf{Candidate retrieval (recall):} BM25 in Elasticsearch/OpenSearch plus dense retrieval via ANN; filters (availability, locale, permissions); a few hundred to a thousand candidates.
-\item
-  \textbf{Personalised ranking:} learning-to-rank (LambdaMART/GBDT or a neural ranker) with features:
+\item \textbf{Query understanding:} spell correction, tokenisation, synonym expansion, intent and entity detection, category prediction, query embedding.
+\item \textbf{Candidate retrieval (recall):} BM25 in Elasticsearch/OpenSearch plus dense retrieval via ANN; filters (availability, locale, permissions); a few hundred to a thousand candidates.
+\item \textbf{Personalised ranking:} learning-to-rank (LambdaMART/GBDT or a neural ranker) with features:
 
   \begin{itemize}
-  \tightlist
-  \item
-    Query--document: BM25 score, embedding similarity, field matches.
-  \item
-    Document: popularity, quality, freshness, price.
-  \item
-    \textbf{User:} embedding from history (clicks, purchases), preferred brands/categories, location, device, session context.
-  \item
-    User--document cross features (affinity of the user to the item\textquotesingle s category).
+  \item Query--document: BM25 score, embedding similarity, field matches.
+  \item Document: popularity, quality, freshness, price.
+  \item \textbf{User:} embedding from history (clicks, purchases), preferred brands/categories, location, device, session context.
+  \item User--document cross features (affinity of the user to the item's category).
   \end{itemize}
-\item
-  \textbf{Re-ranking:} diversity, business rules, de-duplication, fairness.
+\item \textbf{Re-ranking:} diversity, business rules, de-duplication, fairness.
 \end{enumerate}
 
 \textbf{Data:} click/purchase logs as implicit labels with \textbf{position-bias correction} (inverse propensity weighting, randomised interleaving); feature store for online/offline parity; user profiles updated in near real time.
@@ -762,29 +625,21 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Clients → CDN/edge → API gateway / L7 load balancer (auth, rate limit)}
-\NormalTok{        → Stateless inference service pods (Kubernetes, HPA/KEDA autoscaling)}
-\NormalTok{        → Model server (Triton / TorchServe / vLLM for LLMs) on CPU/GPU nodes}
-\NormalTok{        → Feature store (Redis) + cache · Metrics/tracing · Model registry}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+Clients → CDN/edge → API gateway / L7 load balancer (auth, rate limit)
+        → Stateless inference service pods (Kubernetes, HPA/KEDA autoscaling)
+        → Model server (Triton / TorchServe / vLLM for LLMs) on CPU/GPU nodes
+        → Feature store (Redis) + cache · Metrics/tracing · Model registry
+\end{minted}
 
 \textbf{Throughput techniques:}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Dynamic batching} in the model server (batch requests arriving within a few ms) --- the biggest GPU win.
-\item
-  \textbf{Model optimisation:} ONNX Runtime/TensorRT, quantisation (FP16/INT8), distillation, compiled graphs.
-\item
-  \textbf{Caching:} response cache for repeated inputs, precomputed features/embeddings.
-\item
-  \textbf{Async I/O} and gRPC between internal services; connection pooling.
-\item
-  Right-size hardware: CPU for small tabular models, GPUs for deep models.
+\item \textbf{Dynamic batching} in the model server (batch requests arriving within a few ms) --- the biggest GPU win.
+\item \textbf{Model optimisation:} ONNX Runtime/TensorRT, quantisation (FP16/INT8), distillation, compiled graphs.
+\item \textbf{Caching:} response cache for repeated inputs, precomputed features/embeddings.
+\item \textbf{Async I/O} and gRPC between internal services; connection pooling.
+\item Right-size hardware: CPU for small tabular models, GPUs for deep models.
 \end{itemize}
 
 \textbf{Capacity planning:} benchmark one replica (e.g. 500 RPS at target latency) → \textasciitilde20 replicas at peak, plus 30--50\% headroom and N+1 across availability zones. Autoscale on RPS/queue depth/GPU utilisation, not just CPU.
@@ -801,33 +656,25 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{feature definitions (code, versioned in git: entity, source, transformation, TTL, owner)}
-\NormalTok{   ─► registry / catalog (metadata, lineage, owners, docs, usage)}
-\NormalTok{batch sources (warehouse / lakehouse) ─► batch transforms (Spark / SQL / dbt) ─► offline store (Iceberg / Delta, time{-}stamped)}
-\NormalTok{stream sources (Kafka) ─► stream transforms (Flink / Spark Streaming: windowed aggregates) ─┬─► online store (Redis / DynamoDB / Cassandra)}
-\NormalTok{                                                                                         └─► offline store (same values, logged)}
-\NormalTok{materialisation jobs: offline ─► online for batch features}
-\NormalTok{training: entity rows + event timestamps ─► point{-}in{-}time join ─► training dataset}
-\NormalTok{serving: model request ─► online store lookup by entity key (+ on{-}demand features computed at request time)}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+feature definitions (code, versioned in git: entity, source, transformation, TTL, owner)
+   ─► registry / catalog (metadata, lineage, owners, docs, usage)
+batch sources (warehouse / lakehouse) ─► batch transforms (Spark / SQL / dbt) ─► offline store (Iceberg / Delta, time-stamped)
+stream sources (Kafka) ─► stream transforms (Flink / Spark Streaming: windowed aggregates) ─┬─► online store (Redis / DynamoDB / Cassandra)
+                                                                                         └─► offline store (same values, logged)
+materialisation jobs: offline ─► online for batch features
+training: entity rows + event timestamps ─► point-in-time join ─► training dataset
+serving: model request ─► online store lookup by entity key (+ on-demand features computed at request time)
+\end{minted}
 
 \textbf{Key design decisions}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Point-in-time joins:} for each training example at time T, take the latest feature value with a timestamp at or before T (an "as of" join). This prevents leakage and is the main reason to have a feature store.
-\item
-  \textbf{One definition, two paths:} the same transformation code produces offline and online values. Where that is impossible (streaming aggregates), log the online feature values at serving time and train on the logs.
-\item
-  \textbf{Freshness tiers:} batch (daily), near real time (minutes, micro-batch), and real time (streaming or on-demand at request time). Each costs more than the one before; pick per feature.
-\item
-  \textbf{Online store sizing:} keys times features times bytes. For example, 200M users × 300 features × 8 bytes is about 480 GB before overhead, so the store is sharded with replication and TTLs.
-\item
-  \textbf{Backfills:} new features must be computable over history, or they cannot be used for training until enough history accumulates.
+\item \textbf{Point-in-time joins:} for each training example at time T, take the latest feature value with a timestamp at or before T (an "as of" join). This prevents leakage and is the main reason to have a feature store.
+\item \textbf{One definition, two paths:} the same transformation code produces offline and online values. Where that is impossible (streaming aggregates), log the online feature values at serving time and train on the logs.
+\item \textbf{Freshness tiers:} batch (daily), near real time (minutes, micro-batch), and real time (streaming or on-demand at request time). Each costs more than the one before; pick per feature.
+\item \textbf{Online store sizing:} keys times features times bytes. For example, 200M users × 300 features × 8 bytes is about 480 GB before overhead, so the store is sharded with replication and TTLs.
+\item \textbf{Backfills:} new features must be computable over history, or they cannot be used for training until enough history accumulates.
 \end{itemize}
 
 \textbf{Build or buy:} Feast (open source), Tecton, or the platform-native stores in Databricks, SageMaker and Vertex AI. Most companies buy or adopt and invest their own effort in feature definitions, standards and governance.
@@ -842,33 +689,24 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \textbf{Components:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{experiment config service (UI + API: hypothesis, variants, traffic \%, targeting, metrics, owner, duration)}
-\NormalTok{   ─► assignment service / SDK: variant = hash(user\_id, experiment\_salt) mod 10,000 buckets  (deterministic, no lookup)}
-\NormalTok{   ─► exposure logging (only when the user actually encounters the change)}
-\NormalTok{event pipeline (Kafka ─► lakehouse) ─► metric definitions (semantic layer, versioned)}
-\NormalTok{   ─► analysis engine (daily batch + near real{-}time guardrails)}
-\NormalTok{   ─► results UI: effect, confidence interval, p{-}value, guardrails, SRM check, segment breakdowns}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+experiment config service (UI + API: hypothesis, variants, traffic %, targeting, metrics, owner, duration)
+   ─► assignment service / SDK: variant = hash(user_id, experiment_salt) mod 10,000 buckets  (deterministic, no lookup)
+   ─► exposure logging (only when the user actually encounters the change)
+event pipeline (Kafka ─► lakehouse) ─► metric definitions (semantic layer, versioned)
+   ─► analysis engine (daily batch + near real-time guardrails)
+   ─► results UI: effect, confidence interval, p-value, guardrails, SRM check, segment breakdowns
+\end{minted}
 
 \textbf{Statistical design}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Randomisation unit:} usually the user. Use sessions only when user-level effects do not matter; use clusters (cities, markets) when there is interference between users, such as marketplaces or social networks.
-\item
-  \textbf{Power analysis} before launch: minimum detectable effect, baseline variance, and required sample size and duration (cover full weekly cycles).
-\item
-  \textbf{Variance reduction:} CUPED, which uses pre-experiment behaviour as a covariate, often cuts the required sample size by 30\% to 50\%.
-\item
-  \textbf{Ratio metrics} (clicks per session) need the delta method or bootstrap for correct confidence intervals.
-\item
-  \textbf{Multiple testing:} many metrics and segments inflate false positives. Pre-register one primary metric, and use corrections (Benjamini-Hochberg) for the rest.
-\item
-  \textbf{Peeking:} checking results daily and stopping when significant inflates false positives. Use fixed horizons or sequential testing methods (for example, always-valid confidence sequences) if early stopping is needed.
+\item \textbf{Randomisation unit:} usually the user. Use sessions only when user-level effects do not matter; use clusters (cities, markets) when there is interference between users, such as marketplaces or social networks.
+\item \textbf{Power analysis} before launch: minimum detectable effect, baseline variance, and required sample size and duration (cover full weekly cycles).
+\item \textbf{Variance reduction:} CUPED, which uses pre-experiment behaviour as a covariate, often cuts the required sample size by 30\% to 50\%.
+\item \textbf{Ratio metrics} (clicks per session) need the delta method or bootstrap for correct confidence intervals.
+\item \textbf{Multiple testing:} many metrics and segments inflate false positives. Pre-register one primary metric, and use corrections (Benjamini-Hochberg) for the rest.
+\item \textbf{Peeking:} checking results daily and stopping when significant inflates false positives. Use fixed horizons or sequential testing methods (for example, always-valid confidence sequences) if early stopping is needed.
 \end{itemize}
 
 \textbf{Trust checks:} sample ratio mismatch (SRM) detection with a chi-squared test on assignment counts; A/A tests to validate the pipeline; and automatic guardrails (latency, crashes, revenue, unsubscribes) that can stop an experiment.
@@ -885,17 +723,14 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \textbf{See also:} 29.42 designs an AI dynamic pricing engine from the generative AI angle.
 
-\textbf{Clarify:} for example, nightly prices for a hotel or short-term rental marketplace, or prices for a retailer\textquotesingle s catalogue. The objective is usually revenue or margin, subject to constraints: price bounds, fairness and legal limits, competitor parity, and brand perception. Hosts or merchants may accept or override suggestions.
+\textbf{Clarify:} for example, nightly prices for a hotel or short-term rental marketplace, or prices for a retailer's catalogue. The objective is usually revenue or margin, subject to constraints: price bounds, fairness and legal limits, competitor parity, and brand perception. Hosts or merchants may accept or override suggestions.
 
 \textbf{Framing:} two parts.
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\tightlist
-\item
-  \textbf{Demand model:} predict demand as a function of price and context: \(P(\text{booking} \mid \text{price}, x)\) or units sold \(q(p, x)\).
-\item
-  \textbf{Optimisation:} choose the price that maximises expected revenue \(p \cdot q(p, x)\) or margin \((p - c) \cdot q(p, x)\), subject to constraints and inventory (a unit unsold tonight is lost forever, so perishability matters).
+\item \textbf{Demand model:} predict demand as a function of price and context: \(P(\text{booking} \mid \text{price}, x)\) or units sold \(q(p, x)\).
+\item \textbf{Optimisation:} choose the price that maximises expected revenue \(p \cdot q(p, x)\) or margin \((p - c) \cdot q(p, x)\), subject to constraints and inventory (a unit unsold tonight is lost forever, so perishability matters).
 \end{enumerate}
 
 \textbf{Data and features:} historical prices and outcomes, seasonality, day of week, lead time, local events, competitor prices, listing or product quality, inventory remaining, search and view demand signals, and macro factors.
@@ -903,31 +738,25 @@ Product quantisation compresses embeddings: 512-dimensional float32 is 2 KB, and
 \textbf{The causal problem:} historical prices were not random. Prices were raised when demand was high, so a naive model learns that higher prices go with more bookings. Remedies:
 
 \begin{itemize}
-\tightlist
-\item
-  Controlled price experiments (small randomised price perturbations) to estimate elasticity.
-\item
-  Causal methods (double machine learning, instrumental variables) on observational data.
-\item
-  Monotonic constraints in the model so demand cannot rise with price.
+\item Controlled price experiments (small randomised price perturbations) to estimate elasticity.
+\item Causal methods (double machine learning, instrumental variables) on observational data.
+\item Monotonic constraints in the model so demand cannot rise with price.
 \end{itemize}
 
 \textbf{Model:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{features ─► demand model (GBDT with monotonic price constraint, or a parametric elasticity model per segment)}
-\NormalTok{         ─► price optimiser (grid search over candidate prices, or a bandit for exploration)}
-\NormalTok{         ─► business rules (min/max, max daily change, parity, legal) ─► suggested price}
-\NormalTok{         ─► host/merchant accept or override ─► outcomes logged ─► retrain}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+features ─► demand model (GBDT with monotonic price constraint, or a parametric elasticity model per segment)
+         ─► price optimiser (grid search over candidate prices, or a bandit for exploration)
+         ─► business rules (min/max, max daily change, parity, legal) ─► suggested price
+         ─► host/merchant accept or override ─► outcomes logged ─► retrain
+\end{minted}
 
 Contextual bandits (for example, Thompson sampling over price levels) balance exploiting the best known price with exploring to learn elasticity.
 
 \textbf{Metrics:} offline demand-model log loss and calibration across price levels; online revenue per available unit (RevPAR in hotels), occupancy or sell-through, margin, conversion, host adoption of suggestions, and complaints.
 
-\textbf{Pitfalls:} confounding between price and demand; competitors\textquotesingle{} algorithms reacting to yours (price wars); fairness and regulation (no discrimination by protected attributes, care with personalised pricing); price instability that upsets customers; and surge pricing during emergencies, which causes reputational damage.
+\textbf{Pitfalls:} confounding between price and demand; competitors' algorithms reacting to yours (price wars); fairness and regulation (no discrimination by protected attributes, care with personalised pricing); price instability that upsets customers; and surge pricing during emergencies, which causes reputational damage.
 
 \section{Design a demand forecasting and inventory replenishment system for a retailer.}\label{q:28.29}
 
@@ -939,28 +768,21 @@ Contextual bandits (for example, Thompson sampling over price levels) balance ex
 
 \textbf{Model:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{history + features ─► global GBDT (LightGBM) with lag, rolling and calendar features, quantile or Tweedie loss}
-\NormalTok{                   (alternatives: DeepAR / TFT, hierarchical reconciliation)}
-\NormalTok{                 ─► forecasts per store{-}SKU{-}day (P50, P90)}
-\NormalTok{                 ─► reconciliation across hierarchy (store ─► region ─► total; SKU ─► category)}
-\NormalTok{                 ─► replenishment policy: order = target stock − on hand − on order,}
-\NormalTok{                    target = forecast over lead time + safety stock at the chosen service level}
-\NormalTok{                 ─► orders to suppliers / DCs, with planner overrides}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+history + features ─► global GBDT (LightGBM) with lag, rolling and calendar features, quantile or Tweedie loss
+                   (alternatives: DeepAR / TFT, hierarchical reconciliation)
+                 ─► forecasts per store-SKU-day (P50, P90)
+                 ─► reconciliation across hierarchy (store ─► region ─► total; SKU ─► category)
+                 ─► replenishment policy: order = target stock − on hand − on order,
+                    target = forecast over lead time + safety stock at the chosen service level
+                 ─► orders to suppliers / DCs, with planner overrides
+\end{minted}
 
 \begin{itemize}
-\tightlist
-\item
-  A single \textbf{global model} across all series shares patterns and handles sparse series better than millions of local models.
-\item
-  \textbf{Intermittent demand} (many zeros for slow movers) fits Tweedie or Croston-style methods.
-\item
-  \textbf{Cold start} for new products: borrow from similar products by attributes and category.
-\item
-  \textbf{Censored demand:} do not train on stockout days as true demand; impute or exclude them.
+\item A single \textbf{global model} across all series shares patterns and handles sparse series better than millions of local models.
+\item \textbf{Intermittent demand} (many zeros for slow movers) fits Tweedie or Croston-style methods.
+\item \textbf{Cold start} for new products: borrow from similar products by attributes and category.
+\item \textbf{Censored demand:} do not train on stockout days as true demand; impute or exclude them.
 \end{itemize}
 
 \textbf{Evaluation:} rolling-origin backtests. Metrics: WAPE and bias at the decision level (store-SKU over the lead time), pinball loss for quantiles, and business simulation of stockout rate, inventory days and waste.
@@ -978,13 +800,9 @@ Contextual bandits (for example, Thompson sampling over price levels) balance ex
 \textbf{Modelling options:}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Probabilistic models} for non-contractual settings: BG/NBD (or Pareto/NBD) predicts the number of future purchases from recency, frequency and customer age; Gamma-Gamma predicts spend per purchase. They are interpretable and work with little data.
-\item
-  \textbf{ML models:} GBDT on rich features (behaviour, product mix, channel, engagement, support history). Handle the many zeros with a two-part model (\(P(\text{purchase}) \times E[\text{value} \mid \text{purchase}]\)) or with a zero-inflated lognormal loss.
-\item
-  \textbf{Early LTV:} predict from the first 7 to 30 days of behaviour to support acquisition decisions quickly.
+\item \textbf{Probabilistic models} for non-contractual settings: BG/NBD (or Pareto/NBD) predicts the number of future purchases from recency, frequency and customer age; Gamma-Gamma predicts spend per purchase. They are interpretable and work with little data.
+\item \textbf{ML models:} GBDT on rich features (behaviour, product mix, channel, engagement, support history). Handle the many zeros with a two-part model (\(P(\text{purchase}) \times E[\text{value} \mid \text{purchase}]\)) or with a zero-inflated lognormal loss.
+\item \textbf{Early LTV:} predict from the first 7 to 30 days of behaviour to support acquisition decisions quickly.
 \end{itemize}
 
 \textbf{Data:} a snapshot design. At cutoff date T, features use only data before T; the label is value from T to T plus the horizon. Train on several historical cutoffs. Use margin, not revenue, when returns and discounts are large.
@@ -1006,13 +824,9 @@ Contextual bandits (for example, Thompson sampling over price levels) balance ex
 \textbf{Model:}
 
 \begin{itemize}
-\tightlist
-\item
-  The traditional choice is a logistic regression scorecard with binned, weight-of-evidence features: very interpretable and easy for regulators.
-\item
-  GBDT with \textbf{monotonic constraints} (for example, risk cannot decrease as delinquencies increase) usually improves accuracy. SHAP-based reason codes provide adverse action explanations.
-\item
-  \textbf{Calibration} is essential, because PD feeds pricing and capital calculations.
+\item The traditional choice is a logistic regression scorecard with binned, weight-of-evidence features: very interpretable and easy for regulators.
+\item GBDT with \textbf{monotonic constraints} (for example, risk cannot decrease as delinquencies increase) usually improves accuracy. SHAP-based reason codes provide adverse action explanations.
+\item \textbf{Calibration} is essential, because PD feeds pricing and capital calculations.
 \end{itemize}
 
 \textbf{Reject inference:} the training data only has outcomes for approved applicants, so the model learns from a biased sample. Remedies: a small, controlled approval of below-threshold applicants (where allowed), augmentation or parcelling methods, and bureau outcomes from loans taken elsewhere.
@@ -1039,14 +853,12 @@ Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{w
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{event triggers (likes, new content, reminders) ─► candidate notifications queue}
-\NormalTok{  ─► dedupe / aggregate ("5 people liked your post") ─► ranking model (multi{-}task: open, downstream engagement, disable)}
-\NormalTok{  ─► policy: per{-}user daily cap, quiet hours, minimum spacing, type quotas, send{-}time optimisation}
-\NormalTok{  ─► delivery (APNs / FCM) ─► open and disable events ─► training data}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+event triggers (likes, new content, reminders) ─► candidate notifications queue
+  ─► dedupe / aggregate ("5 people liked your post") ─► ranking model (multi-task: open, downstream engagement, disable)
+  ─► policy: per-user daily cap, quiet hours, minimum spacing, type quotas, send-time optimisation
+  ─► delivery (APNs / FCM) ─► open and disable events ─► training data
+\end{minted}
 
 \textbf{Evaluation:} offline AUC per head and calibration; online A/B tests measured over weeks, on daily active users, retention, notification-disable rate and uninstalls, not just open rate. Hold out a group with fewer notifications to measure the true incremental effect.
 
@@ -1061,48 +873,40 @@ Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{w
 \textbf{Candidate generation:}
 
 \begin{itemize}
-\tightlist
-\item
-  A \textbf{trie} (or finite-state transducer) of historical queries with their frequencies, giving the top-k completions per prefix. Precompute top-k at each node so lookup is \(O(\text{prefix length})\).
-\item
-  Fresh trending queries from a streaming counter (recent time-decayed counts), merged with the historical trie.
-\item
-  Fuzzy matching for typos (edit distance one or two), and a language model to generate completions for rare prefixes.
+\item A \textbf{trie} (or finite-state transducer) of historical queries with their frequencies, giving the top-k completions per prefix. Precompute top-k at each node so lookup is \(O(\text{prefix length})\).
+\item Fresh trending queries from a streaming counter (recent time-decayed counts), merged with the historical trie.
+\item Fuzzy matching for typos (edit distance one or two), and a language model to generate completions for rare prefixes.
 \end{itemize}
 
 \textbf{Ranking features:} global popularity, recency and trend, prefix match quality, user history (past queries, clicked categories), location and language, and the expected success of the completed query (does it lead to clicks, or to zero results?).
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{query logs ─► batch aggregation (daily) ─► trie build ─► distributed in{-}memory servers (sharded by prefix, replicated)}
-\NormalTok{trending stream (Kafka ─► Flink counts) ─► fresh suggestions overlay}
-\NormalTok{request: prefix ─► candidates (trie + fresh + personal) ─► light ranker ─► safety filter ─► top 5–10}
-\NormalTok{client: debounce keystrokes, cache prefix results locally}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+query logs ─► batch aggregation (daily) ─► trie build ─► distributed in-memory servers (sharded by prefix, replicated)
+trending stream (Kafka ─► Flink counts) ─► fresh suggestions overlay
+request: prefix ─► candidates (trie + fresh + personal) ─► light ranker ─► safety filter ─► top 5–10
+client: debounce keystrokes, cache prefix results locally
+\end{minted}
 
 \textbf{Metrics:} suggestion acceptance rate, keystrokes saved, latency p99, search success rate after a suggestion, and the rate of offensive or harmful suggestions (must be near zero).
 
-\textbf{Pitfalls:} offensive, defamatory or dangerous completions (blocklists, classifiers and human review for popular prefixes); manipulation by coordinated queries; privacy (never suggest rare queries that could expose one user\textquotesingle s data, so apply a minimum-count threshold); and stale suggestions during breaking news.
+\textbf{Pitfalls:} offensive, defamatory or dangerous completions (blocklists, classifiers and human review for popular prefixes); manipulation by coordinated queries; privacy (never suggest rare queries that could expose one user's data, so apply a minimum-count threshold); and stale suggestions during breaking news.
 
 \section{Design an entity resolution system to deduplicate customer records across sources.}\label{q:28.34}
 
-\textbf{Clarify:} customer records arrive from a CRM, e-commerce accounts, a loyalty programme and support tools, with no shared ID. Tens of millions of records. Goal: a single customer view (a "golden record") used by analytics, marketing and ML. Mistaken merges are worse than missed merges, especially when they mix two people\textquotesingle s personal data.
+\textbf{Clarify:} customer records arrive from a CRM, e-commerce accounts, a loyalty programme and support tools, with no shared ID. Tens of millions of records. Goal: a single customer view (a "golden record") used by analytics, marketing and ML. Mistaken merges are worse than missed merges, especially when they mix two people's personal data.
 
 \textbf{Pipeline:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{sources ─► standardise (names, addresses, phones to E.164, emails lower{-}cased, dates)}
-\NormalTok{  ─► blocking (cheap candidate pairs): same email, same phone, same postcode + name prefix, LSH on name embeddings}
-\NormalTok{  ─► pairwise matching model: P(same entity | record A, record B)}
-\NormalTok{  ─► clustering (connected components with thresholds, or correlation clustering) ─► entity IDs}
-\NormalTok{  ─► survivorship rules ─► golden record per entity ─► publish to warehouse / MDM / CRM}
-\NormalTok{  ─► human review queue for uncertain pairs ─► labels back to the model}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+sources ─► standardise (names, addresses, phones to E.164, emails lower-cased, dates)
+  ─► blocking (cheap candidate pairs): same email, same phone, same postcode + name prefix, LSH on name embeddings
+  ─► pairwise matching model: P(same entity | record A, record B)
+  ─► clustering (connected components with thresholds, or correlation clustering) ─► entity IDs
+  ─► survivorship rules ─► golden record per entity ─► publish to warehouse / MDM / CRM
+  ─► human review queue for uncertain pairs ─► labels back to the model
+\end{minted}
 
 \textbf{Blocking} is essential because comparing every pair is impossible (\(n^2\) for \(10^7\) records is \(10^{14}\) pairs). Good blocking keeps recall high while cutting pairs to millions. Measure blocking recall separately.
 
@@ -1121,28 +925,22 @@ Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{w
 \textbf{Framing:} several options, depending on labels.
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Classification:} will this machine fail within the next N days?
-\item
-  \textbf{Remaining useful life (RUL) regression:} how many cycles or hours until failure? Survival models handle machines that have not failed yet (censored data).
-\item
-  \textbf{Anomaly detection:} when failure labels are very rare, learn normal behaviour and flag deviations.
+\item \textbf{Classification:} will this machine fail within the next N days?
+\item \textbf{Remaining useful life (RUL) regression:} how many cycles or hours until failure? Survival models handle machines that have not failed yet (censored data).
+\item \textbf{Anomaly detection:} when failure labels are very rare, learn normal behaviour and flag deviations.
 \end{itemize}
 
 \textbf{Data and features:} sensor time series aggregated over windows (mean, standard deviation, trend, kurtosis), frequency-domain vibration features (FFT bands, which reveal bearing faults), operating conditions (load, speed) to normalise readings, maintenance logs and failure records (often free text and inconsistent), machine age and type.
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{sensors ─► edge gateway (filtering, downsampling, local alerts) ─► IoT hub / Kafka}
-\NormalTok{  ─► stream processing (window features) ─► time{-}series store + lakehouse}
-\NormalTok{  ─► models (per machine type): anomaly score + failure risk / RUL}
-\NormalTok{  ─► alerting with explanation ("vibration band 2 up 40\% over 7 days")}
-\NormalTok{  ─► maintenance system (work orders) ─► technician findings ─► labels}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+sensors ─► edge gateway (filtering, downsampling, local alerts) ─► IoT hub / Kafka
+  ─► stream processing (window features) ─► time-series store + lakehouse
+  ─► models (per machine type): anomaly score + failure risk / RUL
+  ─► alerting with explanation ("vibration band 2 up 40% over 7 days")
+  ─► maintenance system (work orders) ─► technician findings ─► labels
+\end{minted}
 
 \textbf{Evaluation:} time-based splits by machine; precision and recall of alerts at the chosen lead time; lead time distribution (how early did we warn?); and business metrics: unplanned downtime, maintenance cost, and false alarm rate per technician per week.
 
@@ -1154,34 +952,25 @@ Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{w
 
 \textbf{Components:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{data selection ─► (active learning: uncertainty, diversity, error{-}prone slices; model pre{-}labels)}
-\NormalTok{  ─► task design (guidelines with examples and edge cases, label schema)}
-\NormalTok{  ─► workforce routing (in{-}house experts / vendor / crowd, by task difficulty and sensitivity)}
-\NormalTok{  ─► annotation UI (pre{-}filled suggestions, shortcuts, QA flags)}
-\NormalTok{  ─► quality control: gold questions, overlap (2–3 annotators on a sample), agreement metrics, adjudication}
-\NormalTok{  ─► versioned label store (who, when, guideline version) ─► training datasets}
-\NormalTok{  ─► model errors and production disagreements ─► back to data selection}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+data selection ─► (active learning: uncertainty, diversity, error-prone slices; model pre-labels)
+  ─► task design (guidelines with examples and edge cases, label schema)
+  ─► workforce routing (in-house experts / vendor / crowd, by task difficulty and sensitivity)
+  ─► annotation UI (pre-filled suggestions, shortcuts, QA flags)
+  ─► quality control: gold questions, overlap (2–3 annotators on a sample), agreement metrics, adjudication
+  ─► versioned label store (who, when, guideline version) ─► training datasets
+  ─► model errors and production disagreements ─► back to data selection
+\end{minted}
 
 \textbf{Quality techniques:}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Clear guidelines} are the biggest lever. Revise them when annotators disagree, and version them.
-\item
-  \textbf{Inter-annotator agreement} (Cohen\textquotesingle s or Fleiss\textquotesingle{} kappa, Krippendorff\textquotesingle s alpha) per class, to find ambiguous classes.
-\item
-  \textbf{Gold questions} with known answers, mixed in to measure each annotator\textquotesingle s accuracy.
-\item
-  \textbf{Aggregation} of multiple labels by majority vote or annotator-reliability models (Dawid-Skene).
-\item
-  \textbf{Model-assisted labelling:} humans correct pre-labels, which is faster, but watch for anchoring bias (spot-check without pre-labels).
-\item
-  \textbf{LLM labelling} for simpler tasks, validated against a human gold set, with humans for hard and sensitive cases.
+\item \textbf{Clear guidelines} are the biggest lever. Revise them when annotators disagree, and version them.
+\item \textbf{Inter-annotator agreement} (Cohen's or Fleiss' kappa, Krippendorff's alpha) per class, to find ambiguous classes.
+\item \textbf{Gold questions} with known answers, mixed in to measure each annotator's accuracy.
+\item \textbf{Aggregation} of multiple labels by majority vote or annotator-reliability models (Dawid-Skene).
+\item \textbf{Model-assisted labelling:} humans correct pre-labels, which is faster, but watch for anchoring bias (spot-check without pre-labels).
+\item \textbf{LLM labelling} for simpler tasks, validated against a human gold set, with humans for hard and sensitive cases.
 \end{itemize}
 
 \textbf{Metrics:} cost per label, throughput, label accuracy against gold, agreement, model improvement per labelling dollar.
@@ -1199,27 +988,20 @@ Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{w
 \textbf{Algorithms:}
 
 \begin{itemize}
-\tightlist
-\item
-  \textbf{Epsilon-greedy:} simple; explore uniformly a fraction of the time.
-\item
-  \textbf{LinUCB:} a linear reward model per action with an upper confidence bound bonus for uncertainty.
-\item
-  \textbf{Thompson sampling:} sample model parameters from the posterior and act greedily on the sample; strong in practice and easy to reason about.
-\item
-  Neural or GBDT reward models with approximate uncertainty for richer features.
+\item \textbf{Epsilon-greedy:} simple; explore uniformly a fraction of the time.
+\item \textbf{LinUCB:} a linear reward model per action with an upper confidence bound bonus for uncertainty.
+\item \textbf{Thompson sampling:} sample model parameters from the posterior and act greedily on the sample; strong in practice and easy to reason about.
+\item Neural or GBDT reward models with approximate uncertainty for richer features.
 \end{itemize}
 
 \textbf{Architecture:}
 
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{request ─► context features ─► policy service: score candidates, sample/choose action, record propensity P(a | x)}
-\NormalTok{        ─► render ─► reward events (click, conversion within window)}
-\NormalTok{        ─► join (context, action, propensity, reward) ─► update policy (minutes to hours)}
-\NormalTok{offline: logged data ─► off{-}policy evaluation (IPS / doubly robust) of candidate policies before launch}
-\end{Highlighting}
-\end{Shaded}
+\begin{minted}{text}
+request ─► context features ─► policy service: score candidates, sample/choose action, record propensity P(a | x)
+        ─► render ─► reward events (click, conversion within window)
+        ─► join (context, action, propensity, reward) ─► update policy (minutes to hours)
+offline: logged data ─► off-policy evaluation (IPS / doubly robust) of candidate policies before launch
+\end{minted}
 
 \textbf{Logging propensities} is critical: with \(P(a \mid x)\) recorded, new policies can be evaluated offline with inverse propensity scoring or doubly robust estimators before any A/B test.
 
