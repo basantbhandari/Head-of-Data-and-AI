@@ -5,45 +5,74 @@
 \chaptertoc
 
 \section{What is fine-tuning, and when should you fine-tune an LLM?}\label{q:22.1}
+\index{finetuning@fine-tuning}
 
-\subsection*{What is Fine-Tuning?}
+\textbf{Fine-tuning} is the process of taking a \textbf{pretrained model} and training it further on a smaller, task-specific or domain-specific dataset, so that it becomes better at a particular task, domain, behavior or style. Instead of training from scratch, you start from the representations learned during pretraining and update some or all of the parameters. You should fine-tune when you need \textbf{consistent behavior or a specialized capability} that prompting and retrieval cannot provide reliably, and you should not fine-tune to give the model facts that change often.
 
-\begin{itemize}
-\item \textbf{Fine-tuning} is the process of taking a \textbf{pre-trained LLM} and training it further on a smaller, task-specific dataset.
-\item It adjusts the model's weights so it becomes better at a particular \textbf{task, domain, behavior, or style}.
-\item Examples:
+\textbf{How it works.} Fine-tuning continues gradient descent from the pretrained weights. For supervised fine-tuning of an LLM, each example is a prompt \(x\) and a target response \(y\), and the loss is the cross-entropy on the response tokens only:
 
-  \begin{itemize}
-  \item Customer-support conversations
-  \item Medical or legal terminology
-  \item Code generation for a specific framework
-  \item Following a company's response format
-  \item Classification or extraction tasks
-  \end{itemize}
-\end{itemize}
+\[
+\mathcal{L}(\theta) = -\sum_{t=1}^{|y|} \log p_\theta\left(y_t \mid x, y_{<t}\right)
+\]
 
-\subsection*{When should you fine-tune an LLM?}
+The learning rate is much lower than in pretraining, because the goal is to adjust behavior without destroying general knowledge. You can update every weight (\textbf{full fine-tuning}) or train a small number of extra parameters while the base model stays frozen (\textbf{parameter-efficient fine-tuning}, such as LoRA and QLoRA; see \qref{22.2}, \qref{22.3} and \qref{22.4}). Typical uses are instruction following, classification and extraction, structured output, domain language (medical, legal, a specific code framework), and a company's tone or response format.
 
-Fine-tune when you need \textbf{consistent behavior or domain-specific capabilities} that prompting or RAG cannot reliably provide.
+\begin{longtable}[]{@{}Y{0.22}Y{0.26}Y{0.26}Y{0.26}@{}}
+\toprule
+Need & Prompting & RAG & Fine-tuning \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Changing or private facts & Weak & Best fit & Poor: knowledge goes stale in the weights \\
+Consistent format or style & Fragile with long prompts & Does not help & Strong \\
+Narrow repeated task & Fine for a prototype & Rarely the issue & Strong, often with a smaller model \\
+Up-front cost & None & Index and pipeline & Data, training and evaluation \\
+Time to change & Minutes & Re-index & A new training run \\
+\end{longtable}
 
-\begin{itemize}
-\item \textbf{Domain specialization:} The model needs strong knowledge of specialized language, terminology, or patterns.
-\item \textbf{Consistent output format:} You need reliable structured outputs or a specific response style.
-\item \textbf{Task specialization:} The model repeatedly performs one specific task, such as classification, extraction, or code generation.
-\item \textbf{Behavior/style adaptation:} You want the model to consistently follow a particular tone, workflow, or instruction style.
-\item \textbf{Reduce prompting:} Fine-tuning can encode repeated instructions into the model, reducing complex prompts.
-\item \textbf{Improve performance/cost:} A smaller fine-tuned model may perform a specialized task as well as a larger general-purpose model at lower inference cost.
-\end{itemize}
-
-\subsection*{When NOT to fine-tune}
+\textbf{When to fine-tune}
 
 \begin{itemize}
-\item \textbf{Changing or frequently updated knowledge:} Use \textbf{RAG} instead.
-\item \textbf{One-off tasks:} Use prompting.
-\item \textbf{Need factual knowledge from private documents:} Usually use RAG rather than embedding the knowledge into model weights.
-\item \textbf{Insufficient training data:} Fine-tuning generally needs enough high-quality examples.
-\item \textbf{You haven't established a baseline:} First try prompting/RAG and evaluate whether fine-tuning is actually necessary.
+\item \textbf{Domain specialization:} the model needs reliable command of specialized terminology or patterns.
+\item \textbf{Consistent output format:} you need structured output or a fixed response style that prompts do not hold.
+\item \textbf{Task specialization:} the model performs one task over and over, such as classification, extraction or code generation.
+\item \textbf{Shorter prompts:} fine-tuning can encode long repeated instructions into the weights, which saves tokens on every call.
+\item \textbf{Cost and latency:} a small fine-tuned model can match a large general model on a narrow task at a fraction of the inference cost.
 \end{itemize}
+
+\textbf{When not to fine-tune}
+
+\begin{itemize}
+\item The knowledge changes often or lives in private documents. Use RAG instead (see \qref{22.12}).
+\item The task is one-off or still being defined. Use prompting.
+\item You do not have enough high-quality examples. A few hundred clean examples beat thousands of noisy ones (see \qref{22.10}).
+\item You have no baseline. First measure prompting and RAG on an evaluation set, then decide whether fine-tuning is worth it.
+\end{itemize}
+
+\begin{minted}{python}
+from peft import LoraConfig, get_peft_model
+from transformers import AutoModelForCausalLM
+
+base = AutoModelForCausalLM.from_pretrained("meta-llama/Llama-3.1-8B")
+config = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05,
+                    target_modules=["q_proj", "v_proj"], task_type="CAUSAL_LM")
+model = get_peft_model(base, config)   # base weights frozen, adapters trainable
+model.print_trainable_parameters()     # well under 1% of the parameters
+\end{minted}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item Build the evaluation set before the training set, so you can show that the fine-tuned model beats the prompted baseline on the metric that matters (see \qref{22.13}).
+\item Watch for catastrophic forgetting: mix in general data, keep the learning rate low and track general benchmarks alongside the target task (see \qref{22.11}).
+\item Fine-tuning can weaken safety behavior even on benign data, so rerun safety evaluations after every run (see \qref{22.39}).
+\item Treat the fine-tuned model as a versioned artifact with its dataset, base model, hyperparameters and evaluation results recorded, because the base model will be replaced and you will need to retrain.
+\end{itemize}
+
+\begin{interviewanswer}
+Fine-tuning continues training a pretrained model on a smaller task-specific dataset, usually with LoRA rather than updating every weight. I reach for it when I need consistent format, style or a narrow skill that prompting cannot hold, and I use RAG rather than fine-tuning when the problem is fresh or private knowledge.
+\end{interviewanswer}
 
 \section{Explain the difference between full fine-tuning and parameter-efficient fine-tuning (PEFT).}\label{q:22.2}
 
@@ -348,115 +377,108 @@ The down-projection reduces the dimensionality, so the adapter contains far fewe
 
 \section{What is RLHF (Reinforcement Learning from Human Feedback), and how is it used to align LLMs?}\label{q:22.8}
 \index{rlhf@RLHF}
+\index{reward model}
 
-\subsection*{What is RLHF?}
+\textbf{Reinforcement Learning from Human Feedback (RLHF)} is a training technique that aligns a pretrained LLM with human preferences (helpfulness, harmlessness, honesty and style) by using human judgments as the training signal. Pretraining teaches a model to predict plausible next tokens, but plausible is not the same as helpful or safe: a base model can ramble, ignore instructions or produce harmful content. RLHF steers it towards the outputs people actually prefer.
 
-\begin{itemize}
-\item \textbf{RLHF (Reinforcement Learning from Human Feedback)} is a technique for aligning an LLM's behavior with \textbf{human preferences}.
-\item Instead of optimizing only for predicting the next token, the model is trained to produce responses that humans prefer: helpful, safe, relevant, and instruction-following.
-\end{itemize}
-
-\subsection*{How does RLHF work?}
+\textbf{The three-stage pipeline}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Pre-training}
-
-  \begin{itemize}
-  \item Train the LLM on large amounts of text using next-token prediction.
-  \item This gives the model general language and knowledge capabilities.
-  \end{itemize}
-\item \textbf{Supervised Fine-Tuning (SFT)}
-
-  \begin{itemize}
-  \item Train the model on high-quality instruction--response examples.
-  \item This teaches it to follow instructions.
-  \end{itemize}
-\item \textbf{Collect human preferences}
-
-  \begin{itemize}
-  \item Generate multiple responses to the same prompt.
-  \item Human annotators \textbf{rank the responses} from best to worst.
-  \end{itemize}
-\item \textbf{Train a Reward Model}
-
-  \begin{itemize}
-  \item Train a separate model using these human rankings.
-  \item The reward model learns to predict which responses humans would prefer.
-  \end{itemize}
-\item \textbf{Reinforcement Learning}
-
-  \begin{itemize}
-  \item Use an algorithm such as \textbf{PPO (Proximal Policy Optimization)} to optimize the LLM.
-  \item The LLM generates responses, the reward model scores them, and the LLM's parameters are updated to increase the expected reward.
-  \end{itemize}
+\item \textbf{Supervised fine-tuning (SFT).} Fine-tune the pretrained model on high-quality prompt and ideal-response pairs written by people. This gives a reasonable instruction-following starting point (see \qref{22.9}).
+\item \textbf{Reward model training.} Sample several responses per prompt from the SFT model and have annotators compare or rank them. Train a separate reward model \(r_\phi(x, y)\) that outputs a scalar score. With the Bradley-Terry model, the probability that the chosen response \(y_w\) beats the rejected \(y_l\) is \(\sigma(r_\phi(x, y_w) - r_\phi(x, y_l))\), and the loss is
+\[
+\mathcal{L}_{\text{RM}} = -\log \sigma\left(r_\phi(x, y_w) - r_\phi(x, y_l)\right)
+\]
+This distills human judgment into a scoring function that can be applied automatically (see \qref{17.152}).
+\item \textbf{Reinforcement learning.} Treat the LLM as a policy \(\pi_\theta\). It generates responses, the reward model scores them, and an algorithm such as PPO updates the policy to maximize
+\[
+\mathbb{E}_{x, y \sim \pi_\theta}\left[r_\phi(x, y)\right] - \beta \, \mathrm{KL}\left(\pi_\theta(\cdot \mid x) \,\|\, \pi_{\text{ref}}(\cdot \mid x)\right)
+\]
+The KL penalty against the SFT reference model stops the policy from drifting too far and from exploiting quirks in the reward model (see \qref{17.64}).
 \end{enumerate}
 
-\subsection*{Simple Flow}
+In short: pretraining, then SFT, then human preferences, then a reward model, then PPO, then an aligned model.
 
-\textbf{Pre-training → SFT → Human Preferences → Reward Model → PPO → Aligned LLM}
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+Method & Signal & Trade-off \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+RLHF with PPO & Human comparisons through a reward model & Most flexible; complex and unstable to train, four models in memory \\
+DPO & The same preference pairs, used directly & No reward model or RL loop; simpler and more stable (see \qref{17.65}) \\
+RLAIF & Comparisons generated by an AI judge & Cheaper to scale; inherits the judge's biases (see \qref{22.20}) \\
+Constitutional AI & Model critiques its outputs against written principles & Fewer human labels; depends on the quality of the principles \\
+\end{longtable}
 
-\subsection*{Why RLHF is useful}
+\textbf{What RLHF improves:} instruction following, helpfulness, refusal of harmful requests, fewer confidently stated falsehoods (it does not solve hallucination), and conversational qualities such as format and length.
 
-It helps improve:
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{Instruction following}
-\item \textbf{Helpfulness}
-\item \textbf{Response quality}
-\item \textbf{Safety}
-\item \textbf{Human preference alignment}
-\item \textbf{Reducing undesirable behaviors}
+\item \textbf{Reward hacking} is the central risk: the policy learns to score well without improving, for example by writing longer answers because length correlated with preference in the training data. Monitor reward against held-out human ratings and tune the KL coefficient (see \qref{22.29}).
+\item The reward model is only an approximation trained on a limited sample of comparisons, so its blind spots become the policy's blind spots.
+\item Human comparison data is expensive and noisy. Measure inter-annotator agreement and write clear labeling guidelines (see \qref{22.26}).
+\item Aggressive alignment can make a model over-cautious or homogeneous, refusing borderline but legitimate requests, so evaluate capability and over-refusal as well as safety.
+\item RLHF shifts behavior towards preferred patterns but does not guarantee robustness against adversarial prompts or novel situations.
 \end{itemize}
+
+\begin{interviewanswer}
+RLHF aligns a model with human preferences in three stages: supervised fine-tuning on good demonstrations, a reward model trained on human comparisons of responses, and reinforcement learning such as PPO that maximizes that reward with a KL penalty to the SFT model. The main risk is reward hacking, which is why DPO and similar methods that skip the reward model have become popular.
+\end{interviewanswer}
 
 \section{What is instruction tuning, and why is it important for chat models?}\label{q:22.9}
+\index{instruction tuning}
 
-\alsoasked{17.111}
+\textbf{Instruction tuning} is a form of supervised fine-tuning (SFT) in which a pretrained LLM is trained on many \textbf{instruction and response pairs}, so that it learns to follow natural-language instructions. A base model is trained to predict the next token of web text; instruction tuning teaches it \textbf{what to do with a request}. It matters for chat models because it is the step that turns a text completer into an assistant that answers, follows formats and generalizes to tasks it was not explicitly trained on.
 
-\subsection*{What is Instruction Tuning?}
+\textbf{How it works.} You collect a broad set of tasks phrased as instructions (summarize this text, classify this review, write a SQL query, answer this question) with good responses, format them with the chat template the model will see at inference time, and fine-tune with the usual next-token loss computed only on the response tokens:
 
-\begin{itemize}
-\item \textbf{Instruction tuning} is a form of \textbf{supervised fine-tuning (SFT)} where an LLM is trained on many \textbf{instruction--response examples}.
-\item It teaches the model to understand natural-language instructions and produce appropriate responses.
-\item The base model is trained primarily to \textbf{predict the next token}, while instruction tuning teaches it to \textbf{follow user intent}.
-\end{itemize}
+\[
+\mathcal{L}(\theta) = -\sum_{t \in \text{response}} \log p_\theta\left(y_t \mid \text{instruction}, y_{<t}\right)
+\]
 
-\subsection*{How does it work?}
+Because the dataset spans many task types, the model learns the general pattern of following an instruction, which improves zero-shot and few-shot performance on unseen tasks. Instruction tuning is usually followed by \textbf{preference alignment} such as RLHF, DPO or GRPO, which refines quality and safety (see \qref{22.8} and \qref{22.19}).
 
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item Collect instruction--response pairs.
+For example, a base model given \texttt{"Explain photosynthesis"} may continue with an unrelated list of exam questions, while an instruction-tuned model answers with a clear, structured explanation.
 
-  \begin{itemize}
-  \item Example: \texttt{Instruction:\allowbreak{} Summarize this text}
-  \item \texttt{Response:\allowbreak{} A concise summary.\allowbreak{}.\allowbreak{}.}
-  \end{itemize}
-\item Fine-tune the pre-trained LLM on these examples.
-\item The model learns patterns for following different types of instructions.
-\item The resulting model becomes better at conversational and task-oriented interactions.
-\end{enumerate}
+\begin{longtable}[]{@{}Y{0.20}Y{0.27}Y{0.27}Y{0.26}@{}}
+\toprule
+Stage & Data & Objective & Result \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Pretraining & Trillions of tokens of raw text & Next-token prediction & General language and knowledge \\
+Instruction tuning & Thousands to millions of instruction pairs & Next-token loss on responses & Follows instructions and formats \\
+Preference alignment & Ranked or paired responses & Reward or preference loss & Responses people prefer, safer behavior \\
+\end{longtable}
 
-\subsection*{Why is it important for chat models?}
+\begin{minted}{python}
+from transformers import AutoTokenizer
 
-Instruction tuning improves:
+tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
+messages = [
+    {"role": "user", "content": "Summarize: The meeting moved to Friday."},
+    {"role": "assistant", "content": "The meeting is now on Friday."},
+]
+text = tok.apply_chat_template(messages, tokenize=False)
+print(text)  # the exact format the model must see in training and serving
+\end{minted}
 
-\begin{itemize}
-\item \textbf{Instruction following}
-\item \textbf{Conversational behavior}
-\item \textbf{Task generalization}
-\item \textbf{Response relevance}
-\item \textbf{Ability to follow formatting requirements}
-\item \textbf{Zero-shot and few-shot performance}
-\end{itemize}
-
-It is typically an important stage \textbf{before preference-alignment methods such as RLHF}.
-
-\subsection*{Pre-training vs Instruction Tuning}
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{Pre-training:} Learn general language patterns and knowledge from large-scale text.
-\item \textbf{Instruction tuning:} Learn how to \textbf{respond appropriately to instructions}.
+\item Diversity of tasks matters more than volume: a few thousand varied, high-quality examples can teach instruction following, while many near-duplicates teach little.
+\item Use the same chat template in training and serving; a mismatch is a common cause of a fine-tuned model behaving worse than expected.
+\item Mask the prompt tokens out of the loss so the model learns to produce responses rather than to reproduce instructions (see \qref{22.33}).
+\item Include multi-turn conversations, refusals and examples with structured output if the chat model must handle them.
 \end{itemize}
+
+\begin{interviewanswer}
+Instruction tuning is supervised fine-tuning on a broad set of instruction and response pairs, which turns a next-token predictor into a model that follows requests and generalizes to new tasks. It is the foundation of every chat model, and preference alignment such as RLHF or DPO is applied on top of it.
+\end{interviewanswer}
 
 \section{How do you prepare a dataset for fine-tuning an LLM?}\label{q:22.10}
 
@@ -537,15 +559,15 @@ It is typically an important stage \textbf{before preference-alignment methods s
 
 \section{What is catastrophic forgetting, and how do you prevent it during fine-tuning?}\label{q:22.11}
 
-\textbf{Catastrophic forgetting} is when fine-tuning a pretrained model on a new task overwrites the weights that encoded earlier knowledge, so performance on the original capabilities (general reasoning, other languages, safety behaviour, instruction following) drops sharply.
+\textbf{Catastrophic forgetting} is when fine-tuning a pretrained model on a new task overwrites the weights that encoded earlier knowledge, so performance on the original capabilities (general reasoning, other languages, safety behavior, instruction following) drops sharply.
 
-\textbf{Why it happens:} gradient descent only optimises the loss in front of it. With a narrow fine-tuning dataset, a high learning rate or many epochs, parameters drift far from the pretrained solution in directions the new loss doesn't penalise but old tasks depended on. Full fine-tuning of all weights makes this worse than parameter-efficient methods.
+\textbf{Why it happens:} gradient descent only optimizes the loss in front of it. With a narrow fine-tuning dataset, a high learning rate or many epochs, parameters drift far from the pretrained solution in directions the new loss doesn't penalize but old tasks depended on. Full fine-tuning of all weights makes this worse than parameter-efficient methods.
 
 \textbf{Typical symptoms in production:}
 
 \begin{itemize}
 \item A model fine-tuned on support tickets now writes everything in ticket style and fails at simple maths.
-\item Safety/refusal behaviour from alignment degrades ("fine-tuning removes guardrails").
+\item Safety/refusal behavior from alignment degrades ("fine-tuning removes guardrails").
 \item General benchmarks (MMLU, your own general eval set) drop several points.
 \end{itemize}
 
@@ -554,11 +576,11 @@ It is typically an important stage \textbf{before preference-alignment methods s
 \begin{itemize}
 \item \textbf{Parameter-efficient fine-tuning} (LoRA/adapters): base weights stay frozen, so drift is bounded by the low-rank update.
 \item \textbf{Replay / data mixing:} mix 5--30\% general instruction data into the fine-tuning set.
-\item \textbf{Regularise towards the base model:} lower learning rate, fewer epochs, EWC (penalise changes to parameters important for old tasks), or a KL penalty to the reference model.
+\item \textbf{Regularize towards the base model:} lower learning rate, fewer epochs, EWC (penalize changes to parameters important for old tasks), or a KL penalty to the reference model.
 \item \textbf{Measure it:} always run a "general capability" regression suite alongside the task eval before shipping.
 \end{itemize}
 
-\textbf{Tradeoff:} stronger protection against forgetting usually means less specialisation; tune the mix ratio and LoRA rank against both evals.
+\textbf{Tradeoff:} stronger protection against forgetting usually means less specialization; tune the mix ratio and LoRA rank against both evals.
 
 \section{How would you determine whether to fine-tune, RAG, prompt-engineer, or train from scratch?}\label{q:22.12}
 
@@ -1461,7 +1483,7 @@ If a domain-specific fine-tuned LLM loses its general capabilities, I would use 
 \end{itemize}
 
 \section{What is the difference between SFT and RL-based tuning (RLHF/DPO)?}\label{q:22.27}
-\index{direct preference optimisation dpo@direct preference optimisation (DPO)}
+\index{direct preference optimization dpo@direct preference optimization (DPO)}
 \index{rlhf@RLHF}
 \index{supervised finetuning sft@supervised fine-tuning (SFT)}
 
@@ -1498,20 +1520,20 @@ Typical use & First stage & After SFT, for helpfulness, harmlessness, reasoning 
 
 \section{How would you fine-tune an LLM while preserving its general capabilities?}\label{q:22.28}
 
-The goal is task gains without regressing general skills, so I treat it as a two-sided optimisation with evaluation on both sides.
+The goal is task gains without regressing general skills, so I treat it as a two-sided optimization with evaluation on both sides.
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Check fine-tuning is needed.} Try prompting, few-shot examples and RAG first; fine-tune for consistent behaviour/format, latency or cost.
+\item \textbf{Check fine-tuning is needed.} Try prompting, few-shot examples and RAG first; fine-tune for consistent behavior/format, latency or cost.
 \item \textbf{Use parameter-efficient methods.} LoRA/QLoRA on attention (and optionally MLP) projections keeps base weights frozen, limits drift and lets you hot-swap adapters per task.
 \item \textbf{Curate and mix data.} High-quality, deduplicated, diverse task examples (a few thousand clean examples beat 100k noisy ones); mix in general instruction and safety data (replay); keep the base model's chat template.
-\item \textbf{Optimise conservatively.} Low learning rate (\ensuremath{\approx}1e-4 for LoRA, \ensuremath{\leq}1e-5 for full FT), warmup + cosine decay, 1--3 epochs, early stopping on validation. For preference tuning (DPO/PPO) keep a KL constraint to the reference model.
+\item \textbf{Optimize conservatively.} Low learning rate (\ensuremath{\approx}1e-4 for LoRA, \ensuremath{\leq}1e-5 for full FT), warmup + cosine decay, 1--3 epochs, early stopping on validation. For preference tuning (DPO/PPO) keep a KL constraint to the reference model.
 \item \textbf{Evaluate both axes.}
 
   \begin{itemize}
   \item Task eval: golden set, task metrics, calibrated LLM-as-judge.
   \item Regression eval: general benchmarks (MMLU, GSM8K, IFEval), safety/refusal tests, real production prompts.
-  \item Pick the checkpoint maximising task gain subject to a regression budget (e.g. \textless{} 1 point drop).
+  \item Pick the checkpoint maximizing task gain subject to a regression budget (e.g. \textless{} 1 point drop).
   \end{itemize}
 \item \textbf{Ship safely.} Version data, adapter and base model together; canary the new model; keep the base model as fallback.
 \end{enumerate}
@@ -1519,114 +1541,67 @@ The goal is task gains without regressing general skills, so I treat it as a two
 If forgetting is unacceptable, route only task traffic to the adapter, or use model merging (e.g. TIES/DARE) and re-evaluate.
 
 \section{Explain RLHF, PPO, DPO, and reward hacking.}\label{q:22.29}
-\index{direct preference optimisation dpo@direct preference optimisation (DPO)}
-\index{proximal policy optimisation ppo@proximal policy optimisation (PPO)}
+\index{direct preference optimization dpo@direct preference optimization (DPO)}
+\index{proximal policy optimization ppo@proximal policy optimization (PPO)}
 \index{rlhf@RLHF}
+\index{reward hacking}
 
-\subsection*{1. RLHF --- Reinforcement Learning from Human Feedback}
+These four terms describe how LLMs are aligned with human preferences and what goes wrong. \textbf{RLHF} is the overall approach: learn from human comparisons of responses. \textbf{PPO} is the reinforcement learning algorithm traditionally used inside RLHF. \textbf{DPO} is a simpler alternative that optimizes directly on preference pairs without a reward model or RL loop. \textbf{Reward hacking} is the failure mode in which the model maximizes the reward signal without achieving the intended goal.
 
-RLHF aligns an LLM with human preferences.
+\textbf{RLHF.} After supervised fine-tuning, annotators compare responses to the same prompt (A is better than B). These comparisons train a reward model, which then supplies the reward for optimizing the LLM: pretrained model, then SFT, then preference data, then reward model, then RL, then aligned model (see \qref{22.8}).
 
-\textbf{Typical pipeline:}
+\textbf{PPO.} The LLM is treated as a policy that generates tokens, and the reward model scores each finished response. PPO improves the policy while preventing large updates, using a clipped objective on the probability ratio \(\rho_t = \pi_\theta(a_t \mid s_t) / \pi_{\text{old}}(a_t \mid s_t)\):
 
-\begin{minted}{text}
-Pretrained LLM
-     ↓
-Supervised Fine-Tuning (SFT)
-     ↓
-Human preference data
-     ↓
-Reward Model
-     ↓
-RL optimization (usually PPO)
-     ↓
-Aligned LLM
+\[
+\mathcal{L}^{\text{CLIP}} = \mathbb{E}_t\left[\min\left(\rho_t \hat{A}_t,\ \mathrm{clip}(\rho_t, 1-\epsilon, 1+\epsilon)\,\hat{A}_t\right)\right]
+\]
+
+A KL penalty \(\beta\,\mathrm{KL}(\pi_\theta \| \pi_{\text{ref}})\) added to the reward keeps the model close to the SFT reference. In short, PPO optimizes the LLM against a learned reward while constraining how far each update moves the policy (see \qref{17.64}).
+
+\textbf{DPO.} Given a prompt with a chosen response \(y_w\) and a rejected response \(y_l\), DPO raises the probability of the chosen response relative to the rejected one, measured against a frozen reference model:
+
+\[
+\mathcal{L}_{\text{DPO}} = -\log \sigma\left(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)
+\]
+
+The pipeline shrinks from preferences, reward model, PPO, LLM to preferences, DPO, LLM. It is an ordinary supervised loss, so it is simpler and more stable to train (see \qref{17.65}).
+
+\begin{minted}{python}
+import torch.nn.functional as F
+
+def dpo_loss(pi_chosen, pi_rejected, ref_chosen, ref_rejected, beta=0.1):
+    """Each argument is the summed log-probability of a response (a tensor)."""
+    margin = (pi_chosen - ref_chosen) - (pi_rejected - ref_rejected)
+    return -F.logsigmoid(beta * margin).mean()
 \end{minted}
 
-Humans compare multiple model responses, e.g., \textbf{A is better than B}. These preferences train a \textbf{reward model}, which then provides a reward signal for optimizing the LLM.
+\textbf{Reward hacking.} The reward is a proxy, and a strong optimizer finds where the proxy and the real objective disagree. A classic example: the reward model favors detailed answers, so the policy learns to produce unnecessarily long responses even when the extra content is wrong or irrelevant. Causes include incomplete reward design, reward-model bias, distribution shift (the policy produces text unlike anything the reward model saw) and over-optimization against the reward model.
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+\begin{longtable}[]{@{}Y{0.20}Y{0.40}Y{0.40}@{}}
+\toprule
+Aspect & RLHF with PPO & DPO \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Models in training & Policy, reference, reward model, value model & Policy and reference \\
+Data & Preferences to train the reward model, then online samples & Offline preference pairs \\
+Stability & Sensitive to hyperparameters & Stable, like supervised training \\
+Exploration & Learns from its own new samples & Limited to the responses in the dataset \\
+Reward hacking & Exploits the reward model directly & Can still over-fit preference quirks, such as length \\
+\end{longtable}
 
-\subsection*{2. PPO --- Proximal Policy Optimization}
-
-\textbf{PPO} is an RL algorithm commonly used in traditional RLHF.
-
-The LLM is treated as a \textbf{policy} that generates tokens, and the reward model evaluates the generated response.
-
-PPO tries to improve the policy while preventing it from changing too aggressively from the previous policy.
-
-A \textbf{KL penalty} is commonly used to keep the optimized model close to the reference/SFT model.
-
-\textbf{Key idea:}
-
-\begin{quote}
-PPO = optimize the LLM against a learned reward while constraining policy updates.
-\end{quote}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\subsection*{3. DPO --- Direct Preference Optimization}
-
-DPO uses human preference pairs \textbf{directly}, without explicitly training a separate reward model or running an RL loop like PPO.
-
-Given:
-
-\begin{minted}{text}
-Prompt
- ├── Chosen response
- └── Rejected response
-\end{minted}
-
-DPO increases the probability of the preferred response relative to the rejected response.
-
-\textbf{RLHF/PPO:}
-
-\begin{minted}{text}
-Preferences → Reward Model → PPO → LLM
-\end{minted}
-
-\textbf{DPO:}
-
-\begin{minted}{text}
-Preferences → DPO → LLM
-\end{minted}
-
-So DPO is generally \textbf{simpler and more stable to train} than PPO-based RLHF.
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\subsection*{4. Reward Hacking}
-
-\textbf{Reward hacking} occurs when the model learns to maximize the reward signal without actually achieving the intended objective.
-
-Example:
-
-\begin{quote}
-A reward model favors detailed answers, so the LLM learns to produce unnecessarily long responses---even when the additional content is incorrect or irrelevant.
-\end{quote}
-
-The model is effectively exploiting a weakness in the reward function.
-
-Common causes:
+\textbf{Practical points}
 
 \begin{itemize}
-\item Incomplete reward design
-\item Reward-model bias
-\item Distribution shift
-\item Proxy objective \ensuremath{\neq} actual objective
-\item Over-optimization against the reward model
+\item Detect reward hacking by tracking reward against held-out human or strong-judge ratings: if reward keeps rising while human preference falls, stop or increase the KL coefficient.
+\item Mitigations include a KL penalty, reward model ensembles, length normalization or length penalties, refreshing the reward model with samples from the current policy, and early stopping.
+\item DPO is the pragmatic default for most teams; PPO-style online RL earns its complexity when rewards are verifiable, as in math or code (see \qref{22.30} and \qref{22.37}).
 \end{itemize}
 
-\subsection*{Relationship}
-
-\begin{minted}{text}
-RLHF
- └── PPO → optimize reward model
- └── DPO → directly optimize preferences
-
-Reward hacking
- └── Risk when optimizing imperfect reward signals
-\end{minted}
+\begin{interviewanswer}
+RLHF aligns a model with human preferences by training a reward model on comparisons and optimizing the LLM against it, traditionally with PPO, which limits each policy update and adds a KL penalty to a reference model. DPO gets a similar result by optimizing directly on preference pairs with a supervised loss, and reward hacking is the risk in all of them: the model maximizes the proxy, for example by getting longer, instead of getting better.
+\end{interviewanswer}
 
 \section{What is RLVR (Reinforcement Learning with Verifiable Rewards)?}\label{q:22.30}
 
@@ -1672,12 +1647,12 @@ RLVR is particularly attractive for reasoning tasks because the reward can be ge
 \item Create two versions of the context:
 
   \begin{itemize}
-  \item a \textbf{positive} prompt \(p^+\) that encourages the desired behaviour (for example, "give a harmless, helpful response"),
+  \item a \textbf{positive} prompt \(p^+\) that encourages the desired behavior (for example, "give a harmless, helpful response"),
   \item a \textbf{negative} prompt \(p^-\) that encourages the opposite (for example, "give a harmful or unhelpful response").
   \end{itemize}
 \item Generate one response from each: \(o^+\) from \(p^+\) and \(o^-\) from \(p^-\).
 \item \textbf{Label the pair automatically:} \(o^+\) is preferred to \(o^-\) because of how it was generated. No human or AI judge scores the pair.
-\item Train a preference (reward) model on these pairs, then optimise the policy with PPO (or another RL method) on the \textbf{original} prompt without the behavioural instruction.
+\item Train a preference (reward) model on these pairs, then optimize the policy with PPO (or another RL method) on the \textbf{original} prompt without the behavioral instruction.
 \end{enumerate}
 
 \textbf{Why it helps}
@@ -1701,7 +1676,7 @@ RLVR is particularly attractive for reasoning tasks because the reward can be ge
 \section{How do you estimate GPU memory and compute for fine-tuning an LLM?}\label{q:22.32}
 \index{gpu@GPU}
 
-Interviewers expect quick, explicit arithmetic. Memory for training has four parts: \textbf{model weights, gradients, optimiser states and activations}.
+Interviewers expect quick, explicit arithmetic. Memory for training has four parts: \textbf{model weights, gradients, optimizer states and activations}.
 
 \textbf{1. Full fine-tuning with mixed precision and Adam}
 
@@ -1726,14 +1701,14 @@ For an 8B-parameter model: 8B × 16 bytes \ensuremath{\approx} \textbf{128 GB} b
 
 \begin{itemize}
 \item The frozen base model only needs its weights: 8B × 2 bytes \ensuremath{\approx} \textbf{16 GB} in bf16.
-\item Adapters are tiny (often 10 to 100M parameters), so their gradients and optimiser states add well under 2 GB.
+\item Adapters are tiny (often 10 to 100M parameters), so their gradients and optimizer states add well under 2 GB.
 \item Fits on a single 24 to 48 GB GPU for moderate sequence lengths.
 \end{itemize}
 
 \textbf{3. QLoRA}
 
 \begin{itemize}
-\item The base model is stored in 4-bit: about 0.5 bytes per parameter plus quantisation constants, so roughly \textbf{5 to 6 GB} for 8B and about \textbf{35 to 40 GB} for 70B.
+\item The base model is stored in 4-bit: about 0.5 bytes per parameter plus quantization constants, so roughly \textbf{5 to 6 GB} for 8B and about \textbf{35 to 40 GB} for 70B.
 \item This is why QLoRA can fine-tune a 65 to 70B model on a single 48 GB GPU, and an 8B model on a consumer 24 GB card.
 \end{itemize}
 
@@ -1748,7 +1723,7 @@ For an 8B-parameter model: 8B × 16 bytes \ensuremath{\approx} \textbf{128 GB} b
 
 \begin{itemize}
 \item Training costs about \(6 \times N \times D\) FLOPs, where \(N\) is parameters and \(D\) is training tokens (2 for the forward pass, 4 for the backward pass).
-\item Example: 8B parameters on 10M tokens: 6 × 8×10⁹ × 10⁷ \ensuremath{\approx} 4.8×10¹⁷ FLOPs. An H100 delivers roughly 10¹⁵ dense bf16 FLOP/s at peak; at a realistic 40\% utilisation that is 4×10¹⁴ FLOP/s, so about 1,200 seconds, or \textbf{20 minutes per epoch} on one GPU.
+\item Example: 8B parameters on 10M tokens: 6 × 8×10⁹ × 10⁷ \ensuremath{\approx} 4.8×10¹⁷ FLOPs. An H100 delivers roughly 10¹⁵ dense bf16 FLOP/s at peak; at a realistic 40\% utilization that is 4×10¹⁴ FLOP/s, so about 1,200 seconds, or \textbf{20 minutes per epoch} on one GPU.
 \item LoRA still runs the full forward and backward pass through the frozen model (it needs gradients with respect to activations), so it saves memory far more than it saves compute.
 \end{itemize}
 
@@ -1764,7 +1739,7 @@ Two data-loading details cause many silent SFT bugs: \textbf{which tokens the lo
 \begin{itemize}
 \item An SFT example is a formatted conversation: system prompt, user turns and assistant turns, rendered with the model's chat template (see the question on chat templates in Chapter~\ref{ch:17}).
 \item Usually the loss is computed \textbf{only on assistant tokens}. Prompt tokens are masked, for example by setting their labels to \texttt{-100} in PyTorch and Hugging Face, so they are ignored by the cross-entropy loss.
-\item Why: the model should learn to produce responses, not to predict user messages or memorise the system prompt. Training on prompts wastes capacity and can make the model imitate user text.
+\item Why: the model should learn to produce responses, not to predict user messages or memorize the system prompt. Training on prompts wastes capacity and can make the model imitate user text.
 \item In multi-turn data, include all assistant turns in the loss (or only the final turn, if earlier turns are lower quality).
 \item \textbf{Include the end-of-turn or EOS token in the labels.} If it is masked or missing, the model never learns to stop and keeps generating.
 \end{itemize}
@@ -1782,7 +1757,7 @@ Two data-loading details cause many silent SFT bugs: \textbf{which tokens the lo
 
 \begin{itemize}
 \item Training with a different chat template, or different special tokens, from the one used at inference. The model then sees an unfamiliar format in production and quality drops sharply.
-\item Tokenising the prompt and response separately and joining them, which can create different tokens at the boundary than tokenising the full text.
+\item Tokenizing the prompt and response separately and joining them, which can create different tokens at the boundary than tokenizing the full text.
 \item Truncating long examples in a way that cuts off the response (and its EOS), teaching the model to produce incomplete answers.
 \end{itemize}
 
@@ -1804,7 +1779,7 @@ Plain LoRA (see \qref{22.3}) has several choices that strongly affect quality, p
 \begin{itemize}
 \item \textbf{Rank \(r\)} sets adapter capacity. 8 to 16 is often enough for style or format tasks; 32 to 128 helps for harder tasks or more new knowledge. Higher rank costs more memory and can overfit small datasets.
 \item \textbf{Alpha \(\alpha\)} scales the update as \(\frac{\alpha}{r} BA\). A common heuristic is \(\alpha = r\) or \(\alpha = 2r\).
-\item \textbf{rsLoRA} scales by \(\frac{\alpha}{\sqrt{r}}\) instead. With the standard scaling, the update shrinks as rank grows, so high ranks learn slowly; rank-stabilised scaling makes higher ranks actually useful.
+\item \textbf{rsLoRA} scales by \(\frac{\alpha}{\sqrt{r}}\) instead. With the standard scaling, the update shrinks as rank grows, so high ranks learn slowly; rank-stabilized scaling makes higher ranks actually useful.
 \item \textbf{Learning rate} for LoRA is typically about 10 times higher than for full fine-tuning (for example 1e-4 to 2e-4).
 \end{itemize}
 
@@ -1817,11 +1792,11 @@ Variant & Idea & Benefit \\
 \endhead
 \bottomrule
 \endlastfoot
-DoRA & Decompose each weight into magnitude and direction; apply LoRA to the direction and learn the magnitude separately & Closer to full fine-tuning behaviour, often better at low rank \\
+DoRA & Decompose each weight into magnitude and direction; apply LoRA to the direction and learn the magnitude separately & Closer to full fine-tuning behavior, often better at low rank \\
 LoRA+ & Use a higher learning rate for matrix \(B\) than for \(A\) & Faster, more stable convergence \\
-PiSSA & Initialise the adapter from the principal singular vectors of the weight, and freeze the residual & Faster convergence than random initialisation \\
+PiSSA & Initialize the adapter from the principal singular vectors of the weight, and freeze the residual & Faster convergence than random initialization \\
 VeRA & Share frozen random matrices across layers and learn only small scaling vectors & Far fewer trainable parameters \\
-QLoRA & LoRA on a 4-bit quantised frozen base model & Large memory savings \\
+QLoRA & LoRA on a 4-bit quantized frozen base model & Large memory savings \\
 \end{longtable}
 
 
@@ -1829,7 +1804,7 @@ QLoRA & LoRA on a 4-bit quantised frozen base model & Large memory savings \\
 
 \begin{itemize}
 \item Research has found that LoRA \textbf{learns less and forgets less}: it tends to underperform full fine-tuning when the task requires a lot of new knowledge (for example, large-scale continued pretraining on code or mathematics), but better preserves the base model's general abilities.
-\item For most product use cases (format, style, domain behaviour, classification), LoRA with all linear layers targeted gets very close to full fine-tuning at a fraction of the cost.
+\item For most product use cases (format, style, domain behavior, classification), LoRA with all linear layers targeted gets very close to full fine-tuning at a fraction of the cost.
 \end{itemize}
 
 \textbf{Practical recipe:} all linear layers, rank 16 to 64, alpha equal to rank or twice it (or rsLoRA for high ranks), learning rate around 1e-4 to 2e-4, and compare against a full fine-tuning run only if the evaluation shows a meaningful gap.
@@ -1852,7 +1827,7 @@ A common product pattern is \textbf{one base model with many adapters}: one per 
 
   \begin{itemize}
   \item The base weights are loaded once. For each request, the server adds the request's adapter computation (\(xBA\)) alongside the base computation (\(xW\)).
-  \item Requests for \textbf{different adapters can be batched together}, using specialised kernels that apply a different adapter to each row of the batch (the Punica SGMV kernels and S-LoRA are well-known designs). vLLM, SGLang, TGI and LoRAX support this.
+  \item Requests for \textbf{different adapters can be batched together}, using specialized kernels that apply a different adapter to each row of the batch (the Punica SGMV kernels and S-LoRA are well-known designs). vLLM, SGLang, TGI and LoRAX support this.
   \item Adapters live in GPU memory with an LRU cache, with the rest in CPU memory or storage, loaded on demand. Thousands of adapters can be served from one deployment.
   \end{itemize}
 \end{enumerate}
@@ -1860,8 +1835,8 @@ A common product pattern is \textbf{one base model with many adapters}: one per 
 \textbf{Design considerations}
 
 \begin{itemize}
-\item \textbf{Same base model and precision:} every adapter must be trained against the exact base model version (and quantisation) being served.
-\item \textbf{Rank limits:} servers usually pre-allocate for a maximum adapter rank; keep ranks standardised.
+\item \textbf{Same base model and precision:} every adapter must be trained against the exact base model version (and quantization) being served.
+\item \textbf{Rank limits:} servers usually pre-allocate for a maximum adapter rank; keep ranks standardized.
 \item \textbf{Overhead:} unmerged serving adds some latency and reduces throughput compared with a merged model, and loading a cold adapter adds latency to the first request. Keep hot adapters resident.
 \item \textbf{Routing:} pass the adapter ID with each request; route requests for the same adapter to replicas that already have it loaded.
 \item \textbf{Isolation:} for per-customer adapters, enforce that a tenant can only use its own adapter, and version adapters with rollback.
@@ -1890,7 +1865,7 @@ Strong frontier models usually handle tool calling well with good prompts and to
 \item Use the \textbf{exact tool-calling format and chat template} of the model being trained (special tokens or structured fields for tool calls and tool results).
 \item Mix example types: single call, multiple sequential calls, parallel calls, \textbf{no-call} cases, clarification questions, tool errors and retries. Too few no-call examples produces a model that calls tools for everything.
 \item Generate synthetic trajectories with a strong model, then \textbf{validate them by executing the calls} against real or mocked tools, and keep only trajectories that succeed and produce correct final answers.
-\item \textbf{Vary tool names, descriptions and schemas} during training so the model learns to read tool definitions rather than memorising specific tools.
+\item \textbf{Vary tool names, descriptions and schemas} during training so the model learns to read tool definitions rather than memorizing specific tools.
 \item Mix in general instruction data to avoid losing conversational ability.
 \end{itemize}
 
@@ -1905,8 +1880,8 @@ Strong frontier models usually handle tool calling well with good prompts and to
 
 \textbf{Beyond SFT:} RL with verifiable rewards on agent tasks (reward when the task outcome is correct) can further improve multi-step tool use, but needs a sandboxed environment and careful reward design.
 
-\section{How do you choose among preference optimisation methods such as DPO, IPO, KTO, ORPO and SimPO?}\label{q:22.37}
-\index{direct preference optimisation dpo@direct preference optimisation (DPO)}
+\section{How do you choose among preference optimization methods such as DPO, IPO, KTO, ORPO and SimPO?}\label{q:22.37}
+\index{direct preference optimization dpo@direct preference optimization (DPO)}
 
 DPO (covered in Chapter~\ref{ch:17}) made preference tuning simple and stable, and several variants followed. Each changes the loss or the data it needs. Choosing among them is mostly about \textbf{what data you have} and \textbf{what failure you are seeing}.
 
@@ -1921,7 +1896,7 @@ DPO & Paired (chosen, rejected) & Increase the log-probability ratio of chosen o
 IPO & Paired & A squared loss that targets a fixed margin instead of pushing the margin to infinity & DPO overfits, especially when preferences are nearly deterministic \\
 KTO & \textbf{Unpaired} good or bad labels & A loss inspired by prospect theory, applied to single responses marked desirable or undesirable & You have thumbs-up and thumbs-down feedback rather than pairs \\
 ORPO & Paired & Adds an odds-ratio preference term to the normal SFT loss; \textbf{no reference model} and no separate SFT stage & Want one training stage and less memory \\
-SimPO & Paired & \textbf{Reference-free}; uses length-normalised average log-probability as the reward, plus a target margin & Want lower memory and less length bias \\
+SimPO & Paired & \textbf{Reference-free}; uses length-normalized average log-probability as the reward, plus a target margin & Want lower memory and less length bias \\
 \end{longtable}
 
 
@@ -1929,13 +1904,13 @@ SimPO & Paired & \textbf{Reference-free}; uses length-normalised average log-pro
 
 \begin{itemize}
 \item Standard DPO is \textbf{offline}: it learns from a fixed dataset of responses, usually generated by another model. Its quality is limited by how well that data matches what the current model produces.
-\item \textbf{Online or iterative} preference optimisation samples new responses from the current model, labels them with a reward model, an LLM judge or a verifier, and trains again. This usually improves results and reduces the gap with PPO-style RLHF, at the cost of a generation loop.
+\item \textbf{Online or iterative} preference optimization samples new responses from the current model, labels them with a reward model, an LLM judge or a verifier, and trains again. This usually improves results and reduces the gap with PPO-style RLHF, at the cost of a generation loop.
 \end{itemize}
 
 \textbf{Common problems and fixes}
 
 \begin{itemize}
-\item \textbf{Length exploitation:} the model learns that longer answers win. Use length-normalised methods (SimPO), length-controlled evaluation, or balance lengths in the data.
+\item \textbf{Length exploitation:} the model learns that longer answers win. Use length-normalized methods (SimPO), length-controlled evaluation, or balance lengths in the data.
 \item \textbf{Both likelihoods fall:} DPO can reduce the probability of the chosen response too, as long as the rejected one falls faster, which can damage fluency. Add an SFT term on chosen responses or use a smaller learning rate.
 \item \textbf{Noisy preferences:} low annotator agreement limits all methods; clean the data first (see \qref{22.26}).
 \item \textbf{Beta (\(\beta\)) tuning:} in DPO, \(\beta\) controls how far the model may move from the reference. Too high learns little; too low overfits and drifts.
@@ -1988,28 +1963,28 @@ sample batch of prompts ─► generate G answers per prompt with the current po
 \item Reasoning-only RL can hurt general helpfulness. Production recipes add rejection-sampled SFT on a broad mix of tasks and a final RL stage with preference rewards for helpfulness and safety.
 \end{itemize}
 
-\textbf{Known pitfalls:} verifier bugs become model behaviour; overly long responses waste inference cost (consider length penalties or budgets); and gains on benchmark-like problems may not transfer to real tasks, so evaluate on your own use cases.
+\textbf{Known pitfalls:} verifier bugs become model behavior; overly long responses waste inference cost (consider length penalties or budgets); and gains on benchmark-like problems may not transfer to real tasks, so evaluate on your own use cases.
 
-\section{How does fine-tuning affect a model's safety behaviour, and how do you preserve it?}\label{q:22.39}
+\section{How does fine-tuning affect a model's safety behavior, and how do you preserve it?}\label{q:22.39}
 
-Safety behaviour (refusing harmful requests, following policies) is learned during alignment and can be \textbf{easily weakened by later fine-tuning}. Research has shown that fine-tuning an aligned model on only a handful of harmful examples can largely remove its safety guardrails, and that even fine-tuning on \textbf{entirely benign} data can measurably reduce refusal of harmful requests.
+Safety behavior (refusing harmful requests, following policies) is learned during alignment and can be \textbf{easily weakened by later fine-tuning}. Research has shown that fine-tuning an aligned model on only a handful of harmful examples can largely remove its safety guardrails, and that even fine-tuning on \textbf{entirely benign} data can measurably reduce refusal of harmful requests.
 
 \textbf{Why it happens}
 
 \begin{itemize}
-\item Safety behaviour is a relatively thin layer on top of the base model's capabilities. Any update that moves the model away from the aligned weights can disturb it.
+\item Safety behavior is a relatively thin layer on top of the base model's capabilities. Any update that moves the model away from the aligned weights can disturb it.
 \item Fine-tuning data rarely contains refusal examples, so the model is trained only to comply, never to decline.
-\item Strong compliance training (always answer, always follow the format) generalises to harmful requests too.
+\item Strong compliance training (always answer, always follow the format) generalizes to harmful requests too.
 \end{itemize}
 
 \textbf{How to preserve safety}
 
 \begin{itemize}
-\item \textbf{Mix in safety data:} include examples of correct refusals and safe completions (a few percent of the dataset is often enough to recover most of the safety behaviour).
+\item \textbf{Mix in safety data:} include examples of correct refusals and safe completions (a few percent of the dataset is often enough to recover most of the safety behavior).
 \item \textbf{Prefer LoRA} and conservative hyperparameters (lower learning rate, fewer epochs), which limit drift.
-\item \textbf{Screen the training data} for harmful content, jailbreak prompts and poisoned examples. Data poisoning can also implant backdoors, where a trigger phrase activates hidden behaviour.
+\item \textbf{Screen the training data} for harmful content, jailbreak prompts and poisoned examples. Data poisoning can also implant backdoors, where a trigger phrase activates hidden behavior.
 \item \textbf{Evaluate safety before and after} with a fixed red-team and refusal benchmark (harmful request refusal rate, and over-refusal rate on benign but sensitive requests). Treat a safety regression like a failing test.
-\item \textbf{Add system-level defences:} input and output moderation, guardrail classifiers and policy checks, so safety does not rest on the model alone.
+\item \textbf{Add system-level defenses:} input and output moderation, guardrail classifiers and policy checks, so safety does not rest on the model alone.
 \item \textbf{For open-weight models you release,} remember that anyone can fine-tune away safety; release decisions should account for that.
 \end{itemize}
 
@@ -2032,7 +2007,7 @@ Effort & Upload data, start a job, call an endpoint & Training infrastructure, s
 Methods and control & Limited methods and hyperparameters; no access to weights & Any method (full, LoRA, DPO, RL), full control of data, training and decoding \\
 Serving cost & Per-token pricing, often higher for fine-tuned models & GPU cost; cheaper at high, steady volume; supports multi-LoRA serving \\
 Data governance & Data leaves your environment (check retention, region and training terms) & Data and weights stay in your environment \\
-Portability & Tied to the provider; base model deprecations can force retraining & Weights are yours and portable (check the model licence) \\
+Portability & Tied to the provider; base model deprecations can force retraining & Weights are yours and portable (check the model license) \\
 Latency and deployment & Provider regions and limits & Any region, on premises, edge \\
 \end{longtable}
 
@@ -2054,11 +2029,11 @@ Latency and deployment & Provider regions and limits & Any region, on premises, 
 \item Long-term independence from a vendor's model life cycle.
 \end{itemize}
 
-\textbf{Practical approach:} prototype with prompting and a provider model to establish the quality bar and a labelled evaluation set; then decide whether a fine-tuned open model can match it at lower cost. Keep training data, evaluation sets and pipelines provider-independent, so the decision can be revisited as models and prices change.
+\textbf{Practical approach:} prototype with prompting and a provider model to establish the quality bar and a labeled evaluation set; then decide whether a fine-tuned open model can match it at lower cost. Keep training data, evaluation sets and pipelines provider-independent, so the decision can be revisited as models and prices change.
 
 \section{How do you debug a fine-tuning run that is not working?}\label{q:22.41}
 
-Most fine-tuning failures come from data and formatting, not from the optimiser. Debug systematically, starting with the cheapest checks.
+Most fine-tuning failures come from data and formatting, not from the optimizer. Debug systematically, starting with the cheapest checks.
 
 \begin{longtable}[]{@{}Y{0.236}Y{0.367}Y{0.396}@{}}
 \toprule
@@ -2075,7 +2050,7 @@ Model never stops generating & EOS or end-of-turn token missing from labels or m
 Outputs are repetitive or generic & Overfitting to a narrow style; low-diversity data & More diverse data, fewer epochs, check decoding settings \\
 Good offline, poor in production & Different chat template or system prompt at inference; production inputs differ from training data & Use identical formatting code for training and serving; sample production inputs into the evaluation set \\
 Task improves but general ability drops & Catastrophic forgetting & Mix in general data, use LoRA, lower learning rate (see \qref{22.11}) \\
-Safety or refusal behaviour changes & No safety data in the mix & Add safety examples and evaluate refusal rates \\
+Safety or refusal behavior changes & No safety data in the mix & Add safety examples and evaluate refusal rates \\
 \end{longtable}
 
 
@@ -2083,8 +2058,8 @@ Safety or refusal behaviour changes & No safety data in the mix & Add safety exa
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Overfit a tiny dataset first} (10 to 50 examples). If the model cannot memorise them, the pipeline is broken (masking, template, frozen parameters), not the hyperparameters.
-\item \textbf{Inspect the data as the model sees it:} decode tokenised batches with the loss mask, check special tokens, truncation and EOS.
+\item \textbf{Overfit a tiny dataset first} (10 to 50 examples). If the model cannot memorize them, the pipeline is broken (masking, template, frozen parameters), not the hyperparameters.
+\item \textbf{Inspect the data as the model sees it:} decode tokenized batches with the loss mask, check special tokens, truncation and EOS.
 \item \textbf{Evaluate the base model} on the same evaluation set, so you know whether fine-tuning helps at all.
 \item \textbf{Change one thing at a time} and track every run (data version, hyperparameters, metrics) with an experiment tracker.
 \item \textbf{Read outputs,} not just metrics. Loss can improve while the outputs get worse in ways the metric does not capture.

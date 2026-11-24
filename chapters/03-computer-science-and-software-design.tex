@@ -574,7 +574,7 @@ A Bloom filter is a compact, probabilistic set that answers "is this element pos
 p \approx \left(1 - e^{-kn/m}\right)^{k}
 \]
 
-The number of hash functions that minimises \(p\) is
+The number of hash functions that minimizes \(p\) is
 
 \[
 k_{\text{opt}} = \frac{m}{n} \ln 2
@@ -593,7 +593,7 @@ m = -\frac{n \ln p}{(\ln 2)^2}
 \begin{itemize}
 \item \textbf{LSM-tree storage engines (RocksDB, Cassandra, HBase, LevelDB):} each SSTable has a Bloom filter so point lookups skip files that cannot contain the key. This is what keeps LSM reads tolerable.
 \item \textbf{Columnar formats and table formats:} Parquet supports column-level Bloom filters; Delta Lake, Iceberg and engines such as Spark and Trino use them to skip row groups or files for selective equality predicates on high-cardinality columns.
-\item \textbf{Join optimisation:} runtime filters (Spark's runtime Bloom filter join, Impala, Trino dynamic filtering) build a filter from the small side and push it to the scan of the large side.
+\item \textbf{Join optimization:} runtime filters (Spark's runtime Bloom filter join, Impala, Trino dynamic filtering) build a filter from the small side and push it to the scan of the large side.
 \item \textbf{Deduplication in streams:} checking whether an event ID has probably been seen before doing an expensive lookup.
 \item \textbf{Caches and crawlers:} avoiding lookups for keys known not to exist (cache penetration protection), skipping already-visited URLs.
 \end{itemize}
@@ -609,7 +609,7 @@ m = -\frac{n \ln p}{(\ln 2)^2}
 
 \section{How do LSM trees and B-trees differ, and which workloads suit each?}\label{q:3.22}
 
-Both are storage engine structures for sorted key-value data. A B-tree updates fixed-size pages in place and is optimised for reads; a log-structured merge (LSM) tree buffers writes in memory and appends immutable sorted files, which makes it optimised for writes.
+Both are storage engine structures for sorted key-value data. A B-tree updates fixed-size pages in place and is optimized for reads; a log-structured merge (LSM) tree buffers writes in memory and appends immutable sorted files, which makes it optimized for writes.
 
 \textbf{B-tree (PostgreSQL, MySQL InnoDB, SQL Server, Oracle):}
 
@@ -646,7 +646,7 @@ Deletes & Immediate & Tombstones linger until compacted \\
 \end{longtable}
 
 
-\textbf{Compaction strategies matter:} size-tiered compaction (Cassandra's traditional default) favours write throughput but needs more temporary disk space and reads may touch more files; leveled compaction (RocksDB's default) keeps reads and space tighter at the cost of more write amplification; time-window compaction suits TTL-based time-series data because whole files expire together.
+\textbf{Compaction strategies matter:} size-tiered compaction (Cassandra's traditional default) favors write throughput but needs more temporary disk space and reads may touch more files; leveled compaction (RocksDB's default) keeps reads and space tighter at the cost of more write amplification; time-window compaction suits TTL-based time-series data because whole files expire together.
 
 \textbf{Which workload suits which:}
 
@@ -725,7 +725,7 @@ class LRUCache:
         self._push_front(node)
 \end{minted}
 
-Sentinel head and tail nodes remove all the empty-list edge cases. In real Python code you would use \texttt{collections.\allowbreak{}OrderedDict} (\texttt{move\_to\_end} and \texttt{popitem(last=False)} are both \(O(1)\)) or \texttt{functools.lru\_cache} for memoising functions; interviewers usually want the hand-built version first.
+Sentinel head and tail nodes remove all the empty-list edge cases. In real Python code you would use \texttt{collections.\allowbreak{}OrderedDict} (\texttt{move\_to\_end} and \texttt{popitem(last=False)} are both \(O(1)\)) or \texttt{functools.lru\_cache} for memoizing functions; interviewers usually want the hand-built version first.
 
 \textbf{Senior-level extensions:}
 
@@ -741,7 +741,7 @@ Sentinel head and tail nodes remove all the empty-list edge cases. In real Pytho
 
 \section{What is the difference between concurrency and parallelism, and how do threads, processes and async I/O fit in?}\label{q:3.24}
 
-Concurrency is about structuring a program to deal with many tasks that are in progress at the same time, interleaving them; parallelism is about executing multiple tasks at literally the same instant on multiple CPU cores. Concurrency is a design property; parallelism is an execution property. You can have concurrency on one core (task switching) and parallelism without much concurrency design (a vectorised computation split across cores).
+Concurrency is about structuring a program to deal with many tasks that are in progress at the same time, interleaving them; parallelism is about executing multiple tasks at literally the same instant on multiple CPU cores. Concurrency is a design property; parallelism is an execution property. You can have concurrency on one core (task switching) and parallelism without much concurrency design (a vectorized computation split across cores).
 
 \textbf{The core question is what the workload waits on:}
 
@@ -760,7 +760,7 @@ Model & How it works & Best for & Costs and risks \\
 \bottomrule
 \endlastfoot
 Threads & OS-scheduled, share memory within a process, preemptive switching & Blocking I/O with libraries that are not async; CPU work in runtimes or native extensions that run threads truly in parallel & Race conditions, locks, deadlocks; each thread costs memory (often around 1 MB of stack reserved) \\
-Processes & Separate memory spaces, communicate via IPC, pipes or shared memory & CPU-bound work that must use many cores; isolation from crashes & Higher startup cost; data must be serialised between processes \\
+Processes & Separate memory spaces, communicate via IPC, pipes or shared memory & CPU-bound work that must use many cores; isolation from crashes & Higher startup cost; data must be serialized between processes \\
 Async I/O (event loop, coroutines) & A single thread runs many coroutines; each yields at \texttt{await} while waiting on I/O & Very high numbers of concurrent network calls (thousands of HTTP or database requests) & One blocking call stalls everything; requires async-aware libraries; harder debugging \\
 \end{longtable}
 
@@ -793,7 +793,7 @@ with ProcessPoolExecutor() as pool:             # CPU-bound: process parallelism
 \item \textbf{Blocking the event loop:} calling a synchronous database driver or \texttt{time.sleep} inside async code freezes every coroutine; offload with \texttt{asyncio.to\_thread} or a thread pool.
 \item \textbf{Shared mutable state:} threads mutating a shared dictionary or counter without locks cause intermittent, hard-to-reproduce bugs. Prefer immutable data, queues, or message passing.
 \item \textbf{Oversubscription:} running a process pool where each process also spawns multithreaded native libraries (NumPy BLAS, PyTorch) can create far more threads than cores; set thread counts explicitly.
-\item \textbf{Serialisation overhead:} shipping large objects to worker processes can cost more than the computation; pass file paths or use shared memory instead.
+\item \textbf{Serialization overhead:} shipping large objects to worker processes can cost more than the computation; pass file paths or use shared memory instead.
 \end{itemize}
 
 \textbf{In short:} pick async for many concurrent I/O waits, threads for blocking I/O or native code that releases the interpreter, processes (or a distributed engine) for CPU-bound work, and always bound how much runs at once.

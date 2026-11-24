@@ -1389,7 +1389,7 @@ An experience typically contains:
 \textbf{Store experiences → randomly sample past experiences → train the Q-network repeatedly.}
 
 \section{What are the main elements of the Proximal Policy Optimization (PPO) algorithm?}\label{q:16.16}
-\index{proximal policy optimisation ppo@proximal policy optimisation (PPO)}
+\index{proximal policy optimization ppo@proximal policy optimization (PPO)}
 
 \subsection*{Main Elements of PPO}
 
@@ -2719,37 +2719,75 @@ Reinforcement learning can develop an autonomous trading agent by treating the \
 \textbf{Goal:} Learn a policy that makes trading decisions automatically while balancing \textbf{profitability, risk, and trading costs}.
 
 \section{Discuss the application of reinforcement learning in personalization and recommendation systems.}\label{q:16.47}
+\index{reinforcement learning!recommender systems}
 
-\textbf{RL in personalization:}
+Reinforcement learning applies to recommendation when you treat it as a \textbf{sequence of decisions} rather than a set of independent predictions. A traditional recommender predicts the probability of the next click and shows the highest-scoring items. An RL recommender chooses items to maximize a \textbf{long-term outcome} such as retention, satisfaction or lifetime value, accepting that the best item for the next click is not always the best item for the relationship. In practice most production systems use the simpler \textbf{contextual bandit} form, and full RL is reserved for the final ranking layer of large platforms.
 
-Traditional recommenders predict the next click. RL treats recommendation as a sequence of decisions, optimizing long-term outcomes like retention rather than immediate engagement.
-
-\textbf{How it's used}
+\textbf{How the problem is framed}
 
 \begin{itemize}
-\item \textbf{Contextual bandits} are the most common in production (news feeds, ads, artwork, notification timing). They balance trying new items against showing proven ones, without modeling long-term state.
-\item \textbf{Full RL} (policy gradient, actor-critic, slate methods) optimizes cumulative reward over many interactions. YouTube's REINFORCE-based recommender is a well-known example.
-\item \textbf{Offline RL and simulators} let teams learn from logs or synthetic users instead of experimenting on real ones.
+\item \textbf{Contextual bandit:} at each request the system sees context \(x_t\) (user, session, time), chooses an item or slate \(a_t\), and observes reward \(r_t\) (click, watch time, purchase). It maximizes the expected immediate reward \(\mathbb{E}[r \mid x, a]\) while exploring to learn about uncertain items (see \qref{16.74}). There is no state carried between decisions.
+\item \textbf{Full RL (an MDP):} the user's state \(s_t\) evolves with what they were shown, and the policy \(\pi\) maximizes the discounted return
+\[
+J(\pi) = \mathbb{E}_\pi\Bigl[\sum_{t=0}^{T} \gamma^t r_t\Bigr],
+\]
+so a recommendation that lowers today's click rate but raises next week's return visits can be preferred. Policy gradient, actor-critic and slate-decomposition methods are used here; YouTube's REINFORCE-based recommender with off-policy correction is a well-known example.
+\item \textbf{Offline RL and simulators:} because exploring on real users is costly, teams learn from logged interactions (see \qref{16.76}) or from user simulators, then validate online.
 \end{itemize}
+
+\begin{longtable}[]{@{}Y{0.20}Y{0.27}Y{0.27}Y{0.26}@{}}
+\toprule
+Aspect & Supervised ranking & Contextual bandit & Full RL \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{Objective} & Predict next click or rating & Immediate reward with exploration & Cumulative long-term reward \\
+\textbf{Exploration} & None (feedback loop risk) & Built in (epsilon-greedy, UCB, Thompson sampling) & Built in, more complex \\
+\textbf{Data needed} & Logs & Logs with propensities & Logs with propensities, long horizons \\
+\textbf{Evaluation} & Offline metrics & Off-policy estimators, A/B tests & Hard: high-variance off-policy estimates, long A/B tests \\
+\textbf{Typical use} & Candidate scoring & News, ads, artwork, notification timing & Final ranking on large platforms \\
+\end{longtable}
+
+\textbf{Off-policy evaluation} is the key enabler. If the logging policy \(\mu\) recorded the probability of each shown item, a new policy \(\pi\) can be estimated from old logs with inverse propensity scoring, \(\hat{V}(\pi) = \frac{1}{n}\sum_i \frac{\pi(a_i \mid x_i)}{\mu(a_i \mid x_i)} r_i\) (see \qref{16.75}). Without logged propensities this is impossible, so logging comes first:
+
+\begin{minted}{python}
+import numpy as np
+
+rng = np.random.default_rng(0)
+
+def choose(scores: np.ndarray, epsilon: float = 0.1):
+    """Epsilon-greedy over candidate items; returns the item and its propensity."""
+    n = len(scores)
+    probs = np.full(n, epsilon / n)
+    probs[np.argmax(scores)] += 1 - epsilon
+    item = rng.choice(n, p=probs)
+    return item, probs[item]          # log the propensity with every impression
+
+item, propensity = choose(np.array([0.2, 0.5, 0.1]))
+\end{minted}
 
 \textbf{Main benefits}
 
 \begin{itemize}
-\item Long-term optimization instead of greedy clicks
-\item Built-in exploration, which helps with cold-start
-\item Adapts to changing preferences
+\item It optimizes long-term value instead of greedy clicks, which reduces clickbait and filter-bubble effects (see \qref{32.24}).
+\item Exploration is built in, which helps with cold-start items and users.
+\item The policy keeps adapting as preferences and the catalog change.
 \end{itemize}
 
-\textbf{Main challenges}
+\textbf{Practical points}
 
 \begin{itemize}
-\item Evaluating new policies from old logs is noisy
-\item Huge item catalogs make action spaces enormous
-\item Sparse, delayed rewards, and proxy metrics that can be gamed
-\item Exploration costs real users and can create feedback loops
+\item Start with contextual bandits and strong logging (context, action, propensity, reward). Move to full RL only when you can show that long-term effects are large and measurable.
+\item Huge catalogs make the action space enormous. Keep a two-stage design: a retrieval model produces a few hundred candidates and the RL policy only ranks them.
+\item Rewards are sparse, delayed and proxied (clicks stand in for satisfaction). Proxies get gamed, so combine several signals and add guardrail metrics such as diversity, complaints and unsubscribes (see \qref{32.20}).
+\item Exploration has a real cost to users and can create feedback loops and popularity bias (see \qref{32.19}). Cap exploration rates and monitor fairness across item and user groups.
+\item Off-policy estimates have high variance on long horizons; confirm every promising policy with an online A/B test before full rollout (see \qref{16.64}).
 \end{itemize}
 
-\textbf{Practical advice:} start with bandits, build solid evaluation and logging first, and use RL only for the final ranking layer, with guardrails.
+\begin{interviewanswer}
+RL treats recommendation as a sequence of decisions and optimizes long-term outcomes such as retention rather than the next click. In practice I would start with contextual bandits and careful propensity logging so I can evaluate new policies offline, then use full RL only in the final ranking layer, with guardrail metrics and A/B tests, because delayed rewards, huge action spaces and noisy off-policy evaluation make it hard.
+\end{interviewanswer}
 
 \section{Describe ways in which reinforcement learning can be used in healthcare.}\label{q:16.48}
 
@@ -3013,40 +3051,61 @@ Always encode from the perspective of the player to move (flip the board for Bla
 \textbf{Practical advice:} start with a smaller game like tic-tac-toe or Connect Four to validate your self-play and search pipeline, then scale up to chess. Also expect chess to need serious compute; a small-scale version will reach amateur strength but not superhuman play.
 
 \section{What are the latest advancements in multi-agent reinforcement learning?}\label{q:16.53}
+\index{multi-agent reinforcement learning@multi-agent reinforcement learning (MARL)}
 
-\textbf{Recent MARL advances: the short version}
+\textbf{Multi-agent reinforcement learning (MARL)} studies several agents learning at the same time in a shared environment, where each agent's reward depends on what the others do. The settings can be cooperative (a team of robots), competitive (two-player games) or mixed (traffic, markets). The most important recent advances fall into three groups: maturing of the \textbf{centralized training with decentralized execution} toolkit, \textbf{self-play and population-based training} for competitive games, and, most recently, \textbf{training teams of LLM agents with RL}. Because the field moves quickly, in an interview it is better to explain these directions and their open problems than to cite a list of recent papers.
 
-The search results point to a few main directions. They are mostly surveys and preprints, so treat this as a snapshot of the field rather than a ranked list.
+\textbf{Why MARL is hard}
 
-\textbf{1. LLM-based multi-agent systems trained with RL}
+The usual model is a decentralized partially observable MDP: each agent \(i\) sees only its own observation \(o^i\) and picks \(a^i\), and the joint action \(\mathbf{a} = (a^1, \dots, a^n)\) drives the transition \(P(s' \mid s, \mathbf{a})\). From one agent's point of view the environment is \textbf{non-stationary}, because the other agents' policies keep changing, and the joint action space grows exponentially with the number of agents. With a shared team reward, it is also unclear which agent caused a good or bad outcome (\textbf{credit assignment}).
 
-This is the fastest-growing area. Recent 2026 work includes multi-agent reinforcement fine-tuning, decentralized LLM collaboration with multi-agent actor-critic, and self-play on zero-sum games to improve reasoning. The idea is to train teams of language-model agents (planner, coder, critic) with RL rather than just prompting them. \href{https://arxiv.org/pdf/2605.02801}{arxiv}
+\textbf{1. Centralized training, decentralized execution (CTDE)}
 
-\textbf{2. LLMs guiding classic MARL}
-
-A 2026 paper proposes a hierarchical framework where large language models give high-level guidance, targeting problems with long horizons, sparse and delayed rewards, and strongly coupled agents. The LLM sets goals, and the RL agents handle low-level control. \href{https://pmc.ncbi.nlm.nih.gov/articles/PMC13434813/}{PubMed Central}
-
-\textbf{3. Continuous-action and value-based methods}
-
-MAPPO and MADDPG remain the state-of-the-art policy-based methods for continuous actions, while newer work explores value-based alternatives such as Q-functionals for multi-agent tasks. \href{https://arxiv.org/pdf/2412.21088}{arxiv}
-
-\textbf{4. Established building blocks, still being extended}
-
-A recent survey covers centralised training with decentralised execution, value decomposition (QMIX, QPLEX), communication learning, graph neural networks, and model-based MARL. These remain the standard toolkit. \href{https://doi.org/10.3390/app16157846}{DOI}
-
-\textbf{5. Applications}
-
-Resource allocation (smart grids, IoT, multi-agent networks), network slicing in telecom, robotics, and traffic and transportation. \href{https://link.springer.com/article/10.1007/s10462-025-11340-5}{Springer}
-
-\textbf{Open problems}
+During training, a critic or mixer may use the global state and all agents' actions; at execution each agent acts on its own observation. Two families dominate:
 
 \begin{itemize}
-\item Scalability as agent counts grow
-\item Credit assignment across agents
-\item Non-stationarity (each agent's environment changes as others learn)
-\item Explainability, since most explainable-RL work is single-agent
-\item Safety and robustness of LLM agent teams
+\item \textbf{Value decomposition} (VDN, QMIX, QPLEX) learns per-agent utilities \(Q_i\) and combines them into a team value. QMIX enforces monotonicity, \(\partial Q_{\text{tot}} / \partial Q_i \ge 0\), so each agent maximizing its own \(Q_i\) also maximizes the team value.
+\item \textbf{Centralized-critic actor-critic} methods such as MADDPG and MAPPO. MAPPO, PPO with a centralized value function (see \qref{16.16}), turned out to be a strong, simple baseline on cooperative benchmarks, and MADDPG remains a standard choice for continuous actions.
 \end{itemize}
+
+\textbf{2. Self-play and population-based training}
+
+For competitive games, agents train against copies of themselves and against a league of past and specialized opponents, which avoids cycles where a policy only beats its latest rival. This produced AlphaStar for StarCraft II and OpenAI Five for Dota 2, and connects to the self-play behind AlphaZero (see \qref{16.82}).
+
+\textbf{3. LLM-based multi-agent systems trained with RL}
+
+The fastest-growing area applies MARL ideas to teams of language-model agents, for example a planner, a coder and a critic. Instead of only prompting the roles, recent work fine-tunes them jointly with RL, using shared task rewards, multi-agent actor-critic updates, or self-play in zero-sum games such as debate to improve reasoning (see \qref{22.38} and \qref{21.8}). A related direction uses an LLM as a high-level planner that sets goals for classic RL agents, which handle low-level control, targeting long horizons and sparse rewards (see \qref{16.31}).
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.40}Y{0.38}@{}}
+\toprule
+Direction & Key idea & Typical setting \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{Value decomposition} & Factor team value into per-agent utilities & Cooperative, discrete actions \\
+\textbf{Centralized critic} & Critic sees joint information only at training time & Cooperative or mixed, continuous actions \\
+\textbf{Communication learning} & Agents learn what messages to send, often with graph neural networks & Partial observability, many agents \\
+\textbf{Self-play and leagues} & Train against past and diverse opponents & Competitive games \\
+\textbf{Model-based MARL} & Learn dynamics to plan or generate data & Sample-limited domains \\
+\textbf{LLM agent teams with RL} & Jointly fine-tune role-playing LLM agents on task rewards & Reasoning, coding, tool use \\
+\end{longtable}
+
+\textbf{Applications} include resource allocation in smart grids and IoT networks (see \qref{16.51}), network slicing in telecom, multi-robot coordination, traffic signal control (see \qref{16.44}) and autonomous driving simulation.
+
+\textbf{Open problems and practical points}
+
+\begin{itemize}
+\item \textbf{Scalability:} joint action spaces explode as agents are added; parameter sharing across homogeneous agents and mean-field approximations are the usual mitigations.
+\item \textbf{Credit assignment} and \textbf{non-stationarity} remain the core algorithmic difficulties; centralized critics help but do not solve them.
+\item \textbf{Evaluation} is fragile: results on standard benchmarks are sensitive to implementation details and seeds, so compare against tuned MAPPO and QMIX baselines over many seeds.
+\item \textbf{Explainability and safety:} most explainable-RL work is single-agent, and teams of LLM agents add new failure modes such as collusion, error cascades and reward hacking across agents.
+\item For a business problem, first check whether a single agent with a centralized controller is enough; MARL is justified when control must be decentralized or the system is too large to control centrally.
+\end{itemize}
+
+\begin{interviewanswer}
+MARL has matured around centralized training with decentralized execution, with value decomposition such as QMIX and centralized-critic methods such as MAPPO as strong baselines, plus self-play leagues for competitive games. The newest direction is training teams of LLM agents with RL, while non-stationarity, credit assignment, scalability and reliable evaluation remain the open problems.
+\end{interviewanswer}
 
 \section{How does curriculum learning work in the context of reinforcement learning?}\label{q:16.54}
 
@@ -3711,10 +3770,17 @@ Aspect & \textbf{Supervised Learning} & \textbf{Reinforcement Learning (RL)} \\
 
 \section{What are the requirements of reinforcement learning environments?}\label{q:16.72}
 \index{reinforcement learning environments@reinforcement learning environments}
+\index{Gymnasium@Gymnasium}
 
-\subsection*{Requirements of a Reinforcement Learning Environment}
+A reinforcement learning environment must let an agent \textbf{observe a state, take an action, and receive a reward and the next state}, repeatedly, until an episode ends. Formally it implements a Markov Decision Process (see \qref{16.3}): a state space, an action space, transition dynamics, a reward function and a start and end condition. In engineering terms it must also be resettable, reproducible and fast enough to generate the millions of interactions most RL algorithms need.
 
-A reinforcement learning (RL) environment should provide the components necessary for an \textbf{agent to observe, act, and receive feedback}.
+\subsection*{The formal requirements: an MDP}
+
+Most RL environments are modeled as an MDP
+\[
+M = (S, A, P, R, \gamma),
+\]
+where \(S\) is the set of states, \(A\) the set of actions, \(P(s' \mid s, a)\) the transition probability, \(R(s, a)\) the reward function and \(\gamma \in [0, 1)\) the discount factor. The environment performs one step at a time: \textbf{state \(\rightarrow\) action \(\rightarrow\) reward and next state}. The \textbf{Markov property} requires that the next state depends only on the current state and action, \(P(s_{t+1} \mid s_t, a_t, s_{t-1}, \dots) = P(s_{t+1} \mid s_t, a_t)\). If observations do not satisfy it, the problem is partially observable and the agent needs memory or a belief state (see \qref{16.33}).
 
 \begin{longtable}[]{@{}Y{0.301}Y{0.699}@{}}
 \toprule
@@ -3723,75 +3789,86 @@ Component & Description \\
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{State} \(S\) & Represents the current situation of the environment \\
-\textbf{Action} \(A\) & Set of actions the agent can take \\
-\textbf{Reward} \(R\) & Feedback received after taking an action \\
-\textbf{Transition} & Defines how the environment changes from one state to another \\
-\textbf{Policy} \(\pi(a \mid s)\) & Strategy used by the agent to choose actions \\
-\textbf{Initial State} & Defines where an episode starts \\
-\textbf{Terminal State} & Defines when an episode ends \\
-\textbf{Dynamics} & Rules governing state transitions and rewards \\
+\textbf{State or observation} \(S\) & The current situation of the environment, or what the agent can see of it \\
+\textbf{Action space} \(A\) & The actions the agent can take: discrete, continuous or a mix \\
+\textbf{Reward} \(R\) & Scalar feedback after each action that encodes the goal (see \qref{16.23}) \\
+\textbf{Transition dynamics} \(P\) & How the environment moves from one state to the next, deterministic or stochastic \\
+\textbf{Initial state distribution} & Where an episode starts; randomizing it improves generalization \\
+\textbf{Termination} & When an episode ends naturally (goal reached, failure) \\
+\textbf{Truncation} & When an episode is cut off for practical reasons, such as a step limit \\
 \end{longtable}
 
+The \textbf{policy} \(\pi(a \mid s)\) is not part of the environment: it belongs to the agent and is what the agent learns (see \qref{16.4}). Keeping the two separate is what lets the same environment be used to compare algorithms.
 
-\subsection*{Markov Decision Process (MDP)}
-
-Most RL environments are modeled as an \textbf{MDP}:
-
-\[
-M = (S, A, P, R, \gamma)
-\]
-
-where:
+\subsection*{The engineering requirements}
 
 \begin{itemize}
-\item \(S\) = set of states
-\item \(A\) = set of actions
-\item \(P(s' \mid s,a)\) = transition probability
-\item \(R(s,a)\) = reward function
-\item \(\gamma\) = discount factor
+\item \textbf{A standard interface:} \texttt{reset()} returns an initial observation, and \texttt{step(action)} returns the next observation, reward, termination and truncation flags. Gymnasium (the successor to OpenAI Gym) defines the common Python API.
+\item \textbf{Defined spaces:} observation and action spaces with shapes, types and bounds, so agents and wrappers can check inputs.
+\item \textbf{Reproducibility:} seeding of every random source so experiments can be repeated and debugged.
+\item \textbf{Speed and parallelism:} many RL methods need millions of steps, so environments should be fast and support vectorized copies.
+\item \textbf{Fidelity:} for real-world use, the simulator must be close enough to reality that policies transfer (the sim-to-real gap, see \qref{16.45}).
 \end{itemize}
 
-The environment essentially performs:
+\subsection*{Example: robot navigation as a Gymnasium environment}
 
-\texttt{State → Action → Reward + Next State}
+The state is the robot's position, the actions are moves in four directions, the reward is \(+10\) for reaching the target and \(-1\) per step, and the episode terminates at the target or is truncated after a step limit.
 
-\subsection*{Example: Robot Navigation}
+\begin{minted}{python}
+import gymnasium as gym
+import numpy as np
+from gymnasium import spaces
+
+class GridNav(gym.Env):
+    MOVES = np.array([[0, 1], [0, -1], [-1, 0], [1, 0]])  # up, down, left, right
+
+    def __init__(self, size: int = 5, max_steps: int = 50):
+        self.size, self.max_steps = size, max_steps
+        self.observation_space = spaces.Box(0, size - 1, shape=(2,), dtype=np.int64)
+        self.action_space = spaces.Discrete(4)
+        self.goal = np.array([size - 1, size - 1])
+
+    def reset(self, seed=None, options=None):
+        super().reset(seed=seed)                     # seeds self.np_random
+        self.pos, self.steps = np.array([0, 0]), 0
+        return self.pos.copy(), {}
+
+    def step(self, action):
+        self.pos = np.clip(self.pos + self.MOVES[action], 0, self.size - 1)
+        self.steps += 1
+        terminated = bool((self.pos == self.goal).all())
+        truncated = self.steps >= self.max_steps
+        reward = 10.0 if terminated else -1.0
+        return self.pos.copy(), reward, terminated, truncated, {}
+\end{minted}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{State:} Robot's current position and surroundings
-\item \textbf{Actions:} Move forward, backward, left, right
-\item \textbf{Reward:} \texttt{+10} for reaching the target, \texttt{-1} for each step
-\item \textbf{Transition:} Robot moves to a new position
-\item \textbf{Terminal state:} Target reached or maximum steps exceeded
+\item Distinguish termination from truncation when computing targets: bootstrap from the next state's value after truncation, but not after true termination. Mixing them up silently biases value estimates.
+\item The reward function is the most common source of failure. Agents exploit loopholes, so test it with simple scripted policies and watch rollouts before long training runs (see \qref{16.21}).
+\item Validate the environment with an environment checker and a random-policy baseline before blaming the algorithm (see \qref{16.86}).
+\item Domain randomization of the initial state and dynamics, plus held-out environment variants, is how you test generalization (see \qref{16.27}).
 \end{itemize}
+
+\begin{interviewanswer}
+An RL environment has to implement an MDP: observations, an action space, transition dynamics, a reward signal and clear start, termination and truncation conditions, ideally with the Markov property. In practice it also needs a standard reset and step interface, seeding for reproducibility and enough speed to generate millions of steps, and I would validate the reward with scripted policies before training anything.
+\end{interviewanswer}
 
 \section{How would you describe reinforcement learning?}\label{q:16.73}
+\alsoasked{8.14}
 
-\subsection*{Reinforcement Learning (RL)}
+\textbf{Reinforcement learning (RL)} is learning by interaction: an \textbf{agent} observes the state of an \textbf{environment}, takes an \textbf{action}, receives a \textbf{reward} and the next state, and repeats. Its goal is a \textbf{policy} \(\pi(a \mid s)\) that maximizes the expected discounted return \(G_t = \sum_{k \ge 0} \gamma^k r_{t+k+1}\), not the immediate reward. Unlike supervised learning, nobody labels the correct action; the agent learns from the consequences of its own choices, often with delayed rewards. Question~\qref{8.14} gives the full overview.
 
-\begin{itemize}
-\item \textbf{Reinforcement Learning (RL)} is a type of machine learning where an \textbf{agent learns by interacting with an environment}.
-\item The agent takes \textbf{actions} and receives \textbf{rewards or penalties} based on those actions.
-\item The goal is to learn a \textbf{strategy (policy)} that maximizes the \textbf{total reward over time}.
-\item Unlike supervised learning, RL does \textbf{not require labeled input-output pairs}.
-\item RL involves key components:
+Within this chapter, the useful way to describe RL is through its building blocks: the problem is an MDP (see \qref{16.3}), the agent's knowledge is a policy and value functions (see \qref{16.4} and \qref{16.5}), and learning must balance exploring new actions against exploiting known good ones (see \qref{16.7}). For example, a game-playing agent receives rewards for winning and gradually learns which moves lead to better outcomes many steps later.
 
-  \begin{itemize}
-  \item \textbf{Agent:} Learner or decision-maker.
-  \item \textbf{Environment:} The world in which the agent operates.
-  \item \textbf{State:} Current situation of the environment.
-  \item \textbf{Action:} What the agent can do.
-  \item \textbf{Reward:} Feedback received after taking an action.
-  \item \textbf{Policy:} Strategy used to choose actions.
-  \end{itemize}
-\end{itemize}
-
-\textbf{Example:} In a game, an agent takes actions, receives rewards for good moves, and learns over time which actions lead to better outcomes.
+\begin{interviewanswer}
+RL is learning by trial and error: an agent acts in an environment, gets rewards, and learns a policy that maximizes long-term discounted reward rather than immediate reward. The hard parts are delayed credit assignment and balancing exploration with exploitation.
+\end{interviewanswer}
 
 \section{How do multi-armed and contextual bandits work, and how do epsilon-greedy, UCB and Thompson sampling compare?}\label{q:16.74}
 
-A \textbf{multi-armed bandit} is reinforcement learning with one state: each round you pick one of \(K\) arms, observe a reward for that arm only, and try to maximise total reward. A \textbf{contextual bandit} adds a feature vector \(x_t\) (user, page, time) before each choice, so the best arm can depend on context. Neither has state transitions: today's action does not change tomorrow's context, which is what separates bandits from full RL.
+A \textbf{multi-armed bandit} is reinforcement learning with one state: each round you pick one of \(K\) arms, observe a reward for that arm only, and try to maximize total reward. A \textbf{contextual bandit} adds a feature vector \(x_t\) (user, page, time) before each choice, so the best arm can depend on context. Neither has state transitions: today's action does not change tomorrow's context, which is what separates bandits from full RL.
 
 \textbf{The objective is regret}, the reward lost against always playing the best arm (or the best arm for each context). Good algorithms have regret that grows sublinearly, so the average loss per round goes to zero. For stochastic \(K\)-armed bandits the best achievable rate is logarithmic in \(T\) when arms are well separated and about \(\sqrt{KT}\) in the worst case.
 
@@ -3822,7 +3899,7 @@ Aspect & Epsilon-greedy & UCB & Thompson sampling \\
 How it explores & Random, uniform & Optimism bonus & Posterior sampling \\
 Regret & Linear unless \(\epsilon\) decays & Logarithmic, near-optimal & Logarithmic, near-optimal \\
 Tuning & \(\epsilon\) and its schedule & Bonus scale & Prior \\
-Delayed or batched updates & Fine & Poor (deterministic) & Good (randomised) \\
+Delayed or batched updates & Fine & Poor (deterministic) & Good (randomized) \\
 Logged propensities & Easy to compute & Always 0 or 1 & Need Monte Carlo estimation \\
 \end{longtable}
 
@@ -3856,7 +3933,7 @@ class BetaThompson:
 
 \section{How do you evaluate a new policy using only logged data from an old one?}\label{q:16.75}
 
-This is \textbf{off-policy evaluation (OPE)}: estimate how a target policy \(\pi\) would have performed using data collected by a logging (behaviour) policy \(\mu\). The core problem is that you only see the reward for the action the old policy took, so you must either reweight the logged outcomes, model the missing rewards, or combine both.
+This is \textbf{off-policy evaluation (OPE)}: estimate how a target policy \(\pi\) would have performed using data collected by a logging (behavior) policy \(\mu\). The core problem is that you only see the reward for the action the old policy took, so you must either reweight the logged outcomes, model the missing rewards, or combine both.
 
 \textbf{Prerequisites (check these before choosing an estimator):}
 
@@ -3880,7 +3957,7 @@ This is \textbf{off-policy evaluation (OPE)}: estimate how a target policy \(\pi
 Unbiased if propensities are correct, but variance explodes when weights are large.
 
 \begin{itemize}
-\item \textbf{Self-normalised IPS (SNIPS):} divide by the sum of weights instead of \(n\). Slightly biased, much more stable, and a sensible default.
+\item \textbf{Self-normalized IPS (SNIPS):} divide by the sum of weights instead of \(n\). Slightly biased, much more stable, and a sensible default.
 \item \textbf{Doubly robust (DR, Dudík, Langford and Li):} use the reward model as a baseline and apply IPS only to its residual. It is unbiased if either the propensities or the reward model is correct, and usually has lower variance than IPS.
 \end{itemize}
 
@@ -3916,31 +3993,31 @@ FQE (sequential) & Model bias & Lower than IS & Q-model, coverage \\
 \item Report several estimators with \textbf{bootstrap confidence intervals}. If DM, SNIPS and DR disagree sharply, the logs do not support this policy.
 \item Validate the estimator itself: hold out a past A/B test where both policies ran, and check that OPE would have predicted the measured result.
 \item Use OPE to \textbf{rank and filter} candidates, then confirm the winner with a live A/B test. It is a screening tool, not a launch decision.
-\item Fix logging upstream: keep some randomisation in production (even a few percent) so future policies have support.
+\item Fix logging upstream: keep some randomization in production (even a few percent) so future policies have support.
 \end{itemize}
 
 \section{What is offline reinforcement learning, and how do methods such as CQL, IQL and Decision Transformer handle distribution shift?}\label{q:16.76}
 
-\textbf{Offline RL} (batch RL) learns a policy entirely from a fixed dataset of past transitions, with no further interaction with the environment. It is attractive wherever exploration is expensive or unsafe (healthcare, robotics, pricing, recommendations), because many organisations already have years of logged decisions.
+\textbf{Offline RL} (batch RL) learns a policy entirely from a fixed dataset of past transitions, with no further interaction with the environment. It is attractive wherever exploration is expensive or unsafe (healthcare, robotics, pricing, recommendations), because many organizations already have years of logged decisions.
 
-\textbf{Why naive off-policy RL fails offline:} algorithms like DQN or SAC compute targets with \(\max_{a'} Q(s', a')\) or with actions sampled from the current policy. Offline, those actions are often \textbf{out of distribution (OOD)}: the dataset never tried them, so their Q-values are pure extrapolation. The maximisation picks exactly the actions whose values are most overestimated, the policy moves towards them, and because no new data arrives the error is never corrected. Learned values climb steadily while real performance collapses. This is the \textbf{distributional shift} problem described by Levine et al.: the policy being learned visits states and actions that differ from those in the data.
+\textbf{Why naive off-policy RL fails offline:} algorithms like DQN or SAC compute targets with \(\max_{a'} Q(s', a')\) or with actions sampled from the current policy. Offline, those actions are often \textbf{out of distribution (OOD)}: the dataset never tried them, so their Q-values are pure extrapolation. The maximization picks exactly the actions whose values are most overestimated, the policy moves towards them, and because no new data arrives the error is never corrected. Learned values climb steadily while real performance collapses. This is the \textbf{distributional shift} problem described by Levine et al.: the policy being learned visits states and actions that differ from those in the data.
 
 \textbf{The families of fixes:}
 
 \begin{itemize}
-\item \textbf{Policy constraints} (BCQ, BEAR, TD3+BC): keep the learned policy close to the behaviour policy, through a generative model of the data or a behaviour-cloning penalty. TD3+BC simply adds a BC term to the TD3 actor loss and is a strong, simple baseline.
-\item \textbf{Conservative value estimates (CQL):} Conservative Q-Learning (Kumar et al.) adds a regulariser that pushes Q-values down across all actions (a log-sum-exp, which acts as a soft maximum) and pushes them up on actions present in the dataset:
+\item \textbf{Policy constraints} (BCQ, BEAR, TD3+BC): keep the learned policy close to the behavior policy, through a generative model of the data or a behavior-cloning penalty. TD3+BC simply adds a BC term to the TD3 actor loss and is a strong, simple baseline.
+\item \textbf{Conservative value estimates (CQL):} Conservative Q-Learning (Kumar et al.) adds a regularizer that pushes Q-values down across all actions (a log-sum-exp, which acts as a soft maximum) and pushes them up on actions present in the dataset:
 \end{itemize}
 
 \[
 \alpha\thinspace \mathbb{E}_{s \sim D}\left[\log \sum_a \exp Q(s,a) - \mathbb{E}_{a \sim D}\thinspace Q(s,a)\right] + \text{TD error}
 \]
 
-The learned values become a lower bound on the policy's true value, so unseen actions look unattractive. The weight \(\alpha\) sets how conservative it is: too high and you get behaviour cloning, too low and you get overestimation again.
+The learned values become a lower bound on the policy's true value, so unseen actions look unattractive. The weight \(\alpha\) sets how conservative it is: too high and you get behavior cloning, too low and you get overestimation again.
 
 \begin{itemize}
-\item \textbf{In-sample learning (IQL):} Implicit Q-Learning (Kostrikov et al.) never queries an action outside the dataset. It fits a state value \(V(s)\) with \textbf{expectile regression} on dataset Q-values. An upper expectile (for example \(\tau = 0.7\) to \(0.9\)) approximates the value of the best actions the data supports, without a max over unseen actions. The policy is then extracted with \textbf{advantage-weighted regression}: behaviour cloning where each logged action is weighted by \(\exp(\beta A(s,a))\). It is simple, stable and fine-tunes well online.
-\item \textbf{Sequence modelling (Decision Transformer):} Chen et al. drop value functions entirely. A causal transformer is trained on sequences of (return-to-go, state, action) and learns to predict actions conditioned on the return still desired. At test time you prompt it with a high target return. Because it is supervised learning on the data, it does not extrapolate Q-values, but it also cannot reliably \textbf{stitch} together good fragments of different suboptimal trajectories, and asking for returns much higher than the data contains does not work.
+\item \textbf{In-sample learning (IQL):} Implicit Q-Learning (Kostrikov et al.) never queries an action outside the dataset. It fits a state value \(V(s)\) with \textbf{expectile regression} on dataset Q-values. An upper expectile (for example \(\tau = 0.7\) to \(0.9\)) approximates the value of the best actions the data supports, without a max over unseen actions. The policy is then extracted with \textbf{advantage-weighted regression}: behavior cloning where each logged action is weighted by \(\exp(\beta A(s,a))\). It is simple, stable and fine-tunes well online.
+\item \textbf{Sequence modeling (Decision Transformer):} Chen et al. drop value functions entirely. A causal transformer is trained on sequences of (return-to-go, state, action) and learns to predict actions conditioned on the return still desired. At test time you prompt it with a high target return. Because it is supervised learning on the data, it does not extrapolate Q-values, but it also cannot reliably \textbf{stitch} together good fragments of different suboptimal trajectories, and asking for returns much higher than the data contains does not work.
 \end{itemize}
 
 \begin{longtable}[]{@{}Y{0.200}Y{0.256}Y{0.245}Y{0.299}@{}}
@@ -3951,7 +4028,7 @@ Method & How it avoids OOD actions & Strength & Weakness \\
 \bottomrule
 \endlastfoot
 TD3+BC & BC penalty on the actor & Very simple & Tied to data quality \\
-CQL & Penalises Q on unseen actions & Strong on mixed-quality data & Sensitive to \(\alpha\); slower \\
+CQL & Penalizes Q on unseen actions & Strong on mixed-quality data & Sensitive to \(\alpha\); slower \\
 IQL & Never evaluates unseen actions & Stable, good for fine-tuning & Unimodal Gaussian policy limits it \\
 Decision Transformer & Supervised, return-conditioned & Scales like a sequence model & Weak stitching; needs good trajectories \\
 \end{longtable}
@@ -3960,8 +4037,8 @@ Decision Transformer & Supervised, return-conditioned & Scales like a sequence m
 \textbf{Practical advice:}
 
 \begin{itemize}
-\item First check \textbf{coverage}: offline RL can only improve on behaviour where the data contains variation. A deterministic legacy policy leaves little to learn.
-\item Always compare against \textbf{behaviour cloning} and filtered BC (clone only top trajectories). On narrow expert data they often win.
+\item First check \textbf{coverage}: offline RL can only improve on behavior where the data contains variation. A deterministic legacy policy leaves little to learn.
+\item Always compare against \textbf{behavior cloning} and filtered BC (clone only top trajectories). On narrow expert data they often win.
 \item Model selection is the hard part, since you cannot just run the policy. Use off-policy evaluation (FQE) to pick checkpoints and hyperparameters, then a carefully guarded online test.
 \item A common production path is offline pretraining followed by limited, constrained online fine-tuning.
 \end{itemize}
@@ -3992,14 +4069,14 @@ All three are \textbf{off-policy actor-critic} methods for continuous action spa
 y = r + \gamma \min_{i=1,2} Q_{\phi_i'}\big(s',\ \mu_{\theta'}(s') + \text{clip}(\epsilon, -c, c)\big)
 \]
 
-\textbf{SAC (Soft Actor-Critic, Haarnoja et al.)} changes the objective itself. It maximises reward plus policy entropy:
+\textbf{SAC (Soft Actor-Critic, Haarnoja et al.)} changes the objective itself. It maximizes reward plus policy entropy:
 
 \[
 J(\pi) = \mathbb{E}\left[\sum_t r_t + \alpha\thinspace \mathcal{H}\big(\pi(\cdot \mid s_t)\big)\right]
 \]
 
 \begin{itemize}
-\item The actor is \textbf{stochastic}: a Gaussian whose sample is squashed by tanh into the action bounds, trained with the reparameterisation trick.
+\item The actor is \textbf{stochastic}: a Gaussian whose sample is squashed by tanh into the action bounds, trained with the reparameterization trick.
 \item Twin critics with the min trick, as in TD3, and a soft Bellman target that subtracts \(\alpha \log \pi(a' \mid s')\).
 \item Exploration comes from the policy's own randomness, not added noise.
 \item The temperature \(\alpha\) is usually \textbf{tuned automatically} to hold entropy near a target (commonly minus the action dimension), which removes the most sensitive hyperparameter of the original version.
@@ -4014,7 +4091,7 @@ Aspect & DDPG & TD3 & SAC \\
 \endlastfoot
 Policy & Deterministic & Deterministic & Stochastic (squashed Gaussian) \\
 Critics & One & Two, min target & Two, min target \\
-Exploration & Added action noise & Added action noise & Entropy maximisation \\
+Exploration & Added action noise & Added action noise & Entropy maximization \\
 Overestimation control & None & Clipped double Q, smoothing & Clipped double Q, entropy \\
 Stability & Brittle & Good & Good, robust to seeds \\
 Main knobs & Noise, learning rates & Noise, delay & Target entropy \\
@@ -4030,7 +4107,7 @@ Main knobs & Noise, learning rates & Noise, delay & Target entropy \\
 \item \textbf{PPO} (on-policy) can beat all three in wall-clock time when simulation is cheap and massively parallel, because sample efficiency matters less there.
 \end{itemize}
 
-\textbf{Production gotchas:} normalise observations and rescale actions to the network's output range; handle time-limit truncation correctly (do not treat a timeout as a terminal state when bootstrapping); evaluate the deterministic mean action of SAC rather than sampled actions; and watch critic values for steady drift upwards, the classic sign of overestimation.
+\textbf{Production gotchas:} normalize observations and rescale actions to the network's output range; handle time-limit truncation correctly (do not treat a timeout as a terminal state when bootstrapping); evaluate the deterministic mean action of SAC rather than sampled actions; and watch critic values for steady drift upwards, the classic sign of overestimation.
 
 \section{What is Generalized Advantage Estimation, and how does it trade off bias and variance?}\label{q:16.78}
 
@@ -4058,7 +4135,7 @@ The \(k\)-step advantage sums \(k\) discounted TD errors. GAE averages all of th
 \item In between, \(\lambda\) sets how quickly you stop trusting real rewards and start trusting the critic. Values around 0.9 to 0.97 work well on most tasks, with 0.95 the common default.
 \end{itemize}
 
-\textbf{The role of \(\gamma\):} GAE treats \(\gamma\) as a variance-reduction knob too. A smaller \(\gamma\) ignores far-future rewards, reducing variance but biasing the objective towards short-term outcomes regardless of the critic. So \(\gamma\) changes what you optimise, while \(\lambda\) changes how you estimate it.
+\textbf{The role of \(\gamma\):} GAE treats \(\gamma\) as a variance-reduction knob too. A smaller \(\gamma\) ignores far-future rewards, reducing variance but biasing the objective towards short-term outcomes regardless of the critic. So \(\gamma\) changes what you optimize, while \(\lambda\) changes how you estimate it.
 
 \begin{longtable}[]{@{}Y{0.221}Y{0.213}Y{0.140}Y{0.426}@{}}
 \toprule
@@ -4092,25 +4169,25 @@ def compute_gae(rewards, values, dones, last_value, gamma=0.99, lam=0.95):
 
 \begin{itemize}
 \item \textbf{Truncation versus termination:} if an episode ends because of a time limit, bootstrap from \(V(s_{T})\) instead of zeroing it. Treating timeouts as true terminals biases values downwards.
-\item \textbf{Advantage normalisation} per batch (zero mean, unit variance) is standard and stabilises PPO.
+\item \textbf{Advantage normalization} per batch (zero mean, unit variance) is standard and stabilizes PPO.
 \item The critic's targets are \(\hat{A}_t + V(s_t)\), which are \(\lambda\)-returns.
-\item \textbf{In LLM RLHF}, the reward usually arrives only at the final token. With \(\gamma = 1\), \(\lambda\) controls how much credit relies on the token-level value model. Critic-free methods such as GRPO replace GAE with group-normalised rewards precisely to avoid training that value model.
+\item \textbf{In LLM RLHF}, the reward usually arrives only at the final token. With \(\gamma = 1\), \(\lambda\) controls how much credit relies on the token-level value model. Critic-free methods such as GRPO replace GAE with group-normalized rewards precisely to avoid training that value model.
 \end{itemize}
 
 \section{What improvements does Rainbow DQN combine, and which matter most?}\label{q:16.79}
 \index{dqn deep qnetwork@DQN (deep Q-network)}
 
-\textbf{Rainbow} (Hessel et al., DeepMind) combined six independent extensions of DQN into one agent and showed they are largely complementary: on the 57-game Atari benchmark it reached higher median human-normalised scores than any single extension, and did so with far fewer frames. Its ablations found that \textbf{prioritised replay and multi-step returns mattered most}, then distributional learning, with noisy nets next and dueling and double Q-learning contributing least once everything else was present.
+\textbf{Rainbow} (Hessel et al., DeepMind) combined six independent extensions of DQN into one agent and showed they are largely complementary: on the 57-game Atari benchmark it reached higher median human-normalized scores than any single extension, and did so with far fewer frames. Its ablations found that \textbf{prioritized replay and multi-step returns mattered most}, then distributional learning, with noisy nets next and dueling and double Q-learning contributing least once everything else was present.
 
 \textbf{The six components:}
 
 \begin{itemize}
-\item \textbf{Double Q-learning:} select the next action with the online network, evaluate it with the target network, which reduces the overestimation caused by maximising over noisy estimates.
-\item \textbf{Prioritised experience replay:} sample transitions in proportion to their TD error (with importance-sampling corrections), so the agent replays surprising transitions more often instead of uniformly.
+\item \textbf{Double Q-learning:} select the next action with the online network, evaluate it with the target network, which reduces the overestimation caused by maximizing over noisy estimates.
+\item \textbf{Prioritized experience replay:} sample transitions in proportion to their TD error (with importance-sampling corrections), so the agent replays surprising transitions more often instead of uniformly.
 \item \textbf{Dueling network:} split the head into a state value \(V(s)\) and per-action advantages \(A(s,a)\), recombined as \(Q = V + A - \text{mean}(A)\). The value of a state can be learned without trying every action in it.
 \item \textbf{Multi-step returns:} bootstrap after \(n\) real rewards instead of one (Rainbow used \(n = 3\)), which propagates reward faster and reduces dependence on early, inaccurate Q-values.
 \item \textbf{Distributional RL (C51):} predict a categorical distribution over returns on 51 fixed atoms instead of only the mean, trained with a KL loss on a projected Bellman target. The richer target acts as a strong auxiliary signal.
-\item \textbf{Noisy nets:} replace epsilon-greedy with learned, parameterised noise in the linear layers, so the agent can learn how much and where to explore, state by state.
+\item \textbf{Noisy nets:} replace epsilon-greedy with learned, parameterized noise in the linear layers, so the agent can learn how much and where to explore, state by state.
 \end{itemize}
 
 \textbf{What the ablations showed:}
@@ -4122,7 +4199,7 @@ Component removed & Effect on median score \\
 \endhead
 \bottomrule
 \endlastfoot
-Prioritised replay & Large drop, among the two most important \\
+Prioritized replay & Large drop, among the two most important \\
 Multi-step returns & Large drop, among the two most important; hurts early and late learning \\
 Distributional & Clear drop, mainly later in training and on games at or above human level \\
 Noisy nets & Moderate drop overall; helps on some games, hurts on others \\
@@ -4136,7 +4213,7 @@ Double Q & Little difference in the median, possibly because the distributional 
 \begin{itemize}
 \item The components are not independent: double Q matters less because distributional and multi-step updates already damp overestimation. "Least important in Rainbow" does not mean "useless alone".
 \item Rainbow adds many hyperparameters (atoms, value range, \(n\), priority exponent, noise scale), so it is harder to tune and debug than vanilla DQN.
-\item If you add only two things to a DQN, add \textbf{multi-step returns} and \textbf{prioritised replay}; double DQN is nearly free and worth keeping.
+\item If you add only two things to a DQN, add \textbf{multi-step returns} and \textbf{prioritized replay}; double DQN is nearly free and worth keeping.
 \item Later work moved further: quantile and implicit-quantile distributional heads (QR-DQN, IQN), recurrent replay for partial observability (R2D2), and large-scale agents such as Agent57 and data-efficient variants (Data-efficient Rainbow, BBF) that raise the replay ratio.
 \item On a real product, the choice between DQN-family methods and policy-gradient methods depends more on the action space (discrete and moderate in size) and the availability of a simulator than on Atari scores.
 \end{itemize}
@@ -4163,7 +4240,7 @@ Any two are safe in the classic theory. Tabular off-policy Q-learning converges;
 \item \textbf{Off-policy sampling} can visit \(s\) often and \(s'\) rarely or never. The error at \(s'\) is never corrected, and the coupled updates can grow without bound. \textbf{Baird's counterexample} shows this with only seven states and a linear model: off-policy semi-gradient TD diverges for any positive step size.
 \end{itemize}
 
-\textbf{What this looks like in deep RL:} van Hasselt et al. ("Deep Reinforcement Learning and the Deadly Triad") found that unbounded divergence is rare in practice, but \textbf{soft divergence} is common: Q-values grow far beyond any plausible return and then sometimes recover. It was worse with plain Q-learning targets, larger networks and strongly prioritised replay (more off-policy), and better with target networks, double Q-learning and longer multi-step returns.
+\textbf{What this looks like in deep RL:} van Hasselt et al. ("Deep Reinforcement Learning and the Deadly Triad") found that unbounded divergence is rare in practice, but \textbf{soft divergence} is common: Q-values grow far beyond any plausible return and then sometimes recover. It was worse with plain Q-learning targets, larger networks and strongly prioritized replay (more off-policy), and better with target networks, double Q-learning and longer multi-step returns.
 
 \textbf{How each fix targets one leg of the triad:}
 
@@ -4177,15 +4254,15 @@ Mitigation & Leg it weakens & How \\
 Target networks & Bootstrapping & Freezes the target, breaking the immediate feedback loop \\
 Double Q-learning, clipped double Q & Bootstrapping & Reduces the overestimation that fuels growth \\
 Multi-step returns, \(\lambda\)-returns & Bootstrapping & More real reward, less reliance on estimates \\
-Recent or less prioritised replay & Off-policy & Keeps the data distribution closer to the current policy \\
+Recent or less prioritized replay & Off-policy & Keeps the data distribution closer to the current policy \\
 Importance-sampling corrections (Retrace, V-trace) & Off-policy & Reweight or truncate updates for policy mismatch \\
-Gradient-TD (GTD2, TDC), emphatic TD & All three & Optimise a true objective, with convergence guarantees in the linear case \\
+Gradient-TD (GTD2, TDC), emphatic TD & All three & Optimize a true objective, with convergence guarantees in the linear case \\
 Conservative or constrained updates (CQL, BC penalties) & Off-policy & Avoid bootstrapping from actions the data does not support \\
-Layer normalisation, smaller step sizes & Function approximation & Limit how far one update spreads to other states \\
+Layer normalization, smaller step sizes & Function approximation & Limit how far one update spreads to other states \\
 \end{longtable}
 
 
-\textbf{Why it matters beyond theory:} offline RL is the extreme case, with no fresh on-policy data at all, which is why its methods are built around conservatism. In production, the warning signs are mean Q-values rising steadily while measured returns stay flat, Q-values exceeding the maximum possible discounted return (\(r_{\max}/(1-\gamma)\)), and loss that falls while behaviour worsens. Log the predicted Q-values next to realised returns as a standard training dashboard metric.
+\textbf{Why it matters beyond theory:} offline RL is the extreme case, with no fresh on-policy data at all, which is why its methods are built around conservatism. In production, the warning signs are mean Q-values rising steadily while measured returns stay flat, Q-values exceeding the maximum possible discounted return (\(r_{\max}/(1-\gamma)\)), and loss that falls while behavior worsens. Log the predicted Q-values next to realized returns as a standard training dashboard metric.
 
 \section{How do policy iteration and value iteration differ, and when does dynamic programming apply?}\label{q:16.81}
 
@@ -4222,13 +4299,13 @@ Best when & \(\gamma\) near 1, few actions & Cheap sweeps, many actions \\
 \end{longtable}
 
 
-\textbf{The spectrum between them.} Modified policy iteration runs only \(k\) evaluation sweeps before improving. With \(k = 1\) you get value iteration, and as \(k \to \infty\) you get policy iteration. Asynchronous DP updates states in any order, for example prioritised by Bellman error, and still converges as long as every state keeps getting updated. Sutton and Barto call the general pattern \textbf{generalised policy iteration (GPI)}: evaluation and improvement interact at any granularity. Q-learning, SARSA, actor-critic and PPO are all sampled, approximate versions of GPI.
+\textbf{The spectrum between them.} Modified policy iteration runs only \(k\) evaluation sweeps before improving. With \(k = 1\) you get value iteration, and as \(k \to \infty\) you get policy iteration. Asynchronous DP updates states in any order, for example prioritized by Bellman error, and still converges as long as every state keeps getting updated. Sutton and Barto call the general pattern \textbf{generalized policy iteration (GPI)}: evaluation and improvement interact at any granularity. Q-learning, SARSA, actor-critic and PPO are all sampled, approximate versions of GPI.
 
 \textbf{When DP applies}
 
 \begin{itemize}
 \item \textbf{The model is known or can be estimated reliably.} Examples are inventory and replenishment, queueing and capacity planning, maintenance scheduling, and simple pricing problems built from explicit demand distributions.
-\item \textbf{The state space can be enumerated.} That usually means at most tens of millions of states after discretisation. Bellman's curse of dimensionality bites quickly. Ten state variables with 100 levels each give \(10^{20}\) states.
+\item \textbf{The state space can be enumerated.} That usually means at most tens of millions of states after discretization. Bellman's curse of dimensionality bites quickly. Ten state variables with 100 levels each give \(10^{20}\) states.
 \item \textbf{You need guarantees.} DP gives an exact optimum and the value of every state, which makes it a strong benchmark for any learned agent.
 \end{itemize}
 
@@ -4244,7 +4321,7 @@ Both use a neural network to make tree search tractable, and both use tree searc
 
 \begin{itemize}
 \item A single network takes the position \(s\) and outputs move probabilities \(p\) and a scalar value \(v\).
-  \textbf{Search.} Each simulation descends the tree by picking the action that maximises a PUCT score:
+  \textbf{Search.} Each simulation descends the tree by picking the action that maximizes a PUCT score:
 \end{itemize}
 
 \[
@@ -4283,7 +4360,7 @@ MCTS runs entirely in the latent space, rolling \(g\) forward and calling \(f\) 
 \textbf{Practical refinements}
 
 \begin{itemize}
-\item \textbf{Reanalyse:} stored trajectories are re-searched with the latest network to refresh their targets, which greatly improves data efficiency. MuZero Unplugged extends the idea to offline RL.
+\item \textbf{Reanalyze:} stored trajectories are re-searched with the latest network to refresh their targets, which greatly improves data efficiency. MuZero Unplugged extends the idea to offline RL.
 \item \textbf{Value and reward scaling:} for Atari, an invertible squashing transform plus categorical value heads keep large and varying returns trainable.
 \item Later variants extend the approach. EfficientZero adds self-supervised consistency losses, Sampled MuZero handles large or continuous action spaces, and Stochastic MuZero handles chance events.
 \end{itemize}
@@ -4324,7 +4401,7 @@ for step in range(num_steps):
         q_update(Q, ps, pa, pr, ps2)
 \end{minted}
 
-Increasing \(n\) trades compute for samples. Prioritised sweeping focuses planning on states whose values just changed. Dyna-Q+ adds a bonus for transitions not tried for a long time, so the agent re-checks a model that may be stale when the environment changes. Modern deep variants such as MBPO follow the same pattern. They train an ensemble of neural dynamics models and branch \textbf{short} model rollouts from real states into the replay buffer of an off-policy learner such as SAC. Rollouts stay short because model errors compound with horizon.
+Increasing \(n\) trades compute for samples. Prioritized sweeping focuses planning on states whose values just changed. Dyna-Q+ adds a bonus for transitions not tried for a long time, so the agent re-checks a model that may be stale when the environment changes. Modern deep variants such as MBPO follow the same pattern. They train an ensemble of neural dynamics models and branch \textbf{short} model rollouts from real states into the replay buffer of an off-policy learner such as SAC. Rollouts stay short because model errors compound with horizon.
 
 \textbf{Dreamer (Hafner et al., V1 to V3)}
 
@@ -4333,8 +4410,8 @@ Dreamer learns the model in a compact latent space and trains the policy almost 
 \begin{itemize}
 \item \textbf{World model (RSSM):} a recurrent deterministic state \(h_t\) plus a stochastic categorical latent \(z_t\). An encoder infers \(z_t\) from the observation, and a prior predicts \(z_t\) from \(h_t\) alone. Heads predict the reward, an episode-continue flag and a reconstruction of the observation.
 \item \textbf{Losses:} a prediction loss (reconstruction, reward, continue) and two KL terms. One trains the prior towards the posterior, and the other keeps the posterior predictable. Free bits switch the KL terms off once they fall below about one nat, which prevents the latents from collapsing.
-\item \textbf{Behaviour learning:} starting from real latent states, the actor rolls the model forward about 16 steps. The critic learns λ-returns on these imagined trajectories, and the actor maximises them. No real environment steps are needed for this phase.
-\item \textbf{DreamerV3 robustness tricks:} symlog-transformed targets, a categorical "twohot" critic and reward head, return normalisation based on percentiles, and 1\% uniform mixing in the categoricals. Together these let one fixed set of hyperparameters work across more than 150 tasks. DreamerV3 was the first agent to collect diamonds in Minecraft from scratch, with no human data or curriculum.
+\item \textbf{Behavior learning:} starting from real latent states, the actor rolls the model forward about 16 steps. The critic learns λ-returns on these imagined trajectories, and the actor maximizes them. No real environment steps are needed for this phase.
+\item \textbf{DreamerV3 robustness tricks:} symlog-transformed targets, a categorical "twohot" critic and reward head, return normalization based on percentiles, and 1\% uniform mixing in the categoricals. Together these let one fixed set of hyperparameters work across more than 150 tasks. DreamerV3 was the first agent to collect diamonds in Minecraft from scratch, with no human data or curriculum.
 \end{itemize}
 
 \textbf{Comparison}
@@ -4364,7 +4441,7 @@ Main risk & Compounding state error & Reconstruction wasting capacity & Heavy co
 
 \section{How do agents explore when rewards are sparse, using intrinsic motivation such as curiosity and random network distillation?}\label{q:16.84}
 
-When the extrinsic reward is almost always zero, dithering strategies such as \(\epsilon\)-greedy or entropy bonuses almost never stumble on it. Intrinsic motivation adds a self-generated bonus \(r^i_t\) that pays the agent for reaching \textbf{novel or surprising} states, and the agent optimises \(r_t = r^e_t + \beta\thinspace r^i_t\). Novelty is learnable, so the agent moves systematically into unvisited territory instead of wandering randomly.
+When the extrinsic reward is almost always zero, dithering strategies such as \(\epsilon\)-greedy or entropy bonuses almost never stumble on it. Intrinsic motivation adds a self-generated bonus \(r^i_t\) that pays the agent for reaching \textbf{novel or surprising} states, and the agent optimizes \(r_t = r^e_t + \beta\thinspace r^i_t\). Novelty is learnable, so the agent moves systematically into unvisited territory instead of wandering randomly.
 
 \textbf{Main families}
 
@@ -4379,13 +4456,13 @@ Count-based (UCB-style) & \(\beta / \sqrt{N(s)}\) & Exact counts are meaningless
 Pseudo-counts (Bellemare et al.) & Count derived from a density model's change on observing \(s\) & Needs a good density model \\
 Hash counts & Count of a SimHash code of the state & Hash quality decides what counts as "new" \\
 Curiosity / ICM (Pathak et al.) & Forward-model prediction error in a learned feature space & Noisy-TV problem \\
-RND (Burda et al.) & Error predicting a fixed random network's output & Bonus decays and must be normalised \\
+RND (Burda et al.) & Error predicting a fixed random network's output & Bonus decays and must be normalized \\
 \end{longtable}
 
 
 \textbf{Curiosity (ICM).} The agent learns features \(\phi(s)\) with an \textbf{inverse model}, which predicts \(a_t\) from \((\phi(s_t), \phi(s_{t+1}))\). Those features therefore capture only what the agent can influence. A \textbf{forward model} predicts \(\phi(s_{t+1})\) from \((\phi(s_t), a_t)\), and its error is the bonus. Ignoring uncontrollable pixels such as moving leaves helps. However, any genuinely stochastic transition the agent can trigger stays unpredictable forever. In a "noisy TV" the agent changes channel to random static, gets the bonus every time, and never leaves.
 
-\textbf{Random network distillation (RND).} A target network \(f\) is randomly initialised and then frozen. A predictor \(\hat f\) is trained to match it on visited states:
+\textbf{Random network distillation (RND).} A target network \(f\) is randomly initialized and then frozen. A predictor \(\hat f\) is trained to match it on visited states:
 
 \[
 r^i_t = \lVert \hat f(s_{t+1}) - f(s_{t+1}) \rVert^2
@@ -4394,7 +4471,7 @@ r^i_t = \lVert \hat f(s_{t+1}) - f(s_{t+1}) \rVert^2
 Frequently seen states become easy to predict, and novel ones stay expensive. The target is deterministic and lies in the predictor's function class, so the bonus does not reward stochasticity in the transitions. That removes the main cause of the noisy-TV trap. Details that matter in practice:
 
 \begin{itemize}
-\item \textbf{Normalisation:} whiten and clip observations before the target and predictor. Divide the intrinsic reward by a running standard deviation of intrinsic returns.
+\item \textbf{Normalization:} whiten and clip observations before the target and predictor. Divide the intrinsic reward by a running standard deviation of intrinsic returns.
 \item \textbf{Two value heads:} use separate critics for the extrinsic and intrinsic streams, with different discounts (0.999 and 0.99 in the paper). The intrinsic stream is \textbf{non-episodic}, so dying does not reset curiosity and the agent is not pushed to die on purpose.
 \item \textbf{Results:} RND scored around 8,000 on average on Montezuma's Revenge, above average human play, with no demonstrations.
 \end{itemize}
@@ -4404,7 +4481,7 @@ Frequently seen states become easy to predict, and novel ones stay expensive. Th
 \begin{itemize}
 \item \textbf{Go-Explore} keeps an archive of interesting states, returns to them (by resetting the simulator or with a goal-conditioned policy), and explores from there. This avoids \emph{detachment}, where the agent forgets frontiers it has already found.
 \item \textbf{Episodic novelty (Never Give Up, Agent57)} combines a within-episode memory with RND-style lifelong novelty.
-\item \textbf{Goal relabelling (HER)} turns failed attempts into successes for other goals in goal-conditioned tasks.
+\item \textbf{Goal relabeling (HER)} turns failed attempts into successes for other goals in goal-conditioned tasks.
 \end{itemize}
 
 \textbf{Production advice}
@@ -4415,11 +4492,11 @@ Frequently seen states become easy to predict, and novel ones stay expensive. Th
 \item Bonuses work in simulation. On real hardware, novelty-seeking can mean unsafe states, so pair it with constraints.
 \end{itemize}
 
-\section{How do behaviour cloning, DAgger and GAIL learn from demonstrations, and what is compounding error?}\label{q:16.85}
+\section{How do behavior cloning, DAgger and GAIL learn from demonstrations, and what is compounding error?}\label{q:16.85}
 
-All three learn a policy from expert trajectories instead of a hand-designed reward. \textbf{Behaviour cloning (BC)} is plain supervised learning on state--action pairs. \textbf{DAgger} fixes BC's distribution-shift problem by querying the expert on states the learner itself visits. \textbf{GAIL} learns a policy whose state--action distribution is indistinguishable from the expert's, using an adversarial discriminator as the reward.
+All three learn a policy from expert trajectories instead of a hand-designed reward. \textbf{Behavior cloning (BC)} is plain supervised learning on state--action pairs. \textbf{DAgger} fixes BC's distribution-shift problem by querying the expert on states the learner itself visits. \textbf{GAIL} learns a policy whose state--action distribution is indistinguishable from the expert's, using an adversarial discriminator as the reward.
 
-\textbf{Behaviour cloning.} Fit \(\pi_\theta(a \mid s)\) by maximum likelihood on expert pairs \((s, a)\). It is simple, stable and needs no environment access. It works well when data is abundant and covers the states the policy will see, as in many driving and manipulation datasets and in supervised fine-tuning of language models.
+\textbf{Behavior cloning.} Fit \(\pi_\theta(a \mid s)\) by maximum likelihood on expert pairs \((s, a)\). It is simple, stable and needs no environment access. It works well when data is abundant and covers the states the policy will see, as in many driving and manipulation datasets and in supervised fine-tuning of language models.
 
 \textbf{Compounding error.} BC trains on the expert's state distribution but is tested on its own. A small mistake leads to a state the expert never visited. There the policy is less accurate, so it errs again and drifts further away. Ross and Bagnell showed that if the per-step error is \(\epsilon\) on expert states, the expected cost over horizon \(T\) can grow as \(O(\epsilon T^2)\), quadratic rather than linear. A self-driving clone that never saw the car drift towards the kerb has no idea how to recover.
 
@@ -4448,14 +4525,14 @@ Environment interaction & None & Yes & Yes, many samples \\
 Expert needed during training & No & Yes, interactive & No \\
 Handles compounding error & No & Yes & Yes \\
 Stability & High & High & GAN-style instability \\
-Main risk & Drift off-distribution & Labelling cost & Discriminator overfitting, reward hacking \\
+Main risk & Drift off-distribution & Labeling cost & Discriminator overfitting, reward hacking \\
 \end{longtable}
 
 
 \textbf{Practical guidance}
 
 \begin{itemize}
-\item Start with BC. Mitigate drift with more diverse data, noise injected into the expert's demonstrations so recovery behaviour gets recorded (DART), and action chunking or history-aware models such as the diffusion policies used in modern robot learning.
+\item Start with BC. Mitigate drift with more diverse data, noise injected into the expert's demonstrations so recovery behavior gets recorded (DART), and action chunking or history-aware models such as the diffusion policies used in modern robot learning.
 \item Add DAgger-style correction when an expert can be queried cheaply.
 \item Use GAIL or AIRL when you have a simulator and few demonstrations. AIRL recovers a reward that transfers better.
 \item A common recipe in robotics and LLMs is BC pre-training followed by RL fine-tuning against a learned or true reward.
@@ -4479,7 +4556,7 @@ Assume a bug before assuming a hard problem. Debug from the bottom up: environme
 
 \begin{longtable}[]{@{}Y{0.381}Y{0.619}@{}}
 \toprule
-Probe & Expected behaviour \\
+Probe & Expected behavior \\
 \midrule
 \endhead
 \bottomrule
@@ -4500,15 +4577,15 @@ Then reproduce a published result on CartPole or Pendulum with your code. If a r
 \item \textbf{Approximate KL and clip fraction (PPO):} values near zero mean the policy is barely updating. Spikes mean the learning rate is too high.
 \item \textbf{Explained variance of the critic:} stuck near 0 or negative means the value function is useless, so the advantages are noise.
 \item \textbf{Q-values (DQN, SAC):} values growing without bound mean overestimation or a missing terminal mask.
-\item \textbf{Gradient norms, action histograms and observation statistics:} saturated tanh outputs, a single action used constantly, or unnormalised inputs.
+\item \textbf{Gradient norms, action histograms and observation statistics:} saturated tanh outputs, a single action used constantly, or unnormalized inputs.
 \item \textbf{Videos:} watch the agent. Reward hacking is often obvious in a few seconds of footage.
 \end{itemize}
 
 \textbf{4. Check the usual suspects.} "What Matters in On-Policy RL" (Andrychowicz et al.) trained more than 250,000 agents and found that implementation choices outweigh the choice of algorithm:
 
 \begin{itemize}
-\item Normalise observations, and scale or clip rewards (\texttt{VecNormalize}). Save its statistics with the model.
-\item Initialise the final policy layer with small weights so early actions are near-uniform.
+\item Normalize observations, and scale or clip rewards (\texttt{VecNormalize}). Save its statistics with the model.
+\item Initialize the final policy layer with small weights so early actions are near-uniform.
 \item Use a sensible learning rate (around \(3 \times 10^{-4}\) with Adam), GAE with \(\lambda \approx 0.9\)--\(0.95\), and \(\gamma\) matched to the task horizon.
 \item Make sure the action space is scaled to \([-1, 1]\) for continuous control.
 \end{itemize}

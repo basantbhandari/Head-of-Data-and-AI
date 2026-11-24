@@ -49,29 +49,62 @@
 \section{Explain SQL injection.}\label{q:5.2}
 \index{sql injection@SQL injection}
 
+\textbf{SQL injection (SQLi)} is a vulnerability in which an attacker supplies input that the application pastes into a SQL statement, so the database executes the attacker's text as SQL code instead of treating it as data. It happens whenever a query is built by string concatenation from untrusted input. The impact ranges from reading data the user should not see to bypassing authentication, modifying or deleting records, and in some configurations running operating-system commands through database features.
+
+\textbf{How it works.} Consider a login check built by concatenation:
+
+\begin{minted}{sql}
+-- Application builds: "... WHERE username = '" + user + "' AND password_hash = '" + h + "'"
+-- Attacker enters the username:  admin' --
+SELECT id FROM users WHERE username = 'admin' --' AND password_hash = '...';
+\end{minted}
+
+The quote closes the string literal and \texttt{-{}-} turns the rest of the statement into a comment (see \qref{5.12}), so the password check disappears. A payload such as \texttt{' OR '1'='1} makes the \texttt{WHERE} clause always true, and \texttt{' UNION SELECT ...} appends a second query that returns data from other tables. The root cause is always the same: code and data travel in one string, and the parser cannot tell them apart.
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.40}Y{0.38}@{}}
+\toprule
+Variant & How the attacker gets results & Example \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+In-band (classic) & Results or error messages appear directly in the response & \texttt{UNION SELECT} to read another table \\
+Blind, boolean-based & Infers data from whether the page changes when a condition is true or false & Comparing \texttt{AND 1=1} with \texttt{AND 1=2} \\
+Blind, time-based & Infers data from response delays & A conditional sleep function \\
+Second-order & Malicious value is stored safely, then later concatenated into another query & A username reused in a nightly report query \\
+\end{longtable}
+
+\textbf{Prevention.} The primary defense is to keep SQL code and user data separate with \textbf{parameterized queries (prepared statements)}. The statement is sent with placeholders, and values are bound separately, so the database never parses them as SQL.
+
+\begin{minted}{python}
+import sqlite3
+
+conn = sqlite3.connect(":memory:")
+conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT)")
+conn.execute("INSERT INTO users (username) VALUES (?)", ("admin",))
+
+user_input = "admin' OR '1'='1"
+
+# Vulnerable: f"SELECT id FROM users WHERE username = '{user_input}'" would return every row.
+# Safe: the driver binds the value, so it is compared as a literal string.
+rows = conn.execute("SELECT id FROM users WHERE username = ?", (user_input,)).fetchall()
+print(rows)  # []
+\end{minted}
+
+\textbf{Practical points}
+
 \begin{itemize}
-\item \textbf{SQL Injection (SQLi)} is a security vulnerability where an attacker manipulates an application's \textbf{SQL query through untrusted input}, potentially causing the database to perform unintended operations.
-\item \textbf{Example:} If an application directly concatenates user input into a SQL query, malicious input could alter the query's logic.
-\item \textbf{Potential impact:}
-
-  \begin{itemize}
-  \item Unauthorized access to data
-  \item Modification or deletion of database records
-  \item Authentication bypass
-  \item Exposure of sensitive information
-  \end{itemize}
-\item \textbf{How to prevent SQL injection:}
-
-  \begin{itemize}
-  \item Use \textbf{parameterized queries / prepared statements}
-  \item Use a trusted \textbf{ORM} correctly
-  \item Validate and constrain user input
-  \item Apply \textbf{least-privilege} database permissions
-  \item Avoid dynamically constructing SQL with raw user input
-  \end{itemize}
+\item Placeholders work only for values, not for identifiers such as table names, column names or \texttt{ORDER BY} directions. For those, map user choices to a fixed allowlist in code instead of interpolating the input.
+\item ORMs and query builders parameterize by default, which is one of their real benefits, but raw-SQL escape hatches and string-formatted filters reintroduce the risk (see \qref{5.4}).
+\item Apply least privilege: the application's database role should not own the schema or be able to drop tables, and read-only services should use read-only credentials. This limits the blast radius when a bug slips through.
+\item Input validation (types, lengths, formats) is defense in depth, not a substitute for parameterization; manual escaping is error-prone and should not be the main control.
+\item Data teams are exposed too: dynamic SQL in stored procedures, templated SQL in pipelines, and LLM features that generate SQL from user text all need the same separation, plus a restricted role. Prompt injection is the analogous problem for LLMs (see \qref{18.9} and \qref{25.37}).
+\item Do not return raw database errors to clients, and add static analysis and tests that flag string-built queries in code review.
 \end{itemize}
 
-\textbf{In short:} SQL injection happens when \textbf{untrusted input is treated as SQL code}. The primary defense is to \textbf{separate SQL code from user-supplied data using parameterized queries}.
+\begin{interviewanswer}
+SQL injection happens when untrusted input is concatenated into a query and gets executed as SQL code, letting an attacker read, change or delete data. The fix is parameterized queries, so values are bound separately from the statement, backed by allowlists for identifiers and a least-privilege database role.
+\end{interviewanswer}
 
 \section{Differentiate between clustered and non-clustered indexes?}\label{q:5.3}
 
@@ -146,44 +179,53 @@ Other RDBMSs that use SQL include \textbf{PostgreSQL, Oracle Database, Microsoft
 \section{What are the various subsets in SQL?}\label{q:5.6}
 \index{sql sublanguages ddl dml dcl tcl@SQL sublanguages (DDL, DML, DCL, TCL)}
 
-\subsection*{Main Subsets of SQL}
+SQL is one language, but its commands are conventionally grouped into \textbf{sublanguages} by what they act on: the structure of the database, the data in it, who may access it, and how changes are committed. The usual five are \textbf{DDL} (Data Definition Language), \textbf{DML} (Data Manipulation Language), \textbf{DQL} (Data Query Language), \textbf{DCL} (Data Control Language) and \textbf{TCL} (Transaction Control Language).
+
+\begin{longtable}[]{@{}Y{0.17}Y{0.27}Y{0.28}Y{0.28}@{}}
+\toprule
+Subset & Acts on & Commands & Notes \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{DDL} & Schema objects: tables, views, indexes, schemas & \texttt{CREATE}, \texttt{ALTER}, \texttt{DROP}, \texttt{TRUNCATE}, \texttt{RENAME} & Changes structure; in some databases it commits implicitly \\
+\textbf{DML} & Rows in tables & \texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}, \texttt{MERGE} & Runs inside transactions and can be rolled back \\
+\textbf{DQL} & Reading rows & \texttt{SELECT} & Many texts fold \texttt{SELECT} into DML \\
+\textbf{DCL} & Permissions & \texttt{GRANT}, \texttt{REVOKE} & Basis of least-privilege access \\
+\textbf{TCL} & Transactions & \texttt{BEGIN}, \texttt{COMMIT}, \texttt{ROLLBACK}, \texttt{SAVEPOINT} & Groups statements into atomic units (see \qref{5.30}) \\
+\end{longtable}
+
+One example of each:
+
+\begin{minted}{sql}
+-- DDL: define structure
+CREATE TABLE orders (id INT PRIMARY KEY, customer_id INT, amount DECIMAL(10, 2));
+
+-- TCL + DML: change data atomically
+BEGIN;
+INSERT INTO orders (id, customer_id, amount) VALUES (1, 42, 99.50);
+UPDATE orders SET amount = 89.50 WHERE id = 1;
+COMMIT;
+
+-- DQL: read data
+SELECT customer_id, SUM(amount) AS total FROM orders GROUP BY customer_id;
+
+-- DCL: control access
+GRANT SELECT ON orders TO reporting_role;
+\end{minted}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{DDL --- Data Definition Language}
-
-  \begin{itemize}
-  \item Used to define and modify database structure.
-  \item Commands: \texttt{CREATE}, \texttt{ALTER}, \texttt{DROP}, \texttt{TRUNCATE}
-  \end{itemize}
-\item \textbf{DML --- Data Manipulation Language}
-
-  \begin{itemize}
-  \item Used to insert, modify, and delete data.
-  \item Commands: \texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}
-  \end{itemize}
-\item \textbf{DQL --- Data Query Language}
-
-  \begin{itemize}
-  \item Used to retrieve data.
-  \item Command: \texttt{SELECT}
-  \end{itemize}
-\item \textbf{DCL --- Data Control Language}
-
-  \begin{itemize}
-  \item Used to control database access and permissions.
-  \item Commands: \texttt{GRANT}, \texttt{REVOKE}
-  \end{itemize}
-\item \textbf{TCL --- Transaction Control Language}
-
-  \begin{itemize}
-  \item Used to manage database transactions.
-  \item Commands: \texttt{COMMIT}, \texttt{ROLLBACK}, \texttt{SAVEPOINT}
-  \end{itemize}
+\item The groupings are conventions, not part of the SQL standard's grammar, so sources differ. Some put \texttt{SELECT} under DML, and some treat \texttt{TRUNCATE} as DML. In an interview, name the groups and say the boundaries vary.
+\item \texttt{TRUNCATE} is classed as DDL because it deallocates the table's storage rather than deleting row by row. It is much faster than \texttt{DELETE}, usually does not fire row triggers, and in several databases cannot be rolled back.
+\item Transactional DDL differs by engine. PostgreSQL can roll back a \texttt{CREATE} or \texttt{ALTER} inside a transaction, while MySQL and Oracle commit implicitly before and after most DDL statements. This matters when a migration fails halfway.
+\item In a data platform, DCL is where governance lives: grants to roles rather than to individuals, kept in version-controlled code (see \qref{4.37}).
 \end{itemize}
 
-\textbf{In short:}
-
-\textbf{DDL = structure \textbar{} DML = data changes \textbar{} DQL = data retrieval \textbar{} DCL = permissions \textbar{} TCL = transactions}
+\begin{interviewanswer}
+SQL commands are grouped into DDL for structure (\texttt{CREATE}, \texttt{ALTER}, \texttt{DROP}), DML for changing data (\texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}), DQL for \texttt{SELECT}, DCL for permissions (\texttt{GRANT}, \texttt{REVOKE}) and TCL for transactions (\texttt{COMMIT}, \texttt{ROLLBACK}). The boundaries are conventions, and engines differ, for example on whether DDL can be rolled back.
+\end{interviewanswer}
 
 \section{What is RDBMS?}\label{q:5.7}
 \index{relational databases@relational databases}
@@ -273,65 +315,123 @@ LIMIT 10;
 \index{olap@OLAP}
 \index{oltp@OLTP}
 
-\subsection*{OLAP vs OLTP}
+\textbf{OLTP (Online Transaction Processing)} systems run the day-to-day operations of a business: many concurrent users making small, fast reads and writes, such as placing an order or withdrawing cash, with strict consistency for each transaction (see \qref{5.10}). \textbf{OLAP (Online Analytical Processing)} systems answer questions about the business: fewer, much larger queries that scan and aggregate months or years of history, such as quarterly revenue by region. OLTP is "what is happening right now"; OLAP is "what happened and why."
 
-\begin{longtable}[]{@{}Y{0.213}Y{0.354}Y{0.433}@{}}
+\textbf{Why they are built differently.} The workloads pull storage and schema design in opposite directions:
+
+\begin{itemize}
+\item \textbf{Storage layout.} OLTP engines (PostgreSQL, MySQL, SQL Server) are \textbf{row-oriented}: a whole row sits together, so fetching or updating one order by primary key touches one page, found through a B-tree index. OLAP engines (Snowflake, BigQuery, Redshift, ClickHouse, Parquet-based lakehouses) are \textbf{columnar}: each column is stored and compressed separately, so a query that sums one column over a billion rows reads only that column and can skip blocks using min/max statistics (see \qref{5.48}).
+\item \textbf{Schema.} OLTP schemas are \textbf{normalized} (usually 3NF) so each fact is written once and updates stay consistent (see \qref{5.33}). OLAP schemas are \textbf{denormalized} into star or snowflake schemas so analysts join one fact table to a few dimensions (see \qref{5.21} and \qref{5.13}).
+\item \textbf{Concurrency and durability.} OLTP relies on ACID transactions, row-level locking or MVCC, and isolation levels (see \qref{5.30} and \qref{5.45}). OLAP is mostly append-and-read, loaded in batches or micro-batches, and optimizes for throughput over latency per row.
+\end{itemize}
+
+\begin{longtable}[]{@{}Y{0.20}Y{0.38}Y{0.42}@{}}
 \toprule
-Feature & OLTP & OLAP \\
+Aspect & OLTP & OLAP \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Full form & Online Transaction Processing & Online Analytical Processing \\
-Purpose & Handle \textbf{day-to-day transactions} & Perform \textbf{analysis and reporting} \\
-Operations & \texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE} & Mostly complex \texttt{SELECT} queries \\
-Data & Current, operational data & Historical and aggregated data \\
-Queries & Simple and fast & Complex and resource-intensive \\
-Users & Clerks, applications, customers & Analysts, managers, data scientists \\
-Database design & Usually normalized & Often denormalized \\
-Transactions & High volume, short transactions & Fewer, long-running analytical queries \\
-Example & Banking, payments, order processing & Business intelligence, dashboards, sales analysis \\
+Purpose & Run day-to-day transactions & Analysis, reporting, decision support \\
+Typical operations & \texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}, point lookups & Large \texttt{SELECT}s with joins, aggregations, window functions \\
+Rows touched per query & A few & Millions to billions \\
+Data & Current, operational state & Historical, integrated from many sources \\
+Schema & Normalized (3NF) & Denormalized (star or snowflake) \\
+Storage & Row-oriented with B-tree indexes & Columnar, compressed, partitioned \\
+Optimized for & Low-latency writes, high concurrency & Fast scans and aggregations \\
+Transactions & Many short ACID transactions & Few long-running read queries, batch loads \\
+Users & Applications, clerks, customers & Analysts, data scientists, executives, BI tools \\
+Examples & Banking, payments, e-commerce checkout, airline reservations, POS & Data warehouses, BI dashboards, sales trend analysis, financial forecasting \\
 \end{longtable}
 
+The same business question looks very different on each side:
 
-\textbf{In short:}
+\begin{minted}{sql}
+-- OLTP: one customer's recent orders, served by an index on (customer_id, created_at)
+SELECT order_id, status, amount
+FROM orders
+WHERE customer_id = 42
+ORDER BY created_at DESC
+LIMIT 10;
+
+-- OLAP: revenue trend over a star schema, scanning a large fact table
+SELECT d.year, d.quarter, r.region, SUM(f.amount) AS revenue
+FROM fact_sales f
+JOIN dim_date d   ON f.date_key = d.date_key
+JOIN dim_region r ON f.region_key = r.region_key
+WHERE d.year >= 2024
+GROUP BY d.year, d.quarter, r.region;
+\end{minted}
+
+\textbf{How they work together.} OLTP systems generate the raw transactional data. That data is extracted, by batch ETL or ELT or by change data capture, into the OLAP system, where it is modeled for analysis (see \qref{7.1} and \qref{7.11}). Analysts then run heavy queries there without slowing down or locking the live OLTP system.
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{OLTP = process transactions}
-\item \textbf{OLAP = analyze data}
+\item Never point dashboards at the production OLTP primary. Long scans compete for I/O and locks with customer traffic. A read replica is a stopgap; a warehouse or lakehouse fed by CDC is the durable answer.
+\item Freshness is the main trade-off. Nightly batch loads are simple but stale; CDC into the warehouse gives minutes of latency at the cost of more moving parts.
+\item HTAP (hybrid transactional/analytical) databases and in-database column stores blur the line, but at scale most organizations still separate the two workloads so each can be tuned and scaled independently.
+\item The OLTP schema is owned by application teams and changes with the product. Treat it as an upstream contract (schema drift detection, data contracts) rather than querying its tables directly in analytics (see \qref{4.27}).
+\item Modeling choices follow the workload: normalize for write integrity on the OLTP side, and design grain, dimensions and slowly changing history on the OLAP side (see \qref{5.39} and \qref{5.25}).
 \end{itemize}
+
+\begin{interviewanswer}
+OLTP systems run the business with many small, concurrent, ACID transactions on a normalized, row-oriented schema; OLAP systems analyze the business with large scans and aggregations over historical data in a denormalized, columnar store. In practice I feed OLAP from OLTP through ETL or CDC so analytics never compete with production traffic.
+\end{interviewanswer}
 
 \section{What are SQL comments, and how do they work?}\label{q:5.12}
 
-\begin{itemize}
-\item \textbf{SQL comments} are notes written inside SQL code that are \textbf{ignored by the database engine}. They are used to explain queries, document logic, or temporarily disable code.
-\end{itemize}
+\textbf{SQL comments} are text inside a SQL statement or script that the database's parser skips. They do not change what the query does; they exist to explain intent, document business rules, or temporarily disable part of a query. The parser removes them during tokenization, before planning and execution, so they have no effect on the result or the execution plan (with one exception, optimizer hints, covered below).
 
-\subsection*{Types of SQL Comments}
+There are two standard forms:
 
 \begin{itemize}
-\item \textbf{Single-line comment:} Use \texttt{-}
-\end{itemize}
-
-\begin{minted}{sql}
--- Get all users
-SELECT * FROM users;
-\end{minted}
-
-\begin{itemize}
-\item \textbf{Multi-line comment:} Use \texttt{/* ... */}
+\item \textbf{Single-line comment:} two hyphens, \texttt{-{}-}, comment out everything to the end of the line.
+\item \textbf{Multi-line (block) comment:} everything between \texttt{/*} and \texttt{*/}, which can span lines or sit in the middle of a line.
 \end{itemize}
 
 \begin{minted}{sql}
+-- Get all active users (single-line comment)
+SELECT id, email
+FROM users
+WHERE active = 1;   -- a comment can also follow code on the same line
+
 /*
-  Retrieve active users
-  from the users table
+  Monthly revenue for finance.
+  Excludes refunds: see ticket FIN-123 for the agreed definition.
 */
-SELECT * FROM users
-WHERE active = 1;
+SELECT DATE_TRUNC('month', paid_at) AS month, SUM(amount) AS revenue
+FROM payments
+WHERE status = 'paid' /* AND region = 'EU' */  -- filter disabled inline
+GROUP BY 1;
 \end{minted}
 
-\textbf{In short:} SQL comments improve \textbf{code readability and maintainability} and are not executed as SQL statements.
+\begin{longtable}[]{@{}Y{0.24}Y{0.36}Y{0.40}@{}}
+\toprule
+Syntax & Support & Notes \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\texttt{-{}- text} & SQL standard, all major engines & MySQL requires a space or control character after the two hyphens \\
+\texttt{/* text */} & All major engines & PostgreSQL allows nesting block comments; most others do not \\
+\texttt{\# text} & MySQL and MariaDB only & Not portable; avoid in shared code \\
+\texttt{/*+ hint */} & Oracle, MySQL and some others & Not ignored: read as an optimizer hint \\
+\end{longtable}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item Comment the \emph{why}, not the \emph{what}: the business rule behind a filter, the reason for a \texttt{DISTINCT}, or the grain of a CTE is worth recording; restating the SQL is not.
+\item Comments are part of the attack surface: \texttt{-{}-} is the classic way an injection payload discards the rest of a query (see \qref{5.2}). Parameterized queries make this irrelevant.
+\item Many teams tag queries with a leading comment naming the job, model or service (for example \texttt{/* job=daily\_revenue */}). The tag shows up in the warehouse's query history, which makes cost attribution and debugging much easier.
+\item Some client tools and drivers strip comments before sending the statement, and some query caches treat queries that differ only in comments as different queries. Do not rely on comments surviving to the server unless you have checked.
+\item In dbt projects, long-lived documentation belongs in model descriptions in YAML, where it is rendered into the docs site, rather than only in SQL comments (see \qref{4.26}).
+\end{itemize}
+
+\begin{interviewanswer}
+SQL comments are text the parser skips: \texttt{-{}-} comments to the end of the line and \texttt{/* ... */} comments a block. I use them to record business rules and intent, and to tag queries for cost tracking, keeping in mind that \texttt{/*+ */} is read as an optimizer hint in some engines and that \texttt{-{}-} is a common injection trick.
+\end{interviewanswer}
 
 \section{What do you mean by Denormalization?}\label{q:5.13}
 
@@ -474,134 +574,188 @@ Here, \texttt{customer\_id} in \texttt{orders} references \texttt{customer\_id} 
 
 \section{How to display the current date in SQL?}\label{q:5.20}
 
-The syntax for displaying the \textbf{current date} depends on the SQL database:
+The SQL standard provides \texttt{CURRENT\_DATE} for today's date and \texttt{CURRENT\_TIMESTAMP} for the current date and time, and most engines support them. Each database also has its own functions, and they differ in whether they return a pure date or a date with a time component, and in which time zone they use. The portable answer is:
 
-\begin{itemize}
-\item \textbf{MySQL:} \texttt{SELECT CURDATE();}
-\item \textbf{PostgreSQL:} \texttt{SELECT CURRENT\_\allowbreak{}DATE;}
-\item \textbf{SQL Server:} \texttt{SELECT CAST(\allowbreak{}GETDATE(\allowbreak{}) AS DATE);}
-\item \textbf{Oracle:} \texttt{SELECT SYSDATE FROM dual;}
-\end{itemize}
+\begin{minted}{sql}
+SELECT CURRENT_DATE;        -- PostgreSQL, MySQL, Snowflake, Redshift
+SELECT CURRENT_DATE();      -- BigQuery (parentheses optional), MySQL also accepts this
+\end{minted}
 
-\textbf{In short:} For MySQL, use \textbf{\texttt{SELECT CURDATE();}}.
-
-\section{Explain Star Schema vs. Snowflake Schema with pros/cons.}\label{q:5.21}
-
-\textbf{Star Schema}
-
-Structure:
-
-\begin{itemize}
-\item A central \textbf{fact table} (containing measurable, quantitative data --- e.g., sales amount, quantity) connected directly to multiple \textbf{dimension tables} (e.g., customer, product, time, store)
-\item Dimension tables are \textbf{denormalized} --- each one is flat, containing all descriptive attributes in a single table, even if there's redundancy
-\end{itemize}
-
-Pros:
-
-\begin{itemize}
-\item \textbf{Simple and intuitive} --- easy to understand and navigate, resembles a star shape
-\item \textbf{Fast query performance} --- fewer joins needed since dimensions aren't split into sub-tables
-\item \textbf{Easier for BI tools} --- most reporting/BI tools are optimized for star schemas
-\item \textbf{Simplified SQL queries} --- less complexity for end users writing reports
-\end{itemize}
-
-Cons:
-
-\begin{itemize}
-\item \textbf{Data redundancy} --- denormalized dimensions can repeat data (e.g., city and country repeated for every customer in that city), increasing storage use
-\item \textbf{Data integrity risks} --- updates need to be applied across repeated fields, which can lead to inconsistencies if not managed carefully
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Snowflake Schema}
-
-Structure:
-
-\begin{itemize}
-\item Same central fact table, but dimension tables are \textbf{normalized} --- split into multiple related sub-tables (e.g., a "Product" dimension might break into Product → Category → Department)
-\item Looks like a snowflake shape due to the branching sub-dimensions
-\end{itemize}
-
-Pros:
-
-\begin{itemize}
-\item \textbf{Reduced data redundancy} --- normalization eliminates repeated data, saving storage space
-\item \textbf{Better data integrity} --- easier to maintain consistency since data isn't duplicated
-\item \textbf{More granular structure} --- useful when dimension hierarchies are complex
-\end{itemize}
-
-Cons:
-
-\begin{itemize}
-\item \textbf{More complex queries} --- requires more joins across normalized tables, which can hurt performance
-\item \textbf{Harder to understand} --- less intuitive for end users and report writers
-\item \textbf{Slower query performance} --- especially with large datasets, due to the extra joins
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Quick comparison}
-
-\begin{longtable}[]{@{}Y{0.214}Y{0.409}Y{0.377}@{}}
+\begin{longtable}[]{@{}Y{0.18}Y{0.38}Y{0.44}@{}}
 \toprule
-Aspect & Star Schema & Snowflake Schema \\
+Database & Current date & Current date and time \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Structure & Denormalized dimensions & Normalized dimensions \\
-Query complexity & Simple (fewer joins) & Complex (more joins) \\
-Query speed & Faster & Slower (generally) \\
-Storage & More redundancy, more space & Less redundancy, less space \\
-Ease of use & Easier for BI/reporting & Harder to navigate \\
-Best for & Simpler reporting, performance-critical systems & Storage optimization, complex hierarchies \\
+MySQL & \texttt{CURDATE()}, \texttt{CURRENT\_DATE} & \texttt{NOW()}, \texttt{CURRENT\_TIMESTAMP} \\
+PostgreSQL & \texttt{CURRENT\_DATE} & \texttt{NOW()}, \texttt{CURRENT\_TIMESTAMP} (both fixed at transaction start), \texttt{clock\_timestamp()} (actual wall clock) \\
+SQL Server & \texttt{CAST(\allowbreak{}GETDATE() AS DATE)} & \texttt{GETDATE()}, \texttt{SYSDATETIME()} (higher precision) \\
+Oracle & \texttt{TRUNC(\allowbreak{}SYSDATE)} (from \texttt{dual}) & \texttt{SYSDATE} (date type that includes the time), \texttt{SYSTIMESTAMP} \\
+BigQuery & \texttt{CURRENT\_DATE()} (UTC by default) & \texttt{CURRENT\_TIMESTAMP()} \\
+Snowflake & \texttt{CURRENT\_DATE} & \texttt{CURRENT\_TIMESTAMP} (session time zone) \\
 \end{longtable}
 
+Note that Oracle's \texttt{SELECT SYSDATE FROM dual;} returns a value with a time component; wrap it in \texttt{TRUNC} when you need the date alone. Formatting for display is a separate step, for example \texttt{TO\_CHAR(\allowbreak{}CURRENT\_DATE, 'YYYY-MM-DD')} in PostgreSQL and Oracle or \texttt{DATE\_FORMAT(\allowbreak{}CURDATE(), '\%Y-\%m-\%d')} in MySQL.
 
-\textbf{When to use which:}
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{Star schema} --- most common choice in modern data warehousing, especially when query speed and simplicity matter more than storage savings (storage is cheap today)
-\item \textbf{Snowflake schema} --- better when data integrity and normalization matter more, or when dimension hierarchies are deep and reused across many fact tables
+\item \textbf{Time zones decide what "today" means.} \texttt{CURRENT\_DATE} is evaluated in the session or server time zone, so a job running at 01:00 UTC computes a different date from a user in California. Set the session time zone explicitly or compute in UTC and convert at the edge.
+\item \textbf{Avoid the current date inside pipeline logic.} A transformation that filters on \texttt{CURRENT\_DATE} gives a different answer every time it runs, which breaks reruns and backfills. Pass the logical run date in as a parameter instead, so rerunning yesterday's job reproduces yesterday's output (see \qref{4.7} and \qref{7.5}).
+\item In PostgreSQL, \texttt{NOW()} stays the same for the whole transaction, which is usually what you want for consistent timestamps across many inserts; use \texttt{clock\_timestamp()} only when you need elapsed time within a transaction.
+\item Comparing a timestamp column to a date (\texttt{created\_at = CURRENT\_DATE}) silently matches only midnight. Use a half-open range: \texttt{created\_at >= CURRENT\_DATE AND created\_at < CURRENT\_DATE + 1}, adjusting the date arithmetic to the dialect.
 \end{itemize}
+
+A minimal example of the parameterized pattern from Python:
+
+\begin{minted}{python}
+import datetime as dt
+import sqlite3
+
+run_date = dt.date(2026, 11, 23)          # supplied by the orchestrator, not "today"
+conn = sqlite3.connect(":memory:")
+conn.execute("CREATE TABLE events (id INTEGER, created_at TEXT)")
+rows = conn.execute(
+    "SELECT COUNT(*) FROM events WHERE created_at >= ? AND created_at < ?",
+    (run_date.isoformat(), (run_date + dt.timedelta(days=1)).isoformat()),
+).fetchone()
+print(rows)  # (0,)
+\end{minted}
+
+\begin{interviewanswer}
+The standard way is \texttt{SELECT CURRENT\_DATE}; dialects add their own, such as \texttt{CURDATE()} in MySQL, \texttt{CAST(\allowbreak{}GETDATE() AS DATE)} in SQL Server and \texttt{TRUNC(\allowbreak{}SYSDATE)} in Oracle. In pipelines I avoid it altogether and pass the run date as a parameter, so reruns and backfills are deterministic and time zones are explicit.
+\end{interviewanswer}
+
+\section{Explain Star Schema vs. Snowflake Schema with pros/cons.}\label{q:5.21}
+\index{star schema@star schema}
+\index{snowflake schema@snowflake schema}
+
+Both are dimensional models for analytics. Each has a central \textbf{fact table} holding measurable events (sales amount, quantity) with foreign keys to \textbf{dimension tables} holding descriptive context (customer, product, date, store). They differ only in how the dimensions are stored. In a \textbf{star schema} each dimension is one flat, \textbf{denormalized} table joined directly to the fact table, so the diagram looks like a star. In a \textbf{snowflake schema} dimensions are \textbf{normalized} into chains of sub-tables (Product $\rightarrow$ Category $\rightarrow$ Department), so the diagram branches like a snowflake.
+
+\textbf{How the difference shows up in queries.} Revenue by product department needs one join in a star and three in a snowflake:
+
+\begin{minted}{sql}
+-- Star: dim_product already carries category and department
+SELECT p.department, SUM(f.amount) AS revenue
+FROM fact_sales f
+JOIN dim_product p ON f.product_key = p.product_key
+GROUP BY p.department;
+
+-- Snowflake: walk the hierarchy
+SELECT d.department_name, SUM(f.amount) AS revenue
+FROM fact_sales f
+JOIN dim_product p     ON f.product_key = p.product_key
+JOIN dim_category c    ON p.category_key = c.category_key
+JOIN dim_department d  ON c.department_key = d.department_key
+GROUP BY d.department_name;
+\end{minted}
+
+\subsection*{Star schema}
+
+\textbf{Pros:}
+
+\begin{itemize}
+\item \textbf{Simple and intuitive:} analysts and business users can read the model directly; each dimension is one table.
+\item \textbf{Fast queries:} fewer joins, and the optimizer has an easy, predictable join pattern (many engines have specific star-join optimizations).
+\item \textbf{Best fit for BI tools:} most reporting tools and semantic layers expect a star.
+\item \textbf{Simpler SQL:} less room for join mistakes in reports.
+\end{itemize}
+
+\textbf{Cons:}
+
+\begin{itemize}
+\item \textbf{Redundancy:} attributes repeat (city and country on every customer in that city), which uses more storage.
+\item \textbf{Integrity risk:} a change to a repeated attribute must be applied to every row that carries it, so the load process has to manage consistency.
+\end{itemize}
+
+\subsection*{Snowflake schema}
+
+\textbf{Pros:}
+
+\begin{itemize}
+\item \textbf{Less redundancy:} each attribute is stored once, saving storage.
+\item \textbf{Easier consistency:} a category rename is a one-row update.
+\item \textbf{Explicit hierarchies:} useful when hierarchies are deep, change independently, or are shared by several dimensions.
+\end{itemize}
+
+\textbf{Cons:}
+
+\begin{itemize}
+\item \textbf{More joins:} more complex SQL and, generally, slower queries on large data.
+\item \textbf{Harder to use:} less intuitive for report writers and BI tools.
+\end{itemize}
+
+\begin{longtable}[]{@{}Y{0.214}Y{0.393}Y{0.393}@{}}
+\toprule
+Aspect & Star schema & Snowflake schema \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Dimensions & Denormalized, one table each & Normalized into sub-tables \\
+Joins per query & Few (fact to each dimension) & More (through hierarchy levels) \\
+Query speed & Faster & Generally slower \\
+Storage & More redundancy, more space & Less redundancy, less space \\
+Maintenance of attributes & Update many rows & Update one row \\
+Ease of use & Easier for BI and reporting & Harder to navigate \\
+Best for & Most reporting and performance-critical analytics & Deep or shared hierarchies, very large dimensions, storage-constrained systems \\
+\end{longtable}
+
+\textbf{When to use which:} the star schema is the default in modern warehousing and the one Kimball recommends, because query speed and usability matter more than storage, which is cheap. Snowflake a dimension when data integrity of a hierarchy matters more, when a hierarchy is deep and reused across many fact tables, or when a large dimension has a low-cardinality branch that changes on its own schedule (Kimball calls such a branch an \textbf{outrigger}).
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item In columnar warehouses the storage argument for snowflaking is weak: repeated strings in a denormalized dimension compress very well with dictionary and run-length encoding.
+\item Fact tables are normalized in both designs; only dimensions differ. Getting the fact table's grain right matters far more than star versus snowflake (see \qref{5.39}).
+\item A common compromise is to store normalized tables in an integration layer (or a Data Vault) and publish star schemas, or views that flatten the snowflake, for consumers (see \qref{5.38}).
+\item History handling interacts with the choice: in a star, a Type 2 change to a category creates new rows for every product in it, while a snowflaked category can version on its own (see \qref{5.25}).
+\item Share dimensions across fact tables (conformed dimensions) so that metrics from different processes can be combined consistently (see \qref{5.40}). Normalization background is in \qref{5.33} and denormalization in \qref{5.13}.
+\end{itemize}
+
+\begin{interviewanswer}
+Both have a fact table surrounded by dimensions; a star keeps each dimension as one denormalized table, while a snowflake normalizes dimensions into hierarchies of sub-tables. I default to a star for its simpler, faster queries and BI fit, and snowflake only where a deep or shared hierarchy makes it worth the extra joins.
+\end{interviewanswer}
 
 \section{What are SQL window functions?}\label{q:5.22}
 \index{window functions sql@window functions (SQL)}
 
-\textbf{SQL Window Functions} let you perform calculations across a set of rows that are related to the current row --- without collapsing those rows into a single output (unlike \texttt{GROUP BY}, which aggregates and reduces the number of rows).
+\textbf{Window functions} compute a value for each row from a set of related rows, its \textbf{window}, without collapsing those rows into one. \texttt{GROUP BY} returns one row per group; a window function keeps every input row and adds a column, such as the row's rank in its department, a running total, or the previous month's value. That makes them the standard tool for rankings, running and moving aggregates, and row-to-row comparisons.
 
-\textbf{Key idea:}
-
-\begin{itemize}
-\item They operate on a "window" (a defined subset of rows) using the \texttt{OVER()} clause
-\item Each row keeps its individual identity, but also gets access to values from other rows in its window (like running totals, rankings, or comparisons to previous/next rows)
-\end{itemize}
-
-\textbf{Basic syntax:}
+\textbf{How a window is defined.} Every window function has an \texttt{OVER} clause with up to three parts:
 
 \begin{minted}{sql}
-function_name() OVER (
-    PARTITION BY column_name  -- optional: divides rows into groups
-    ORDER BY column_name      -- optional: defines order within the group
+function_name(args) OVER (
+    PARTITION BY col_a          -- optional: split rows into independent groups
+    ORDER BY col_b              -- optional: order rows within each partition
+    ROWS BETWEEN 6 PRECEDING    -- optional frame: which rows around the current one
+         AND CURRENT ROW
 )
 \end{minted}
 
-\textbf{Common window functions:}
-
 \begin{itemize}
-\item \texttt{ROW\_NUMBER()} --- assigns a unique sequential number to each row
-\item \texttt{RANK()} / \texttt{DENSE\_RANK()} --- assigns a rank, with or without gaps for ties
-\item \texttt{SUM()}, \texttt{AVG()}, \texttt{COUNT()} --- used as window functions for running totals/averages
-\item \texttt{LAG()} / \texttt{LEAD()} --- access previous/next row's value
-\item \texttt{NTILE(n)} --- divides rows into n buckets
+\item \textbf{\texttt{PARTITION BY}} restarts the calculation for each group (like \texttt{GROUP BY}, but without collapsing).
+\item \textbf{\texttt{ORDER BY}} defines sequence inside a partition; ranking and offset functions require it.
+\item The \textbf{frame} (\texttt{ROWS} or \texttt{RANGE BETWEEN ... AND ...}) restricts aggregate functions to a sliding subset, which is how moving averages are written.
 \end{itemize}
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+Window functions are evaluated after \texttt{WHERE}, \texttt{GROUP BY} and \texttt{HAVING}, and before the final \texttt{ORDER BY} and \texttt{LIMIT}. So they cannot appear in \texttt{WHERE}; filter on them in an outer query or CTE, or with \texttt{QUALIFY} where supported (Snowflake, BigQuery, Databricks, DuckDB).
 
-\textbf{Example:}
+\begin{longtable}[]{@{}Y{0.18}Y{0.36}Y{0.46}@{}}
+\toprule
+Family & Functions & Typical use \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Ranking & \texttt{ROW\_NUMBER()}, \texttt{RANK()}, \texttt{DENSE\_RANK()}, \texttt{NTILE(n)} & Top-N per group, deduplication, splitting rows into \(n\) buckets (see \qref{5.23}) \\
+Aggregate & \texttt{SUM}, \texttt{AVG}, \texttt{COUNT}, \texttt{MIN}, \texttt{MAX} with \texttt{OVER} & Running totals, moving averages, share of group total \\
+Offset & \texttt{LAG()}, \texttt{LEAD()}, \texttt{FIRST\_VALUE()}, \texttt{LAST\_VALUE()} & Previous or next row's value, month-over-month change \\
+Distribution & \texttt{PERCENT\_RANK()}, \texttt{CUME\_DIST()} & Percentiles and relative position \\
+\end{longtable}
 
-Say you have a sales table:
+\textbf{Example.} Given a sales table:
 
 \begin{longtable}[]{@{}lll@{}}
 \toprule
@@ -616,8 +770,7 @@ Carol & Marketing & 400 \\
 Dave & Marketing & 600 \\
 \end{longtable}
 
-
-You want to \textbf{rank employees by sales within their department}:
+Rank employees by sales within their department:
 
 \begin{minted}{sql}
 SELECT
@@ -627,8 +780,6 @@ SELECT
     RANK() OVER (PARTITION BY department ORDER BY sales DESC) AS sales_rank
 FROM sales_table;
 \end{minted}
-
-\textbf{Result:}
 
 \begin{longtable}[]{@{}llll@{}}
 \toprule
@@ -643,17 +794,33 @@ Dave & Marketing & 600 & 1 \\
 Carol & Marketing & 400 & 2 \\
 \end{longtable}
 
+Unlike \texttt{GROUP BY}, every row is preserved: each employee is still there, and each row now carries its rank \emph{within its department}. The same pattern covers running totals and period-over-period growth:
 
-Notice: unlike \texttt{GROUP BY}, all rows are preserved --- you still see every employee, but now each row also carries their rank \textbf{within their department}.
+\begin{minted}{sql}
+SELECT
+    month,
+    revenue,
+    SUM(revenue) OVER (ORDER BY month
+                       ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total,
+    AVG(revenue) OVER (ORDER BY month
+                       ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)         AS moving_avg_3m,
+    revenue - LAG(revenue) OVER (ORDER BY month)                         AS mom_change
+FROM monthly_revenue;
+\end{minted}
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Why window functions matter:}
+\textbf{Practical points}
 
 \begin{itemize}
-\item They let you do running totals, moving averages, rankings, and row-to-row comparisons \textbf{without losing row-level detail}
-\item Very useful for reporting, analytics, and time-series data (e.g., calculating month-over-month growth using \texttt{LAG()})
+\item Know the default frame. With \texttt{ORDER BY} and no frame, most engines use \texttt{RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW}, which includes all rows tied with the current one, so running totals jump on duplicate dates. State \texttt{ROWS BETWEEN ...} explicitly.
+\item \texttt{LAST\_VALUE()} with the default frame returns the current row, not the last row of the partition. Use a frame ending in \texttt{UNBOUNDED FOLLOWING}, or \texttt{FIRST\_VALUE} with the order reversed.
+\item Make ordering deterministic. If the \texttt{ORDER BY} has ties, \texttt{ROW\_NUMBER()} can pick different rows on different runs; add a tie-breaker column such as a primary key.
+\item Cost comes from sorting each partition. On distributed engines every window with a different \texttt{PARTITION BY} adds a shuffle and sort, and a skewed partition key concentrates work on one task; reuse identical window specifications where possible.
+\item They are the backbone of many interview problems: deduplication (\qref{5.44}), gaps and islands (\qref{5.42}), sessionization (\qref{5.43}) and cohort retention (\qref{5.49}).
 \end{itemize}
+
+\begin{interviewanswer}
+Window functions compute a value per row over a related set of rows defined by \texttt{OVER} (partition, order and frame), without collapsing rows the way \texttt{GROUP BY} does. I use them for rankings and top-N per group, running and moving aggregates, and \texttt{LAG}/\texttt{LEAD} comparisons, and I always state the frame and a deterministic order explicitly.
+\end{interviewanswer}
 
 \section{What is the difference between RANK(), DENSE\_RANK(), and ROW\_NUMBER()?}\label{q:5.23}
 
@@ -751,122 +918,24 @@ Dave & 400 & 4 & 4 & 3 \\
 \section{Explain OLTP vs. OLAP.}\label{q:5.24}
 \index{olap@OLAP}
 \index{oltp@OLTP}
+\alsoasked{5.11}
 
-\textbf{OLTP (Online Transaction Processing)}
+OLTP (Online Transaction Processing) systems handle the live operations of a business: a high volume of short reads and writes, such as an order placed or a payment taken, on a normalized, row-oriented database that guarantees ACID transactions. OLAP (Online Analytical Processing) systems handle analysis: fewer but much heavier queries that aggregate large amounts of historical data, on a denormalized (star or snowflake) and usually columnar store such as a cloud data warehouse.
 
-What it is:
+When this is asked as "explain", the interviewer usually wants to hear how the two fit together. OLTP databases are the source of record; their data is moved into the OLAP system by ETL, ELT or change data capture, and modeled there for reporting, so heavy analytical queries never slow down or lock the production system. The full comparison table, storage-layout reasons and examples are in Question~\qref{5.11}.
 
-\begin{itemize}
-\item Systems designed to manage and process \textbf{real-time transactional data} --- the day-to-day operations of a business
-\item Optimized for \textbf{fast, frequent, small read/write operations}
-\end{itemize}
-
-Characteristics:
-
-\begin{itemize}
-\item Handles a \textbf{high volume of short transactions} (inserts, updates, deletes)
-\item Data is typically \textbf{normalized} (to reduce redundancy and ensure fast, consistent writes)
-\item Prioritizes \textbf{data integrity} and \textbf{speed} for individual transactions
-\item Users: front-line staff, applications, customers (e.g., placing an order, withdrawing cash from an ATM)
-\end{itemize}
-
-Examples:
-
-\begin{itemize}
-\item Banking systems (processing withdrawals/deposits)
-\item E-commerce checkout systems
-\item Airline reservation systems
-\item Point-of-sale (POS) systems
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{OLAP (Online Analytical Processing)}
-
-What it is:
-
-\begin{itemize}
-\item Systems designed for \textbf{complex analysis and reporting} on large volumes of historical data
-\item Optimized for \textbf{read-heavy, complex queries} across large datasets
-\end{itemize}
-
-Characteristics:
-
-\begin{itemize}
-\item Handles \textbf{fewer, but much larger and more complex queries} (aggregations, trends, multi-dimensional analysis)
-\item Data is typically \textbf{denormalized} (e.g., star/snowflake schemas) for faster query performance
-\item Prioritizes \textbf{query speed} and \textbf{analytical flexibility} over transactional speed
-\item Users: analysts, executives, data scientists (e.g., generating quarterly sales reports)
-\end{itemize}
-
-Examples:
-
-\begin{itemize}
-\item Data warehouses (e.g., Snowflake, Amazon Redshift)
-\item Business intelligence dashboards
-\item Sales trend analysis
-\item Financial forecasting reports
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Quick comparison}
-
-\begin{longtable}[]{@{}Y{0.296}Y{0.329}Y{0.374}@{}}
-\toprule
-Aspect & OLTP & OLAP \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-Purpose & Manage daily transactions & Analyze historical data \\
-Query type & Simple (CRUD operations) & Complex (aggregations, joins) \\
-Data structure & Normalized & Denormalized (star/snowflake) \\
-Speed priority & Fast writes & Fast reads/aggregations \\
-Data volume per query & Small & Large \\
-Users & Operational staff, apps & Analysts, decision-makers \\
-Examples & Banking, e-commerce, POS & Data warehousing, BI dashboards \\
-\end{longtable}
-
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{How they work together:}
-
-\begin{itemize}
-\item OLTP systems generate the \textbf{raw transactional data} (e.g., every sale, every transaction)
-\item This data is periodically extracted, transformed, and loaded (\textbf{ETL}) into an OLAP system (data warehouse)
-\item OLAP systems then let analysts run complex queries on that data \textbf{without slowing down or interfering with} the live OLTP system
-\end{itemize}
-
-\textbf{In short:} OLTP = "what's happening right now" (operations), OLAP = "what happened and why" (analysis).
+\begin{interviewanswer}
+OLTP runs the business with fast, small, consistent transactions; OLAP analyzes it with large aggregations over history. Data flows from OLTP into OLAP through ETL or CDC, so the two workloads are kept apart and each is optimized for its own job.
+\end{interviewanswer}
 
 \section{What are the types of Slowly Changing Dimensions (SCD)?}\label{q:5.25}
 \index{slowly changing dimensions scd@slowly changing dimensions (SCD)}
 
-\textbf{Slowly Changing Dimensions (SCD)} refer to strategies for handling changes in dimension table data over time in a data warehouse --- since attributes like a customer's address, an employee's department, or a product's category can change, but you often need to track history for accurate reporting.
+A \textbf{Slowly Changing Dimension (SCD)} is a dimension whose attributes change occasionally and unpredictably: a customer moves city, an employee changes department, a product is recategorized. The SCD \emph{type} is the policy for what the warehouse does when that happens: ignore the change, overwrite it, or keep history in new rows, new columns or a separate table. The choice decides whether a report answers "as things are now" or "as things were when the event happened", and it is made per attribute, not per table.
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+\textbf{Type 0: retain original.} The attribute never changes once loaded; later updates are ignored. Use it for values that should be fixed, such as date of birth or original signup date.
 
-\textbf{Type 0 --- Retain Original}
-
-\begin{itemize}
-\item The attribute \textbf{never changes} once loaded --- it's fixed/immutable
-\item Any updates are ignored; the original value is always kept
-\item Use case: attributes that shouldn't ever change (e.g., date of birth, original signup date)
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Type 1 --- Overwrite}
-
-\begin{itemize}
-\item The old value is \textbf{simply overwritten} with the new value
-\item \textbf{No history is kept} --- only the current value exists
-\item Use case: correcting errors (e.g., fixing a misspelled name) where historical tracking isn't needed
-\end{itemize}
-
-Example:
+\textbf{Type 1: overwrite.} The old value is replaced and no history is kept. Use it for corrections (a misspelled name) or attributes where only the current value matters. Historical reports silently change, because past facts now join to the new value.
 
 \begin{longtable}[]{@{}ll@{}}
 \toprule
@@ -876,44 +945,22 @@ Before & After \\
 \bottomrule
 \endlastfoot
 Customer: John, City: Chicago & Customer: John, City: Boston \\
-(Old "Chicago" value is gone) & \\
 \end{longtable}
 
+\textbf{Type 2: add a new row.} Each change closes the current row and inserts a new version, so full history is preserved. Each version gets its own \textbf{surrogate key} (see \qref{5.28}), plus validity columns such as \texttt{start\_date}, \texttt{end\_date} and a \texttt{current\_flag}. Fact rows store the surrogate key of the version that was valid when the event happened, so a 2022 order stays attributed to Chicago. This is the most widely used type for tracking history.
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Type 2 --- Add New Row}
-
-\begin{itemize}
-\item A \textbf{new row is added} each time a change occurs, preserving full history
-\item Typically includes columns like \texttt{start\_date}, \texttt{end\_date}, and/or a \texttt{current\_flag} to identify the active record
-\item Most common and widely used SCD type --- enables full historical tracking
-\end{itemize}
-
-Example:
-
-\begin{longtable}[]{@{}llllll@{}}
+\begin{longtable}[]{@{}lllllll@{}}
 \toprule
-CustomerID & Name & City & Start Date & End Date & Current Flag \\
+SK & CustomerID & Name & City & Start Date & End Date & Current \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-1 & John & Chicago & 2020-01-01 & 2023-05-01 & N \\
-1 & John & Boston & 2023-05-01 & NULL & Y \\
+101 & 1 & John & Chicago & 2020-01-01 & 2023-05-01 & N \\
+102 & 1 & John & Boston & 2023-05-01 & NULL & Y \\
 \end{longtable}
 
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Type 3 --- Add New Column}
-
-\begin{itemize}
-\item Instead of adding new rows, a \textbf{new column is added} to track the previous value (usually just one prior state)
-\item Limited history --- typically only tracks the "current" and "previous" value, not full history
-\end{itemize}
-
-Example:
+\textbf{Type 3: add a new column.} A column such as \texttt{previous\_city} stores the prior value, giving limited history (usually one previous state). Useful for "before and after a reorganization" comparisons.
 
 \begin{longtable}[]{@{}llll@{}}
 \toprule
@@ -925,54 +972,60 @@ CustomerID & Name & Current City & Previous City \\
 1 & John & Boston & Chicago \\
 \end{longtable}
 
+\textbf{Type 4: history table.} The main dimension (\texttt{Dim\_Customer}) keeps only current values and stays small and fast, while a separate table (\texttt{Dim\_\allowbreak{}Customer\_\allowbreak{}History}) logs every change with timestamps. Kimball also uses "Type 4" for a \textbf{mini-dimension} that splits rapidly changing attributes (age band, income band) out of a large dimension.
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+\textbf{Type 6: hybrid (1 + 2 + 3).} Type 2 rows for full history, plus a current-value column overwritten on every row of the entity (Type 1 behavior), and optionally a previous-value column (Type 3). Reports can then group by either the historical or the current value without a self-join. It gives the most flexibility at the cost of more complex loads. (Types 5 and 7 are further hybrids that are less often asked about.)
 
-\textbf{Type 4 --- History Table}
-
-\begin{itemize}
-\item Keeps the \textbf{current value in the main dimension table}, but maintains a \textbf{separate historical table} that logs all changes
-\item Useful when the main table needs to stay small/fast, but full history still needs to be preserved elsewhere
-\end{itemize}
-
-Example:
-
-\begin{itemize}
-\item Main table: \texttt{Dim\_Customer} (current values only)
-\item History table: \texttt{Dim\_\allowbreak{}Customer\_\allowbreak{}History} (logs every change with timestamps)
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Type 6 --- Hybrid (1+2+3)}
-
-\begin{itemize}
-\item Combines Type 1, 2, and 3 --- keeps a full history (like Type 2) \textbf{and} a "current value" column (like Type 1) \textbf{and} a "previous value" column (like Type 3)
-\item Provides maximum flexibility for reporting (both point-in-time and current-state analysis)
-\item More complex to implement and maintain
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Quick comparison}
-
-\begin{longtable}[]{@{}llll@{}}
+\begin{longtable}[]{@{}lllll@{}}
 \toprule
-Type & History Kept? & Method & Complexity \\
+SK & CustomerID & Historical City & Current City & Current \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-0 & No changes allowed & Fixed value & Very low \\
-1 & No & Overwrite & Low \\
-2 & Full history & New row per change & Medium-High \\
-3 & Limited (1 prior value) & New column & Low-Medium \\
-4 & Full (separate table) & History table & Medium \\
-6 & Full + current + previous & Hybrid of 1, 2, 3 & High \\
+101 & 1 & Chicago & Boston & N \\
+102 & 1 & Boston & Boston & Y \\
 \end{longtable}
 
+\begin{longtable}[]{@{}Y{0.08}Y{0.30}Y{0.30}Y{0.32}@{}}
+\toprule
+Type & History kept & Method & Complexity \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+0 & None; changes not allowed & Fixed value & Very low \\
+1 & None & Overwrite & Low \\
+2 & Full & New row per change & Medium to high \\
+3 & Limited (one prior value) & New column & Low to medium \\
+4 & Full, in a separate table & History table & Medium \\
+6 & Full, plus current and previous & Hybrid of 1, 2 and 3 & High \\
+\end{longtable}
 
-\textbf{Most commonly used in practice:} \textbf{Type 1} (simple corrections) and \textbf{Type 2} (full historical tracking) --- these cover the vast majority of real-world data warehousing needs.
+A point-in-time lookup against a Type 2 dimension, used when facts arrive with a natural key and need the right version:
+
+\begin{minted}{sql}
+SELECT o.order_id, o.order_date, d.customer_sk, d.city
+FROM staging_orders o
+JOIN dim_customer d
+  ON  o.customer_id = d.customer_id
+  AND o.order_date >= d.start_date
+  AND o.order_date <  COALESCE(d.end_date, DATE '9999-12-31');
+\end{minted}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item In practice Type 1 (corrections) and Type 2 (history) cover most needs, and a single dimension often mixes them: Type 2 for the attributes the business analyzes over time, Type 1 for the rest.
+\item Use half-open validity intervals (\texttt{start <= t < end}) and a far-future end date or \texttt{NULL} for the current row, so every point in time matches exactly one version.
+\item Type 2 loads are usually written as a \texttt{MERGE} that closes changed rows and inserts new versions, with change detection on a hash of the tracked columns (see \qref{5.41}). dbt snapshots implement the same pattern (see \qref{7.21}).
+\item Make the load idempotent: rerunning the same batch must not create duplicate versions, and out-of-order or late-arriving changes need an explicit policy (see \qref{7.15}).
+\item Watch row growth: a frequently changing attribute on a large dimension can multiply its size. Move such attributes to a mini-dimension or keep them in the fact table.
+\end{itemize}
+
+\begin{interviewanswer}
+SCD types are policies for handling changes to dimension attributes: Type 0 keeps the original, Type 1 overwrites, Type 2 adds a versioned row with its own surrogate key and validity dates, Type 3 keeps the previous value in a column, Type 4 moves history to a separate table, and Type 6 combines 1, 2 and 3. Most real warehouses use Type 2 for attributes analyzed over time and Type 1 for corrections.
+\end{interviewanswer}
 
 \section{What is a "Factless Fact Table"?}\label{q:5.26}
 \index{factless fact table@factless fact table}
@@ -1327,43 +1380,32 @@ Performance & Similar to subquery (not materialized in most DBs*) & Similar to C
 \textbf{A self-join is when a table is joined with itself. It is commonly used for hierarchical data, such as a table where an~\texttt{employee\_id}~is linked to a~\texttt{manager\_id}~in the same table.}
 
 \section{What is Data Normalization and its levels (1NF, 2NF, 3NF)?}\label{q:5.33}
-\index{normalisation@normalisation}
+\index{normalization@normalization}
 
-\textbf{Normalization reduces redundancy. 1NF ensures atomic values. 2NF removes partial dependencies (non-key columns must depend on the whole key). 3NF removes transitive dependencies (non-key columns must not depend on other non-key columns).}
+\textbf{Normalization} is the process of organizing a relational schema so that each fact is stored once. It removes redundancy, and with it the \textbf{update, insert and delete anomalies} that redundancy causes: a customer's city repeated on every order has to be changed in every row, and a product cannot be recorded until someone orders it. Each normal form is a stricter rule about which columns may depend on which.
 
-\subsection*{1 NF}
+Three terms carry the definitions:
 
-Every column/attribute need to have single value.
+\begin{itemize}
+\item \textbf{Candidate key:} a minimal set of columns that uniquely identifies a row. A table can have several; one is chosen as the primary key.
+\item \textbf{Partial dependency:} a non-key column that depends on only part of a composite candidate key. With key \texttt{(order\_id, product\_id)}, \texttt{product\_name} depends on \texttt{product\_id} alone.
+\item \textbf{Transitive dependency:} a non-key column that depends on the key only through another non-key column, as in \texttt{key → X → Y}.
+\end{itemize}
 
-Each row should be unique either through single or multiple columns. Not mandatory to have primary key.
+\begin{longtable}[]{@{}Y{0.12}Y{0.44}Y{0.44}@{}}
+\toprule
+Form & Rule & What it removes \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{1NF} & Every column holds a single, atomic value, and rows are unique (on one or several columns) & Repeating groups and lists packed into one cell \\
+\textbf{2NF} & In 1NF, and every non-key column depends on the \emph{whole} of every candidate key & Partial dependencies (only possible with a composite key) \\
+\textbf{3NF} & In 2NF, and no non-key column depends on another non-key column & Transitive dependencies \\
+\textbf{BCNF} & For every dependency \texttt{X → Y}, X is a superkey & The remaining 3NF exception for prime attributes \\
+\end{longtable}
 
-\subsection*{2 NF}
-
-Must be in 1 NF
-
-All non key attribute must be fully dependent on candidate key.
-
-I.e. if the non key attribute is partially dependent on candidate key (subset of column forming candidate key ) then split them into separate tables
-
-Every table should have primary key and the relationship between table are formed using foreign key
-
-Candidate key: set of columns which uniquely identifies record. A table can have multiple candidate keys because their can multiple set of columns that can unique identifies record.
-
-Non key columns/ attribute: the columns in the table that are not the part of candidate key or primary key.
-
-Partial dependency: if your candidate key is the combination of two columns ( or multiple columns ), then every non key column ( that are not part of candidate key ) should be fully dependent on all the column of candidate key. If there is any non key columns that depend only on one of candidate key columns then this results is partially dependent.
-
-\subsection*{3 NF}
-
-Must be in 2NF
-
-Avoid transitive dependency
-
-Transitive dependency: let's you have table T that has 3 columns A, B, C. If column A is functionally dependent on column B and column B is functionally depended on column C. Then we can say That column A is functionally depended on column C.
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-The notes above define each normal form but have no worked examples and stop at 3NF. The rest of this answer fills those gaps: one running example taken from unnormalized data to 3NF, then BCNF, and a short note on when to denormalize.
+The example below takes one table through each step.
 
 \subsubsection*{Worked example: from unnormalized data to 3NF}
 
@@ -1447,6 +1489,10 @@ The candidate keys are \texttt{(student, course)} and \texttt{(student, tutor)}.
 \item \textbf{5NF} removes join dependencies. These are rare in practice.
 \item \textbf{Production angle:} normalize OLTP schemas, usually to 3NF or BCNF, for write integrity. Analytical models (star schemas, wide Gold tables) are deliberately denormalized to reduce joins. Fact tables stay roughly in 3NF, while dimensions are flattened. See Question~\qref{5.21} for the star-schema trade-offs.
 \end{itemize}
+
+\begin{interviewanswer}
+Normalization stores each fact once to remove update, insert and delete anomalies. 1NF requires atomic values, 2NF removes partial dependencies on a composite key, and 3NF removes transitive dependencies between non-key columns. I normalize transactional schemas to 3NF or BCNF, and denormalize deliberately for analytics.
+\end{interviewanswer}
 
 \section{What is a Clustered Index?}\label{q:5.34}
 \index{clustered index@clustered index}

@@ -441,39 +441,22 @@ An \textbf{n-gram model} is an NLP language model that predicts the \textbf{next
 
 \section{What is Bag-of-Words?}\label{q:14.12}
 \index{bag of words@bag of words}
+\index{document-term matrix@document-term matrix}
 
-\textbf{Bag-of-Words is a simple NLP technique that represents text as a collection of words and their frequencies, ignoring grammar and word order.}
+\textbf{Bag-of-Words (BoW)} is a way of turning text into a fixed-length numeric vector by counting how often each vocabulary word appears in a document, while ignoring grammar and word order. The name describes the idea: each document is treated as an unordered ``bag'' of its words. Stacking the vectors of a corpus gives a \textbf{document-term matrix} that classical models such as logistic regression or Naive Bayes can consume directly.
 
-\begin{longtable}[]{@{}Y{0.297}Y{0.703}@{}}
-\toprule
-Aspect & Explanation \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-\textbf{Purpose} & Convert text into numerical features that ML models can process \\
-\textbf{Representation} & A vector of word counts or frequencies \\
-\textbf{Word order} & Ignored \\
-\textbf{Grammar} & Ignored \\
-\textbf{Meaning/context} & Not captured \\
-\textbf{Common use} & Text classification, spam detection, sentiment analysis \\
-\textbf{Advantage} & Simple and computationally efficient \\
-\textbf{Disadvantage} & Loses word order and semantic/contextual information \\
-\end{longtable}
+\textbf{How it works}
 
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item \textbf{Tokenize and normalize} each document (lowercasing, optionally removing punctuation, stop words, or applying stemming or lemmatization; see \qref{14.14}).
+\item \textbf{Build a vocabulary} \(V\) of the \(|V|\) distinct terms seen in the training corpus.
+\item \textbf{Represent each document} \(d\) as a vector \(x_d \in \mathbb{R}^{|V|}\) where \(x_{d,t} = \text{count}(t, d)\), the number of times term \(t\) occurs in \(d\). Variants use binary presence (\(x_{d,t} \in \{0,1\}\)) or reweight counts with TF-IDF (see \qref{14.11}).
+\end{enumerate}
 
 \subsection*{Example}
 
-Suppose we have two sentences:
-
-\begin{itemize}
-\item \textbf{"I love machine learning"}
-\item \textbf{"I love deep learning"}
-\end{itemize}
-
-Vocabulary:
-
-\texttt{[I,\allowbreak{} love,\allowbreak{} machine,\allowbreak{} learning,\allowbreak{} deep]}
+For the two sentences ``I love machine learning'' and ``I love deep learning'', the vocabulary is \texttt{[I,\allowbreak{} love,\allowbreak{} machine,\allowbreak{} learning,\allowbreak{} deep]} and the vectors are:
 
 \begin{longtable}[]{@{}llllll@{}}
 \toprule
@@ -486,8 +469,49 @@ I love machine learning & 1 & 1 & 1 & 1 & 0 \\
 I love deep learning & 1 & 1 & 0 & 1 & 1 \\
 \end{longtable}
 
+The two vectors differ only in the ``machine'' and ``deep'' columns, which is exactly the information a classifier can use.
 
-The text is converted into \textbf{numerical vectors}, which can then be used by machine-learning algorithms.
+\begin{minted}{python}
+from sklearn.feature_extraction.text import CountVectorizer
+
+docs = ["I love machine learning", "I love deep learning"]
+vec = CountVectorizer(lowercase=True, token_pattern=r"(?u)\b\w+\b")
+X = vec.fit_transform(docs)          # sparse document-term matrix
+print(vec.get_feature_names_out())   # ['deep' 'i' 'learning' 'love' 'machine']
+print(X.toarray())                   # [[0 1 1 1 1], [1 1 1 1 0]]
+\end{minted}
+
+\subsection*{Strengths and weaknesses}
+
+\begin{longtable}[]{@{}Y{0.297}Y{0.703}@{}}
+\toprule
+Aspect & Explanation \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{Purpose} & Convert text into numerical features that ML models can process \\
+\textbf{Representation} & A sparse vector of word counts, binary flags or frequencies \\
+\textbf{Word order and grammar} & Ignored: ``dog bites man'' and ``man bites dog'' get the same vector \\
+\textbf{Meaning and context} & Not captured: synonyms are unrelated columns, and a polysemous word is one column \\
+\textbf{Common use} & Text classification, spam detection, sentiment analysis, search baselines \\
+\textbf{Advantage} & Simple, fast, interpretable (each weight maps to a word) and a strong baseline \\
+\textbf{Disadvantage} & High dimensionality and sparsity, no semantics, out-of-vocabulary words are dropped \\
+\end{longtable}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item Adding \textbf{n-grams} (for example bigrams such as ``not good'') recovers some local word order at the cost of a much larger vocabulary (see \qref{14.10}).
+\item Fit the vocabulary on training data only; at inference, unseen words are silently ignored, which is a source of drift when the language of incoming text changes.
+\item For very large or streaming corpora, the \textbf{hashing trick} (\texttt{HashingVectorizer}) avoids storing a vocabulary at the price of occasional collisions and lost interpretability.
+\item BoW with TF-IDF and a linear model is still a sensible first baseline for text classification: it trains in seconds and tells you how much a fine-tuned Transformer actually adds (see \qref{14.33}).
+\item Dense embeddings (see \qref{14.18}) replaced BoW when meaning matters, because they place synonyms close together and handle context.
+\end{itemize}
+
+\begin{interviewanswer}
+Bag-of-Words represents a document as a vector of word counts over a fixed vocabulary, ignoring word order and grammar. It is simple, fast and interpretable, which makes it a good baseline with TF-IDF and a linear model, but it is sparse and captures no meaning, so synonyms look unrelated and ``not good'' looks like ``good'' unless you add n-grams.
+\end{interviewanswer}
 
 \section{What is perplexity used for in NLP?}\label{q:14.13}
 \index{perplexity@perplexity}
@@ -528,7 +552,7 @@ If it assigns similar probabilities to many unrelated words, it has high uncerta
 \end{quote}
 
 \section{What is stemming vs. lemmatization?}\label{q:14.14}
-\index{stemming and lemmatisation@stemming and lemmatisation}
+\index{stemming and lemmatization@stemming and lemmatization}
 
 \begin{longtable}[]{@{}Y{0.224}Y{0.359}Y{0.417}@{}}
 \toprule
@@ -597,8 +621,46 @@ It uses linguistic knowledge to identify the correct \textbf{lemma} (base dictio
 
 \section{What is Latent Semantic Indexing (LSI)?}\label{q:14.15}
 \index{latent semantic indexing lsi@latent semantic indexing (LSI)}
+\index{latent semantic analysis@latent semantic analysis (LSA)}
 
-\textbf{Latent Semantic Indexing (LSI)} is an NLP and information-retrieval technique that uses \textbf{Singular Value Decomposition (SVD)} to reduce a large \textbf{term-document matrix} into a smaller representation that captures the underlying \textbf{semantic relationships between words and documents}.
+\textbf{Latent Semantic Indexing (LSI)}, also called \textbf{Latent Semantic Analysis (LSA)}, is an information-retrieval technique that applies a truncated \textbf{Singular Value Decomposition (SVD)} to a \textbf{term-document matrix}. The result is a low-dimensional ``latent semantic space'' in which terms that occur in similar documents, and documents that use related terms, end up close together. This lets search match documents that share meaning without sharing the exact words, which addresses synonymy in keyword search.
+
+\subsection*{How LSI works}
+
+\textbf{Documents \(\rightarrow\) term-document matrix \(\rightarrow\) TF-IDF weighting \(\rightarrow\) truncated SVD \(\rightarrow\) latent semantic representation}
+
+For a weighted term-document matrix \(A \in \mathbb{R}^{m \times n}\) (\(m\) terms, \(n\) documents), SVD factorizes it as (see \qref{17.72}):
+
+\[
+A = U \Sigma V^\top
+\]
+
+LSI keeps only the \(k\) largest singular values, which gives the best rank-\(k\) approximation of \(A\) in the least-squares sense:
+
+\[
+A \approx A_k = U_k \Sigma_k V_k^\top
+\]
+
+The rows of \(U_k \Sigma_k\) are term vectors and the rows of \(V_k \Sigma_k\) are document vectors in the \(k\)-dimensional space; \(k\) is usually in the low hundreds. A new query \(q\) (a term vector) is \textbf{folded in} with \(\hat{q} = \Sigma_k^{-1} U_k^\top q\) and compared with the document vectors \(V_k\) by cosine similarity.
+
+\subsection*{Simple example}
+
+Suppose the documents are D1 ``car engine vehicle'', D2 ``automobile engine vehicle'' and D3 ``computer software hardware''. ``Car'' and ``automobile'' never occur together, but both co-occur with ``engine'' and ``vehicle''. The truncated SVD merges these co-occurrence patterns into one latent dimension, so a query for ``car'' also scores D2 highly, while D3 stays far away.
+
+\begin{minted}{python}
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.decomposition import TruncatedSVD
+from sklearn.metrics.pairwise import cosine_similarity
+
+docs = ["car engine vehicle", "automobile engine vehicle", "computer software hardware"]
+tfidf = TfidfVectorizer()
+X = tfidf.fit_transform(docs)                 # documents x terms
+svd = TruncatedSVD(n_components=2, random_state=0)
+D = svd.fit_transform(X)                      # documents in latent space
+
+q = svd.transform(tfidf.transform(["car"]))   # fold the query in
+print(cosine_similarity(q, D).round(2))       # D1 and D2 both score high, D3 low
+\end{minted}
 
 \begin{longtable}[]{@{}Y{0.266}Y{0.734}@{}}
 \toprule
@@ -607,46 +669,27 @@ Aspect & LSI \\
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Purpose} & Discover hidden/latent semantic relationships in text \\
-\textbf{Input} & Term-document matrix, often based on TF-IDF \\
-\textbf{Core technique} & Singular Value Decomposition (SVD) \\
-\textbf{Dimensionality} & Reduces a high-dimensional matrix to fewer dimensions \\
-\textbf{Semantic similarity} & Helps identify documents with related meanings even when they don't use exactly the same words \\
-\textbf{Example} & ``car'' and ``automobile'' can be associated through their document usage patterns \\
+\textbf{Purpose} & Discover latent semantic relationships in text \\
+\textbf{Input} & Term-document matrix, usually TF-IDF weighted (see \qref{14.11}) \\
+\textbf{Core technique} & Truncated Singular Value Decomposition \\
+\textbf{Dimensionality} & Reduces tens of thousands of term dimensions to a few hundred \\
+\textbf{Semantic similarity} & Finds related documents even when they do not use the same words \\
 \textbf{Applications} & Document retrieval, search, document similarity, clustering, topic discovery \\
-\textbf{Main limitation} & Traditional LSI does not understand word meaning/context as deeply as modern embeddings or Transformers \\
+\textbf{Main limitation} & Linear, bag-of-words model: ignores word order and represents each word with one vector, so it handles polysemy poorly \\
 \end{longtable}
 
-
-\subsection*{How LSI works}
-
-\textbf{Documents → Term-Document Matrix → TF-IDF → SVD → Reduced Latent-Semantic Representation}
-
-For a term-document matrix \(A\), SVD decomposes it as:
-
-\[
-A = U \Sigma V^T
-\]
-
-LSI keeps only the most important \(k\) dimensions:
-
-\[
-A \approx U_k \Sigma_k V_k^T
-\]
-
-This creates a lower-dimensional \textbf{latent semantic space}.
-
-\subsection*{Simple Example}
-
-Suppose documents contain:
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{D1:} ``car engine vehicle''
-\item \textbf{D2:} ``automobile engine vehicle''
-\item \textbf{D3:} ``computer software hardware''
+\item The latent dimensions are not guaranteed to be interpretable and can have negative weights; probabilistic topic models such as LDA (see \qref{14.38}) give more interpretable topics.
+\item Adding documents requires either folding them in (cheap, but the space slowly goes stale) or recomputing the SVD (expensive on large corpora). Plan periodic re-fits.
+\item Choosing \(k\) is a trade-off: too small merges unrelated concepts, too large keeps noise. Tune it on a retrieval metric rather than by explained variance alone.
+\item In modern systems, dense embeddings from neural encoders (see \qref{14.18} and \qref{19.1}) have largely replaced LSI, but it remains a cheap, transparent baseline and a good way to explain why dimensionality reduction captures meaning.
 \end{itemize}
 
-Even though \textbf{``car''} and \textbf{``automobile''} are different words, their occurrence patterns across documents can cause LSI to represent them as related concepts.
+\begin{interviewanswer}
+LSI applies a truncated SVD to a TF-IDF term-document matrix, keeping the top \(k\) singular values so that terms and documents live in a small latent space built from co-occurrence patterns. That lets a search for ``car'' find documents about ``automobile'', but because it is a linear bag-of-words method it misses word order and polysemy, so dense neural embeddings have largely replaced it.
+\end{interviewanswer}
 
 \section{What is dependency parsing?}\label{q:14.16}
 \index{dependency parsing@dependency parsing}
@@ -723,7 +766,7 @@ Example: \texttt{dog → chased} & Example: \texttt{[The dog] [chased the cat]} 
 \end{itemize}
 
 \section{What are some approaches for text summarization?}\label{q:14.17}
-\index{text summarisation@text summarisation}
+\index{text summarization@text summarization}
 
 Text summarization approaches can be broadly divided into \textbf{extractive} and \textbf{abstractive} methods, with modern systems often combining both.
 
@@ -1178,7 +1221,7 @@ A \textbf{knowledge graph (KG)} stores facts as entities and typed relations, e.
 
 \section{How does named entity recognition work, from rule-based systems to Transformer token classification?}\label{q:14.31}
 
-\textbf{Named entity recognition (NER)} finds spans of text that name things (people, organisations, locations, dates, drugs, product codes) and assigns each span a type. Almost every modern system treats it as \textbf{sequence labelling}: one tag per token in a scheme such as BIO, which a decoder then turns back into spans.
+\textbf{Named entity recognition (NER)} finds spans of text that name things (people, organizations, locations, dates, drugs, product codes) and assigns each span a type. Almost every modern system treats it as \textbf{sequence labeling}: one tag per token in a scheme such as BIO, which a decoder then turns back into spans.
 
 \textbf{Tagging schemes}
 
@@ -1201,11 +1244,11 @@ Example: \texttt{Tim/\allowbreak{}B-\allowbreak{}PER Cook/\allowbreak{}I-\allowb
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Rules and gazetteers.} Regular expressions, dictionaries of known names, and patterns such as "Mr. + capitalised word". High precision, zero training data, easy to audit. They still win for structured entities (IBANs, emails, ICD-10 codes, order numbers). They break on new names, ambiguity ("Jordan" the person, country or brand) and noisy text.
-\item \textbf{Feature-based statistical models.} HMMs, maximum-entropy taggers and especially \textbf{linear-chain CRFs} over hand-made features: the word, its shape (\texttt{Xxxx}, \texttt{dd-dd}), prefixes and suffixes, POS tags, gazetteer hits and neighbouring words. The CRF learns which tag transitions are legal, so \texttt{O → I-PER} is penalised.
-\item \textbf{Neural sequence models.} Lample et al. (2016) replaced feature engineering with a \textbf{BiLSTM-CRF}: word embeddings plus a character-level BiLSTM (which captures capitalisation and morphology) feed a bidirectional LSTM, and a CRF layer on top decodes the best tag sequence. It reached about 91 F1 on CoNLL-2003 English without gazetteers.
+\item \textbf{Rules and gazetteers.} Regular expressions, dictionaries of known names, and patterns such as "Mr. + capitalized word". High precision, zero training data, easy to audit. They still win for structured entities (IBANs, emails, ICD-10 codes, order numbers). They break on new names, ambiguity ("Jordan" the person, country or brand) and noisy text.
+\item \textbf{Feature-based statistical models.} HMMs, maximum-entropy taggers and especially \textbf{linear-chain CRFs} over hand-made features: the word, its shape (\texttt{Xxxx}, \texttt{dd-dd}), prefixes and suffixes, POS tags, gazetteer hits and neighboring words. The CRF learns which tag transitions are legal, so \texttt{O → I-PER} is penalized.
+\item \textbf{Neural sequence models.} Lample et al. (2016) replaced feature engineering with a \textbf{BiLSTM-CRF}: word embeddings plus a character-level BiLSTM (which captures capitalization and morphology) feed a bidirectional LSTM, and a CRF layer on top decodes the best tag sequence. It reached about 91 F1 on CoNLL-2003 English without gazetteers.
 \item \textbf{Transformer token classification.} Fine-tune a pretrained encoder (BERT, RoBERTa, DeBERTa-v3, ModernBERT, XLM-R for multilingual) with a linear layer that predicts a tag for every token, as proposed in the original BERT paper. Contextual representations largely remove the need for the CRF, although a CRF head can still add a little on small datasets.
-\item \textbf{LLMs and generalist extractors.} Prompting an LLM to return JSON spans, or using span-based zero-shot models such as GLiNER, handles new entity types with no labelled data. They are useful for bootstrapping labels, but slower, costlier and less consistent on exact boundaries than a fine-tuned encoder.
+\item \textbf{LLMs and generalist extractors.} Prompting an LLM to return JSON spans, or using span-based zero-shot models such as GLiNER, handles new entity types with no labeled data. They are useful for bootstrapping labels, but slower, costlier and less consistent on exact boundaries than a fine-tuned encoder.
 \end{enumerate}
 
 \textbf{The subword alignment detail interviewers probe}
@@ -1230,11 +1273,11 @@ At inference, take the prediction of each word's first subtoken, repair invalid 
 \begin{itemize}
 \item \textbf{Nested and overlapping entities} ("Bank of [England]") cannot be expressed in flat BIO; use span classification models.
 \item \textbf{Long documents} exceed 512 tokens, so use a sliding window with overlap and merge predictions, or a long-context encoder.
-\item \textbf{Annotation consistency} limits accuracy more than architecture: write guidelines for edge cases (titles, possessives, nested organisations) and measure inter-annotator agreement.
+\item \textbf{Annotation consistency} limits accuracy more than architecture: write guidelines for edge cases (titles, possessives, nested organizations) and measure inter-annotator agreement.
 \item \textbf{Hybrid systems} are common: rules for structured IDs, a fine-tuned model for names, and entity linking afterwards to map mentions to canonical records.
 \end{itemize}
 
-\section{How do Hidden Markov Models and Conditional Random Fields work for sequence labelling?}\label{q:14.32}
+\section{How do Hidden Markov Models and Conditional Random Fields work for sequence labeling?}\label{q:14.32}
 
 Both assign a label sequence \(y = (y_1, \ldots, y_n)\) to an input sequence \(x\) (POS tags, BIO entity tags). An \textbf{HMM} is a \emph{generative} model of the joint probability \(P(x, y)\); a \textbf{linear-chain CRF} is a \emph{discriminative} model of the conditional probability \(P(y \mid x)\). That one difference explains most of their trade-offs.
 
@@ -1247,24 +1290,24 @@ P(x, y) = \prod_{t=1}^{n} P(y_t \mid y_{t-1}) \thinspace P(x_t \mid y_t)
 \]
 
 \begin{itemize}
-\item \textbf{Parameters:} transition probabilities \(P(y_t \mid y_{t-1})\) and emission probabilities \(P(x_t \mid y_t)\), estimated by counting on labelled data (with smoothing), or with Baum-Welch (EM) when tags are unobserved.
+\item \textbf{Parameters:} transition probabilities \(P(y_t \mid y_{t-1})\) and emission probabilities \(P(x_t \mid y_t)\), estimated by counting on labeled data (with smoothing), or with Baum-Welch (EM) when tags are unobserved.
 \item \textbf{Decoding:} the \textbf{Viterbi} algorithm finds the most likely tag sequence by dynamic programming in \(O(n K^2)\) for \(K\) tags. The \textbf{forward algorithm} sums over all paths to give \(P(x)\).
-\item \textbf{Weakness:} the emission assumption means a word sees only its own tag. You cannot easily add overlapping features such as "is capitalised", "ends in -ing", "previous word is Mr." or "next word is Inc." without breaking the independence assumptions. Unknown words are handled poorly.
+\item \textbf{Weakness:} the emission assumption means a word sees only its own tag. You cannot easily add overlapping features such as "is capitalized", "ends in -ing", "previous word is Mr." or "next word is Inc." without breaking the independence assumptions. Unknown words are handled poorly.
 \end{itemize}
 
 \textbf{Conditional Random Field (Lafferty, McCallum and Pereira, 2001)}
 
-A linear-chain CRF scores the whole tag sequence with weighted feature functions that may look at \textbf{any part of the input}, then normalises over all possible tag sequences:
+A linear-chain CRF scores the whole tag sequence with weighted feature functions that may look at \textbf{any part of the input}, then normalizes over all possible tag sequences:
 
 \[
 P(y \mid x) = \frac{1}{Z(x)} \exp\left( \sum_{t=1}^{n} \sum_{k} \lambda_k f_k(y_{t-1}, y_t, x, t) \right)
 \]
 
 \begin{itemize}
-\item \textbf{Features} can be arbitrary and overlapping: the current word, its shape, suffixes, neighbouring words, gazetteer membership, and the transition pair \((y_{t-1}, y_t)\).
-\item \textbf{Training} maximises the conditional log-likelihood, a convex objective (with L2 regularisation) solved with L-BFGS or SGD. Computing \(Z(x)\) and the gradients uses the forward-backward algorithm, so training is \(O(n K^2)\) per sentence.
+\item \textbf{Features} can be arbitrary and overlapping: the current word, its shape, suffixes, neighboring words, gazetteer membership, and the transition pair \((y_{t-1}, y_t)\).
+\item \textbf{Training} maximizes the conditional log-likelihood, a convex objective (with L2 regularization) solved with L-BFGS or SGD. Computing \(Z(x)\) and the gradients uses the forward-backward algorithm, so training is \(O(n K^2)\) per sentence.
 \item \textbf{Decoding} is again Viterbi.
-\item \textbf{Why not a MEMM?} Maximum-entropy Markov models normalise locally, per position, which causes the \textbf{label bias problem}: states with few outgoing transitions ignore the observation. The CRF normalises globally over the whole sequence, which was the paper's key contribution.
+\item \textbf{Why not a MEMM?} Maximum-entropy Markov models normalize locally, per position, which causes the \textbf{label bias problem}: states with few outgoing transitions ignore the observation. The CRF normalizes globally over the whole sequence, which was the paper's key contribution.
 \end{itemize}
 
 \textbf{Comparison}
@@ -1278,8 +1321,8 @@ Aspect & HMM & Linear-chain CRF \\
 \endlastfoot
 Model type & Generative, \(P(x, y)\) & Discriminative, \(P(y \mid x)\) \\
 Features & Current word given tag only & Arbitrary, overlapping, whole input \\
-Training & Counting (closed form) or EM & Convex optimisation, slower \\
-Unlabelled data & Can use EM & Needs labels \\
+Training & Counting (closed form) or EM & Convex optimization, slower \\
+Unlabeled data & Can use EM & Needs labels \\
 Accuracy on NER/POS & Lower & Higher with good features \\
 Decoding & Viterbi & Viterbi \\
 \end{longtable}
@@ -1298,7 +1341,7 @@ Decoding & Viterbi & Viterbi \\
 \section{How do you choose an approach for a text classification problem, from TF-IDF baselines to fine-tuned encoders and LLMs?}\label{q:14.33}
 \index{tfidf@TF-IDF}
 
-Start from the constraints, not the model: how many labelled examples you have, how many classes, the latency and cost budget, how often the labels change, and how much an error costs. Then climb a ladder, stopping at the first rung that meets the target, because every step up adds cost and operational burden.
+Start from the constraints, not the model: how many labeled examples you have, how many classes, the latency and cost budget, how often the labels change, and how much an error costs. Then climb a ladder, stopping at the first rung that meets the target, because every step up adds cost and operational burden.
 
 \textbf{Clarify the problem first}
 
@@ -1323,7 +1366,7 @@ Approach & Labels needed & Strengths & Weaknesses \\
 \textbf{Frozen embeddings + linear head} (sentence-transformer, SetFit) & Tens to hundreds per class & Strong few-shot accuracy, cheap & Ceiling below full fine-tuning \\
 \textbf{Fine-tuned encoder} (DeBERTa-v3, RoBERTa, ModernBERT, XLM-R) & About 1,000+ & Best accuracy per dollar at scale, 5 to 50 ms on GPU & Needs labels, GPU training, retraining when labels change \\
 \textbf{LLM zero- or few-shot} & None to a few examples & Handles new or changing labels and nuanced instructions, gives rationales & Costly per call, slower, less calibrated, can drift with model versions \\
-\textbf{LLM-labelled data distilled into an encoder} & LLM labels plus a human-checked sample & LLM quality at encoder cost & Inherits LLM biases, needs an audit set \\
+\textbf{LLM-labeled data distilled into an encoder} & LLM labels plus a human-checked sample & LLM quality at encoder cost & Inherits LLM biases, needs an audit set \\
 \end{longtable}
 
 
@@ -1331,9 +1374,9 @@ Approach & Labels needed & Strengths & Weaknesses \\
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Build a gold test set first} (a few hundred human-labelled, stratified examples). Without it nothing else can be compared.
+\item \textbf{Build a gold test set first} (a few hundred human-labeled, stratified examples). Without it nothing else can be compared.
 \item \textbf{Run TF-IDF + logistic regression} in an afternoon. It sets the floor and often reveals label noise.
-\item \textbf{Try an LLM zero-shot} on the same test set to see the ceiling for unlabelled approaches and to find ambiguous label definitions.
+\item \textbf{Try an LLM zero-shot} on the same test set to see the ceiling for unlabeled approaches and to find ambiguous label definitions.
 \item \textbf{If volume is high or latency is tight}, fine-tune an encoder, using LLM-generated labels to bootstrap if human labels are scarce.
 \item \textbf{Keep the LLM} for long-tail or low-volume classes, or as a fallback when the encoder's confidence is low (a cascade).
 \end{enumerate}
@@ -1353,7 +1396,7 @@ baseline = make_pipeline(
 
 \begin{itemize}
 \item \textbf{Metrics:} macro-F1 for imbalanced classes, per-class precision and recall, and for multi-label tune a threshold per label rather than using 0.5.
-\item \textbf{Calibration:} routing and auto-close decisions need calibrated probabilities (temperature scaling for encoders; LLM verbalised confidence is unreliable).
+\item \textbf{Calibration:} routing and auto-close decisions need calibrated probabilities (temperature scaling for encoders; LLM verbalized confidence is unreliable).
 \item \textbf{Long documents:} chunk and aggregate, or use a long-context encoder such as ModernBERT (8,192 tokens).
 \item \textbf{Cost maths:} 10 million documents a day through an LLM API costs orders of magnitude more than a self-hosted encoder on one GPU.
 \item \textbf{Change management:} if the taxonomy changes often, an LLM with label descriptions in the prompt or an embedding plus nearest-centroid approach avoids constant retraining.
@@ -1365,7 +1408,7 @@ baseline = make_pipeline(
 
 \textbf{Aspect-based sentiment analysis (ABSA)} identifies \emph{what} is being judged and the sentiment towards \emph{each} target, rather than one score per document. "The battery life is superb but the screen scratches easily" is mixed at document level, but positive for battery and negative for screen. That is the level product and operations teams can act on.
 
-\textbf{The ABSA subtasks} (formalised in the SemEval 2014 to 2016 shared tasks on laptop and restaurant reviews)
+\textbf{The ABSA subtasks} (formalized in the SemEval 2014 to 2016 shared tasks on laptop and restaurant reviews)
 
 \begin{longtable}[]{@{}Y{0.426}Y{0.574}@{}}
 \toprule
@@ -1384,10 +1427,10 @@ Subtask & Output for "The pasta was great but the waiter was rude" \\
 
 Implicit aspects matter too: "it died after two hours" is about the battery without naming it.
 
-\textbf{Modelling approaches}
+\textbf{Modeling approaches}
 
 \begin{itemize}
-\item \textbf{Pipeline:} sequence labelling (BIO tags) to extract aspects, then a classifier fed the sentence plus the aspect.
+\item \textbf{Pipeline:} sequence labeling (BIO tags) to extract aspects, then a classifier fed the sentence plus the aspect.
 \item \textbf{Sentence-pair encoders:} feed \texttt{[CLS] sentence [SEP] aspect [SEP]} to BERT or DeBERTa and classify polarity. This auxiliary-sentence framing works well for category polarity.
 \item \textbf{Joint / generative:} a seq2seq model (T5) or LLM emits all (aspect, category, opinion, polarity) tuples as structured output, avoiding error propagation between stages.
 \item \textbf{LLMs with a schema:} strong zero-shot quality and easy to add new categories; in production often used to label data and then distilled into a smaller encoder.
@@ -1414,7 +1457,7 @@ Implicit aspects matter too: "it died after two hours" is about the battery with
 \begin{itemize}
 \item Word polarity depends on domain: "unpredictable" is positive for a film plot and negative for a car's steering; "small" is good for a phone, bad for a hotel room; "sick" is positive in some slang.
 \item Distributions drift: new products, features, competitors, memes and languages appear. A model trained on movie reviews loses a lot of accuracy on support tickets.
-\item Mitigations: label in-domain data (even a few hundred examples help a lot), continue pre-training on domain text, use active learning to label the most uncertain new examples, and monitor prediction distributions and accuracy on a refreshed human-labelled sample.
+\item Mitigations: label in-domain data (even a few hundred examples help a lot), continue pre-training on domain text, use active learning to label the most uncertain new examples, and monitor prediction distributions and accuracy on a refreshed human-labeled sample.
 \end{itemize}
 
 \textbf{Evaluation:} macro-F1 per aspect category, accuracy on a targeted challenge set (negation, sarcasm, comparisons such as "better than the old model"), and slice metrics by product and channel. Handle the "conflict" or mixed label explicitly instead of forcing it into neutral.
@@ -1439,7 +1482,7 @@ J = \sum_{i,j} f(X_{ij}) \left( w_i^\top \tilde{w}_j + b_i + \tilde{b}_j - \log 
 \begin{itemize}
 \item In the paper \(f(x) = (x / x_{\max})^{3/4}\) below \(x_{\max} = 100\) and 1 above it.
 \item \textbf{Intuition:} ratios of co-occurrence probabilities carry meaning ("ice" co-occurs with "solid" far more than "steam" does), and a log-bilinear model turns those ratios into vector differences, which is why analogies work.
-\item \textbf{Relation to Word2Vec:} skip-gram with negative sampling has been shown to implicitly factorise a shifted PMI matrix, so the two are closer than they look. GloVe makes the matrix explicit and trains on it in a single pass over non-zero entries.
+\item \textbf{Relation to Word2Vec:} skip-gram with negative sampling has been shown to implicitly factorize a shifted PMI matrix, so the two are closer than they look. GloVe makes the matrix explicit and trains on it in a single pass over non-zero entries.
 \end{itemize}
 
 \textbf{fastText (Bojanowski et al., 2017)}
@@ -1472,7 +1515,7 @@ Typical strength & Fast, good analogies & Uses global statistics efficiently & R
 \begin{itemize}
 \item \textbf{The problem:} static vectors average all senses of a word, so "bank" (river) and "bank" (money) share one vector, and the vector ignores syntax in the sentence.
 \item \textbf{ELMo (Peters et al., 2018):} a two-layer bidirectional LSTM language model over character-based inputs. Each token's representation is a learned, task-specific weighted sum of all layers. Lower layers carried more syntax, higher layers more semantics. Adding ELMo to existing models improved results across six benchmarks, including question answering, NER and sentiment.
-\item \textbf{BERT and successors:} deep Transformer encoders trained with masked language modelling, then \textbf{fine-tuned end to end} rather than used as frozen features.
+\item \textbf{BERT and successors:} deep Transformer encoders trained with masked language modeling, then \textbf{fine-tuned end to end} rather than used as frozen features.
 \item \textbf{The paradigm shift:} from "pretrain word vectors, then train a task architecture from scratch" to "pretrain a whole network, then fine-tune or prompt it". Task-specific architectures largely disappeared.
 \end{itemize}
 
@@ -1480,7 +1523,7 @@ Typical strength & Fast, good analogies & Uses global statistics efficiently & R
 
 \section{How did Bahdanau and Luong attention improve sequence-to-sequence models?}\label{q:14.36}
 
-Early RNN encoder-decoders compressed the entire source sentence into \textbf{one fixed-length vector}, and translation quality collapsed on long sentences. \textbf{Bahdanau et al. (2014)} let the decoder build a \textbf{different context vector at every output step} as a weighted average of all encoder states, with the weights learned jointly ("align and translate"). \textbf{Luong et al. (2015)} simplified and systematised the idea with cheaper scoring functions and global versus local variants. Together they are the direct ancestors of Transformer attention.
+Early RNN encoder-decoders compressed the entire source sentence into \textbf{one fixed-length vector}, and translation quality collapsed on long sentences. \textbf{Bahdanau et al. (2014)} let the decoder build a \textbf{different context vector at every output step} as a weighted average of all encoder states, with the weights learned jointly ("align and translate"). \textbf{Luong et al. (2015)} simplified and systematized the idea with cheaper scoring functions and global versus local variants. Together they are the direct ancestors of Transformer attention.
 
 \textbf{The general mechanism}
 
@@ -1497,7 +1540,7 @@ The context vector \(c_t\) is then combined with the decoder state to predict th
 \begin{itemize}
 \item \textbf{Score:} a small feed-forward network, \(e_{t,i} = v^\top \tanh(W s_{t-1} + U h_i)\).
 \item Uses the \textbf{previous} decoder state \(s_{t-1}\) to compute attention, and feeds \(c_t\) into the RNN update that produces \(s_t\).
-\item \textbf{Bidirectional encoder}, so each \(h_i\) summarises words both before and after position \(i\).
+\item \textbf{Bidirectional encoder}, so each \(h_i\) summarizes words both before and after position \(i\).
 \item \textbf{Result:} performance no longer fell sharply with sentence length, and the attention weights formed interpretable soft alignments (for example, handling the reversed adjective-noun order between English and French).
 \end{itemize}
 
@@ -1554,9 +1597,9 @@ Cost & More parameters, slower & Dot product is a fast matrix multiply \\
 
 Cost is roughly \(B\) times greedy decoding in compute and KV-cache memory (inference engines share the prompt's cache across beams to reduce this). Typical beam sizes are 4 to 10.
 
-\textbf{Length bias and normalisation}
+\textbf{Length bias and normalization}
 
-Every extra token adds a negative log-probability, so raw scores favour \textbf{short outputs}. Common fixes:
+Every extra token adds a negative log-probability, so raw scores favor \textbf{short outputs}. Common fixes:
 
 \begin{itemize}
 \item Divide the score by length, or by a length penalty. Google's GNMT used \(lp(Y) = \frac{(5 + |Y|)^\alpha}{(5 + 1)^\alpha}\) with \(\alpha\) tuned on a development set (values around 0.6 are common), plus a \textbf{coverage penalty} to discourage ignoring source words.
@@ -1565,11 +1608,11 @@ Every extra token adds a negative log-probability, so raw scores favour \textbf{
 
 \textbf{The beam search curse}
 
-Larger beams find higher-probability sequences, but the quality metric (BLEU) often gets \textbf{worse} beyond a modest beam, and very large beams can return short or even empty outputs. The model's most probable sequence is not the best sequence, so a moderate beam acts as a useful regulariser.
+Larger beams find higher-probability sequences, but the quality metric (BLEU) often gets \textbf{worse} beyond a modest beam, and very large beams can return short or even empty outputs. The model's most probable sequence is not the best sequence, so a moderate beam acts as a useful regularizer.
 
 \textbf{Why beam search fails for open-ended text}
 
-Holtzman et al. ("The Curious Case of Neural Text Degeneration", 2019) showed that maximisation-based decoding produces \textbf{bland, generic and repetitive} text, while human text is not the highest-probability text; its per-token probability varies a lot. They proposed \textbf{nucleus (top-p) sampling}, which samples from the smallest token set covering probability mass \(p\), cutting off the unreliable tail while keeping diversity.
+Holtzman et al. ("The Curious Case of Neural Text Degeneration", 2019) showed that maximization-based decoding produces \textbf{bland, generic and repetitive} text, while human text is not the highest-probability text; its per-token probability varies a lot. They proposed \textbf{nucleus (top-p) sampling}, which samples from the smallest token set covering probability mass \(p\), cutting off the unreliable tail while keeping diversity.
 
 \textbf{When to use which}
 
@@ -1580,8 +1623,8 @@ Use case & Recommended decoding & Why \\
 \endhead
 \bottomrule
 \endlastfoot
-Machine translation, speech recognition, OCR & Beam search (\(B\) = 4 to 5) with length normalisation & One correct output; beam beats greedy by a measurable margin \\
-Summarisation with smaller seq2seq models (BART, T5) & Beam search with no-repeat n-grams & Faithful, compact outputs \\
+Machine translation, speech recognition, OCR & Beam search (\(B\) = 4 to 5) with length normalization & One correct output; beam beats greedy by a measurable margin \\
+Summarization with smaller seq2seq models (BART, T5) & Beam search with no-repeat n-grams & Faithful, compact outputs \\
 Structured extraction, code with tests & Greedy or beam; or sample many and verify & Determinism, or pass@k with a checker \\
 Chat, creative writing, brainstorming & Temperature plus top-p or min-p sampling & Diversity, avoids degeneration \\
 Self-consistency reasoning & Sample \(N\) answers, majority vote & Diversity is the point \\
@@ -1610,7 +1653,7 @@ LDA assumes a generative story. For \(K\) topics, each topic \(k\) has a word di
 \begin{itemize}
 \item A small \(\alpha\) pushes each document towards a few topics; a small \(\beta\) pushes each topic towards a few words.
 \item Output per document is a probability vector, such as 60\% "billing", 30\% "delivery", 10\% "returns".
-\item It sees only counts, so preprocessing decides quality: stop words, lemmatisation, bigrams ("credit\_card"), and pruning very rare and very common terms.
+\item It sees only counts, so preprocessing decides quality: stop words, lemmatization, bigrams ("credit\_card"), and pruning very rare and very common terms.
 \end{itemize}
 
 \textbf{How BERTopic works}
@@ -1619,7 +1662,7 @@ LDA assumes a generative story. For \(K\) topics, each topic \(k\) has a word di
 \def\labelenumi{\arabic{enumi}.}
 \item \textbf{Embed} each document with a sentence-transformer.
 \item \textbf{Reduce} dimensions with UMAP, which keeps local neighbourhood structure so density clustering works.
-\item \textbf{Cluster} with HDBSCAN, which picks the number of clusters itself and puts unclear documents in an outlier topic (labelled -1).
+\item \textbf{Cluster} with HDBSCAN, which picks the number of clusters itself and puts unclear documents in an outlier topic (labeled -1).
 \item \textbf{Describe} each cluster with \textbf{class-based TF-IDF (c-TF-IDF)}: concatenate all documents in a cluster into one "class document" and score words that are frequent there but rare across other clusters.
 \item Optionally refine labels with KeyBERT-style reranking or an LLM that writes a short topic name.
 \end{enumerate}
@@ -1648,7 +1691,7 @@ Main failure mode & Junk topics of stop words and boilerplate & Large outlier to
 \textbf{Evaluating topics}
 
 \begin{itemize}
-\item Perplexity does not track human judgement; prefer \textbf{topic coherence} (NPMI or \(C_v\)) plus \textbf{topic diversity} (share of unique words across top-word lists).
+\item Perplexity does not track human judgment; prefer \textbf{topic coherence} (NPMI or \(C_v\)) plus \textbf{topic diversity} (share of unique words across top-word lists).
 \item The real test is human review: can an analyst name each topic, and are its example documents consistent?
 \item Check stability: rerun with different seeds and measure how many topics survive.
 \end{itemize}
@@ -1658,26 +1701,26 @@ Main failure mode & Junk topics of stop words and boilerplate & Large outlier to
 \begin{itemize}
 \item With HDBSCAN, a large share of documents (in practice often a third or more) can land in the outlier topic. Lower \texttt{min\_samples}, or reassign outliers to the nearest topic, and report the share you reassigned.
 \item Topics drift. Retraining renumbers them, so map new topics to old ones by centroid or top-word similarity before updating dashboards.
-\item Do not treat topics as classes. If the business needs a stable taxonomy ("complaint about delivery"), use topic modelling to \emph{discover} the categories, then label data and train a classifier.
+\item Do not treat topics as classes. If the business needs a stable taxonomy ("complaint about delivery"), use topic modeling to \emph{discover} the categories, then label data and train a classifier.
 \end{itemize}
 
 \textbf{Example:} for 200,000 short support tickets, I would run BERTopic with a multilingual embedding model, an LLM to name topics, and a human pass to merge and rename. For 10,000 long policy reports where each covers several themes, LDA or BERTopic's approximate topic distribution gives the mixture view that analysts want.
 
 \section{How do you build an information extraction system for entities and relations, and how have LLMs changed it?}\label{q:14.39}
 
-Information extraction (IE) turns unstructured text into structured records: entities (people, drugs, contract parties), their types and canonical IDs, and typed relations between them, such as \texttt{(\allowbreak{}Acme Ltd,\allowbreak{} acquired,\allowbreak{} Beta GmbH,\allowbreak{} 2025-\allowbreak{}03-\allowbreak{}01)}. A production system is a pipeline with a schema, extraction models, normalisation and validation. LLMs have made the extraction step much faster to build, but have not removed the need for the rest.
+Information extraction (IE) turns unstructured text into structured records: entities (people, drugs, contract parties), their types and canonical IDs, and typed relations between them, such as \texttt{(\allowbreak{}Acme Ltd,\allowbreak{} acquired,\allowbreak{} Beta GmbH,\allowbreak{} 2025-\allowbreak{}03-\allowbreak{}01)}. A production system is a pipeline with a schema, extraction models, normalization and validation. LLMs have made the extraction step much faster to build, but have not removed the need for the rest.
 
 \textbf{1. Start from the schema, not the model.} Define the entity types, relation types, argument types, cardinality and allowed values (for example, \texttt{acquired} takes two \texttt{Organisation} arguments and an optional date). Write annotation guidelines with edge cases. Most IE projects fail on vague schemas, not weak models.
 
 \textbf{2. Classic pipeline.}
 
 \begin{itemize}
-\item \textbf{Preprocessing:} document parsing (PDF, HTML, tables), sentence splitting, tokenisation.
-\item \textbf{Named entity recognition:} sequence labelling with BIO tags, usually a fine-tuned encoder (BERT, RoBERTa, DeBERTa) with a token-classification head.
+\item \textbf{Preprocessing:} document parsing (PDF, HTML, tables), sentence splitting, tokenization.
+\item \textbf{Named entity recognition:} sequence labeling with BIO tags, usually a fine-tuned encoder (BERT, RoBERTa, DeBERTa) with a token-classification head.
 \item \textbf{Coreference resolution:} link "the company" and "it" back to the entity, so relations stated with pronouns are not lost.
 \item \textbf{Entity linking:} map each mention to a canonical ID in a knowledge base or master data, using candidate generation (alias tables, embeddings) and a disambiguation model.
 \item \textbf{Relation extraction:} classify each candidate entity pair in a sentence or document into a relation type or "no relation". Typical models mark the entities with special tokens and classify the encoder output.
-\item \textbf{Normalisation:} dates, amounts, units and names into standard formats.
+\item \textbf{Normalization:} dates, amounts, units and names into standard formats.
 \end{itemize}
 
 \textbf{3. Design choices.}
@@ -1685,19 +1728,19 @@ Information extraction (IE) turns unstructured text into structured records: ent
 \begin{itemize}
 \item \textbf{Pipeline vs joint models:} pipelines are modular and easy to debug, but errors cascade (a missed entity means a missed relation). Joint models extract entities and relations together and reduce cascading errors.
 \item \textbf{Sentence vs document level:} many relations span sentences (the buyer is named in paragraph 1, the price in paragraph 4). Document-level RE is much harder and needs coreference.
-\item \textbf{Closed vs open IE:} a fixed schema gives clean, queryable data; open IE extracts any (subject, predicate, object) triple but produces noisy, redundant relations that need canonicalisation.
+\item \textbf{Closed vs open IE:} a fixed schema gives clean, queryable data; open IE extracts any (subject, predicate, object) triple but produces noisy, redundant relations that need canonicalization.
 \end{itemize}
 
 \textbf{4. What LLMs changed.}
 
 \begin{itemize}
-\item \textbf{Zero/few-shot extraction:} describe the schema in a prompt, request JSON, and enforce it with structured outputs or constrained decoding. A working prototype now takes days, not months of labelling.
+\item \textbf{Zero/few-shot extraction:} describe the schema in a prompt, request JSON, and enforce it with structured outputs or constrained decoding. A working prototype now takes days, not months of labeling.
 \item \textbf{Long, messy documents:} LLMs handle cross-sentence relations, implicit relations and varied phrasing better than sentence-level classifiers.
-\item \textbf{Labelling:} LLMs pre-annotate data that humans correct, or label a corpus to train a small model.
+\item \textbf{Labeling:} LLMs pre-annotate data that humans correct, or label a corpus to train a small model.
 \item \textbf{Small generalist models:} GLiNER-style encoders take entity or relation type names as input and do zero-shot extraction at a fraction of LLM cost.
 \end{itemize}
 
-\textbf{What did not change:} zero-shot LLMs still trail well-tuned supervised models on benchmark NER and RE, especially for rare types and precise span boundaries. LLMs also hallucinate entities not in the text, normalise values inconsistently, and cost far more per document.
+\textbf{What did not change:} zero-shot LLMs still trail well-tuned supervised models on benchmark NER and RE, especially for rare types and precise span boundaries. LLMs also hallucinate entities not in the text, normalize values inconsistently, and cost far more per document.
 
 \textbf{5. Production pattern I would use.}
 
@@ -1731,7 +1774,7 @@ Coreference resolution finds all expressions in a text that refer to the same re
 \item \textbf{Rule-based and statistical (pre-2017):} hand-crafted sieves (exact match, then head match, then pronouns) and mention-pair classifiers with features such as gender, number and distance.
 \item \textbf{End-to-end neural (Lee et al., 2017):} treat every text span up to a maximum length as a possible mention, score how likely it is to be a mention, prune, then for each remaining span score each earlier span as its antecedent (or "no antecedent"). Training uses only the gold clusters, with no separate mention detector or parser. Later work replaced the encoder with SpanBERT and Longformer and made the model cheaper.
 \item \textbf{Current encoder models:} recent encoder-only systems (for example LingMess, Maverick, and the fast library fastcoref) reach the low 80s CoNLL F1 on OntoNotes and run quickly on a single GPU.
-\item \textbf{LLMs:} a prompted LLM can resolve references reasonably well, and it is often done implicitly when the LLM answers questions over a document. But zero-shot LLMs still trail specialised models on benchmarks by double-digit F1, and they cost far more per document.
+\item \textbf{LLMs:} a prompted LLM can resolve references reasonably well, and it is often done implicitly when the LLM answers questions over a document. But zero-shot LLMs still trail specialized models on benchmarks by double-digit F1, and they cost far more per document.
 \end{itemize}
 
 \textbf{Evaluation:} there is no single correct metric, so the standard is the \textbf{CoNLL F1}, the average of MUC (link-based), \(B^3\) (mention-based) and CEAF (entity alignment). Report it alongside errors on the mention types your product depends on.
@@ -1741,7 +1784,7 @@ Coreference resolution finds all expressions in a text that refer to the same re
 \begin{itemize}
 \item \textbf{Information extraction:} "It agreed to pay \$2 billion" only becomes the triple (Acme, pays, \$2B) if "It" resolves to Acme. Relation extraction recall can drop sharply without coreference.
 \item \textbf{RAG and chunking:} a chunk that starts "He later resigned" is useless when retrieved alone. Resolve references, or add context such as the entity name, before chunking.
-\item \textbf{Summarisation and QA:} both need to know who did what across sentences; errors cause wrong attributions.
+\item \textbf{Summarization and QA:} both need to know who did what across sentences; errors cause wrong attributions.
 \item \textbf{Knowledge graphs and analytics:} entity sentiment, mention counts and timelines are undercounted when pronoun mentions are ignored.
 \item \textbf{Privacy:} redacting a patient name but leaving "she was admitted on..." still exposes information linked to the person.
 \end{itemize}
@@ -1766,7 +1809,7 @@ They differ in \textbf{where the answer comes from} and \textbf{what the system 
 \item Model: an encoder (BERT, RoBERTa, DeBERTa) with two heads that score each token as span start and span end; the best valid span (start before end, limited length) wins.
 \item Benchmark: \textbf{SQuAD} (crowdsourced questions on Wikipedia paragraphs). SQuAD 2.0 added unanswerable questions, so the model must also learn to say "no answer", usually by comparing the best span score with a null score.
 \item Metrics: \textbf{Exact Match} and \textbf{token-level F1} against reference answers.
-\item Strengths: the answer is guaranteed to be in the source, which makes it faithful and easy to highlight. Weaknesses: cannot combine facts, compute, summarise or answer yes/no in a natural way.
+\item Strengths: the answer is guaranteed to be in the source, which makes it faithful and easy to highlight. Weaknesses: cannot combine facts, compute, summarize or answer yes/no in a natural way.
 \end{itemize}
 
 \textbf{Abstractive (generative) QA}
@@ -1815,30 +1858,30 @@ Good fit & Highlighting in contracts, forms & Assistants, explanations & Search 
 \item Handle "no answer" explicitly. Models trained only on answerable questions will invent an answer from the closest passage.
 \end{itemize}
 
-\section{How do weak supervision and LLM-assisted labelling help when labelled text data is scarce?}\label{q:14.42}
+\section{How do weak supervision and LLM-assisted labeling help when labeled text data is scarce?}\label{q:14.42}
 
-Both replace part of expensive expert labelling with cheaper, noisier sources and then control that noise. \textbf{Weak supervision} combines many imperfect heuristics into probabilistic labels. \textbf{LLM-assisted labelling} uses a large model as an annotator or pre-annotator. In both cases, a small, clean, human-labelled set is still essential, because it is the only way to measure how good the cheap labels are.
+Both replace part of expensive expert labeling with cheaper, noisier sources and then control that noise. \textbf{Weak supervision} combines many imperfect heuristics into probabilistic labels. \textbf{LLM-assisted labeling} uses a large model as an annotator or pre-annotator. In both cases, a small, clean, human-labeled set is still essential, because it is the only way to measure how good the cheap labels are.
 
 \textbf{Weak supervision (data programming, Snorkel)}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item Experts write \textbf{labelling functions (LFs)}: small programs that vote a label or abstain. Examples: a keyword rule ("refund" → \texttt{BILLING}), a regex for order numbers, a lookup in a list of known product names (distant supervision), an old model's prediction, or an LLM prompt treated as one more LF.
-\item Apply all LFs to the unlabelled corpus to get a matrix of votes, mostly abstains.
+\item Experts write \textbf{labeling functions (LFs)}: small programs that vote a label or abstain. Examples: a keyword rule ("refund" → \texttt{BILLING}), a regex for order numbers, a lookup in a list of known product names (distant supervision), an old model's prediction, or an LLM prompt treated as one more LF.
+\item Apply all LFs to the unlabeled corpus to get a matrix of votes, mostly abstains.
 \item A \textbf{label model} estimates each LF's accuracy and correlations from their agreements and conflicts, \textbf{without ground truth}, and outputs a probabilistic label per example. This beats a simple majority vote when LFs differ in quality.
-\item Train an \textbf{end model} (for example, a fine-tuned transformer) on the probabilistic labels. It generalises beyond the LFs, because it learns from context, not just the keywords that fired.
+\item Train an \textbf{end model} (for example, a fine-tuned transformer) on the probabilistic labels. It generalizes beyond the LFs, because it learns from context, not just the keywords that fired.
 \end{enumerate}
 
-Key LF diagnostics: \textbf{coverage} (share of examples labelled), \textbf{overlap}, \textbf{conflict}, and empirical accuracy on a small dev set. The Snorkel paper's user study reported experts building models several times faster than with hand labelling, and with better accuracy than seven hours of manual labels.
+Key LF diagnostics: \textbf{coverage} (share of examples labeled), \textbf{overlap}, \textbf{conflict}, and empirical accuracy on a small dev set. The Snorkel paper's user study reported experts building models several times faster than with hand labeling, and with better accuracy than seven hours of manual labels.
 
 Failure modes: LFs that are correlated (three rules on the same keyword count as three votes), low coverage of the minority class, and LFs that encode the same bias as the old process.
 
-\textbf{LLM-assisted labelling}
+\textbf{LLM-assisted labeling}
 
 \begin{itemize}
 \item \textbf{LLM as annotator:} prompt with the label guide and a few examples, use low temperature, and request structured output with a short rationale. Studies (for example, on tweet and news classification) found zero-shot ChatGPT beat crowd workers on accuracy at a much lower cost, and its agreement with itself was high at low temperature.
 \item \textbf{LLM as pre-annotator:} the model proposes labels or spans and humans accept or correct them. In practice this can substantially cut the time per item, so measure it on a pilot batch.
-\item \textbf{LLM as one labelling function:} combine it with rules in a label model, so its errors are weighted by its estimated accuracy.
+\item \textbf{LLM as one labeling function:} combine it with rules in a label model, so its errors are weighted by its estimated accuracy.
 \item \textbf{Distillation:} label tens of thousands of examples with the LLM, then fine-tune a small classifier for cheap, fast, private inference.
 \item \textbf{Synthetic data:} generate examples for rare classes. Check diversity and realism, because synthetic text is often easier and more uniform than real data.
 \end{itemize}
@@ -1849,7 +1892,7 @@ Failure modes: LFs that are correlated (three rules on the same keyword count as
 \item LLM errors are \textbf{systematic, not random}: biases towards certain labels, positions in the list, dialects or demographic groups, and they repeat the same mistake consistently. Averaging does not remove them.
 \item Labels depend on model version and prompt. Pin versions, store prompts with labels, and re-validate when either changes.
 \item Data governance: sending customer text to an external API may breach privacy rules. Use an approved or self-hosted model.
-\item Never evaluate a model on labels made by the same LLM; the test set must be human-labelled.
+\item Never evaluate a model on labels made by the same LLM; the test set must be human-labeled.
 \end{itemize}
 
 \textbf{Workflow I would use}
@@ -1863,13 +1906,13 @@ Failure modes: LFs that are correlated (three rules on the same keyword count as
 \item Spend the remaining budget on the classes and slices with the largest error, found through error analysis.
 \end{enumerate}
 
-\textbf{When not to use them:} if the task needs deep expertise and the LLM's agreement with experts is close to chance, or if a few thousand human labels are affordable and the label space is small, plain human labelling is often simpler and more reliable.
+\textbf{When not to use them:} if the task needs deep expertise and the LLM's agreement with experts is close to chance, or if a few thousand human labels are affordable and the label space is small, plain human labeling is often simpler and more reliable.
 
 \section{How do you detect near-duplicate documents at scale using MinHash and locality-sensitive hashing?}\label{q:14.43}
 
 Represent each document as a set of shingles, compress each set into a short \textbf{MinHash signature} whose agreement rate estimates Jaccard similarity, then use \textbf{locality-sensitive hashing (LSH) banding} so that only documents likely to be similar are compared. This turns an \(O(n^2)\) all-pairs comparison into roughly linear work, which is how billion-document web corpora are deduplicated.
 
-\textbf{Step 1: Shingling.} Normalise the text (lowercase, collapse whitespace, strip punctuation and boilerplate), then split it into overlapping n-grams: word 5-grams or character 5--9-grams are common. Similarity between documents \(A\) and \(B\) is the Jaccard index of their shingle sets:
+\textbf{Step 1: Shingling.} Normalize the text (lowercase, collapse whitespace, strip punctuation and boilerplate), then split it into overlapping n-grams: word 5-grams or character 5--9-grams are common. Similarity between documents \(A\) and \(B\) is the Jaccard index of their shingle sets:
 
 \[
 J(A, B) = \frac{|A \cap B|}{|A \cup B|}
@@ -1915,7 +1958,7 @@ for doc_id, text in docs:
 
 \textbf{Scaling to billions of documents.} In Spark, Ray or Daft, compute signatures per partition, emit \texttt{(\allowbreak{}band\_\allowbreak{}id,\allowbreak{} band\_\allowbreak{}hash,\allowbreak{} doc\_\allowbreak{}id)} rows, group by band, generate pairs within each bucket, and run distributed connected components. Cap or sample very large buckets, which come from boilerplate (cookie banners, templates) and can explode the number of pairs.
 
-\textbf{Why it matters for LLMs.} Lee et al. ("Deduplicating Training Data Makes Language Models Better") found that common corpora such as C4 contain many near-duplicates and long repeated substrings. Deduplication with MinHash (document level) plus suffix arrays (exact repeated substrings) cut verbatim memorised output roughly tenfold, reached the same or better accuracy with fewer training steps, and exposed train-test overlap that inflated benchmark scores. Decontaminating evaluation sets against the training data uses the same tools.
+\textbf{Why it matters for LLMs.} Lee et al. ("Deduplicating Training Data Makes Language Models Better") found that common corpora such as C4 contain many near-duplicates and long repeated substrings. Deduplication with MinHash (document level) plus suffix arrays (exact repeated substrings) cut verbatim memorized output roughly tenfold, reached the same or better accuracy with fewer training steps, and exposed train-test overlap that inflated benchmark scores. Decontaminating evaluation sets against the training data uses the same tools.
 
 \textbf{Trade-offs and alternatives}
 

@@ -583,40 +583,15 @@
 
 \section{What is a world model?}\label{q:15.12}
 \index{world models@world models}
+\alsoasked{13.46}
 
-A \textbf{world model} is an internal representation an agent (biological or artificial) builds to predict how its environment behaves --- essentially a mental simulation of "how the world works" that lets it anticipate outcomes without having to physically try everything.
+A \textbf{world model} is a learned model that predicts how an environment will evolve, usually in a compact latent space: given the current state (and, for an agent, an action), it predicts the next state, and sometimes the reward. An agent can then ``imagine'' outcomes and plan without trying everything in the real world. Question~\qref{13.46} covers the components and training in full; Question~\qref{16.83} covers their use in model-based reinforcement learning.
 
-\textbf{The core idea}
+In computer vision the term matters because the observations are images and video. A vision world model has to compress pixels into a state that keeps what matters for prediction (objects, positions, motion) and drops what does not (texture noise, lighting). Two families compete: \textbf{generative} models that predict future frames or pixels, as in interactive video-generation systems, and \textbf{predictive-embedding} models such as JEPA (see \qref{15.13} and \qref{13.57}) that predict in representation space and never reconstruct pixels. Driving and robotics teams use vision world models to simulate rare scenarios and to train policies more safely and cheaply than with real-world data alone.
 
-Instead of reacting only to immediate inputs, a system with a world model can answer questions like:
-
-\begin{itemize}
-\item "If I do X, what will happen next?"
-\item "What does the world look like right now, even the parts I can't currently see?"
-\item "What's likely to happen if I do nothing?"
-\end{itemize}
-
-This is the difference between a thermostat (pure reaction) and a chess player (mentally simulating several moves ahead before acting).
-
-\textbf{Where the term shows up}
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Cognitive science/psychology} --- Humans and animals seem to build internal models of physics, other people's intentions (theory of mind), and spatial layouts, which we use for planning and imagination.
-\item \textbf{Robotics and reinforcement learning} --- A "world model" is a learned function that predicts the next state of the environment given the current state and an action. An agent can then "imagine" trajectories inside this model and plan or train without needing real-world trial and error (e.g., Ha \& Schmidhuber's 2018 "World Models" paper, or DeepMind's Dreamer/MuZero-style agents).
-\item \textbf{Modern AI / LLM discourse} --- More recently, people ask whether large language models have a "world model" --- i.e., whether they've learned an implicit representation of physical, causal, or social reality (as opposed to just learning surface statistical patterns of text). This is a hot and unresolved debate: skeptics argue LLMs often make basic physical or spatial errors that suggest a shallow or inconsistent world model; others point to emergent behaviors (like tracking game board states from text) as evidence of something world-model-like forming internally.
-\item \textbf{Video/world generation models} --- Systems like Genie, Sora, or Google's Genie 2/World Labs' models are sometimes called "world models" because they generate consistent, interactive simulated environments frame-by-frame, effectively learning the rules of a visual world.
-\end{enumerate}
-
-\textbf{Why it matters}
-
-A good world model lets an agent:
-
-\begin{itemize}
-\item Plan by simulating consequences mentally (cheaper/safer than acting in reality)
-\item Generalize to new situations it hasn't directly experienced
-\item Fill in missing information (e.g., predicting what's behind you even though you can't see it)
-\end{itemize}
+\begin{interviewanswer}
+A world model learns to predict how the environment changes, often in a latent space, so an agent can simulate outcomes before acting. In vision the central design choice is whether to predict future pixels, as video generators do, or future embeddings, as JEPA does, which avoids spending capacity on irrelevant detail.
+\end{interviewanswer}
 
 \section{what JEPA?}\label{q:15.13}
 \index{jepa@JEPA}
@@ -710,7 +685,7 @@ Classification assigns a single label to the whole image (e.g., "this image cont
 CNNs encode \textbf{priors that match the structure of natural images}:
 
 \begin{itemize}
-\item \textbf{Locality} --- a pixel is most related to its neighbours, so small kernels (3×3) look at local patches first.
+\item \textbf{Locality} --- a pixel is most related to its neighbors, so small kernels (3×3) look at local patches first.
 \item \textbf{Weight sharing} --- the same filter slides over the image, so an edge detector learned in one place works everywhere. This gives \textbf{translation equivariance} and cuts parameters massively (a 3×3×64×64 conv has \textasciitilde37k weights regardless of image size, versus millions for a dense layer).
 \item \textbf{Hierarchy} --- stacking layers grows the receptive field, so features compose: edges → textures → parts → objects.
 \item \textbf{Pooling / striding} --- adds some tolerance to small shifts and reduces compute.
@@ -718,7 +693,7 @@ CNNs encode \textbf{priors that match the structure of natural images}:
 
 \textbf{Tradeoffs:} these inductive biases make CNNs very \textbf{data-efficient}, which is why they beat Vision Transformers on small/medium datasets. ViTs have weaker priors and need more data or pretraining, but scale better and model global context earlier. Modern designs (ConvNeXt, hybrid CNN-ViT) borrow from both.
 
-\textbf{Production angle:} CNNs are still the default for edge and real-time vision (YOLO, MobileNet, EfficientNet) because convolution is extremely well optimised on GPUs, NPUs and mobile accelerators.
+\textbf{Production angle:} CNNs are still the default for edge and real-time vision (YOLO, MobileNet, EfficientNet) because convolution is extremely well optimized on GPUs, NPUs and mobile accelerators.
 
 \section{Explain convolution, stride, padding, dilation, and receptive field.}\label{q:15.18}
 
@@ -744,7 +719,7 @@ r_l = r_{l-1} + (K_l - 1)\thinspace D_l \prod_{i<l} S_i
 
 \textbf{Example:} three stacked 3×3 convs (stride 1) have a 7×7 receptive field with fewer parameters and more nonlinearity than one 7×7 conv, which is the VGG insight.
 
-\textbf{Practical note:} the \emph{effective} receptive field is smaller than the theoretical one (centre pixels dominate), which is one reason global-context modules and attention help on large objects.
+\textbf{Practical note:} the \emph{effective} receptive field is smaller than the theoretical one (center pixels dominate), which is one reason global-context modules and attention help on large objects.
 
 \section{What is the difference between same and valid convolution?}\label{q:15.19}
 
@@ -757,7 +732,7 @@ r_l = r_{l-1} + (K_l - 1)\thinspace D_l \prod_{i<l} S_i
 
 \begin{itemize}
 \item \emph{Valid} has no artificial border values, but features shrink every layer, which limits depth and loses border information.
-\item \emph{Same} keeps shapes stable, which makes deep stacks and skip connections (ResNet, U-Net) easy to wire, at the cost of edge artefacts from the zero padding. Reflect or replicate padding can reduce those.
+\item \emph{Same} keeps shapes stable, which makes deep stacks and skip connections (ResNet, U-Net) easy to wire, at the cost of edge artifacts from the zero padding. Reflect or replicate padding can reduce those.
 \end{itemize}
 
 \begin{minted}{python}
@@ -791,7 +766,7 @@ Strictly, pooling gives only \textbf{local, approximate} translation invariance.
 \index{convolutional neural network cnn@convolutional neural network (CNN)}
 \index{resnet@ResNet}
 
-\textbf{Problem:} before ResNet, making plain networks deeper (beyond \textasciitilde20 layers) made \textbf{training} error worse. This is the \emph{degradation problem}: an optimisation difficulty, not overfitting.
+\textbf{Problem:} before ResNet, making plain networks deeper (beyond \textasciitilde20 layers) made \textbf{training} error worse. This is the \emph{degradation problem}: an optimization difficulty, not overfitting.
 
 \textbf{Key idea --- residual learning:} each block learns a residual \(F(x)\) and outputs \(y = F(x) + x\) through an identity skip connection.
 
@@ -818,10 +793,10 @@ Model & Core idea & Strengths & Weaknesses \\
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{ResNet} (2015) & Residual blocks with skip connections & Simple, robust, well optimised everywhere, good transfer & Less accurate per FLOP than newer models \\
+\textbf{ResNet} (2015) & Residual blocks with skip connections & Simple, robust, well optimized everywhere, good transfer & Less accurate per FLOP than newer models \\
 \textbf{EfficientNet} (2019) & Compound scaling of depth, width and resolution; MBConv + squeeze-excitation & Excellent accuracy per parameter/FLOP; good for mobile & Depthwise convs are memory-bound, so it is often slower on GPU than FLOPs suggest; harder to train \\
 \textbf{Vision Transformer (ViT)} (2020) & Split image into 16×16 patches, treat them as tokens, apply a standard Transformer & Global context from layer 1, scales very well with data, shares stack with LLMs (CLIP, multimodal) & Weak inductive bias, so it needs large pretraining or heavy augmentation; quadratic cost in patches at high resolution \\
-\textbf{ConvNeXt} (2022) & A ResNet "modernised" with Transformer design choices: 7×7 depthwise convs, LayerNorm, GELU, inverted bottlenecks, AdamW training & Matches Swin/ViT accuracy while staying a pure CNN; efficient at high resolution; easy to deploy & Less natural for multimodal token pipelines \\
+\textbf{ConvNeXt} (2022) & A ResNet "modernized" with Transformer design choices: 7×7 depthwise convs, LayerNorm, GELU, inverted bottlenecks, AdamW training & Matches Swin/ViT accuracy while staying a pure CNN; efficient at high resolution; easy to deploy & Less natural for multimodal token pipelines \\
 \end{longtable}
 
 
@@ -846,11 +821,11 @@ Model & Core idea & Strengths & Weaknesses \\
 
   \begin{itemize}
   \item \textbf{PASCAL VOC:} mAP@0.5.
-  \item \textbf{COCO:} mAP@[0.5:0.95], the average over IoU thresholds 0.5, 0.55, \ldots, 0.95. This rewards tight localisation. COCO also reports AP\_small, AP\_medium and AP\_large.
+  \item \textbf{COCO:} mAP@[0.5:0.95], the average over IoU thresholds 0.5, 0.55, \ldots, 0.95. This rewards tight localization. COCO also reports AP\_small, AP\_medium and AP\_large.
   \end{itemize}
 \end{itemize}
 
-\textbf{Production angle:} mAP is a ranking metric that summarises all thresholds. In deployment you pick \textbf{one} confidence threshold, so also report precision and recall at the operating point, per-class performance (rare classes hide inside the mean) and latency. Business cost often depends on FP vs FN asymmetry, for example missed defects vs false alarms.
+\textbf{Production angle:} mAP is a ranking metric that summarizes all thresholds. In deployment you pick \textbf{one} confidence threshold, so also report precision and recall at the operating point, per-class performance (rare classes hide inside the mean) and latency. Business cost often depends on FP vs FN asymmetry, for example missed defects vs false alarms.
 
 \section{How does NMS work?}\label{q:15.24}
 \index{nonmaximum suppression nms@non-maximum suppression (NMS)}
@@ -885,7 +860,7 @@ def nms(boxes, scores, iou_thr=0.5):
 \item \textbf{Threshold too low} suppresses true objects that overlap (crowds, stacked items). \textbf{Too high} leaves duplicates.
 \item \textbf{Soft-NMS} decays the scores of overlapping boxes instead of deleting them, which helps crowded scenes.
 \item \textbf{Class-agnostic NMS} suppresses across classes; \textbf{batched NMS} runs per class efficiently.
-\item \textbf{DIoU-NMS} also considers centre distance.
+\item \textbf{DIoU-NMS} also considers center distance.
 \item \textbf{NMS-free detectors} (DETR, YOLOv10) learn one-to-one matching, removing this heuristic, its latency and its hard-to-export post-processing.
 \end{itemize}
 
@@ -896,7 +871,7 @@ def nms(boxes, scores, iou_thr=0.5):
 \textbf{Data augmentation} creates label-preserving variants of training examples so the model sees more of the input distribution.
 
 \begin{itemize}
-\item \textbf{Vision:} random crop/resize, flips, rotation, colour jitter, blur, Cutout, \textbf{Mixup/CutMix}, RandAugment.
+\item \textbf{Vision:} random crop/resize, flips, rotation, color jitter, blur, Cutout, \textbf{Mixup/CutMix}, RandAugment.
 \item \textbf{Text:} back-translation, synonym replacement, token dropout, paraphrasing with an LLM.
 \item \textbf{Audio:} time shift, noise, SpecAugment.
 \item \textbf{Tabular:} SMOTE, noise injection (use with care).
@@ -906,7 +881,7 @@ def nms(boxes, scores, iou_thr=0.5):
 
 \begin{itemize}
 \item \textbf{Encodes invariances} you know are true ("a flipped cat is still a cat"), so the model does not have to learn them from data.
-\item \textbf{Acts as a regulariser} --- more effective data and fewer spurious cues to memorise, which reduces variance and overfitting.
+\item \textbf{Acts as a regularizer} --- more effective data and fewer spurious cues to memorize, which reduces variance and overfitting.
 \item \textbf{Covers distribution shift} --- lighting, camera and orientation differences in production.
 \item Mixup and CutMix also improve \textbf{calibration} and smooth decision boundaries.
 \end{itemize}
@@ -919,13 +894,13 @@ Augmentation hurts when it \textbf{breaks the label, breaks the distribution, or
 
 \begin{itemize}
 \item \textbf{Label-changing transforms} --- horizontal flip on text or digits ("b" vs "d"), rotating a 6 into a 9, flipping left/right in medical images where laterality matters, or vertical flips for street scenes.
-\item \textbf{Destroying the signal} --- colour jitter when colour is the label (ripe vs unripe fruit, skin lesions), or aggressive crops that remove the object, which produces mislabeled samples.
+\item \textbf{Destroying the signal} --- color jitter when color is the label (ripe vs unripe fruit, skin lesions), or aggressive crops that remove the object, which produces mislabeled samples.
 \item \textbf{Distribution mismatch} --- augmentations that never occur in production move capacity away from the real distribution. Strong augmentation on a small model can cause \textbf{underfitting}.
 \item \textbf{Too strong for the capacity or the schedule} --- heavy RandAugment or Mixup on small models or short training lowers accuracy. The best strength usually scales with model size.
 \item \textbf{Leakage} --- augmenting before the train/test split puts near-duplicates in both sets and inflates metrics.
 \item \textbf{Detection and segmentation} --- transforming the image but not the boxes or masks consistently.
 \item \textbf{Text} --- synonym swaps can flip sentiment or meaning ("not bad").
-\item \textbf{Class imbalance} --- oversampling plus augmentation of a rare class can overfit to augmentation artefacts.
+\item \textbf{Class imbalance} --- oversampling plus augmentation of a rare class can overfit to augmentation artifacts.
 \end{itemize}
 
 \textbf{Mitigation:} treat augmentation as a hyperparameter, run ablations, check per-class metrics, and visually inspect augmented batches before training.
@@ -938,7 +913,7 @@ Augmentation hurts when it \textbf{breaks the label, breaks the distribution, or
 \begin{itemize}
 \item \textbf{Image encoder} --- a ResNet or ViT that maps an image to a vector.
 \item \textbf{Text encoder} --- a Transformer that maps a caption to a vector (the EOS token representation).
-\item \textbf{Projection heads} --- linear layers map both into a \textbf{shared embedding space} (e.g. 512-d), followed by L2 normalisation.
+\item \textbf{Projection heads} --- linear layers map both into a \textbf{shared embedding space} (e.g. 512-d), followed by L2 normalization.
 \item \textbf{Training} --- for a batch of \(N\) pairs, compute the \(N \times N\) cosine-similarity matrix scaled by a learned temperature. The matching pairs are on the diagonal. Apply a \textbf{symmetric cross-entropy (InfoNCE)} loss over rows (image→text) and columns (text→image).
 \end{itemize}
 
@@ -955,7 +930,7 @@ loss = (F.cross_entropy(logits, labels) + F.cross_entropy(logits.T, labels)) / 2
 \item Enables zero-shot classification, text-to-image search, and serves as a backbone for multimodal LLMs (e.g. the LLaVA vision encoder) and the text conditioning in diffusion models.
 \end{itemize}
 
-\textbf{Limitations:} weak at counting, spatial relations and fine-grained text in images; inherits web-data biases; a bag-of-concepts behaviour because there is no cross-attention between modalities.
+\textbf{Limitations:} weak at counting, spatial relations and fine-grained text in images; inherits web-data biases; a bag-of-concepts behavior because there is no cross-attention between modalities.
 
 \section{Why does CLIP use contrastive learning?}\label{q:15.28}
 \index{clip@CLIP}
@@ -980,8 +955,8 @@ loss = (F.cross_entropy(logits, labels) + F.cross_entropy(logits.T, labels)) / 2
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
 \item For each class, write prompts like \texttt{"a photo of a \{label\}.\allowbreak{}"}. \textbf{Prompt ensembling} (averaging the embeddings of many templates: "a blurry photo of a\ldots", "a close-up of a\ldots") usually adds 1--5\% accuracy.
-\item Encode the prompts with the text encoder, L2-normalise them, and cache the class-embedding matrix.
-\item Encode the image, normalise it, compute cosine similarities, scale by the temperature, and apply softmax.
+\item Encode the prompts with the text encoder, L2-normalize them, and cache the class-embedding matrix.
+\item Encode the image, normalize it, compute cosine similarities, scale by the temperature, and apply softmax.
 \end{enumerate}
 
 \begin{minted}{python}
@@ -1001,55 +976,121 @@ with torch.no_grad():
 
 \begin{itemize}
 \item Class names matter. Use descriptive, unambiguous names ("crane (bird)"), and add domain context ("a satellite photo of\ldots").
-\item Zero-shot is weak on specialised domains (medical, industrial defects). Improve it cheaply with a \textbf{linear probe} on frozen embeddings, few-shot adapters (Tip-Adapter, CoOp), or fine-tuning.
+\item Zero-shot is weak on specialized domains (medical, industrial defects). Improve it cheaply with a \textbf{linear probe} on frozen embeddings, few-shot adapters (Tip-Adapter, CoOp), or fine-tuning.
 \item Calibrate a reject threshold for out-of-set images, because softmax over a closed label list always picks something.
 \end{itemize}
 
 \section{What is ImageNet?}\label{q:15.30}
 \index{imagenet@ImageNet}
+\index{ILSVRC@ILSVRC (ImageNet challenge)}
 
-\textbf{ImageNet} is a large-scale image dataset and benchmark that played a major role in the development of modern deep learning for computer vision.
+\textbf{ImageNet} is a large labeled image dataset, introduced by Fei-Fei Li's group in 2009, whose categories follow the noun hierarchy of the WordNet lexical database. The full dataset has more than 14 million images across roughly 22,000 categories. The subset most people mean by ``ImageNet'' is the one used in the \textbf{ImageNet Large Scale Visual Recognition Challenge (ILSVRC)}: 1,000 classes, about 1.28 million training images and 50,000 validation images. It matters because it was the benchmark on which deep convolutional networks first clearly beat hand-engineered computer-vision pipelines, and because models pre-trained on it became the default starting point for almost every vision task.
 
-It contains millions of labeled images organized into thousands of object categories.
-
-\subsection*{Why is ImageNet important?}
-
-It helped establish:
+\textbf{Why ImageNet was important}
 
 \begin{itemize}
-\item Large-scale supervised computer vision
-\item CNN-based image classification
-\item Transfer learning
-\item Standardized benchmarking
+\item \textbf{Scale enabled deep learning.} Earlier datasets had thousands to tens of thousands of images, too few to train networks with millions of parameters. ImageNet showed that \textbf{large datasets, deep neural networks and GPU computation} together could dramatically outperform traditional pipelines.
+\item \textbf{A shared benchmark.} The ILSVRC (run from 2010 to 2017) gave the field a common, hard leaderboard measured by top-1 and top-5 error. AlexNet's 2012 win (see \qref{15.31}) and later VGG, GoogLeNet and ResNet (see \qref{15.21}) were all ImageNet results.
+\item \textbf{Transfer learning.} Features learned on ImageNet transfer well to other tasks such as detection, segmentation and medical imaging, so ``start from ImageNet weights and fine-tune'' became standard practice (see \qref{13.44} and \qref{15.42}).
 \end{itemize}
 
-The \textbf{ImageNet Large Scale Visual Recognition Challenge (ILSVRC)} was particularly influential in the development of CNN architectures.
+\begin{longtable}[]{@{}Y{0.30}Y{0.70}@{}}
+\toprule
+Aspect & ImageNet-1k (ILSVRC subset) \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{Task} & Single-label image classification over 1,000 classes \\
+\textbf{Size} & About 1.28M training and 50k validation images \\
+\textbf{Metrics} & Top-1 accuracy and top-5 error (correct label among the five highest-scoring classes) \\
+\textbf{Main use today} & Pre-training and a reference benchmark for new backbones \\
+\textbf{Known issues} & Label noise, images with several objects but one label, class imbalance in fine-grained categories (many dog breeds), and demographic and content problems in the people categories \\
+\end{longtable}
 
-ImageNet's importance is not just the dataset itself; it demonstrated that \textbf{large datasets + deep neural networks + GPU computation} could dramatically outperform traditional computer-vision pipelines.
+Using ImageNet-pre-trained weights means using the same preprocessing the model was trained with:
+
+\begin{minted}{python}
+import torch
+from torchvision import models, transforms
+from PIL import Image
+
+weights = models.ResNet50_Weights.IMAGENET1K_V2
+model = models.resnet50(weights=weights).eval()
+preprocess = weights.transforms()  # resize, center crop, ImageNet mean/std normalization
+
+img = preprocess(Image.open("cat.jpg").convert("RGB")).unsqueeze(0)
+with torch.no_grad():
+    probs = model(img).softmax(dim=1)
+top5 = probs.topk(5)
+print([weights.meta["categories"][i] for i in top5.indices[0]])
+\end{minted}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item ImageNet accuracy is a weak predictor of performance on your domain. Satellite, medical or document images differ a lot from ImageNet photos, so always validate on your own data.
+\item Forgetting ImageNet normalization (mean and standard deviation per channel) when using pre-trained weights is a common, silent accuracy bug.
+\item Years of model selection on the same validation set have overfit the benchmark to some degree; re-collected test sets show accuracy drops for many models, so treat small leaderboard gains with caution.
+\item Check the license: ImageNet is released for non-commercial research, which matters when you train commercial models directly on it.
+\item Large-scale self-supervised and image-text pre-training (see \qref{15.41} and \qref{15.27}) has partly replaced ImageNet supervised pre-training, but it remains the common reference point.
+\end{itemize}
+
+\begin{interviewanswer}
+ImageNet is a large labeled image dataset organized by WordNet categories, and its 1,000-class ILSVRC subset was the benchmark where deep CNNs, starting with AlexNet in 2012, decisively beat hand-engineered pipelines. Its lasting impact is transfer learning: ImageNet-pre-trained backbones became the default starting point for vision tasks, though I always validate on my own domain because benchmark accuracy does not transfer automatically.
+\end{interviewanswer}
 
 \section{What is AlexNet and why is it important?}\label{q:15.31}
+\index{AlexNet@AlexNet}
 
-\textbf{AlexNet} is a deep convolutional neural network that achieved a breakthrough result in the 2012 ImageNet competition.
+\textbf{AlexNet} is the deep convolutional neural network by Alex Krizhevsky, Ilya Sutskever and Geoffrey Hinton that won the 2012 ImageNet challenge (ILSVRC, see \qref{15.30}) with a top-5 error of about 15\%, roughly ten percentage points better than the runner-up, which used hand-engineered features. It is important because it was the clearest demonstration that a large CNN trained end to end on GPUs with enough data beats traditional computer-vision pipelines, and it started the shift of the whole field to deep learning.
 
-\subsection*{Important techniques}
+\textbf{Architecture}
+
+AlexNet has \textbf{five convolutional layers followed by three fully connected layers}, about 60 million parameters, and a 1,000-way softmax output. The first layer uses large \(11 \times 11\) filters with stride 4; later layers use \(5 \times 5\) and \(3 \times 3\) filters, with max pooling after some of them (see \qref{13.29}). It was trained on two GPUs, with the model split across them because a single GPU of the time did not have enough memory.
+
+\textbf{Important techniques}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.73}@{}}
+\toprule
+Technique & What it did \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{ReLU activations} & \(f(x) = \max(0, x)\) has gradient 1 for positive inputs, so it does not saturate like sigmoid or tanh; training converged several times faster (see \qref{13.8}) \\
+\textbf{GPU training} & Made training a 60-million-parameter network on 1.2 million images feasible \\
+\textbf{Dropout} & Dropout with \(p = 0.5\) in the fully connected layers, which hold most of the parameters, reduced overfitting (see \qref{13.10}) \\
+\textbf{Data augmentation} & Random crops and horizontal flips, plus color (PCA lighting) perturbation, enlarged the effective training set (see \qref{15.25}) \\
+\textbf{Overlapping max pooling} & \(3 \times 3\) pooling windows with stride 2 slightly reduced error and overfitting \\
+\textbf{Local response normalization} & Normalized activations across neighboring channels; later work found it unnecessary, and batch normalization replaced it \\
+\end{longtable}
+
+\textbf{Why ReLU mattered}
+
+For sigmoid, \(\sigma'(z) = \sigma(z)(1 - \sigma(z)) \le 0.25\), and the derivative approaches zero when \(|z|\) is large, so gradients shrink as they pass back through many layers (see \qref{13.67}). ReLU's derivative is exactly 1 for active units, so deep networks are much easier to optimize. This one change is still the default in most CNNs (or smooth variants such as GELU).
+
+\begin{minted}{python}
+import torch
+from torchvision import models
+
+model = models.alexnet(weights=None)          # single-GPU version of the architecture
+n_params = sum(p.numel() for p in model.parameters())
+print(f"{n_params / 1e6:.1f}M parameters")    # about 61M, mostly in the fully connected layers
+print(model(torch.randn(1, 3, 224, 224)).shape)  # torch.Size([1, 1000])
+\end{minted}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item Deep CNN architecture
-\item \textbf{ReLU} activations
-\item GPU-based training
-\item Dropout
-\item Data augmentation
-\item Max pooling
-\item Local response normalization
+\item Nobody deploys AlexNet today: VGG, ResNet (see \qref{15.21}), EfficientNet and Vision Transformers (see \qref{15.22}) are far more accurate per parameter and per FLOP.
+\item Its design shows a lesson that still holds: most of the parameters sit in the fully connected layers. Later architectures replaced them with global average pooling to cut parameters and overfitting.
+\item The broader lesson for a data and AI leader is that the breakthrough came from combining data scale, compute and a few simple training techniques, not from one clever layer.
 \end{itemize}
 
-Its success demonstrated the effectiveness of deep CNNs for large-scale image recognition.
-
-\subsection*{Why was ReLU important?}
-
-Compared with sigmoid/tanh, ReLU reduces saturation-related gradient problems and makes deep networks easier to optimize.
-
-AlexNet was a major milestone that helped trigger the modern deep-learning revolution in computer vision.
+\begin{interviewanswer}
+AlexNet was the eight-layer CNN that won ImageNet 2012 by a wide margin, using ReLU activations, GPU training, dropout and data augmentation. It matters because it proved that deep networks trained end to end on large data beat hand-engineered vision pipelines, which started the deep-learning era in computer vision.
+\end{interviewanswer}
 
 \section{How does a Vision Transformer (ViT) work?}\label{q:15.32}
 \index{vision transformer vit@Vision Transformer (ViT)}
@@ -1085,14 +1126,14 @@ Model & Key idea & What it solved \\
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{DeiT} & Strong augmentation and regularisation, plus a \emph{distillation token} that learns from a CNN teacher's predictions alongside the \texttt{[CLS]} token & Competitive ViTs trained on ImageNet-1k only, on a single 8-GPU node \\
+\textbf{DeiT} & Strong augmentation and regularization, plus a \emph{distillation token} that learns from a CNN teacher's predictions alongside the \texttt{[CLS]} token & Competitive ViTs trained on ImageNet-1k only, on a single 8-GPU node \\
 \textbf{Swin} & Attention within local windows, with windows shifted between layers so information crosses boundaries; patch merging builds a 4-stage hierarchy & Cost linear in image size; multi-scale feature maps for detection and segmentation \\
 \textbf{MAE} & Mask about 75\% of patches; the encoder sees only visible patches and a light decoder reconstructs pixels & Cheap, scalable self-supervised pretraining with no labels \\
 \textbf{DINO / DINOv2} & Self-distillation: a student matches an EMA teacher across augmented crops; DINOv2 adds masked-token objectives and a curated 142M-image dataset & General-purpose frozen features that work with a linear probe for classification, retrieval, depth and segmentation \\
 \end{longtable}
 
 
-DINOv3 (2025) scaled the same recipe to a 7B-parameter teacher with an extra regularizer to keep dense features sharp. Register tokens, extra learnable tokens that soak up global information, remove artefact spikes in ViT attention maps.
+DINOv3 (2025) scaled the same recipe to a 7B-parameter teacher with an extra regularizer to keep dense features sharp. Register tokens, extra learnable tokens that soak up global information, remove artifact spikes in ViT attention maps.
 
 \textbf{When I would use a ViT:}
 
@@ -1107,14 +1148,14 @@ DINOv3 (2025) scaled the same recipe to a 7B-parameter teacher with an extra reg
 
 \section{How do two-stage and one-stage object detectors differ, and what are anchor-based and anchor-free detectors?}\label{q:15.33}
 
-A \textbf{two-stage} detector first proposes a few hundred to a few thousand candidate regions, then classifies and refines each one. A \textbf{one-stage} detector predicts classes and boxes densely over a feature map in a single pass. \textbf{Anchor-based} detectors regress offsets from a fixed set of prior boxes. \textbf{Anchor-free} detectors predict boxes directly from points or centres. These are two separate design choices, so all four combinations exist.
+A \textbf{two-stage} detector first proposes a few hundred to a few thousand candidate regions, then classifies and refines each one. A \textbf{one-stage} detector predicts classes and boxes densely over a feature map in a single pass. \textbf{Anchor-based} detectors regress offsets from a fixed set of prior boxes. \textbf{Anchor-free} detectors predict boxes directly from points or centers. These are two separate design choices, so all four combinations exist.
 
 \textbf{Two-stage (Faster R-CNN family)}
 
 \begin{itemize}
 \item A backbone with an FPN produces multi-scale features. A \textbf{Region Proposal Network (RPN)} slides over them, scores anchors as object or background and regresses them into proposals.
 \item \textbf{RoIAlign} (RoIPool in the original) crops a fixed-size feature for each proposal. A second head classifies it and refines the box.
-\item Strengths: accurate localisation and a natural extension to masks (Mask R-CNN) and keypoints. Weaknesses: more latency, harder to export, and the proposal step is a separate thing to tune.
+\item Strengths: accurate localization and a natural extension to masks (Mask R-CNN) and keypoints. Weaknesses: more latency, harder to export, and the proposal step is a separate thing to tune.
 \end{itemize}
 
 \textbf{One-stage (SSD, YOLO, RetinaNet, FCOS)}
@@ -1134,15 +1175,15 @@ A \textbf{two-stage} detector first proposes a few hundred to a few thousand can
 \bottomrule
 \endlastfoot
 Examples & Faster R-CNN, SSD, RetinaNet, YOLOv2--v5, YOLOv7 & CornerNet, CenterNet, FCOS, YOLOX, YOLOv8 and later \\
-Prediction & Offsets from preset boxes (scales × aspect ratios) & Distances from a point to the four box sides, or a centre heatmap plus size \\
-Positives & IoU between anchor and ground truth above a threshold & Points inside the box or centre region, or learned assignment (SimOTA, TAL) \\
+Prediction & Offsets from preset boxes (scales × aspect ratios) & Distances from a point to the four box sides, or a center heatmap plus size \\
+Positives & IoU between anchor and ground truth above a threshold & Points inside the box or center region, or learned assignment (SimOTA, TAL) \\
 Pain points & Anchor sizes must match the dataset; many hyperparameters & Ambiguous points where objects overlap; needs good assignment \\
 \end{longtable}
 
 
 \begin{itemize}
-\item \textbf{FCOS} predicts the distances (l, t, r, b) to the box edges at every location and adds a \textbf{centre-ness} branch so that low-quality boxes far from the centre get lower scores.
-\item \textbf{CenterNet} ("Objects as Points") predicts a heatmap of object centres plus width and height. Peak extraction replaces most of the NMS work.
+\item \textbf{FCOS} predicts the distances (l, t, r, b) to the box edges at every location and adds a \textbf{center-ness} branch so that low-quality boxes far from the center get lower scores.
+\item \textbf{CenterNet} ("Objects as Points") predicts a heatmap of object centers plus width and height. Peak extraction replaces most of the NMS work.
 \end{itemize}
 
 \textbf{Where the field is now.} The real accuracy driver turned out to be \textbf{label assignment}, not anchors. ATSS showed that once positives are chosen the same way, anchor-based and anchor-free RetinaNet/FCOS perform about the same. Modern YOLOs use task-aligned assignment and decoupled heads. YOLOv10 added consistent one-to-one assignment so that NMS can be dropped, and Ultralytics YOLO26 ships NMS-free by default and also removes Distribution Focal Loss to simplify export. DETR-style detectors (\qref{15.34}) go further and drop anchors and NMS altogether.
@@ -1166,7 +1207,7 @@ DETR (DEtection TRansformer) treats detection as \textbf{set prediction}. A CNN 
 \item Backbone (ResNet) → features, flattened into tokens with positional encodings.
 \item Encoder: self-attention over all tokens gives global context, which helps with large objects and reasoning about the whole scene.
 \item Decoder: object queries cross-attend to the image tokens and self-attend to each other, so they learn not to predict the same object twice.
-\item Matching: the Hungarian algorithm finds the cheapest one-to-one assignment, using a cost built from class probability, L1 box distance and generalised IoU. Matched queries get classification and box losses. Unmatched queries learn "no object".
+\item Matching: the Hungarian algorithm finds the cheapest one-to-one assignment, using a cost built from class probability, L1 box distance and generalized IoU. Matched queries get classification and box losses. Unmatched queries learn "no object".
 \end{enumerate}
 
 \textbf{Problems with the original DETR}
@@ -1188,7 +1229,7 @@ Variant & Key idea & Problem addressed \\
 \endlastfoot
 Deformable DETR & Each query attends to a few learned sampling points (4 per head per level) around a reference point, across several feature scales & Convergence (about 10× fewer epochs) and small objects \\
 Conditional DETR, DAB-DETR & Queries carry explicit spatial priors; DAB uses 4D anchor boxes refined layer by layer & Makes queries interpretable and speeds up training \\
-DN-DETR & Feed noised ground-truth boxes to the decoder and train it to reconstruct them & Stabilises bipartite matching \\
+DN-DETR & Feed noised ground-truth boxes to the decoder and train it to reconstruct them & Stabilizes bipartite matching \\
 DINO & Contrastive denoising, mixed query selection, look-forward-twice box refinement & Became the strongest closed-set DETR; basis for Grounding DINO \\
 H-DETR, Co-DETR & Add auxiliary one-to-many matching during training only & One-to-one matching gives too few positive samples \\
 RT-DETR & Efficient hybrid encoder (attention within one scale, CNN fusion across scales), IoU-aware query selection & Real-time speed that beats YOLOs of similar size, with no NMS \\
@@ -1248,10 +1289,10 @@ Panoptic & Class map + instance IDs, no overlaps & PQ & Panoptic FPN, Panoptic-D
 \textbf{How to decide}
 
 \begin{itemize}
-\item Need area, coverage or boundaries but not counts (land cover, road surface, tumour volume): \textbf{semantic}.
+\item Need area, coverage or boundaries but not counts (land cover, road surface, tumor volume): \textbf{semantic}.
 \item Need to count or measure individual objects (cells, fruit, defects): \textbf{instance}.
 \item Robotics and autonomous driving need full scene understanding: \textbf{panoptic}.
-\item With little labelled data, combine a strong pretrained backbone with SAM-assisted labelling (\qref{15.38}) before considering architecture changes. Label quality at boundaries usually limits mIoU more than the model does.
+\item With little labeled data, combine a strong pretrained backbone with SAM-assisted labeling (\qref{15.38}) before considering architecture changes. Label quality at boundaries usually limits mIoU more than the model does.
 \end{itemize}
 
 \section{Which loss functions and metrics are used for image segmentation, and when do you choose each?}\label{q:15.36}
@@ -1272,7 +1313,7 @@ Start with \textbf{cross-entropy}, add a \textbf{region-overlap loss} (Dice or L
 With \(\gamma = 2\), a pixel predicted correctly at \(p_t = 0.9\) contributes 100× less than under CE.
 
 \begin{itemize}
-\item \textbf{Dice loss:} directly optimises overlap and ignores true negatives, so it is robust to foreground/background imbalance:
+\item \textbf{Dice loss:} directly optimizes overlap and ignores true negatives, so it is robust to foreground/background imbalance:
 \end{itemize}
 
 \[
@@ -1283,8 +1324,8 @@ Drawbacks: noisy gradients on tiny or empty masks, and poor calibration. Compute
 
 \begin{itemize}
 \item \textbf{Tversky / Focal Tversky:} weight false negatives and false positives differently (\(\alpha\), \(\beta\)). Use when a miss costs much more than a false alarm, for example lesions.
-\item \textbf{Lovász-Softmax:} a convex surrogate that directly optimises the Jaccard index. Good for squeezing the last mIoU points during fine-tuning.
-\item \textbf{Boundary / Hausdorff-distance losses:} penalise distance from the true contour. Use as an add-on later in training for thin structures (vessels, cracks, roads).
+\item \textbf{Lovász-Softmax:} a convex surrogate that directly optimizes the Jaccard index. Good for squeezing the last mIoU points during fine-tuning.
+\item \textbf{Boundary / Hausdorff-distance losses:} penalize distance from the true contour. Use as an add-on later in training for thin structures (vessels, cracks, roads).
 \item \textbf{Compound losses:} CE + Dice is the default in nnU-Net and many medical pipelines. Mask2Former-style models use per-query CE/focal + Dice on masks after Hungarian matching.
 \end{itemize}
 
@@ -1318,7 +1359,7 @@ PQ & Segmentation quality × recognition quality & Panoptic segmentation \\
 \item \textbf{Averaging choices change the number.} mIoU per image vs over the whole dataset, and how empty classes are handled, can shift results by several points. Fix the protocol before comparing models.
 \item \textbf{Empty masks:} Dice is undefined or 0/0 when both prediction and ground truth are empty. Decide the rule explicitly (usually count it as 1).
 \item \textbf{Mean hides the tail.} Report per-class IoU and slices by object size, because a 0.85 mIoU can hide a 0.3 on the class that matters.
-\item \textbf{Optimised loss \ensuremath{\neq} product metric.} If the product measures area (e.g. corrosion percentage), also track absolute area error, not just IoU.
+\item \textbf{Optimized loss \ensuremath{\neq} product metric.} If the product measures area (e.g. corrosion percentage), also track absolute area error, not just IoU.
 \end{itemize}
 
 \section{How do you detect small objects and handle severe class imbalance in object detection?}\label{q:15.37}
@@ -1339,7 +1380,7 @@ Small objects fail because they \textbf{vanish in downsampled features} and get 
 \item \textbf{Increase input resolution}, or keep native resolution and \textbf{tile}. Resizing a 4K image down to 640 throws away the object.
 \item \textbf{High-resolution feature levels:} an \textbf{FPN} (top-down path with lateral connections) gives semantically strong features at fine strides. Add a P2 (stride 4) head for very small targets, accepting the extra compute.
 \item \textbf{Slicing-aided inference (SAHI):} run the detector on overlapping tiles (e.g. 640×640 with 20\% overlap) plus optionally the full image, map the boxes back and merge them with NMS or NMM (non-maximum merging). Use \textbf{slicing-aided fine-tuning} too, so that training sees objects at the scale they appear in tiles.
-\item \textbf{Better assignment and box loss:} ATSS, TAL or SimOTA give small objects a fair number of positives. Normalised Wasserstein Distance or similar penalties are smoother than IoU for tiny boxes.
+\item \textbf{Better assignment and box loss:} ATSS, TAL or SimOTA give small objects a fair number of positives. Normalized Wasserstein Distance or similar penalties are smoother than IoU for tiny boxes.
 \item \textbf{Augmentation:} copy-paste of small instances, mosaic, and scale jitter that does not shrink objects further.
 \item \textbf{Anchors} (if used): re-cluster anchor sizes on your own data.
 \end{itemize}
@@ -1349,9 +1390,9 @@ Small objects fail because they \textbf{vanish in downsampled features} and get 
 There are two kinds: \textbf{foreground vs background} (the detector's built-in imbalance) and \textbf{between classes} (long-tailed datasets like LVIS or rare defect types).
 
 \begin{itemize}
-\item \textbf{Focal loss} (RetinaNet) handles the first: \(\text{FL} = -\alpha_t (1 - p_t)^{\gamma} \log p_t\) with \(\gamma = 2\) and \(\alpha = 0.25\) as the paper defaults. Initialise the classifier bias so the starting foreground probability is about 0.01, or training diverges early.
+\item \textbf{Focal loss} (RetinaNet) handles the first: \(\text{FL} = -\alpha_t (1 - p_t)^{\gamma} \log p_t\) with \(\gamma = 2\) and \(\alpha = 0.25\) as the paper defaults. Initialize the classifier bias so the starting foreground probability is about 0.01, or training diverges early.
 \item \textbf{Repeat factor sampling} (as used for LVIS) oversamples images that contain rare classes. It is simple and works well.
-\item \textbf{Loss re-weighting:} equalisation loss or seesaw loss reduce the suppressive gradients that frequent classes send to rare ones.
+\item \textbf{Loss re-weighting:} equalization loss or seesaw loss reduce the suppressive gradients that frequent classes send to rare ones.
 \item \textbf{Data:} targeted collection, synthetic or copy-pasted rare instances, and hard negative mining for false-alarm classes.
 \item \textbf{Decouple representation from classifier:} train normally, then re-balance only the classification head.
 \item \textbf{Thresholds per class:} after training, pick operating points per class on validation data, because a single global confidence threshold suits frequent classes.
@@ -1368,7 +1409,7 @@ There are two kinds: \textbf{foreground vs background} (the detector's built-in 
 \section{What is open-vocabulary detection and segmentation, and how do models like Grounding DINO and SAM 2 work?}\label{q:15.38}
 \index{segment anything sam@Segment Anything (SAM)}
 
-\textbf{Open-vocabulary} models detect or segment categories described in \textbf{free text at inference time}, including ones never labelled in their detection training data. They do this by aligning region features with a language embedding space. \textbf{Grounding DINO} detects boxes for any text phrase. \textbf{SAM 2} segments and tracks whatever you point at in images and videos, but it is class-agnostic. Combining them gives text-prompted masks and tracks.
+\textbf{Open-vocabulary} models detect or segment categories described in \textbf{free text at inference time}, including ones never labeled in their detection training data. They do this by aligning region features with a language embedding space. \textbf{Grounding DINO} detects boxes for any text phrase. \textbf{SAM 2} segments and tracks whatever you point at in images and videos, but it is class-agnostic. Combining them gives text-prompted masks and tracks.
 
 \textbf{The core idea}
 
@@ -1410,7 +1451,7 @@ There are two kinds: \textbf{foreground vs background} (the detector's built-in 
 \textbf{Production patterns}
 
 \begin{itemize}
-\item \textbf{Auto-labelling:} Grounding DINO boxes → SAM masks → human review → fine-tune a small closed-set model (YOLO, RT-DETR) that is cheap to serve. This is the most common real use.
+\item \textbf{Auto-labeling:} Grounding DINO boxes → SAM masks → human review → fine-tune a small closed-set model (YOLO, RT-DETR) that is cheap to serve. This is the most common real use.
 \item \textbf{Text-prompted tracking:} detect with text on keyframes, then SAM 2 propagates masks.
 \item \textbf{Caveats:} heavy compute; scores are not calibrated across prompts, so thresholds must be tuned per class; prompt wording changes results; weak on domain-specific vocabulary (part numbers, medical terms) and small objects. Open-vocabulary models are excellent for bootstrapping and long-tail coverage. When the class list is fixed and latency matters, a fine-tuned closed-set detector usually wins.
 \end{itemize}
@@ -1422,7 +1463,7 @@ All three follow \textbf{tracking-by-detection}: run a detector on every frame, 
 \textbf{SORT (Simple Online and Realtime Tracking)}
 
 \begin{itemize}
-\item \textbf{Motion model:} each track has a \textbf{Kalman filter} with a constant-velocity state (box centre, area, aspect ratio and their velocities).
+\item \textbf{Motion model:} each track has a \textbf{Kalman filter} with a constant-velocity state (box center, area, aspect ratio and their velocities).
 \item \textbf{Association:} build a cost matrix of 1 \ensuremath{-} IoU between predicted track boxes and detections, solve it with the \textbf{Hungarian algorithm}, and reject matches below an IoU threshold.
 \item \textbf{Life cycle:} unmatched detections start tentative tracks. Tracks unmatched for \texttt{max\_age} frames are deleted.
 \item Very fast. Weakness: IoU alone causes \textbf{identity switches} after occlusions or when objects cross paths.
@@ -1484,7 +1525,7 @@ Assume the \textbf{input is different} until proven otherwise. Most offline-to-p
 
 \begin{itemize}
 \item Log raw production frames (sampled, with privacy controls) together with model inputs, outputs and metadata (camera ID, time, firmware).
-\item Label a few hundred production samples. Without labelled production data you are guessing. Compute the same metrics as offline, sliced by camera, time of day and object size.
+\item Label a few hundred production samples. Without labeled production data you are guessing. Compute the same metrics as offline, sliced by camera, time of day and object size.
 \end{itemize}
 
 \textbf{2. Training-serving skew in preprocessing (the most common cause)}
@@ -1496,13 +1537,13 @@ Check & Typical bug \\
 \endhead
 \bottomrule
 \endlastfoot
-Colour order & BGR from OpenCV vs RGB in training \\
-Normalisation & Missing mean/std, or values left in 0--255 vs 0--1 \\
+Color order & BGR from OpenCV vs RGB in training \\
+Normalization & Missing mean/std, or values left in 0--255 vs 0--1 \\
 Resize & Letterbox padding in training vs stretch in serving; different interpolation \\
 Orientation & EXIF rotation ignored; portrait images sideways \\
 Compression & Training on PNG, serving on heavily compressed JPEG or H.264 video frames \\
 Box mapping & Coordinates not mapped back from letterboxed input to the original frame \\
-Precision & FP16/INT8 export loses accuracy; quantisation calibrated on unrepresentative images \\
+Precision & FP16/INT8 export loses accuracy; quantization calibrated on unrepresentative images \\
 \end{longtable}
 
 
@@ -1528,7 +1569,7 @@ A fast test: run the \textbf{same image} through the training code and the produ
 \textbf{5. Model weaknesses exposed by production}
 
 \begin{itemize}
-\item Error analysis on a labelled production sample: group errors into missed small objects, confusions between classes, localisation errors, duplicates and background false positives. Tools like FiftyOne help.
+\item Error analysis on a labeled production sample: group errors into missed small objects, confusions between classes, localization errors, duplicates and background false positives. Tools like FiftyOne help.
 \item Fix with \textbf{targeted data}, not blind retraining: collect hard cases (active learning on low-confidence or disagreement frames), use augmentation that simulates the real conditions (blur, compression, low light), then fine-tune.
 \end{itemize}
 
@@ -1541,7 +1582,7 @@ A fast test: run the \textbf{same image} through the training code and the produ
 \item Hold-out sets defined by deployment conditions (new site, night, rain), and gating on those slices before release.
 \end{itemize}
 
-\textbf{Illustrative example:} a defect detector scores 0.92 mAP offline and misses half the defects on the line. The cause is the production camera's JPEG quality setting plus a stretch resize that changed the defect's aspect ratio. Fixing preprocessing recovered most of the gap. Fine-tuning on 400 labelled line images with compression augmentation recovered the rest.
+\textbf{Illustrative example:} a defect detector scores 0.92 mAP offline and misses half the defects on the line. The cause is the production camera's JPEG quality setting plus a stretch resize that changed the defect's aspect ratio. Fixing preprocessing recovered most of the gap. Fine-tuning on 400 labeled line images with compression augmentation recovered the rest.
 
 \section{How does self-supervised learning work for vision, and how do contrastive, distillation-based and masked-image methods compare?}\label{q:15.41}
 
@@ -1554,14 +1595,14 @@ Self-supervised learning (SSL) builds a training signal from the images themselv
 \]
 
 \begin{itemize}
-\item \textbf{SimCLR} showed that the augmentation recipe (random crop plus strong colour jitter) and a projection MLP after the encoder matter more than architecture. It needs very large batches (4096+) to get enough negatives.
+\item \textbf{SimCLR} showed that the augmentation recipe (random crop plus strong color jitter) and a projection MLP after the encoder matter more than architecture. It needs very large batches (4096+) to get enough negatives.
 \item \textbf{MoCo} decouples negatives from batch size. It keeps a queue of keys produced by a \emph{momentum encoder} whose weights are an exponential moving average (EMA) of the query encoder, so the queued keys stay consistent.
 \item \textbf{Weakness:} negatives that are really the same class ("false negatives") get pushed apart, and the learned invariances are only as good as the augmentations you hand-pick.
 \end{itemize}
 
-\textbf{2. Distillation / non-contrastive (BYOL, DINO, DINOv2).} No negatives at all. A student network predicts the output of an EMA teacher on a different view. Collapse is avoided by asymmetry, not by repulsion: BYOL adds a predictor head on the student only, and DINO centres and sharpens the teacher's softmax output. DINO also uses multi-crop: the teacher sees only global crops and the student also sees small local crops, which forces local-to-global correspondence. That is why DINO attention maps segment objects without any labels. DINOv2 adds a masked-patch objective (from iBOT), a KoLeo regulariser to spread features out, and careful data curation.
+\textbf{2. Distillation / non-contrastive (BYOL, DINO, DINOv2).} No negatives at all. A student network predicts the output of an EMA teacher on a different view. Collapse is avoided by asymmetry, not by repulsion: BYOL adds a predictor head on the student only, and DINO centers and sharpens the teacher's softmax output. DINO also uses multi-crop: the teacher sees only global crops and the student also sees small local crops, which forces local-to-global correspondence. That is why DINO attention maps segment objects without any labels. DINOv2 adds a masked-patch objective (from iBOT), a KoLeo regularizer to spread features out, and careful data curation.
 
-\textbf{3. Masked image modelling (MAE, BEiT, I-JEPA).} Hide most of the patches and predict what is missing.
+\textbf{3. Masked image modeling (MAE, BEiT, I-JEPA).} Hide most of the patches and predict what is missing.
 
 \begin{itemize}
 \item \textbf{MAE} reconstructs raw pixels. Images are highly redundant, so a high mask ratio is needed to make the task hard; it also makes the encoder cheap because it only processes visible tokens.
@@ -1578,7 +1619,7 @@ Family & Signal & Frozen features (linear probe, k-NN, retrieval) & After full f
 \bottomrule
 \endlastfoot
 Contrastive & Instance discrimination with negatives & Good, strongly global & Good & Large batches or queues, augmentation tuning \\
-Distillation & Match EMA teacher across views & Best; also strong dense features & Very good & Fiddly to stabilise (centring, temperature, EMA schedule) \\
+Distillation & Match EMA teacher across views & Best; also strong dense features & Very good & Fiddly to stabilize (centring, temperature, EMA schedule) \\
 Masked pixels & Reconstruct pixels & Weak; features need fine-tuning & Very good & Cheap per step, long schedules \\
 Masked embeddings & Predict latent of masked region & Good & Very good & Masking strategy matters \\
 \end{longtable}
@@ -1586,11 +1627,11 @@ Masked embeddings & Predict latent of masked region & Good & Very good & Masking
 
 \textbf{The key insight:} contrastive and distillation methods learn \emph{invariance}, so they give semantic, linearly separable features. Pixel reconstruction learns \emph{what images look like}, keeping low-level detail that fine-tuning later turns into semantics. That explains MAE's well-known gap between poor linear-probe and strong fine-tune accuracy.
 
-\textbf{How I would choose in industry:} rarely pretrain from scratch. Start from a public DINOv2/DINOv3 backbone for frozen features, retrieval, or dense tasks. Run \emph{domain-adaptive} SSL only when your images are far from web photos (medical slides, satellite, industrial X-ray) and you have millions of unlabelled images. MAE-style continued pretraining is often the cheapest win there because it needs no augmentation design. Watch for augmentations that destroy the signal you care about: colour jitter on a task where colour is the defect will teach the model to ignore exactly that.
+\textbf{How I would choose in industry:} rarely pretrain from scratch. Start from a public DINOv2/DINOv3 backbone for frozen features, retrieval, or dense tasks. Run \emph{domain-adaptive} SSL only when your images are far from web photos (medical slides, satellite, industrial X-ray) and you have millions of unlabeled images. MAE-style continued pretraining is often the cheapest win there because it needs no augmentation design. Watch for augmentations that destroy the signal you care about: color jitter on a task where color is the defect will teach the model to ignore exactly that.
 
-\section{How do you fine-tune a vision model when you have very little labelled data?}\label{q:15.42}
+\section{How do you fine-tune a vision model when you have very little labeled data?}\label{q:15.42}
 
-Start from the strongest pretrained backbone you can afford, change as few weights as possible, and use every unlabelled image you have. With 10 to 1,000 labels the real enemies are overfitting and an unreliable validation set, not model capacity.
+Start from the strongest pretrained backbone you can afford, change as few weights as possible, and use every unlabeled image you have. With 10 to 1,000 labels the real enemies are overfitting and an unreliable validation set, not model capacity.
 
 \textbf{A ladder of options, cheapest first:}
 
@@ -1599,11 +1640,11 @@ Start from the strongest pretrained backbone you can afford, change as few weigh
 \item \textbf{Zero-shot or open-vocabulary.} A CLIP/SigLIP classifier or an open-vocabulary detector (Grounding DINO, OWL-ViT) may already be good enough, and it gives you a baseline.
 \item \textbf{Frozen features plus a light head.} Extract DINOv2 embeddings and train logistic regression, k-NN, or a prototype classifier (class mean embeddings). This is robust with 5 to 50 examples per class, trains in seconds, and is hard to overfit.
 \item \textbf{Linear probe, then fine-tune (LP-FT).} Train the head with the backbone frozen first, then unfreeze with a small learning rate. Fine-tuning straight away with a random head sends large gradients into the backbone and distorts pretrained features, which hurts out-of-distribution accuracy.
-\item \textbf{Parameter-efficient fine-tuning.} LoRA on attention layers, adapters, visual prompt tuning, or tuning only biases and norm layers. You train less than 1\% of the weights, which acts as strong regularisation and lets you keep one adapter per customer or site.
+\item \textbf{Parameter-efficient fine-tuning.} LoRA on attention layers, adapters, visual prompt tuning, or tuning only biases and norm layers. You train less than 1\% of the weights, which acts as strong regularization and lets you keep one adapter per customer or site.
 \item \textbf{Full fine-tuning} only with a few thousand labels or a big domain shift, using layer-wise learning rate decay so early layers move less than later ones.
 \end{enumerate}
 
-\textbf{Regularisation that actually matters at small scale:}
+\textbf{Regularization that actually matters at small scale:}
 
 \begin{itemize}
 \item Strong but \emph{label-preserving} augmentation (RandAugment, Mixup/CutMix for classification, copy-paste for detection and segmentation).
@@ -1611,18 +1652,18 @@ Start from the strongest pretrained backbone you can afford, change as few weigh
 \item Keep BatchNorm statistics frozen with tiny batches, or use a backbone with LayerNorm/GroupNorm.
 \end{itemize}
 
-\textbf{Using unlabelled data:}
+\textbf{Using unlabeled data:}
 
 \begin{itemize}
-\item \textbf{Self-training / pseudo-labelling:} train a teacher, label the unlabelled pool, keep only high-confidence predictions, and retrain a student with strong augmentation. FixMatch combines weak-augmentation pseudo-labels with strong-augmentation consistency.
-\item \textbf{Domain-adaptive pretraining:} continue SSL (MAE or DINO-style) on your unlabelled domain images before fine-tuning.
-\item \textbf{Foundation-model labelling:} use SAM, an open-vocabulary detector or a VLM to draft labels and have humans correct them, which is faster than labelling from scratch.
+\item \textbf{Self-training / pseudo-labeling:} train a teacher, label the unlabeled pool, keep only high-confidence predictions, and retrain a student with strong augmentation. FixMatch combines weak-augmentation pseudo-labels with strong-augmentation consistency.
+\item \textbf{Domain-adaptive pretraining:} continue SSL (MAE or DINO-style) on your unlabeled domain images before fine-tuning.
+\item \textbf{Foundation-model labeling:} use SAM, an open-vocabulary detector or a VLM to draft labels and have humans correct them, which is faster than labeling from scratch.
 \item \textbf{Synthetic data:} rendered or diffusion-generated images help for rare defects, but always validate on real images only.
 \end{itemize}
 
-\textbf{Evaluation is the hard part.} With 50 labels, one mislabelled test image moves accuracy by 2 points. Use repeated stratified k-fold cross-validation, report confidence intervals, split by \emph{source} (patient, camera, production batch) to avoid leakage between near-duplicate frames, and look at every error by hand.
+\textbf{Evaluation is the hard part.} With 50 labels, one mislabeled test image moves accuracy by 2 points. Use repeated stratified k-fold cross-validation, report confidence intervals, split by \emph{source} (patient, camera, production batch) to avoid leakage between near-duplicate frames, and look at every error by hand.
 
-\textbf{Concrete example:} a factory has 80 images of a new scratch defect and 20,000 unlabelled parts. I would start with DINOv2 features and a logistic-regression head plus an anomaly-detection score (PatchCore-style nearest-neighbour distance on normal parts), add LoRA fine-tuning once labels reach a few hundred, and use the model's uncertain cases to choose the next images for labelling.
+\textbf{Concrete example:} a factory has 80 images of a new scratch defect and 20,000 unlabeled parts. I would start with DINOv2 features and a logistic-regression head plus an anomaly-detection score (PatchCore-style nearest-neighbor distance on normal parts), add LoRA fine-tuning once labels reach a few hundred, and use the model's uncertain cases to choose the next images for labeling.
 
 \textbf{Failure modes:} the model learns a shortcut such as background, scanner, or a ruler in medical images; validation leaks through duplicates; and pseudo-labels reinforce early mistakes (confirmation bias), especially on minority classes.
 
@@ -1630,7 +1671,7 @@ Start from the strongest pretrained backbone you can afford, change as few weigh
 
 Classical detectors find points that can be located precisely and found again in another image, then describe each point with a compact vector. They are hand-designed from image gradients, need no training data, run on a CPU, and come with geometric guarantees. That is why they still sit underneath SLAM, panorama stitching, structure-from-motion and camera calibration.
 
-\textbf{Harris corner detector.} A corner is a point where shifting a small window in \emph{any} direction changes the intensity a lot. Harris summarises local gradients in a \(2 \times 2\) structure tensor and scores each pixel:
+\textbf{Harris corner detector.} A corner is a point where shifting a small window in \emph{any} direction changes the intensity a lot. Harris summarizes local gradients in a \(2 \times 2\) structure tensor and scores each pixel:
 
 \[
 M = \sum_{\text{window}} w(x,y) \begin{bmatrix} I_x^2 & I_x I_y \cr I_x I_y & I_y^2 \end{bmatrix}, \qquad R = \det(M) - k\thinspace (\mathrm{tr} M)^2
@@ -1645,10 +1686,10 @@ Two large eigenvalues mean a corner, one large eigenvalue means an edge, and two
 \item \textbf{Scale space:} blur the image at increasing scales and take differences of Gaussians (DoG), which approximate the Laplacian.
 \item \textbf{Keypoints:} local extrema across position \emph{and} scale, refined to sub-pixel accuracy; low-contrast and edge-like points are rejected.
 \item \textbf{Orientation:} the dominant gradient direction in the neighbourhood is assigned, which makes the descriptor rotation invariant.
-\item \textbf{Descriptor:} a 4×4 grid of 8-bin gradient histograms gives a 128-dimensional vector, normalised for illumination robustness.
+\item \textbf{Descriptor:} a 4×4 grid of 8-bin gradient histograms gives a 128-dimensional vector, normalized for illumination robustness.
 \end{enumerate}
 
-Matching uses nearest neighbours plus Lowe's \textbf{ratio test}: accept a match only if the best distance is clearly smaller than the second best.
+Matching uses nearest neighbors plus Lowe's \textbf{ratio test}: accept a match only if the best distance is clearly smaller than the second best.
 
 \textbf{ORB (Oriented FAST and Rotated BRIEF).} Built for speed and free use. FAST finds corners by checking a ring of 16 pixels around a candidate, Harris scores rank them, an image pyramid gives some scale coverage, and an intensity centroid gives orientation. BRIEF describes the patch with 256 binary intensity comparisons, so matching uses Hamming distance (XOR plus popcount). It is one to two orders of magnitude faster than SIFT and powers ORB-SLAM.
 
@@ -1675,21 +1716,21 @@ They answer different questions. \textbf{Monocular depth} guesses per-pixel dist
 \textbf{Monocular depth estimation (MiDaS, Depth Anything).} Depth from one image is mathematically ambiguous, so the network learns priors such as perspective, object size, occlusion and texture gradients.
 
 \begin{itemize}
-\item \textbf{MiDaS} made the field practical by training on many mixed datasets with a \emph{scale-and-shift-invariant} loss, so datasets with incompatible depth units could be combined. The output is \textbf{relative} (affine-invariant inverse) depth: correct ordering and shape, but no metres.
-\item \textbf{Depth Anything} scaled this with a DINOv2 encoder and a DPT decoder, using a teacher to pseudo-label tens of millions of unlabelled images. \textbf{V2} trains the teacher only on synthetic images, whose depth labels are precise on thin structures and edges, and then distils into smaller students through pseudo-labelled real images.
+\item \textbf{MiDaS} made the field practical by training on many mixed datasets with a \emph{scale-and-shift-invariant} loss, so datasets with incompatible depth units could be combined. The output is \textbf{relative} (affine-invariant inverse) depth: correct ordering and shape, but no meters.
+\item \textbf{Depth Anything} scaled this with a DINOv2 encoder and a DPT decoder, using a teacher to pseudo-label tens of millions of unlabeled images. \textbf{V2} trains the teacher only on synthetic images, whose depth labels are precise on thin structures and edges, and then distils into smaller students through pseudo-labeled real images.
 \item \textbf{Metric depth} (Depth Anything metric heads, Metric3D, Depth Pro, UniDepth) needs fine-tuning on metric data or knowledge of the camera intrinsics, because focal length and real-world scale are ambiguous.
 \item \textbf{Use it for:} augmented-reality occlusion, background blur, robotics priors, and 2D-to-3D effects. One forward pass, real time. \textbf{Do not} trust it for safety-critical metric distance without a LiDAR, stereo or known-object-size anchor.
 \end{itemize}
 
-\textbf{NeRF (Neural Radiance Fields).} A small MLP maps a 3D position and viewing direction to colour and density. To render a pixel, you cast a ray, sample points along it, query the MLP, and alpha-composite:
+\textbf{NeRF (Neural Radiance Fields).} A small MLP maps a 3D position and viewing direction to color and density. To render a pixel, you cast a ray, sample points along it, query the MLP, and alpha-composite:
 
 \[
 C(\mathbf{r}) = \sum_{i} T_i \left(1 - e^{-\sigma_i \delta_i}\right) \mathbf{c}_i, \qquad T_i = \exp\Big(-\sum_{j \lt i} \sigma_j \delta_j\Big)
 \]
 
-Training minimises the photometric error against the input photos. Positional encoding (Fourier features) lets the MLP represent high frequencies. Camera poses come from structure-from-motion (COLMAP). The original was slow: hours to train and seconds per frame. Instant-NGP's hash-grid encoding cut training to minutes, and Mip-NeRF 360 handled unbounded scenes.
+Training minimizes the photometric error against the input photos. Positional encoding (Fourier features) lets the MLP represent high frequencies. Camera poses come from structure-from-motion (COLMAP). The original was slow: hours to train and seconds per frame. Instant-NGP's hash-grid encoding cut training to minutes, and Mip-NeRF 360 handled unbounded scenes.
 
-\textbf{3D Gaussian Splatting.} It replaces the implicit MLP with millions of explicit 3D Gaussians, each with a position, an anisotropic covariance (scale and rotation), opacity, and view-dependent colour stored as spherical harmonics. They are initialised from the SfM point cloud, projected to 2D and alpha-blended by a fast tile-based rasteriser that is fully differentiable. Adaptive density control clones and splits Gaussians where reconstruction error is high and prunes transparent ones. The result is NeRF-level quality with real-time rendering (30+ fps at 1080p) and training in tens of minutes.
+\textbf{3D Gaussian Splatting.} It replaces the implicit MLP with millions of explicit 3D Gaussians, each with a position, an anisotropic covariance (scale and rotation), opacity, and view-dependent color stored as spherical harmonics. They are initialized from the SfM point cloud, projected to 2D and alpha-blended by a fast tile-based rasterizer that is fully differentiable. Adaptive density control clones and splits Gaussians where reconstruction error is high and prunes transparent ones. The result is NeRF-level quality with real-time rendering (30+ fps at 1080p) and training in tens of minutes.
 
 \textbf{Comparison:}
 
@@ -1702,7 +1743,7 @@ Training minimises the photometric error against the input photos. Positional en
 \endlastfoot
 Input & One image & 50 to 300 posed images of one scene & Same as NeRF \\
 Output & Depth map & Implicit field, novel views & Explicit Gaussians, novel views \\
-Generalises to new scenes & Yes & No, per-scene optimisation & No, per-scene optimisation \\
+Generalizes to new scenes & Yes & No, per-scene optimization & No, per-scene optimization \\
 Rendering speed & One pass & Slow (fast with hash grids) & Real time, even in browsers and on mobile \\
 Storage & Model only & Small (MLP weights) & Large (hundreds of MB, compressible) \\
 Editing and integration & Not applicable & Hard & Easier: explicit primitives, game-engine plugins \\
@@ -1715,15 +1756,15 @@ Editing and integration & Not applicable & Hard & Easier: explicit primitives, g
 
 \section{How do video understanding models capture motion and time?}\label{q:15.45}
 
-A video model must learn appearance (what is in each frame) and dynamics (how it changes). Averaging per-frame features recognises "a kitchen" but cannot tell "opening a drawer" from "closing a drawer". The architectures differ in where and how cheaply they mix information across time.
+A video model must learn appearance (what is in each frame) and dynamics (how it changes). Averaging per-frame features recognizes "a kitchen" but cannot tell "opening a drawer" from "closing a drawer". The architectures differ in where and how cheaply they mix information across time.
 
 \textbf{1. Two-stream networks.} One CNN sees RGB frames and another sees stacked optical flow, with predictions fused at the end. Explicit flow gives motion directly, but computing flow is expensive and the two streams fuse late.
 
-\textbf{2. 3D convolutions (C3D, I3D).} Kernels extend over time (for example 3×3×3), so motion is learned directly. \textbf{I3D} "inflated" ImageNet-pretrained 2D filters into 3D by repeating them along time and dividing by the temporal depth, which lets a video model start from image weights. The Kinetics dataset made this training practical. Cost grows with frames times pixels. \textbf{R(2+1)D} factorises a 3D conv into a spatial 2D conv followed by a temporal 1D conv, which is cheaper and easier to optimise.
+\textbf{2. 3D convolutions (C3D, I3D).} Kernels extend over time (for example 3×3×3), so motion is learned directly. \textbf{I3D} "inflated" ImageNet-pretrained 2D filters into 3D by repeating them along time and dividing by the temporal depth, which lets a video model start from image weights. The Kinetics dataset made this training practical. Cost grows with frames times pixels. \textbf{R(2+1)D} factorizes a 3D conv into a spatial 2D conv followed by a temporal 1D conv, which is cheaper and easier to optimize.
 
 \textbf{3. SlowFast.} Inspired by the primate visual system. A \textbf{slow pathway} samples few frames with many channels to capture semantics. A \textbf{fast pathway} samples about 8 times more frames (\(\alpha = 8\)) with only about 1/8 of the channels (\(\beta = 1/8\)) to capture fast motion cheaply. Lateral connections feed fast into slow. The fast path adds roughly 20\% of compute.
 
-\textbf{4. Video transformers (TimeSformer, ViViT, Video Swin).} Videos become spatiotemporal patch tokens. Full joint attention over \(T \times N\) tokens is too expensive, so \textbf{TimeSformer} uses \emph{divided space-time attention}: in each block, a patch first attends to the same location in other frames (temporal), then to other patches in its own frame (spatial). This cuts cost from \(O((TN)^2)\) to \(O(TN(T+N))\) and performed best among their variants. ViViT factorises the encoder instead; Video Swin uses local 3D windows.
+\textbf{4. Video transformers (TimeSformer, ViViT, Video Swin).} Videos become spatiotemporal patch tokens. Full joint attention over \(T \times N\) tokens is too expensive, so \textbf{TimeSformer} uses \emph{divided space-time attention}: in each block, a patch first attends to the same location in other frames (temporal), then to other patches in its own frame (spatial). This cuts cost from \(O((TN)^2)\) to \(O(TN(T+N))\) and performed best among their variants. ViViT factorizes the encoder instead; Video Swin uses local 3D windows.
 
 \textbf{5. Self-supervised video pretraining (VideoMAE, V-JEPA).} \textbf{VideoMAE} masks 90 to 95\% of tokens with \emph{tube masking}, the same spatial mask across all frames. Without tubes the model could copy a patch from the next frame instead of reasoning about motion. It is very data-efficient: it works on datasets of a few thousand clips. V-JEPA predicts masked regions in embedding space instead of pixels.
 
@@ -1744,28 +1785,28 @@ Real-time on edge, short actions & 2D CNN with temporal shift module or X3D \\
 Fine-grained motion & SlowFast or VideoMAE-pretrained ViT \\
 Long videos (minutes to hours) & Clip-level features plus a temporal model over clips, or memory-augmented transformers \\
 Open-ended questions & Frame sampling plus VLM \\
-Temporal localisation & Clip features plus a temporal action detection head \\
+Temporal localization & Clip features plus a temporal action detection head \\
 \end{longtable}
 
 
 \textbf{Production details:} video decoding is often the real bottleneck, so decode on GPU (NVDEC) and sample frames before decoding where possible. Match frame rate and clip length between training and serving; a model trained on 16 frames at 2-frame stride behaves differently at stride 8.
 
-\section{How do you optimise and deploy a computer vision model on edge devices?}\label{q:15.46}
+\section{How do you optimize and deploy a computer vision model on edge devices?}\label{q:15.46}
 
 Treat it as co-design between the model, the compiler and the target chip. Fix the hardware and latency budget first, choose an architecture that runs well on that chip, then compress and compile, and measure on the real device at every step. FLOPs are a poor guide to latency at the edge.
 
 \textbf{1. Pin down the constraints.} Target device and accelerator (Jetson GPU, phone NPU, Intel CPU or iGPU, Coral or Hailo NPU, microcontroller), latency budget per frame including pre- and post-processing, memory, power and thermal limits, and the accuracy floor.
 
-\textbf{2. Pick an edge-friendly architecture.} MobileNetV3/V4, EfficientNet-Lite, RepVGG-style re-parameterised nets, YOLO nano and small variants, or small ViT hybrids such as MobileViT and EfficientViT. Avoid operators the accelerator does not support; an unsupported op can push the whole graph back to the CPU. Depthwise convolutions are low in FLOPs but memory-bound on some GPUs. Lowering input resolution is often the single biggest win.
+\textbf{2. Pick an edge-friendly architecture.} MobileNetV3/V4, EfficientNet-Lite, RepVGG-style re-parameterized nets, YOLO nano and small variants, or small ViT hybrids such as MobileViT and EfficientViT. Avoid operators the accelerator does not support; an unsupported op can push the whole graph back to the CPU. Depthwise convolutions are low in FLOPs but memory-bound on some GPUs. Lowering input resolution is often the single biggest win.
 
 \textbf{3. Compress.}
 
 \begin{itemize}
-\item \textbf{Quantisation.} FP32 to FP16 is nearly free. INT8 makes weights 4 times smaller than FP32 and, as a rule of thumb, gives 2 to 4 times faster inference on hardware with integer units; always measure on the target device.
+\item \textbf{Quantization.} FP32 to FP16 is nearly free. INT8 makes weights 4 times smaller than FP32 and, as a rule of thumb, gives 2 to 4 times faster inference on hardware with integer units; always measure on the target device.
 
   \begin{itemize}
-  \item \emph{Post-training quantisation (PTQ)} with a few hundred representative calibration images. Use per-channel weight scales; calibrate on real production-like images, not random ones.
-  \item \emph{Quantisation-aware training (QAT)} when PTQ loses more than about 1 point: fake-quant nodes simulate rounding during fine-tuning.
+  \item \emph{Post-training quantization (PTQ)} with a few hundred representative calibration images. Use per-channel weight scales; calibrate on real production-like images, not random ones.
+  \item \emph{Quantization-aware training (QAT)} when PTQ loses more than about 1 point: fake-quant nodes simulate rounding during fine-tuning.
   \item Keep sensitive layers (first conv, detection head, softmax or attention) in higher precision when needed.
   \end{itemize}
 \item \textbf{Pruning.} Structured pruning (whole channels or heads) gives real speedups; unstructured sparsity rarely does, except for NVIDIA's 2:4 pattern on Ampere and newer.
@@ -1801,28 +1842,28 @@ torch.onnx.export(model, dummy, "detector.onnx", opset_version=17,
 # trtexec --onnx=detector.onnx --int8 --calib=calib.cache --saveEngine=detector.plan
 \end{minted}
 
-\textbf{5. Optimise the whole pipeline, not just the model.} Resize, colour conversion and normalisation on the CPU in Python can cost more than inference. Use hardware decoders and zero-copy camera buffers, move pre-processing onto the GPU (or fold normalisation into the first layer), run NMS on the accelerator, batch across cameras, and pipeline capture, inference and post-processing on separate threads.
+\textbf{5. Optimize the whole pipeline, not just the model.} Resize, color conversion and normalization on the CPU in Python can cost more than inference. Use hardware decoders and zero-copy camera buffers, move pre-processing onto the GPU (or fold normalization into the first layer), run NMS on the accelerator, batch across cameras, and pipeline capture, inference and post-processing on separate threads.
 
 \textbf{6. Validate and operate.}
 
 \begin{itemize}
-\item Compare compiled-model outputs against the PyTorch reference on a golden set (mAP, not just a few images); quantisation errors often hit small objects first.
+\item Compare compiled-model outputs against the PyTorch reference on a golden set (mAP, not just a few images); quantization errors often hit small objects first.
 \item Benchmark p50 and p99 latency on the device under sustained load, because thermal throttling appears after minutes.
 \item Ship models with version pinning and over-the-air updates with rollback, and log low-confidence samples back for retraining.
 \end{itemize}
 
-\textbf{Common failures:} pre-processing mismatch between training and device (BGR vs RGB, resize method, normalisation constants), unsupported operators silently falling back to CPU, calibrating INT8 on unrepresentative images, and dynamic shapes that disable optimisations.
+\textbf{Common failures:} pre-processing mismatch between training and device (BGR vs RGB, resize method, normalization constants), unsupported operators silently falling back to CPU, calibrating INT8 on unrepresentative images, and dynamic shapes that disable optimizations.
 
-\section{How do you design a labelling strategy for a computer vision project, including active learning and handling label noise?}\label{q:15.47}
+\section{How do you design a labeling strategy for a computer vision project, including active learning and handling label noise?}\label{q:15.47}
 
-Treat labels as a product with a specification, a budget, a quality process and a feedback loop. Do not treat them as a one-off purchase. Most CV projects are limited by label consistency rather than model choice, so the strategy decides which images get labelled, how, by whom, and how errors are caught.
+Treat labels as a product with a specification, a budget, a quality process and a feedback loop. Do not treat them as a one-off purchase. Most CV projects are limited by label consistency rather than model choice, so the strategy decides which images get labeled, how, by whom, and how errors are caught.
 
-\textbf{1. Write the labelling specification before anyone labels.}
+\textbf{1. Write the labeling specification before anyone labels.}
 
 \begin{itemize}
 \item Decide the \textbf{task granularity} the product needs: image tags are cheapest, boxes cost several times more, and polygons or masks cost much more again. Do not buy masks if boxes answer the business question.
 \item Define every class with positive and negative examples, plus the hard rules: occlusion, truncation at the image edge, minimum object size, groups ("crowd" flag), ambiguous cases, and an explicit "unsure" option.
-\item Run a \textbf{pilot}: 200 images labelled by 3 or more annotators, measure agreement (Cohen's or Fleiss' kappa for classes, IoU between annotators for boxes), and revise the guide until agreement stabilises. Inter-annotator agreement is roughly the ceiling for model performance.
+\item Run a \textbf{pilot}: 200 images labeled by 3 or more annotators, measure agreement (Cohen's or Fleiss' kappa for classes, IoU between annotators for boxes), and revise the guide until agreement stabilizes. Inter-annotator agreement is roughly the ceiling for model performance.
 \end{itemize}
 
 \textbf{2. Choose what to label first.}
@@ -1830,12 +1871,12 @@ Treat labels as a product with a specification, a budget, a quality process and 
 \begin{itemize}
 \item Start with a \textbf{diverse} seed set, not random frames: deduplicate near-identical video frames, then cluster embeddings (DINOv2 or CLIP) and sample across clusters, sites, cameras, times of day and weather.
 \item Over-sample rare but costly cases deliberately.
-\item Freeze a \textbf{gold test set} early, labelled by experts with adjudication, and never use it for selection.
+\item Freeze a \textbf{gold test set} early, labeled by experts with adjudication, and never use it for selection.
 \end{itemize}
 
-\textbf{3. Speed up labelling with models.} Pre-label with the current model, SAM for masks, or an open-vocabulary detector, and have humans correct. This often cuts cost by half or more. The risk is \emph{anchoring}: annotators accept plausible but wrong pre-labels. Audit a sample labelled from scratch to measure that bias.
+\textbf{3. Speed up labeling with models.} Pre-label with the current model, SAM for masks, or an open-vocabulary detector, and have humans correct. This often cuts cost by half or more. The risk is \emph{anchoring}: annotators accept plausible but wrong pre-labels. Audit a sample labeled from scratch to measure that bias.
 
-\textbf{4. Active learning loop.} Train, score the unlabelled pool, send the most valuable images to annotators, retrain, repeat.
+\textbf{4. Active learning loop.} Train, score the unlabeled pool, send the most valuable images to annotators, retrain, repeat.
 
 \begin{itemize}
 \item \textbf{Uncertainty sampling:} lowest max-probability, smallest margin between top two classes, highest entropy. For detection, aggregate box-level uncertainty per image.
@@ -1851,10 +1892,10 @@ Treat labels as a product with a specification, a budget, a quality process and 
 \item \textbf{Prevent:} clear guide, annotator training, qualification tests, gold questions mixed into tasks, and consensus or review for hard classes.
 \item \textbf{Detect:} \emph{confident learning} (cleanlab-style) flags examples where out-of-fold predicted probability disagrees strongly with the given label; high-loss examples, annotator disagreement, and embedding outliers or duplicates with conflicting labels.
 \item \textbf{Review, do not auto-delete:} send flagged items back for adjudication; many "noisy" labels are actually rare valid cases.
-\item \textbf{Train robustly} when noise remains: label smoothing, early stopping (networks memorise noise late in training), robust losses such as generalised cross-entropy, or co-teaching with two networks selecting small-loss samples for each other.
+\item \textbf{Train robustly} when noise remains: label smoothing, early stopping (networks memorize noise late in training), robust losses such as generalized cross-entropy, or co-teaching with two networks selecting small-loss samples for each other.
 \item \textbf{Track noise per annotator and per class}; systematic confusion (two similar defect types) usually means the guide is wrong, not the people.
 \end{itemize}
 
 \textbf{6. Run it as a feedback loop.} Version labels with the guide version they followed, track cost per label and agreement over time, and route production low-confidence predictions, user corrections and drift alerts back into the queue.
 
-\textbf{Concrete budget example:} 50,000 unlabelled images and money for 5,000 box labels. I would spend about 500 on a diverse seed set and gold test set, about 3,500 over five active-learning rounds of 700, and keep about 1,000 for re-labelling flagged noisy items and new classes that appear after launch.
+\textbf{Concrete budget example:} 50,000 unlabeled images and money for 5,000 box labels. I would spend about 500 on a diverse seed set and gold test set, about 3,500 over five active-learning rounds of 700, and keep about 1,000 for re-labeling flagged noisy items and new classes that appear after launch.

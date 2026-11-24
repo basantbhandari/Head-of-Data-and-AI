@@ -101,7 +101,7 @@ Query:  question → rewrite → hybrid retrieve (dense + BM25) → ACL filter �
 \subsection*{Evaluation}
 
 \begin{itemize}
-\item \textbf{Retrieval:} recall@k and MRR on a labelled question set.
+\item \textbf{Retrieval:} recall@k and MRR on a labeled question set.
 \item \textbf{Generation:} faithfulness and answer relevance, scored by LLM-as-judge (RAGAS-style), plus online thumbs-up/down and citation-click rate.
 \end{itemize}
 
@@ -173,7 +173,7 @@ Planner (decompose into sub-questions) → parallel Researcher agents
 \item \textbf{Tools:} web search API, page fetcher/reader (HTML to text, PDF parsing), internal RAG, and a code sandbox for analysis.
 \item \textbf{Researchers:} sub-agents run in parallel (fan-out). Each writes compressed notes so the orchestrator's context stays small.
 \item \textbf{Memory:} a scratchpad store of notes and sources, deduplicated by URL and content hash.
-\item \textbf{Writer:} a long-context model synthesises the report. A verifier pass checks that each claim maps to a cited source.
+\item \textbf{Writer:} a long-context model synthesizes the report. A verifier pass checks that each claim maps to a cited source.
 \end{itemize}
 
 \subsection*{Production concerns}
@@ -182,7 +182,7 @@ Planner (decompose into sub-questions) → parallel Researcher agents
 \item \textbf{Budgets:} limits on tokens, tool calls and wall time, plus loop detection and a max depth.
 \item \textbf{Long-running jobs:} run the job asynchronously with progress streaming, and checkpoint state so it can resume.
 \item \textbf{Source quality:} domain reputation scoring, recency, and conflict resolution that surfaces disagreements.
-\item \textbf{Safety:} prompt injection from web pages is the big one. Sanitise fetched content and never let it trigger privileged tools.
+\item \textbf{Safety:} prompt injection from web pages is the big one. Sanitize fetched content and never let it trigger privileged tools.
 \end{itemize}
 
 \subsection*{Evaluation}
@@ -228,7 +228,7 @@ Supervisor enforces policy, budgets, and final response QA
 
 \section{Design an On-Device AI Assistant}\label{q:29.7}
 
-\textbf{Requirements.} The assistant runs on a phone or laptop with private, offline-capable, low-latency features: summarise notifications, rewrite text, answer questions over personal data, and control apps.
+\textbf{Requirements.} The assistant runs on a phone or laptop with private, offline-capable, low-latency features: summarize notifications, rewrite text, answer questions over personal data, and control apps.
 
 \subsection*{Architecture}
 
@@ -267,7 +267,7 @@ Cloud (optional): larger model via private compute for hard queries, with user c
 
 \section{Design a Multimodal Search System (Text, Image, Video)}\label{q:29.8}
 
-\textbf{Requirements.} Search a catalogue of billions of images and videos with text, image or video queries in under 200 ms at p95.
+\textbf{Requirements.} Search a catalog of billions of images and videos with text, image or video queries in under 200 ms at p95.
 
 \begin{minted}{text}
 Ingest: media → (images) CLIP-style encoder; (video) shot detection → keyframes + ASR transcript + captions
@@ -282,13 +282,13 @@ Query:  text/image → shared embedding space → ANN top-K → hybrid merge wit
 \item \textbf{Index:} ANN with HNSW or IVF-PQ for memory efficiency at billions of vectors, sharded by ID with replicas. Product quantization trades a little recall for 10--30x less memory.
 \item \textbf{Hybrid retrieval:} combine with BM25 over titles, captions and OCR text for exact matches.
 \item \textbf{Reranking:} a heavier cross-modal model or learning-to-rank on top-K using engagement features.
-\item \textbf{Filters:} safe search, licence and region filters, applied as pre-filters on metadata.
+\item \textbf{Filters:} safe search, license and region filters, applied as pre-filters on metadata.
 \end{itemize}
 
 \subsection*{Evaluation}
 
 \begin{itemize}
-\item \textbf{Offline:} recall@K and NDCG on labelled query sets.
+\item \textbf{Offline:} recall@K and NDCG on labeled query sets.
 \item \textbf{Online:} CTR, zero-result rate and dwell time.
 \end{itemize}
 
@@ -309,30 +309,30 @@ Control plane: model registry, deployment (K8s + GPU operator), autoscaler, metr
 \subsection*{Key techniques}
 
 \begin{itemize}
-\item \textbf{vLLM core:} continuous batching and a PagedAttention KV cache give high utilisation. Prefix caching handles shared system prompts. Chunked prefill keeps long prompts from stalling decode.
+\item \textbf{vLLM core:} continuous batching and a PagedAttention KV cache give high utilization. Prefix caching handles shared system prompts. Chunked prefill keeps long prompts from stalling decode.
 \item \textbf{LoRA:} multi-LoRA serving (S-LoRA style) runs many fine-tunes on one base model.
 \item \textbf{Parallelism:} tensor parallelism within a node for large models, pipeline parallelism across nodes. Quantization (FP8, AWQ) increases density.
 \item \textbf{Disaggregation:} separate prefill and decode pools at scale.
 \item \textbf{Routing:} KV/prefix-cache-aware routing to the same replica improves hit rate. Priority queues separate interactive from batch traffic.
-\item \textbf{Autoscaling:} scale on queue depth, KV-cache utilisation and tokens/s rather than CPU. Model weights load slowly, so keep warm pools and use fast weight loading (safetensors, local NVMe).
+\item \textbf{Autoscaling:} scale on queue depth, KV-cache utilization and tokens/s rather than CPU. Model weights load slowly, so keep warm pools and use fast weight loading (safetensors, local NVMe).
 \end{itemize}
 
 \subsection*{Multi-tenancy}
 
 \begin{itemize}
 \item \textbf{Limits:} per-team quotas and token budgets.
-\item \textbf{Isolation:} separate pools for noisy neighbours.
+\item \textbf{Isolation:} separate pools for noisy neighbors.
 \item \textbf{Chargeback:} charge by GPU-seconds or tokens.
 \end{itemize}
 
 \subsection*{Observability}
 
 \begin{itemize}
-\item \textbf{Metrics:} TTFT, TPOT, p99 latency, GPU utilisation, KV-cache evictions/preemptions, error rates.
+\item \textbf{Metrics:} TTFT, TPOT, p99 latency, GPU utilization, KV-cache evictions/preemptions, error rates.
 \item \textbf{Releases:} canary deployments for new model versions.
 \end{itemize}
 
-\textbf{Tradeoffs:} larger batches raise throughput but hurt latency, and dedicated pools give isolation at the cost of utilisation.
+\textbf{Tradeoffs:} larger batches raise throughput but hurt latency, and dedicated pools give isolation at the cost of utilization.
 
 \section{Design an LLM Evaluation Platform}\label{q:29.10}
 
@@ -427,7 +427,7 @@ Prompt → LLM: lyrics generation/structuring (verse/chorus tags) + style tags
 \subsection*{Product and safety}
 
 \begin{itemize}
-\item \textbf{Copyright:} the critical issue. Train on licensed data, add similarity detection against copyrighted catalogues (audio fingerprinting) to block near-copies, and filter lyrics for copyrighted text and artist-name imitation.
+\item \textbf{Copyright:} the critical issue. Train on licensed data, add similarity detection against copyrighted catalogs (audio fingerprinting) to block near-copies, and filter lyrics for copyrighted text and artist-name imitation.
 \item \textbf{Provenance:} watermark generated audio.
 \item \textbf{Moderation:} apply content moderation to lyrics.
 \end{itemize}
@@ -488,20 +488,20 @@ Task ─► agent loop (LLM): plan ─► call tool ─► observe ─► repeat
 Tools: repo navigation (ls, ripgrep, symbol index via tree-sitter or LSP, optional embeddings)
        read and edit files (search-and-replace or patch edits), shell in a sandbox (tests, linters,
        type checks, build), git, docs or web lookup, issue tracker
-State: plan or todo list, scratchpad, context manager (summarise or clear old tool outputs)
+State: plan or todo list, scratchpad, context manager (summarize or clear old tool outputs)
 Output: patch + test results ─► pull request with description ─► human review ─► CI ─► merge
 \end{minted}
 
 \textbf{Key design points}
 
 \begin{itemize}
-\item \textbf{Context engineering:} repositories do not fit in context. Use agentic search (grep, file tree, "go to definition") plus a repo map of files and key signatures, read only relevant files, summarise long tool outputs, and compact the history on long tasks. Sub-agents (explorer, implementer, reviewer) keep each context clean on large tasks.
+\item \textbf{Context engineering:} repositories do not fit in context. Use agentic search (grep, file tree, "go to definition") plus a repo map of files and key signatures, read only relevant files, summarize long tool outputs, and compact the history on long tasks. Sub-agents (explorer, implementer, reviewer) keep each context clean on large tasks.
 \item \textbf{Edits:} structured search-and-replace or diff edits are more reliable and cheaper than rewriting whole files; edits should fail loudly when the target text is not found.
 \item \textbf{Verification is the key differentiator:} reproduce the bug with a failing test first, make the change, then run tests, linters and type checks. Execution feedback drives the loop; retry with the error output as context.
 \item \textbf{Sandbox:} ephemeral containers or VMs, no production credentials, restricted network egress, resource and time limits.
 \item \textbf{Human in the loop:} permission prompts for destructive or external commands (force push, delete, deploy), and pull request review before merge.
 \item \textbf{Budgets:} caps on steps, tokens and time, with stuck-loop detection.
-\item \textbf{Model routing:} a strong model for planning and editing; cheaper models for summarising and search.
+\item \textbf{Model routing:} a strong model for planning and editing; cheaper models for summarizing and search.
 \end{itemize}
 
 \textbf{Evaluation}
@@ -516,7 +516,7 @@ Output: patch + test results ─► pull request with description ─► human r
 
 \section{Design a code generation and review system.}\label{q:29.15}
 
-\textbf{Scope.} IDE code completion plus automated PR review across a large engineering organisation.
+\textbf{Scope.} IDE code completion plus automated PR review across a large engineering organization.
 
 \subsection*{Code generation (completion and chat)}
 
@@ -544,7 +544,7 @@ PR webhook → diff + related files + repo conventions → static analyzers (lin
 
 \begin{itemize}
 \item \textbf{Data handling:} code stays in the tenant (self-hosted or zero data retention) and secrets are filtered.
-\item \textbf{Licensing:} licence and copyleft snippet detection.
+\item \textbf{Licensing:} license and copyleft snippet detection.
 \item \textbf{Measurement:} track impact on cycle time and defect rate through experiments, not anecdotes.
 \end{itemize}
 
@@ -568,7 +568,7 @@ Appeals → human review → labels → retraining
 \item \textbf{Per-policy thresholds:} tuned on precision/recall to match harm severity. CSAM gets high recall; borderline political speech gets high precision plus human review.
 \item \textbf{LLM-based moderation:} policy as a prompt means quick policy updates without retraining. It can also generate a rationale for the decision.
 \item \textbf{Context features:} user history, account age, virality, and conversation context (sarcasm, reclaimed slurs).
-\item \textbf{Human review:} queues prioritised by \(\text{reach} \times \text{severity}\), reviewer wellness tooling (blurring), and inter-rater agreement tracking.
+\item \textbf{Human review:} queues prioritized by \(\text{reach} \times \text{severity}\), reviewer wellness tooling (blurring), and inter-rater agreement tracking.
 \end{itemize}
 
 \subsection*{Monitoring}
@@ -584,7 +584,7 @@ Appeals → human review → labels → retraining
 
 \textbf{See also:} 28.2 and 28.13 cover recommendation system design in depth, and Chapter~\ref{ch:32} covers recommender techniques; this answer focuses on the real-time and generative AI aspects.
 
-\textbf{Requirements.} Feed or product recommendations for 100M users, about 100 ms end to end, reacting to in-session behaviour within seconds.
+\textbf{Requirements.} Feed or product recommendations for 100M users, about 100 ms end to end, reacting to in-session behavior within seconds.
 
 \begin{minted}{text}
 Events (clicks, views) → Kafka → stream processing (Flink) → real-time features (online store: Redis)
@@ -615,7 +615,7 @@ Request → Candidate generation (two-tower ANN, item-to-item, trending, followe
 
 \section{Design an AI-powered email assistant.}\label{q:29.18}
 
-\textbf{Features.} Triage and prioritise, summarise threads, draft replies in the user's tone, extract action items and meetings, and search the inbox with natural language.
+\textbf{Features.} Triage and prioritize, summarize threads, draft replies in the user's tone, extract action items and meetings, and search the inbox with natural language.
 
 \begin{minted}{text}
 Mail provider (Gmail/Graph API, webhooks) → ingestion → per-user encrypted store + vector index
@@ -627,7 +627,7 @@ User action (summarize/draft) → context builder (thread + relevant past emails
 \subsection*{Key choices}
 
 \begin{itemize}
-\item \textbf{Personalisation:} a style profile learned from sent emails (few-shot examples retrieved by similarity) and contact importance from interaction history.
+\item \textbf{Personalization:} a style profile learned from sent emails (few-shot examples retrieved by similarity) and contact importance from interaction history.
 \item \textbf{Triage:} a small, cheap classifier runs on every email. The LLM runs only on demand or on important threads, for cost reasons.
 \item \textbf{Agentic actions:} scheduling a meeting, for example, is calendar tool use that needs user confirmation.
 \item \textbf{NL search:} hybrid retrieval over the inbox with filters parsed from the query ("from Sarah last month about invoice").
@@ -667,7 +667,7 @@ EHR (FHIR API): history, labs, meds, notes, imaging → de-identification where 
 \item \textbf{Grounding:} every suggestion cites guideline or literature sources and patient data points. No uncited claims.
 \item \textbf{Calibrated uncertainty:} abstain or flag low confidence, and always surface red-flag conditions (high recall for dangerous diagnoses).
 \item \textbf{Human in the loop:} the clinician makes the final decision, and the UI avoids automation bias by showing evidence rather than one answer.
-\item \textbf{Model choices:} domain-tuned LLMs plus specialised validated models. Version-lock models for regulatory traceability.
+\item \textbf{Model choices:} domain-tuned LLMs plus specialized validated models. Version-lock models for regulatory traceability.
 \item \textbf{Security:} HIPAA-compliant hosting with a BAA, encryption, access controls and full audit trails.
 \end{itemize}
 
@@ -698,7 +698,7 @@ Unstructured signals → LLM extraction: chat/email scams, merchant descriptions
 \subsection*{Where LLMs help}
 
 \begin{itemize}
-\item \textbf{Analyst copilot:} case summarisation and explanation cuts investigation time.
+\item \textbf{Analyst copilot:} case summarization and explanation cuts investigation time.
 \item \textbf{Unstructured fraud:} detecting scam or social-engineering patterns in messages, merchant onboarding docs, and claim narratives (insurance).
 \item \textbf{Feature generation:} LLM embeddings of text fields feed the tabular model.
 \item \textbf{Synthetic data:} generating rare fraud scenarios for testing rules.
@@ -708,7 +708,7 @@ Unstructured signals → LLM extraction: chat/email scams, merchant descriptions
 \subsection*{Production concerns}
 
 \begin{itemize}
-\item \textbf{Constraints:} latency and cost keep the LLM off the authorisation hot path or make it asynchronous.
+\item \textbf{Constraints:} latency and cost keep the LLM off the authorization hot path or make it asynchronous.
 \item \textbf{Explainability for regulators:} SHAP on the core model. LLM explanations must be grounded in the actual features.
 \item \textbf{Adversarial adaptation:} continuous retraining and graph-based fraud ring detection (GNNs).
 \item \textbf{Labels:} chargebacks arrive weeks later, so handle delayed labels.
@@ -742,7 +742,7 @@ Sources (email, S3, upload) → queue → classify doc type → parse
 \subsection*{Evaluation}
 
 \begin{itemize}
-\item \textbf{Accuracy:} field-level precision/recall per doc type on a labelled set.
+\item \textbf{Accuracy:} field-level precision/recall per doc type on a labeled set.
 \item \textbf{Operations:} straight-through-processing rate and human correction rate.
 \end{itemize}
 
@@ -766,7 +766,7 @@ Session: Tutor LLM (Socratic prompting, grounded in curriculum) ↔ learner
 \item \textbf{Pedagogy:} the tutor guides rather than giving answers (scaffolded hints), adapts explanations (analogies, level), and checks understanding.
 \item \textbf{Grounding:} RAG on approved material avoids hallucinated facts. Math and code answers are checked by tools (CAS, code execution) rather than trusting the LLM.
 \item \textbf{Generated practice:} validate questions automatically (solve them, check for ambiguity) and calibrate difficulty with IRT from response data.
-\item \textbf{Personalisation memory:} goals, misconceptions and preferred style.
+\item \textbf{Personalization memory:} goals, misconceptions and preferred style.
 \item \textbf{Safety:} age-appropriate content, guardrails, COPPA/FERPA for minors, and teacher dashboards and oversight.
 \end{itemize}
 
@@ -795,7 +795,7 @@ Inventory & analysis (dependency graph, AST, call graph) → plan: order by depe
 
 \begin{itemize}
 \item \textbf{Hybrid approach:} rules and codemods are cheap and deterministic for the common 80\%. The LLM handles the long tail and idiomatic rewrites.
-\item \textbf{Verification is everything:} existing tests, and generating characterisation tests \emph{before} migration to capture behaviour. Differential testing (old vs new on the same inputs), type checkers, and shadow traffic for services.
+\item \textbf{Verification is everything:} existing tests, and generating characterization tests \emph{before} migration to capture behavior. Differential testing (old vs new on the same inputs), type checkers, and shadow traffic for services.
 \item \textbf{Learned patterns:} successful fixes become few-shot examples or new codemod rules (a flywheel).
 \item \textbf{Scale orchestration:} a job queue over files or repos, with progress dashboards, retry and idempotency.
 \end{itemize}
@@ -826,7 +826,7 @@ Ingest (DMS, data rooms) → OCR/layout → clause segmentation → clause class
 \item \textbf{Precision/recall by use case:} high recall for e-discovery and privilege (missing a privileged document is costly), and calibrated confidence with human review for anything uncertain.
 \item \textbf{Long documents:} hierarchical processing (clause → section → document), with cross-references resolved (definitions sections).
 \item \textbf{Security:} client confidentiality, matter-level access controls (ethical walls), no training on client data, and private deployment or zero-retention APIs. Audit logs.
-\item \textbf{Evaluation:} a lawyer-labelled gold set, clause-level F1 and reviewer agreement. Measure time saved and error rates against fully manual review.
+\item \textbf{Evaluation:} a lawyer-labeled gold set, clause-level F1 and reviewer agreement. Measure time saved and error rates against fully manual review.
 \end{itemize}
 
 \textbf{Risks:} hallucinated legal reasoning, jurisdictional nuance and liability, mitigated by keeping lawyers as the decision makers and positioning the tool as triage and acceleration.
@@ -849,7 +849,7 @@ Async: session-end job → summarize session, extract durable facts → memory s
 
 \begin{itemize}
 \item \textbf{Data model:} users → sessions → messages. Memories link to source session IDs for traceability and deletion.
-\item \textbf{Context budget:} a fixed allocation (for example 10\% profile, 20\% retrieved memory, rest recent turns). Summarise rather than truncating blindly.
+\item \textbf{Context budget:} a fixed allocation (for example 10\% profile, 20\% retrieved memory, rest recent turns). Summarize rather than truncating blindly.
 \item \textbf{Retrieval:} hybrid similarity plus recency, scoped strictly by user\_id/tenant\_id, enforced in the query layer, not in the prompt.
 \item \textbf{Consistency:} handle concurrent sessions (two devices) with optimistic locking or append-only events.
 \item \textbf{Controls:} a memory on/off toggle, visible memories, deletion that cascades to derived summaries and embeddings, and retention policies.
@@ -870,7 +870,7 @@ Start from the product SLO. Inline autocomplete needs under 300 ms, chat needs a
 \begin{itemize}
 \item \textbf{Model routing/cascades:} a small fast model handles most requests. Escalate to a larger model on low confidence, complexity classification or user request. This often gives 80\% of the quality at 20\% of the latency and cost.
 \item \textbf{Streaming:} perceived latency depends on TTFT, not total time.
-\item \textbf{Inference optimisation:} quantization (FP8/INT4), speculative decoding, continuous batching, prefix/KV caching, and smaller context (better retrieval means fewer tokens).
+\item \textbf{Inference optimization:} quantization (FP8/INT4), speculative decoding, continuous batching, prefix/KV caching, and smaller context (better retrieval means fewer tokens).
 \item \textbf{Parallelism:} run retrieval, tool calls and guardrails concurrently, and speculatively start generation while slower checks finish.
 \item \textbf{Caching:} exact and semantic caches for repeated queries, and precomputing for predictable requests.
 \item \textbf{Pipeline depth:} every agent step adds latency. Reduce the reranker's top-k, skip query rewriting for simple queries, and cap agent iterations.
@@ -885,7 +885,7 @@ There are several layers, from cheapest to most complex.
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Exact-match response cache:} key = hash(model, version, normalised prompt, params) and value = response, in Redis with a TTL. Works for deterministic (temperature 0) and repeated queries such as FAQs.
+\item \textbf{Exact-match response cache:} key = hash(model, version, normalized prompt, params) and value = response, in Redis with a TTL. Works for deterministic (temperature 0) and repeated queries such as FAQs.
 \item \textbf{Semantic cache:} embed the query and return a cached answer if cosine similarity is above a threshold (for example 0.95). It has a big hit rate on support bots, but risks wrong answers for similar-but-different questions ("cancel order" vs "cancel subscription"). Tune thresholds per domain, add metadata constraints (tenant, user context), and validate with evals.
 \item \textbf{Prompt/prefix caching (provider or server side):} reuse the KV cache for shared prefixes (system prompts, few-shot examples, long docs). Put static content first and variable content last. It cuts TTFT and cost a lot (Anthropic and OpenAI prompt caching, vLLM automatic prefix caching).
 \item \textbf{Intermediate caches:} embeddings (by content hash), retrieval results, tool/API results, and parsed documents.
@@ -896,7 +896,7 @@ There are several layers, from cheapest to most complex.
 
 \begin{itemize}
 \item \textbf{Invalidation:} on model or prompt version change and source document updates (include versions in keys).
-\item \textbf{Personalisation and privacy:} never share cached personalised responses across users or tenants (scope keys).
+\item \textbf{Personalization and privacy:} never share cached personalized responses across users or tenants (scope keys).
 \item \textbf{Monitoring:} hit rate, staleness complaints, and cost savings.
 \end{itemize}
 
@@ -908,7 +908,7 @@ There are several layers, from cheapest to most complex.
 \begin{itemize}
 \item \textbf{Units:} limit on tokens, not just requests. Use RPM \emph{and} TPM (input + output tokens), since one request can cost 100x another.
 \item \textbf{Algorithm:} token bucket (allows bursts) or sliding window, enforced at the gateway with distributed counters (Redis with Lua or atomic increments). Estimate output tokens up front (using max\_tokens) and reconcile after completion.
-\item \textbf{Hierarchy:} organisation → team → user → API key, with per-model limits (frontier models are scarcer).
+\item \textbf{Hierarchy:} organization → team → user → API key, with per-model limits (frontier models are scarcer).
 \item \textbf{Priority classes:} interactive over batch. Shed load by priority under pressure and return 429 with Retry-After. Clients retry with exponential backoff and jitter.
 \item \textbf{Provider awareness:} track upstream provider limits and spread load across keys, regions and providers.
 \end{itemize}
@@ -918,7 +918,7 @@ There are several layers, from cheapest to most complex.
 \begin{itemize}
 \item \textbf{Attribution:} tag every call (team, feature, user) and log tokens and cost, giving chargeback dashboards.
 \item \textbf{Budgets:} soft alerts at 80\% and hard caps. Anomaly detection catches runaway agents or loops.
-\item \textbf{Optimisation levers:} model routing (small model by default), prompt caching, response caching, trimming context/RAG chunks, max\_tokens limits, batch APIs (about 50\% cheaper) for offline work, and distilling or fine-tuning small models for high-volume tasks.
+\item \textbf{Optimization levers:} model routing (small model by default), prompt caching, response caching, trimming context/RAG chunks, max\_tokens limits, batch APIs (about 50\% cheaper) for offline work, and distilling or fine-tuning small models for high-volume tasks.
 \item \textbf{Unit economics:} track cost per resolved ticket or per active user, not just total spend.
 \end{itemize}
 
@@ -992,7 +992,7 @@ Define degradation tiers ahead of time, from full to minimal functionality, and 
 \item \textbf{Optional AI:} AI features must not be on the critical path of core flows. Checkout must work if the recommendation LLM is down.
 \item \textbf{Kill switches:} feature flags per AI feature.
 \item \textbf{Timeouts:} so a slow model doesn't hang the UI.
-\item \textbf{UX:} degraded modes should be signalled honestly ("limited mode").
+\item \textbf{UX:} degraded modes should be signaled honestly ("limited mode").
 \item \textbf{Testing:} chaos tests that disable model endpoints, and monitoring of time spent in each tier.
 \end{itemize}
 
@@ -1011,7 +1011,7 @@ Define degradation tiers ahead of time, from full to minimal functionality, and 
 
 \section{Design an AI-powered search engine for an e-commerce platform.}\label{q:29.33}
 
-\textbf{Requirements.} 10M+ SKUs, natural-language queries ("waterproof hiking boots under \$150 for wide feet"), latency under 200 ms, and the goal of maximising conversion.
+\textbf{Requirements.} 10M+ SKUs, natural-language queries ("waterproof hiking boots under \$150 for wide feet"), latency under 200 ms, and the goal of maximizing conversion.
 
 \begin{minted}{text}
 Query → query understanding (spell-correct, NER: brand/size/price, category classifier,
@@ -1026,8 +1026,8 @@ Query → query understanding (spell-correct, NER: brand/size/price, category cl
 
 \begin{itemize}
 \item \textbf{Hybrid retrieval:} keyword search is essential for SKUs, brands and model numbers. Dense embeddings handle semantic and long-tail queries. Fine-tune embeddings on query→purchase pairs.
-\item \textbf{LLM usage:} offline enrichment of the catalogue (attribute extraction, normalised categories, generated synonyms), plus query rewriting for rare queries, cached because the head is precomputed. Optionally a conversational shopping assistant (RAG over the catalogue) as a separate experience.
-\item \textbf{Personalisation:} user embeddings and recent session behaviour as ranking features.
+\item \textbf{LLM usage:} offline enrichment of the catalog (attribute extraction, normalized categories, generated synonyms), plus query rewriting for rare queries, cached because the head is precomputed. Optionally a conversational shopping assistant (RAG over the catalog) as a separate experience.
+\item \textbf{Personalization:} user embeddings and recent session behavior as ranking features.
 \item \textbf{Cold start:} content features for new products.
 \end{itemize}
 
@@ -1058,7 +1058,7 @@ Apps/SDKs → AI Gateway (OpenAI-compatible API)
 \subsection*{Design points}
 
 \begin{itemize}
-\item \textbf{Abstraction:} model aliases let the platform team swap providers or versions without app changes. Normalise streaming, tool calling and errors across providers.
+\item \textbf{Abstraction:} model aliases let the platform team swap providers or versions without app changes. Normalize streaming, tool calling and errors across providers.
 \item \textbf{Security:} central secret management, so apps never hold provider keys. Zero-retention agreements. Route data by classification (for example PII only to approved or self-hosted models). Audit logs with configurable prompt logging for privacy.
 \item \textbf{Performance:} the gateway sits on the hot path, so keep added latency under 10 ms, stream pass-through, keep it horizontally scalable and stateless, and use Redis for counters.
 \item \textbf{Self-service:} onboarding portal, usage dashboards, budget alerts.
@@ -1128,17 +1128,17 @@ Conflicts come from stale versions, different scopes (regional policies), differ
 \item \textbf{Other components:} include embedding models, rerankers, vector DB memory (\(\text{vectors} \times \text{dims} \times \text{bytes}\) plus index overhead), and the gateway.
 \end{itemize}
 
-\subsection*{4. Optimise and decide}
+\subsection*{4. Optimize and decide}
 
 \begin{itemize}
 \item \textbf{Caching:} prefix and response caching lower the effective load.
-\item \textbf{Mix:} model routing (share of traffic on small models), batch vs interactive split (batch fills off-peak), reserved vs on-demand vs spot, and self-hosting vs API (break-even at sustained utilisation).
+\item \textbf{Mix:} model routing (share of traffic on small models), batch vs interactive split (batch fills off-peak), reserved vs on-demand vs spot, and self-hosting vs API (break-even at sustained utilization).
 \end{itemize}
 
 \subsection*{5. Iterate}
 
 \begin{itemize}
-\item \textbf{Forecasting:} tie it to product roadmap and growth. Monitor utilisation, queue depth and SLO burn, and re-plan quarterly given GPU lead times.
+\item \textbf{Forecasting:} tie it to product roadmap and growth. Monitor utilization, queue depth and SLO burn, and re-plan quarterly given GPU lead times.
 \end{itemize}
 
 \section{Design a multi-tenant AI chatbot platform where each business gets a custom chatbot.}\label{q:29.37}
@@ -1157,7 +1157,7 @@ Analytics: per-tenant conversations, deflection, unanswered questions → conten
 
 \begin{itemize}
 \item \textbf{Isolation:} tenant\_id on every row, vector and log. Vector DB namespaces or partitions (or a separate index for large or enterprise tenants), enforced server side. Never rely on the prompt for isolation. Per-tenant encryption keys for enterprise customers.
-\item \textbf{Shared compute:} a shared LLM fleet with per-tenant quotas and fair scheduling against noisy neighbours. Per-tenant LoRA adapters only if needed, since prompt plus RAG customisation is usually enough.
+\item \textbf{Shared compute:} a shared LLM fleet with per-tenant quotas and fair scheduling against noisy neighbors. Per-tenant LoRA adapters only if needed, since prompt plus RAG customization is usually enough.
 \item \textbf{Configuration as data:} prompt templates with tenant variables, versioned so tenants can preview and roll back.
 \item \textbf{Tools:} tenants connect APIs (order status), with OAuth credentials in a vault and sandboxed execution.
 \item \textbf{Billing:} metering on messages and tokens per tenant, with plan tiers mapped to model tiers.
@@ -1172,7 +1172,7 @@ Analytics: per-tenant conversations, deflection, unanswered questions → conten
 
 \section{Design an AI meeting summarizer system for thousands of meetings daily.}\label{q:29.38}
 
-\textbf{See also:} 23.38 covers the speech recognition, diarisation and summarisation pipeline in detail; this answer focuses on running it for thousands of meetings a day.
+\textbf{See also:} 23.38 covers the speech recognition, diarization and summarization pipeline in detail; this answer focuses on running it for thousands of meetings a day.
 
 \textbf{Requirements.} Thousands of meetings per day (30--60 min each) from Zoom, Meet and Teams. Deliver a summary, decisions, action items with owners, and searchable transcripts within minutes of the meeting ending.
 
@@ -1189,7 +1189,7 @@ Meeting bot / platform API → audio stream → object storage
 
 \begin{itemize}
 \item \textbf{Batch vs streaming:} post-meeting batch processing is cheaper and more accurate. Optional live captions use streaming ASR.
-\item \textbf{Long transcripts:} a 60-minute meeting is about 10K words and fits modern context windows, so single-pass summarisation is often fine. Map-reduce handles very long meetings and reduces cost with smaller models.
+\item \textbf{Long transcripts:} a 60-minute meeting is about 10K words and fits modern context windows, so single-pass summarization is often fine. Map-reduce handles very long meetings and reduces cost with smaller models.
 \item \textbf{Structured output:} action items as JSON (owner, task, due date) with transcript timestamps for verification.
 \item \textbf{Templates:} per meeting type (sales call → CRM fields, standup → blockers).
 \item \textbf{Throughput:} ASR dominates GPU cost. Batch inference with autoscaling, end-of-hour spike handling, and priority queues.
@@ -1198,7 +1198,7 @@ Meeting bot / platform API → audio stream → object storage
 \subsection*{Privacy and compliance}
 
 \begin{itemize}
-\item \textbf{Consent and access:} recording consent notices, per-organisation retention policies, encryption, access limited to attendees, and redaction options.
+\item \textbf{Consent and access:} recording consent notices, per-organization retention policies, encryption, access limited to attendees, and redaction options.
 \end{itemize}
 
 \subsection*{Evaluation}
@@ -1210,9 +1210,9 @@ Meeting bot / platform API → audio stream → object storage
 
 \section{Design an AI notification system that prioritizes instead of broadcasting.}\label{q:29.39}
 
-\textbf{See also:} 28.32 covers notification ranking with classical ML; this answer focuses on LLM-based prioritisation.
+\textbf{See also:} 28.32 covers notification ranking with classical ML; this answer focuses on LLM-based prioritization.
 
-\textbf{Goal.} Decide \emph{whether}, \emph{when}, \emph{how} and \emph{which} notifications to send each user, maximising long-term value (engagement, retention) while minimising fatigue and opt-outs.
+\textbf{Goal.} Decide \emph{whether}, \emph{when}, \emph{how} and \emph{which} notifications to send each user, maximizing long-term value (engagement, retention) while minimizing fatigue and opt-outs.
 
 \begin{minted}{text}
 Event producers → candidate notifications (Kafka)
@@ -1226,9 +1226,9 @@ Event producers → candidate notifications (Kafka)
 
 \begin{itemize}
 \item \textbf{Must-send vs optional:} transactional and security alerts bypass ranking. Marketing and social ones are ranked.
-\item \textbf{Model:} a multi-objective ranker (GBDT/DNN). Use uplift modelling to measure the \emph{incremental} effect of sending vs not sending, not just open probability.
-\item \textbf{LLM roles:} summarise bundles into a digest ("3 updates from your team"), personalise copy, and classify the urgency of free-text events.
-\item \textbf{Send-time optimisation:} a per-user propensity by hour or bandit.
+\item \textbf{Model:} a multi-objective ranker (GBDT/DNN). Use uplift modeling to measure the \emph{incremental} effect of sending vs not sending, not just open probability.
+\item \textbf{LLM roles:} summarize bundles into a digest ("3 updates from your team"), personalize copy, and classify the urgency of free-text events.
+\item \textbf{Send-time optimization:} a per-user propensity by hour or bandit.
 \item \textbf{Fatigue control:} adaptive caps, and back off after ignored notifications.
 \item \textbf{Real-time:} a stream processor with a delay buffer, which allows aggregation within windows.
 \end{itemize}
@@ -1236,7 +1236,7 @@ Event producers → candidate notifications (Kafka)
 \subsection*{Evaluation}
 
 \begin{itemize}
-\item \textbf{Long-term holdouts:} test on retention and opt-out rates, not just CTR, since short-term CTR optimisation burns users out.
+\item \textbf{Long-term holdouts:} test on retention and opt-out rates, not just CTR, since short-term CTR optimization burns users out.
 \item \textbf{Monitoring:} delivery latency for urgent items.
 \end{itemize}
 
@@ -1287,7 +1287,7 @@ Secure intake (portal, email, SFTP) → malware scan → classification
 \subsection*{Key design points}
 
 \begin{itemize}
-\item \textbf{Deployment:} private VPC or on-prem models, or zero-retention providers. Encryption at rest and in transit, data residency, and PII tokenisation for downstream analytics.
+\item \textbf{Deployment:} private VPC or on-prem models, or zero-retention providers. Encryption at rest and in transit, data residency, and PII tokenization for downstream analytics.
 \item \textbf{Explainability and traceability:} field-level provenance (page and bbox), versioned models and prompts, reproducible processing. Model risk management documentation and validation.
 \item \textbf{Human in the loop:} thresholds tuned to the cost of error. Four-eyes review for high-value decisions.
 \item \textbf{Fraud and tampering:} image forensics, template matching, and cross-checking against external data (credit bureaus, registries).
@@ -1297,15 +1297,15 @@ Secure intake (portal, email, SFTP) → malware scan → classification
 \subsection*{Evaluation}
 
 \begin{itemize}
-\item \textbf{Field-level accuracy:} per document type on labelled data, plus STP rate, review time and error escapes found in QA sampling.
+\item \textbf{Field-level accuracy:} per document type on labeled data, plus STP rate, review time and error escapes found in QA sampling.
 \item \textbf{Bias:} checks where outputs feed credit decisions (fair lending).
 \end{itemize}
 
 \section{Design an AI dynamic pricing engine.}\label{q:29.42}
 
-\textbf{See also:} 28.28 covers the demand modelling and causal side of dynamic pricing in depth.
+\textbf{See also:} 28.28 covers the demand modeling and causal side of dynamic pricing in depth.
 
-\textbf{Use case.} E-commerce, ride-hailing or travel. Set prices per product, segment and time to maximise revenue or margin subject to business constraints.
+\textbf{Use case.} E-commerce, ride-hailing or travel. Set prices per product, segment and time to maximize revenue or margin subject to business constraints.
 
 \begin{minted}{text}
 Data: sales history, inventory, competitor prices (scraped), demand signals (traffic, seasonality, events)
@@ -1319,11 +1319,11 @@ Data: sales history, inventory, competitor prices (scraped), demand signals (tra
 \subsection*{Key design points}
 
 \begin{itemize}
-\item \textbf{Causality matters:} observational data is confounded (prices rose \emph{because} demand was high). Use randomised experiments, instrumental variables, or double ML to estimate elasticity.
+\item \textbf{Causality matters:} observational data is confounded (prices rose \emph{because} demand was high). Use randomized experiments, instrumental variables, or double ML to estimate elasticity.
 \item \textbf{Exploration vs exploitation:} Thompson sampling or contextual bandits for continuous learning, with constrained exploration ranges.
 \item \textbf{Real-time vs batch:} ride-hailing surge needs streaming supply/demand within seconds. Retail repricing can be hourly or daily batch.
 \item \textbf{Guardrails:} price floors and ceilings, rate-of-change limits, kill switches, and anomaly detection (competitor-scrape glitches can cause price wars or \$0.01 errors).
-\item \textbf{Ethics and legal:} avoid discriminatory personalised pricing on protected attributes, comply with price-gouging laws during emergencies, and maintain transparency.
+\item \textbf{Ethics and legal:} avoid discriminatory personalized pricing on protected attributes, comply with price-gouging laws during emergencies, and maintain transparency.
 \item \textbf{LLM role:} minor, such as competitor product matching (entity resolution) and explaining price changes to merchandisers.
 \end{itemize}
 
@@ -1361,7 +1361,7 @@ ATS → resume intake → parse (PDF/DOCX → text; LLM extraction to schema: sk
 \item \textbf{Agreement:} with expert recruiter rankings and quality of hire downstream, plus adverse-impact ratios and auditor reviews.
 \end{itemize}
 
-\textbf{Risks:} adversarial resumes (hidden text with prompt injection), so sanitise and detect invisible text.
+\textbf{Risks:} adversarial resumes (hidden text with prompt injection), so sanitize and detect invisible text.
 
 \section{Design an AI voice assistant architecture.}\label{q:29.44}
 
@@ -1378,7 +1378,7 @@ Alternative: speech-to-speech native model (realtime APIs) for lower latency & p
 
 \subsection*{Latency budget (cascade)}
 
-VAD and endpointing take about 200 ms, ASR finalisation about 100 ms, LLM TTFT about 300 ms, and TTS first audio about 150 ms.
+VAD and endpointing take about 200 ms, ASR finalization about 100 ms, LLM TTFT about 300 ms, and TTS first audio about 150 ms.
 
 \subsection*{Techniques}
 
@@ -1400,7 +1400,7 @@ VAD and endpointing take about 200 ms, ASR finalisation about 100 ms, LLM TTFT a
 
 \section{Design a multi-agent workflow system where agents collaborate on complex tasks.}\label{q:29.45}
 
-\textbf{Goal.} A platform where specialised agents (researcher, analyst, coder, reviewer) collaborate on long, complex tasks such as producing a market analysis or implementing a feature.
+\textbf{Goal.} A platform where specialized agents (researcher, analyst, coder, reviewer) collaborate on long, complex tasks such as producing a market analysis or implementing a feature.
 
 \begin{minted}{text}
 User task → Orchestrator/Planner → task graph (DAG) with dependencies
@@ -1445,7 +1445,7 @@ Clients (WebSocket/gRPC/WebRTC) → edge ingest (regional) → session router (s
 \subsection*{Key design points}
 
 \begin{itemize}
-\item \textbf{Model choice:} streaming-native models (RNN-T, CTC with chunked attention) give stable low-latency partials. Whisper-style models need chunking with overlap and local agreement to stabilise output, at higher latency.
+\item \textbf{Model choice:} streaming-native models (RNN-T, CTC with chunked attention) give stable low-latency partials. Whisper-style models need chunking with overlap and local agreement to stabilize output, at higher latency.
 \item \textbf{GPU efficiency:} batch many streams' chunks per inference step (dynamic batching across sessions). Concurrency per GPU is the key capacity metric.
 \item \textbf{Statefulness:} encoder and decoder state per stream means sticky routing. On worker failure, reconnect with a short audio buffer replay.
 \item \textbf{Backpressure:} if a worker lags, drop to a smaller model or reduce partial frequency instead of growing latency without bound.
@@ -1479,7 +1479,7 @@ Stream ingest → sampler: keyframes every 1–2s (adaptive: more for high-risk/
 \subsection*{Key design points}
 
 \begin{itemize}
-\item \textbf{Cost control:} analysing every frame of 100K streams is unaffordable. Use adaptive sampling, cheap first-pass models, and escalate to heavier VLM or LLM analysis only for flagged segments. Prioritise by reach (\(\text{viewer count} \times \text{risk}\)).
+\item \textbf{Cost control:} analyzing every frame of 100K streams is unaffordable. Use adaptive sampling, cheap first-pass models, and escalate to heavier VLM or LLM analysis only for flagged segments. Prioritize by reach (\(\text{viewer count} \times \text{risk}\)).
 \item \textbf{Latency:} the end-to-end detect-to-action target is under 10 s for severe categories. Use stream processing (Kafka/Flink) and colocate inference with ingest.
 \item \textbf{Temporal reasoning:} single frames mislead, so aggregate over windows and use video-clip models for actions (fights, self-harm).
 \item \textbf{Human reviewers:} live queues with stream playback from the flagged timestamp, plus SLAs and reviewer-wellness tooling.
@@ -1534,7 +1534,7 @@ Client ⇄ (WebSocket/SSE streaming) ⇄ API Gateway (auth, rate limit)
 \item \textbf{Indexing:} embeddings (versioned model) in a vector store plus BM25/keyword index; per-tenant or per-domain namespaces.
 \item \textbf{Retrieval service:} query rewriting, hybrid search, \textbf{permission filtering at query time} (user's groups must match document ACLs), cross-encoder reranking, MMR.
 \item \textbf{Generation service:} model gateway/router (multiple providers, fallback, model routing by complexity), prompt templates under version control, grounded answers with citations, abstention when evidence is weak, streaming.
-\item \textbf{Guardrails:} PII redaction, prompt-injection defences (treat retrieved content as data), output filtering, rate limiting.
+\item \textbf{Guardrails:} PII redaction, prompt-injection defenses (treat retrieved content as data), output filtering, rate limiting.
 \item \textbf{Observability and evaluation:} end-to-end tracing, golden sets per use case, retrieval and faithfulness metrics in CI, sampled online evaluation, user feedback, cost per query dashboards.
 \item \textbf{Platform APIs/SDK:} self-service onboarding of sources, configurable pipelines per team, chat UI and API.
 \end{enumerate}
@@ -1599,9 +1599,9 @@ def validate_sql(sql: str, dialect="bigquery"):
     return tree.sql(dialect=dialect)
 \end{minted}
 
-\section{Design a guardrails service for LLM applications across an organisation.}\label{q:29.51}
+\section{Design a guardrails service for LLM applications across an organization.}\label{q:29.51}
 
-\textbf{Clarify:} dozens of LLM applications (chat assistants, RAG, agents) built by different teams. The organisation needs consistent protection against harmful content, data leakage and prompt injection, configurable per application, adding little latency.
+\textbf{Clarify:} dozens of LLM applications (chat assistants, RAG, agents) built by different teams. The organization needs consistent protection against harmful content, data leakage and prompt injection, configurable per application, adding little latency.
 
 \textbf{Architecture}
 
@@ -1641,7 +1641,7 @@ Output & Content moderation, personal data and secret leakage, system prompt lea
 
 \textbf{Evaluation:} maintain attack and benign test sets per check (injection, jailbreak, personal data, harmful content); measure precision and recall, latency overhead, and the false-block rate on normal traffic. Red-team regularly and add successful attacks to the test sets.
 
-\textbf{Build or buy:} cloud and open-source guardrail tools exist (moderation APIs, open classifiers such as Llama Guard-style models, guardrail frameworks); most organisations combine bought components with their own policy engine and domain rules.
+\textbf{Build or buy:} cloud and open-source guardrail tools exist (moderation APIs, open classifiers such as Llama Guard-style models, guardrail frameworks); most organizations combine bought components with their own policy engine and domain rules.
 
 \section{Design a self-serve fine-tuning platform for internal teams.}\label{q:29.52}
 
@@ -1650,9 +1650,9 @@ Output & Content moderation, personal data and secret leakage, system prompt lea
 \textbf{Workflow}
 
 \begin{minted}{text}
-dataset upload / connector ─► validation (format, chat template, duplicates, personal data scan, licence)
+dataset upload / connector ─► validation (format, chat template, duplicates, personal data scan, license)
   ─► dataset versioning ─► job config (base model, method: LoRA / QLoRA / full / DPO, hyperparameters)
-  ─► scheduler ─► GPU training cluster (checkpointing, preemption-safe) ─► artefact registry (adapters, configs)
+  ─► scheduler ─► GPU training cluster (checkpointing, preemption-safe) ─► artifact registry (adapters, configs)
   ─► automatic evaluation: task suite + general capability + safety regression vs base model
   ─► approval gate ─► deployment: multi-LoRA serving on shared base models ─► monitoring and feedback
 \end{minted}
@@ -1661,15 +1661,15 @@ dataset upload / connector ─► validation (format, chat template, duplicates,
 
 \begin{itemize}
 \item \textbf{Opinionated defaults:} LoRA with tested hyperparameters for each supported base model, so most teams never tune by hand; advanced options for experts.
-\item \textbf{Data quality gates:} validation of formatting and chat templates, deduplication, train and evaluation leakage checks, personal data scanning, and licence checks for data sources.
+\item \textbf{Data quality gates:} validation of formatting and chat templates, deduplication, train and evaluation leakage checks, personal data scanning, and license checks for data sources.
 \item \textbf{Evaluation built in:} every job is compared with the base model and with a prompting baseline on the team's task suite, plus general capability and safety benchmarks to catch forgetting and weakened refusals (see \qref{22.39}).
 \item \textbf{Serving efficiency:} adapters are served on shared base models with multi-LoRA serving (see \qref{22.35}), so thousands of adapters do not need thousands of GPUs.
-\item \textbf{Reproducibility:} dataset version, code version, base model version, configuration and random seeds are recorded for every artefact.
-\item \textbf{Cost control:} quotas per team, cost estimates before launch, spot or preemptible GPUs with checkpointing, and automatic cleanup of unused artefacts.
+\item \textbf{Reproducibility:} dataset version, code version, base model version, configuration and random seeds are recorded for every artifact.
+\item \textbf{Cost control:} quotas per team, cost estimates before launch, spot or preemptible GPUs with checkpointing, and automatic cleanup of unused artifacts.
 \item \textbf{Governance:} approval before production deployment, model cards, lineage from data to deployed adapter, and deletion workflows when source data must be removed.
 \end{itemize}
 
-\textbf{Metrics:} time from dataset to deployed model, share of jobs that beat the prompting baseline, GPU utilisation and cost per job, number of models in production and their quality over time.
+\textbf{Metrics:} time from dataset to deployed model, share of jobs that beat the prompting baseline, GPU utilization and cost per job, number of models in production and their quality over time.
 
 \section{Design an AI answer engine over the web (search plus generated answers with citations).}\label{q:29.53}
 
@@ -1692,17 +1692,17 @@ query ─► query understanding (intent, freshness need, rewrite into several s
 \item \textbf{Retrieval quality is the ceiling:} multiple query rewrites, a strong reranker, source quality signals (authority, recency, spam filtering) and diversity across sources.
 \item \textbf{Freshness:} route time-sensitive queries to recent indexes or news sources; show dates on sources.
 \item \textbf{Faithful citations:} instruct the model to cite only from provided passages; verify that each cited sentence is supported by its source (an entailment check or LLM judge on samples) and remove or flag unsupported claims.
-\item \textbf{Latency:} parallelise searches and page fetches, cache popular pages and queries, stream the answer while fetching continues for follow-ups, and use a fast model for simple factual queries with a stronger model for complex research questions.
+\item \textbf{Latency:} parallelize searches and page fetches, cache popular pages and queries, stream the answer while fetching continues for follow-ups, and use a fast model for simple factual queries with a stronger model for complex research questions.
 \item \textbf{Modes:} quick answers versus deeper research modes that run multiple search and read iterations (an agentic loop) and take longer (see \qref{29.5} for a deep research agent).
 \item \textbf{Safety and trust:} handle conflicting sources by presenting both sides, prefer authoritative sources for medical, legal and financial topics, and refuse or add caution where needed.
 \item \textbf{Publisher considerations:} link prominently to sources, respect access restrictions, and follow licensing agreements for content use.
 \end{itemize}
 
-\textbf{Evaluation:} answer correctness on a labelled question set, citation precision (cited source supports the claim) and recall (claims that should be cited are cited), freshness on time-sensitive queries, latency percentiles, user feedback, follow-up and abandonment rates.
+\textbf{Evaluation:} answer correctness on a labeled question set, citation precision (cited source supports the claim) and recall (claims that should be cited are cited), freshness on time-sensitive queries, latency percentiles, user feedback, follow-up and abandonment rates.
 
 \section{Design a synthetic data generation pipeline for training and evaluating models.}\label{q:29.54}
 
-\textbf{Clarify:} a team needs training and evaluation data for an LLM-based task (for example, extracting fields from support tickets, or a domain assistant), but real labelled data is scarce, sensitive or expensive. Goal: high-quality synthetic data at scale, without contaminating evaluations or amplifying errors.
+\textbf{Clarify:} a team needs training and evaluation data for an LLM-based task (for example, extracting fields from support tickets, or a domain assistant), but real labeled data is scarce, sensitive or expensive. Goal: high-quality synthetic data at scale, without contaminating evaluations or amplifying errors.
 
 \textbf{Pipeline}
 
@@ -1721,7 +1721,7 @@ seed data (small real sample, taxonomy of intents and edge cases, documents)
 \item \textbf{Diversity by design:} generate from a taxonomy (intents, difficulty, languages, formats, edge cases) and from varied personas and contexts, rather than repeating one prompt; measure diversity (embedding spread, n-gram overlap) and coverage of the taxonomy.
 \item \textbf{Grounding:} generate questions and answers from real documents so facts are correct; verify answers against the source passages.
 \item \textbf{Verification beats generation:} for code, math or structured outputs, execute or check results and keep only verified examples (rejection sampling).
-\item \textbf{Keep evaluation real:} evaluate primarily on real, human-labelled data; synthetic evaluation sets are useful for coverage but must be reviewed, and generated with a different model or prompt family than training data to avoid shared blind spots.
+\item \textbf{Keep evaluation real:} evaluate primarily on real, human-labeled data; synthetic evaluation sets are useful for coverage but must be reviewed, and generated with a different model or prompt family than training data to avoid shared blind spots.
 \item \textbf{Avoid contamination:} deduplicate synthetic training data against evaluation sets.
 \item \textbf{Model collapse risk:} training repeatedly on model-generated data narrows diversity and can amplify errors; mix with real data and refresh seeds.
 \item \textbf{Licensing and terms:} check whether the generating model's terms allow using outputs to train other models (see \qref{22.21}).

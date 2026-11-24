@@ -5,7 +5,7 @@ Interview questions and answers for the path from senior Data and AI engineer to
 ## Layout
 
 ```
-main.tex            book structure: front matter, seven parts, 32 chapters
+main.tex            book structure: front matter, seven parts, 33 chapters, index
 preamble.tex        packages, fonts, page style, code and table styling
 frontmatter/        title page and preface
 chapters/           one .tex file per chapter (NN-slug.tex)

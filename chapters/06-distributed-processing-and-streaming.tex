@@ -6,7 +6,7 @@
 
 \section{What is Apache Spark and why is it preferred over Hadoop MapReduce?}\label{q:6.1}
 
-Spark is a general-purpose distributed compute engine that runs a whole job as one optimised DAG of stages, keeps intermediate data in memory where it can, and exposes high-level APIs (DataFrames, SQL, Structured Streaming, MLlib). MapReduce forces every job into a rigid map-then-reduce pair and writes results to HDFS between every pair, so multi-step and iterative work pays repeated disk and replication costs.
+Spark is a general-purpose distributed compute engine that runs a whole job as one optimized DAG of stages, keeps intermediate data in memory where it can, and exposes high-level APIs (DataFrames, SQL, Structured Streaming, MLlib). MapReduce forces every job into a rigid map-then-reduce pair and writes results to HDFS between every pair, so multi-step and iterative work pays repeated disk and replication costs.
 
 \textbf{Why Spark replaced MapReduce}
 
@@ -20,7 +20,7 @@ Aspect & Hadoop MapReduce & Apache Spark \\
 Execution model & One map and one reduce phase per job; pipelines are chains of jobs & One DAG per action, split into stages at shuffle boundaries \\
 Intermediate data & Written to HDFS (replicated) between jobs & Pipelined in memory inside a stage; shuffle files on local disk \\
 Iterative work (ML, graph) & Re-reads input from disk every iteration & Cache the working set once, iterate in memory \\
-Optimisation & None beyond what you hand-code & Catalyst optimiser, Tungsten code generation, Adaptive Query Execution \\
+Optimization & None beyond what you hand-code & Catalyst optimizer, Tungsten code generation, Adaptive Query Execution \\
 APIs & Java map/reduce functions & SQL, DataFrames in Python, Scala, Java, R \\
 Workloads & Batch only & Batch, streaming, SQL, ML in one engine \\
 Start-up overhead & A new JVM per task & Long-lived executors reuse JVMs \\
@@ -30,171 +30,132 @@ Start-up overhead & A new JVM per task & Long-lived executors reuse JVMs \\
 \textbf{Nuances a senior candidate should add}
 
 \begin{itemize}
-\item "In-memory" is often oversold. Spark still writes shuffle data to local disk and spills when memory runs out. The bigger wins are the DAG scheduler (no HDFS write between steps), JVM reuse, and the optimiser working on a declarative plan.
+\item "In-memory" is often oversold. Spark still writes shuffle data to local disk and spills when memory runs out. The bigger wins are the DAG scheduler (no HDFS write between steps), JVM reuse, and the optimizer working on a declarative plan.
 \item For a single scan-and-aggregate job over data far larger than memory, the gap is smaller (often 2 to 5 times rather than the marketing figure of 100 times).
 \item MapReduce's strength was robustness on cheap hardware with huge datasets. Spark matches that through lineage-based recomputation (see \qref{6.8}) rather than replicating every intermediate result.
-\item Today the comparison has moved on: the real alternatives to Spark are cloud warehouses (Snowflake, BigQuery), vectorised engines (Photon, DuckDB, Polars for single-node work) and Flink for streaming. Spark is chosen for large-scale transformation in Python or SQL, ML feature pipelines and lakehouse ETL.
+\item Today the comparison has moved on: the real alternatives to Spark are cloud warehouses (Snowflake, BigQuery), vectorized engines (Photon, DuckDB, Polars for single-node work) and Flink for streaming. Spark is chosen for large-scale transformation in Python or SQL, ML feature pipelines and lakehouse ETL.
 \end{itemize}
 
 \textbf{When not to use Spark:} data that fits on one machine (a few tens of GB) is usually faster and cheaper with DuckDB or Polars, because Spark's scheduling and shuffle overhead dominates at small scale.
 
 \section{Explain the Spark architecture (Driver, Executor, Cluster Manager).}\label{q:6.2}
+\index{spark architecture@Spark architecture}
 
-\textbf{Apache Spark} follows a \textbf{master-worker (distributed) architecture} designed to process large-scale data in parallel across a cluster of machines. The three core components are the \textbf{Driver}, \textbf{Executors}, and the \textbf{Cluster Manager}.
+\textbf{Apache Spark} uses a \textbf{driver--executor (master--worker) architecture} to process data in parallel across a cluster. Each application has one \textbf{Driver}, which plans and coordinates the work; a set of \textbf{Executors}, which run the computation on partitions of the data; and a \textbf{Cluster Manager}, which allocates the machines and resources those processes run on. The driver decides \emph{what} to do, the cluster manager provides \emph{where} to do it, and the executors \emph{do} it.
 
-\textbf{1. Driver Program}
+\subsection*{The three components}
 
-What it is:
-
-\begin{itemize}
-\item The \textbf{"brain"} of a Spark application --- runs the \texttt{main()} function and creates the \textbf{SparkContext} (or SparkSession)
-\item Coordinates the entire execution of the Spark job
-\end{itemize}
-
-Responsibilities:
+\textbf{Driver.} The process that runs your \texttt{main()} program and creates the \texttt{SparkSession} (which wraps the \texttt{SparkContext}; see \qref{6.16}). It:
 
 \begin{itemize}
-\item \textbf{Converts user code} into a logical execution plan (DAG --- Directed Acyclic Graph)
-\item \textbf{Splits the job into stages and tasks}
-\item \textbf{Schedules tasks} to run on executors
-\item \textbf{Tracks the status} of tasks and executors
-\item \textbf{Collects results} back from executors when needed (e.g., \texttt{.collect()})
+\item turns your code into a logical plan and then, through the Catalyst optimizer, a physical plan, represented as a \textbf{DAG} (directed acyclic graph) of operations (see \qref{6.11});
+\item splits each job into \textbf{stages} at shuffle boundaries and each stage into \textbf{tasks}, one per partition;
+\item schedules tasks on executors, preferring executors that already hold the data (data locality), tracks their progress and retries failures;
+\item collects results returned to the program, for example by \texttt{.collect()}.
 \end{itemize}
 
-Key point:
+The driver runs on a single node: the client machine in \textbf{client mode}, or a node inside the cluster in \textbf{cluster mode}. If it fails, the whole application fails, so it is a single point of failure for the job.
 
-\begin{itemize}
-\item The driver runs on a \textbf{single node} (either the client machine or a cluster node, depending on deploy mode)
-\item If the driver fails, the \textbf{entire application fails} (it's a potential single point of failure for the job)
-\end{itemize}
+\textbf{Cluster Manager.} The external service that allocates CPU and memory and launches executor processes on worker nodes at the driver's request, while sharing the cluster among applications. Options are \textbf{Standalone} (Spark's own, simple), \textbf{YARN} (Hadoop clusters), \textbf{Kubernetes} (containers, increasingly common for cloud-native deployments) and \textbf{Mesos} (deprecated in recent Spark versions). Managed platforms such as Databricks, EMR and Dataproc wrap one of these.
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+\textbf{Executors.} JVM processes launched on worker nodes, owned by one application for its lifetime (or until dynamic allocation releases them). Each executor has a fixed number of \textbf{cores}, which is how many tasks it runs at once, and a fixed amount of \textbf{memory}, split between execution, cached data and overhead (see \qref{6.36}). Executors run tasks, keep cached partitions (\texttt{.cache()}, \texttt{.persist()}), write and serve shuffle files, and report status and results to the driver.
 
-\textbf{2. Cluster Manager}
+\begin{longtable}[]{@{}Y{0.17}Y{0.28}Y{0.30}Y{0.25}@{}}
+\toprule
+Component & Runs where & Responsibility & If it fails \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Driver & One process, on the client or a cluster node & Plans the DAG, schedules tasks, gathers results & Application fails; needs a restart \\
+Cluster Manager & Separate service (YARN, Kubernetes, Standalone) & Allocates resources, launches executors & Running apps may continue; new allocations stop \\
+Executor & Many processes on worker nodes & Runs tasks, caches data, serves shuffle files & Tasks rerun elsewhere from lineage (see \qref{6.8}) \\
+\end{longtable}
 
-What it is:
-
-\begin{itemize}
-\item The component responsible for \textbf{allocating resources} (CPU, memory) across the cluster so Spark applications can run
-\item Acts as a \textbf{resource negotiator} between the Driver and the physical cluster
-\end{itemize}
-
-Responsibilities:
-
-\begin{itemize}
-\item \textbf{Launches executors} on worker nodes based on what the driver requests
-\item \textbf{Monitors resource availability} across the cluster
-\item Manages \textbf{multiple applications} sharing the same cluster (in shared cluster environments)
-\end{itemize}
-
-Common Cluster Manager options:
-
-\begin{itemize}
-\item \textbf{Standalone} --- Spark's own built-in cluster manager (simple, for dedicated Spark clusters)
-\item \textbf{YARN} --- Hadoop's resource manager (common in Hadoop ecosystems)
-\item \textbf{Mesos} --- general-purpose cluster manager (less common now)
-\item \textbf{Kubernetes} --- container-based orchestration (increasingly popular for cloud-native deployments)
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{3. Executors}
-
-What they are:
-
-\begin{itemize}
-\item \textbf{Worker processes} launched on cluster nodes that actually \textbf{execute the tasks} assigned by the driver
-\item Each Spark application gets its \textbf{own set of executors} for the duration of the application
-\end{itemize}
-
-Responsibilities:
-
-\begin{itemize}
-\item \textbf{Run the actual computation} (tasks) on partitions of data
-\item \textbf{Store data in memory/disk} for caching (\texttt{.cache()}/\texttt{.persist()}) and intermediate shuffle data
-\item \textbf{Report task status and results} back to the driver
-\end{itemize}
-
-Key point:
-
-\begin{itemize}
-\item Executors run \textbf{in parallel} across multiple nodes, which is what gives Spark its distributed processing power
-\item Each executor has a fixed number of \textbf{cores} and \textbf{memory}, determining how many tasks it can run simultaneously
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{How it all fits together (execution flow):}
+\subsection*{Execution flow}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item You submit a Spark application → the \textbf{Driver} starts and creates a SparkSession
-\item The Driver contacts the \textbf{Cluster Manager} to request resources
-\item The Cluster Manager allocates worker nodes and launches \textbf{Executors} on them
-\item The Driver analyzes your code, builds a \textbf{DAG} of operations, and breaks it into \textbf{stages} and \textbf{tasks}
-\item Tasks are sent to the \textbf{Executors} to run in parallel on different partitions of data
-\item Executors process the data and send results/status back to the \textbf{Driver}
-\item Once the job completes, the Driver collects final results (if needed) and the application ends
+\item You submit an application; the \textbf{Driver} starts and creates a \texttt{SparkSession}.
+\item The Driver asks the \textbf{Cluster Manager} for resources.
+\item The Cluster Manager launches \textbf{Executors} on worker nodes, which register with the Driver.
+\item When an action is called, the Driver builds the \textbf{DAG} and breaks it into \textbf{stages} and \textbf{tasks} (see \qref{6.6}).
+\item Tasks are sent to Executors and run in parallel, one per partition.
+\item Executors return status and results to the Driver; shuffle output is exchanged directly between executors.
+\item When all jobs finish, the Driver stops and the executors are released.
 \end{enumerate}
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Visual summary:}
-
 \begin{minted}{text}
-                    ┌─────────────────┐
-                    │  Driver Program  │
-                    │ (SparkContext)   │
-                    └────────┬─────────┘
-                             │ requests resources
-                             ▼
-                    ┌─────────────────┐
-                    │ Cluster Manager  │
-                    │ (YARN/Mesos/K8s/ │
-                    │  Standalone)     │
-                    └────────┬─────────┘
-                             │ allocates & launches
-                 ┌───────────┼───────────┐
-                 ▼           ▼           ▼
-           ┌──────────┐┌──────────┐┌──────────┐
-           │ Executor 1││ Executor 2││ Executor 3│
-           │ (Tasks)   ││ (Tasks)   ││ (Tasks)   │
-           └──────────┘└──────────┘└──────────┘
+            +-------------------+
+            |  Driver Program   |
+            |  (SparkSession)   |
+            +---------+---------+
+                      | requests resources
+                      v
+            +-------------------+
+            |  Cluster Manager  |
+            | (YARN / K8s /     |
+            |  Standalone)      |
+            +---------+---------+
+                      | launches executors
+        +-------------+-------------+
+        v             v             v
+  +-----------+ +-----------+ +-----------+
+  | Executor 1| | Executor 2| | Executor 3|
+  |  (tasks)  | |  (tasks)  | |  (tasks)  |
+  +-----------+ +-----------+ +-----------+
+     (tasks are scheduled by the Driver directly)
 \end{minted}
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Key architectural concepts:}
-
-\begin{longtable}[]{@{}ll@{}}
+\begin{longtable}[]{@{}Y{0.2}Y{0.8}@{}}
 \toprule
 Concept & Description \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Job} & Triggered by an action (e.g., \texttt{.collect()}, \texttt{.count()}) \\
-\textbf{Stage} & A job is split into stages, divided by shuffle boundaries \\
-\textbf{Task} & The smallest unit of work --- one task per data partition \\
-\textbf{Partition} & A chunk of the dataset distributed across executors \\
+\textbf{Application} & One driver plus its executors \\
+\textbf{Job} & Triggered by an action (e.g., \texttt{.collect()}, \texttt{.count()}, a write) \\
+\textbf{Stage} & A set of tasks that can run without a shuffle; jobs split into stages at shuffle boundaries \\
+\textbf{Task} & The smallest unit of work: one stage applied to one partition \\
+\textbf{Partition} & A chunk of the dataset; the unit of parallelism \\
 \end{longtable}
 
+\begin{minted}{python}
+from pyspark.sql import SparkSession
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+spark = (
+    SparkSession.builder
+    .appName("daily-aggregates")
+    .config("spark.executor.instances", "10")   # executors requested from the cluster manager
+    .config("spark.executor.cores", "4")        # concurrent tasks per executor
+    .config("spark.executor.memory", "8g")
+    .config("spark.sql.shuffle.partitions", "200")
+    .getOrCreate()
+)
 
-\textbf{Why this architecture matters:}
+df = spark.read.parquet("s3://bucket/events/")             # lazy: no job yet
+daily = df.groupBy("event_date").count()                   # lazy: adds a shuffle stage
+daily.write.mode("overwrite").parquet("s3://bucket/agg/")  # action: one job, two stages
+\end{minted}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{Parallelism} --- data is partitioned and processed simultaneously across many executors, dramatically speeding up large-scale computation
-\item \textbf{Fault tolerance} --- if an executor fails, the driver can reschedule its tasks on another executor (thanks to Spark's lineage/DAG tracking via RDDs)
-\item \textbf{Scalability} --- you can scale out by adding more worker nodes/executors as data volume grows
+\item Keep data off the driver. \texttt{.collect()} or \texttt{.toPandas()} on a large result, or very large broadcast tables, are the most common causes of driver out-of-memory errors (see \qref{6.14}).
+\item Use cluster mode for scheduled production jobs, so the driver does not depend on the submitting machine; client mode suits notebooks and interactive work.
+\item Size executors deliberately: a common rule of thumb of about five cores per executor balances parallelism against garbage-collection and I/O contention. Total parallelism is executors times cores (see \qref{6.35}).
+\item Dynamic allocation lets an application add and release executors with load; on YARN or Kubernetes it needs shuffle data to survive executor removal (an external shuffle service or shuffle tracking).
+\item The Spark UI maps directly onto this architecture: jobs, stages, tasks, executors and storage. Reading it is the first step in any performance investigation (see \qref{6.45}).
 \end{itemize}
 
-\textbf{In short:} the \textbf{Driver} plans and coordinates the job, the \textbf{Cluster Manager} allocates resources, and the \textbf{Executors} do the actual distributed computation --- together enabling Spark's fast, fault-tolerant, large-scale data processing.
+\begin{interviewanswer}
+The driver runs my program, turns it into a DAG of stages and tasks, and schedules those tasks; the cluster manager (YARN, Kubernetes or Standalone) allocates resources and launches executors; and the executors run the tasks on partitions in parallel, cache data and exchange shuffle files. Executor failures are recovered by recomputing from lineage, but a driver failure ends the application.
+\end{interviewanswer}
 
 \section{What is an RDD, and why do we use DataFrames instead?}\label{q:6.3}
 
-An RDD (Resilient Distributed Dataset) is Spark's original low-level abstraction: an immutable, partitioned collection of arbitrary objects, with a lineage of the transformations that produced it. A DataFrame is a distributed table with a schema. Because Spark knows the columns and types and sees declarative operations, it can optimise the plan and store data in a compact binary format, which an RDD of opaque Python or Java objects does not allow.
+An RDD (Resilient Distributed Dataset) is Spark's original low-level abstraction: an immutable, partitioned collection of arbitrary objects, with a lineage of the transformations that produced it. A DataFrame is a distributed table with a schema. Because Spark knows the columns and types and sees declarative operations, it can optimize the plan and store data in a compact binary format, which an RDD of opaque Python or Java objects does not allow.
 
 \textbf{What each gives you}
 
@@ -206,8 +167,8 @@ Aspect & RDD & DataFrame / Dataset \\
 \bottomrule
 \endlastfoot
 Schema & None; Spark sees opaque objects & Named, typed columns \\
-Optimisation & Executes your functions exactly as written & Catalyst rewrites the plan (pushdown, pruning, join selection) \\
-Memory format & Serialised JVM or pickled Python objects & Tungsten binary rows and columnar batches, off-heap capable \\
+Optimization & Executes your functions exactly as written & Catalyst rewrites the plan (pushdown, pruning, join selection) \\
+Memory format & Serialized JVM or pickled Python objects & Tungsten binary rows and columnar batches, off-heap capable \\
 Python performance & Every row is pickled between the JVM and Python workers & Built-in functions run entirely in the JVM \\
 API & Functional (\texttt{map}, \texttt{reduceByKey}) & SQL-like (\texttt{select}, \texttt{groupBy}, \texttt{join}) \\
 Type safety & Compile-time in Scala & Datasets give it in Scala/Java; PySpark DataFrames are untyped \\
@@ -217,7 +178,7 @@ Type safety & Compile-time in Scala & Datasets give it in Scala/Java; PySpark Da
 \textbf{Why DataFrames win in practice}
 
 \begin{itemize}
-\item \textbf{The optimiser can help you.} A filter written after a join is pushed below it; unused columns are never read from Parquet.
+\item \textbf{The optimizer can help you.} A filter written after a join is pushed below it; unused columns are never read from Parquet.
 \item \textbf{Python stays out of the hot path.} \texttt{df.\allowbreak{}groupBy(\allowbreak{}"k").\allowbreak{}agg(\allowbreak{}F.\allowbreak{}sum(\allowbreak{}"x"))} runs as generated JVM code. The RDD equivalent \texttt{rdd.\allowbreak{}map(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}).\allowbreak{}reduceByKey(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} sends every row through Python.
 \item \textbf{Spark Connect} (the client-server mode added in Spark 3.4 and used by serverless and shared-cluster platforms) supports only the DataFrame API, so RDD code does not run there.
 \end{itemize}
@@ -229,7 +190,7 @@ totals = (sc.textFile("s3://raw/sales.csv")
             .map(lambda f: (f[0], float(f[2])))
             .reduceByKey(lambda a, b: a + b))
 
-# DataFrame style: optimised, columnar, runs in the JVM
+# DataFrame style: optimized, columnar, runs in the JVM
 totals = (spark.read.option("header", True).csv("s3://raw/sales.csv")
             .groupBy("store_id").agg(F.sum("amount").alias("total")))
 \end{minted}
@@ -237,199 +198,171 @@ totals = (spark.read.option("header", True).csv("s3://raw/sales.csv")
 \textbf{When RDDs are still justified:} fine-grained control over partitioning for unusual algorithms, processing truly unstructured records, or maintaining legacy code. Even then, a common pattern is to drop to \texttt{mapPartitions} briefly and return to DataFrames. In an interview, say that you default to DataFrames and SQL and treat RDD code as a smell to justify.
 
 \section{Explain "Shuffling" and why you should avoid it.}\label{q:6.4}
+\index{shuffle spark@shuffle (Spark)}
 
-\textbf{What is Shuffling?}
+\textbf{Shuffling} is the redistribution of data across partitions, and usually across machines, so that all records with the same key end up in the same partition. It is needed whenever an operation must see all rows for a key together, such as \texttt{groupBy}, a join on a key, \texttt{distinct} or \texttt{repartition}, but those rows are currently spread over many partitions. It is the most expensive operation in Spark and in distributed processing generally, because it moves data through disk and the network rather than processing it where it sits.
 
-\begin{itemize}
-\item The process of \textbf{redistributing data across partitions/nodes} in a distributed system (like Spark or Hadoop)
-\item Happens when an operation requires data with the \textbf{same key} to be grouped together on the same node --- but that data is currently scattered across different partitions
-\item Involves \textbf{writing data to disk, transferring it over the network}, and \textbf{reading it back} on new nodes
-\end{itemize}
+\textbf{How it works.} A shuffle splits the job into two stages:
 
-\textbf{When it happens:}
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item \textbf{Map side (write):} each task in the upstream stage computes a target partition for every record, typically \(\text{partition} = \text{hash}(\text{key}) \bmod N\) where \(N\) is the number of shuffle partitions, then sorts, serializes and writes its output to local shuffle files, one block per target partition.
+\item \textbf{Reduce side (read):} each task in the downstream stage fetches its block from every map task over the network, deserializes and merges them, and continues the computation.
+\end{enumerate}
 
-\begin{itemize}
-\item Operations like \texttt{groupBy()}, \texttt{join()}, \texttt{distinct()}, \texttt{repartition()}, \texttt{reduceByKey()}
-\end{itemize}
+With \(M\) map tasks and \(N\) reduce partitions there are up to \(M \times N\) blocks to track and fetch, which is why both a very large \(N\) (many tiny blocks) and a very small \(N\) (huge partitions that spill) hurt. The shuffle is also a \textbf{stage boundary}: the downstream stage cannot start until the upstream stage has written its output (see \qref{6.5}).
 
-\textbf{Why avoid it (or minimize it):}
-
-\begin{itemize}
-\item \textbf{Expensive network I/O} --- data moves across nodes, which is slow compared to in-memory operations
-\item \textbf{Disk I/O overhead} --- intermediate shuffle data is often written to disk
-\item \textbf{Serialization/deserialization cost} --- data must be packaged for transfer and unpacked on arrival
-\item \textbf{Can cause memory pressure} --- large shuffles may spill to disk or cause out-of-memory errors
-\item \textbf{Creates a stage boundary} --- shuffling splits a Spark job into separate stages, adding scheduling overhead
-\end{itemize}
-
-\textbf{How to minimize shuffling:}
+\textbf{Why it is expensive (and why to minimize it):}
 
 \begin{itemize}
-\item Use \texttt{reduceByKey()} instead of \texttt{groupByKey()} (combines data locally before shuffling, less data moved)
-\item \textbf{Broadcast small tables} in joins instead of shuffling both sides (\texttt{broadcast join})
-\item \textbf{Partition data wisely} upfront so related data is already co-located
-\item Avoid unnecessary \texttt{repartition()} calls
-\item Filter/reduce data \textbf{before} operations that trigger a shuffle, so less data needs to move
+\item \textbf{Network I/O:} data crosses the network, which is far slower than in-memory processing.
+\item \textbf{Disk I/O:} shuffle output is written to local disk, and large shuffles spill further during sorting.
+\item \textbf{Serialization:} every record is serialized for transfer and deserialized on arrival.
+\item \textbf{Memory pressure:} large or skewed partitions spill to disk or cause out-of-memory errors (see \qref{6.14}).
+\item \textbf{Skew:} hashing sends all rows of a hot key to one task, which then runs far longer than the others (see \qref{6.7}).
+\item \textbf{Scheduling overhead:} each boundary adds a stage, and failures may require recomputing upstream map output.
 \end{itemize}
 
-\textbf{In short:} Shuffling is costly because it moves data across the network and disk --- minimizing it (via smarter operations, broadcasting, and pre-filtering) is one of the biggest levers for improving distributed processing performance.
-
-\section{What is a "Wide Transformation" vs. a "Narrow Transformation"?}\label{q:6.5}
-
-\textbf{Narrow Transformation}
-
-What it is:
-
-\begin{itemize}
-\item A transformation where each \textbf{input partition contributes to only one output partition}
-\item Data \textbf{doesn't need to move} across nodes --- it can be computed \textbf{locally} within the same partition
-\end{itemize}
-
-Characteristics:
-
-\begin{itemize}
-\item No shuffling required
-\item Fast and efficient (no network/disk I/O for data movement)
-\item Can be \textbf{pipelined} --- Spark can chain multiple narrow transformations together into a single stage
-\end{itemize}
-
-Examples:
-
-\begin{itemize}
-\item \texttt{map()}
-\item \texttt{filter()}
-\item \texttt{flatMap()}
-\item \texttt{union()}
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Wide Transformation}
-
-What it is:
-
-\begin{itemize}
-\item A transformation where \textbf{input partitions contribute to multiple output partitions}
-\item Requires \textbf{shuffling} --- data must be redistributed across nodes so that related data (e.g., same key) ends up together
-\end{itemize}
-
-Characteristics:
-
-\begin{itemize}
-\item Involves \textbf{network and disk I/O} (expensive)
-\item Creates a \textbf{new stage boundary} in the Spark execution plan
-\item Slower compared to narrow transformations
-\end{itemize}
-
-Examples:
-
-\begin{itemize}
-\item \texttt{groupByKey()}
-\item \texttt{reduceByKey()}
-\item \texttt{join()}
-\item \texttt{distinct()}
-\item \texttt{repartition()}
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Visual difference:}
-
-\textbf{Narrow (1-to-1 partition mapping):}
-
-\begin{minted}{text}
-Partition 1 ──▶ Partition 1
-Partition 2 ──▶ Partition 2
-Partition 3 ──▶ Partition 3
-\end{minted}
-
-\textbf{Wide (data moves across partitions):}
-
-\begin{minted}{text}
-Partition 1 ──┐
-Partition 2 ──┼──▶ Partition 1, 2, 3 (mixed/shuffled)
-Partition 3 ──┘
-\end{minted}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Quick comparison}
-
-\begin{longtable}[]{@{}Y{0.203}Y{0.346}Y{0.451}@{}}
+\begin{longtable}[]{@{}Y{0.30}Y{0.35}Y{0.35}@{}}
 \toprule
-Aspect & Narrow Transformation & Wide Transformation \\
+Operation that shuffles & Cheaper alternative & Why it helps \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Data movement & None (stays in same partition) & Requires shuffle across partitions/nodes \\
-Performance & Fast & Slower (network + disk I/O) \\
-Stage boundary & No new stage created & Creates a new stage \\
-Fault recovery & Cheap (recompute single partition) & Expensive (may need to recompute multiple partitions) \\
-Examples & \texttt{map}, \texttt{filter}, \texttt{flatMap}, \texttt{union} & \texttt{groupByKey}, \texttt{reduceByKey}, \texttt{join}, \texttt{distinct} \\
+\texttt{groupByKey()} on RDDs & \texttt{reduceByKey()} or DataFrame aggregations & Combines values on the map side first, so less data moves (see \qref{6.18}) \\
+Join of a large table to a small one & Broadcast hash join & Copies the small table to every executor; the large side never moves (see \qref{6.10} and \qref{6.33}) \\
+\texttt{repartition(n)} to reduce partitions & \texttt{coalesce(n)} & Merges partitions locally without a full shuffle (see \qref{6.9}) \\
+Repeated joins or aggregations on the same key & Bucketed or pre-partitioned tables & Data is already co-located, so the shuffle can be skipped \\
+Aggregating unfiltered data & Filter and select columns first & Fewer rows and narrower rows to shuffle (see \qref{6.17}) \\
 \end{longtable}
 
+\begin{minted}{python}
+from pyspark.sql import functions as F
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+orders = spark.read.parquet("s3://bucket/orders/")        # large
+countries = spark.read.parquet("s3://bucket/countries/")  # small lookup table
 
-\textbf{Why this distinction matters:}
+# Shuffle join: both sides are repartitioned by country_code (Exchange in the plan)
+orders.join(countries, "country_code").explain()
+
+# Broadcast join: no Exchange on the orders side
+orders.join(F.broadcast(countries), "country_code").explain()
+\end{minted}
+
+In the physical plan printed by \texttt{.explain()}, each \texttt{Exchange} node is a shuffle, so counting them is a quick way to see what a query will cost.
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item Spark's optimizer tries to \textbf{chain narrow transformations together} into a single stage (pipelining) since they don't require moving data
-\item \textbf{Wide transformations} are the main cause of \textbf{shuffling}, which is why minimizing their use (or optimizing how they're used --- e.g., \texttt{reduceByKey} over \texttt{groupByKey}) is a key performance strategy in Spark
+\item You cannot avoid shuffles entirely; a group-by or a join of two large tables needs one. The goal is to shuffle as little data, as few times, as evenly as possible.
+\item Tune the number of shuffle partitions (\texttt{spark.sql.shuffle.partitions}, default 200) to the data volume, aiming for partitions of roughly 100 to 200 MB, or let Adaptive Query Execution coalesce small partitions and split skewed ones at runtime (see \qref{6.34} and \qref{6.35}).
+\item In the Spark UI, look at shuffle read and write sizes, spill to memory and disk, and the spread of task durations within a stage. A long tail of tasks points to skew.
+\item Remove unnecessary \texttt{repartition()} calls, and select only the columns you need before a wide operation; wide rows multiply shuffle cost.
+\item Shuffle files live on executor local disks. Losing an executor can force upstream stages to recompute, so stable nodes and an external shuffle service (or shuffle tracking with dynamic allocation) matter for long jobs.
 \end{itemize}
 
-\textbf{In short:} Narrow transformations keep data within the same partition (fast, no shuffle), while wide transformations require redistributing data across partitions (slow, triggers a shuffle) --- understanding this helps you write more efficient Spark jobs.
+\begin{interviewanswer}
+A shuffle redistributes data across the cluster by key so that related rows meet in the same partition; it writes map output to disk, moves it over the network and creates a stage boundary, which makes it the most expensive step in a Spark job. I minimize it by filtering early, using map-side combining and broadcast joins, co-partitioning data that is joined repeatedly, and tuning shuffle partitions or relying on AQE.
+\end{interviewanswer}
+
+\section{What is a "Wide Transformation" vs. a "Narrow Transformation"?}\label{q:6.5}
+\index{narrow and wide transformations@narrow and wide transformations}
+
+Spark classifies transformations by the dependency between input (parent) and output (child) partitions. In a \textbf{narrow transformation}, each parent partition feeds at most one child partition, so every output partition can be computed locally from data already on that executor. In a \textbf{wide transformation}, a child partition needs data from many parent partitions, so rows must be redistributed across the cluster by key: a \textbf{shuffle} (see \qref{6.4}). The distinction determines where Spark cuts a job into stages, how expensive a step is, and how much work a failure costs.
+
+\textbf{Narrow transformations} need no data movement, so Spark \textbf{pipelines} a chain of them into one stage: each task reads a partition and applies \texttt{map}, then \texttt{filter}, then \texttt{withColumn} in one pass, without writing intermediate results. Examples: \texttt{map()}, \texttt{filter()}, \texttt{flatMap()}, \texttt{mapPartitions()}, \texttt{union()}, \texttt{select()}, \texttt{withColumn()}, and \texttt{coalesce()} (which merges partitions without a shuffle).
+
+\textbf{Wide transformations} require a shuffle: network and disk I/O, serialization, and a \textbf{new stage boundary}, because the next stage cannot start until all map output is written. Examples: \texttt{groupByKey()}, \texttt{reduceByKey()}, \texttt{groupBy().agg()}, \texttt{join()} (unless both sides are already partitioned the same way, or one side is broadcast), \texttt{distinct()}, \texttt{orderBy()} and \texttt{repartition()}.
+
+\begin{minted}{text}
+Narrow (each input partition -> one output partition, same stage):
+  Partition 1 --> Partition 1
+  Partition 2 --> Partition 2
+  Partition 3 --> Partition 3
+
+Wide (each output partition needs data from every input partition):
+  Partition 1 --+
+  Partition 2 --+--> Partitions 1, 2, 3 (shuffled by key)
+  Partition 3 --+
+\end{minted}
+
+\begin{longtable}[]{@{}Y{0.203}Y{0.346}Y{0.451}@{}}
+\toprule
+Aspect & Narrow transformation & Wide transformation \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Partition dependency & One parent partition to at most one child & Many parent partitions to each child \\
+Data movement & None; stays in the same partition & Shuffle across partitions and nodes \\
+Performance & Fast; pipelined in memory & Slower; network and disk I/O \\
+Stage boundary & No new stage & Creates a new stage \\
+Fault recovery & Cheap: recompute one lost partition from its parent & Expensive: a lost partition may need data from all parents, so upstream map output may be recomputed \\
+Examples & \texttt{map}, \texttt{filter}, \texttt{flatMap}, \texttt{union}, \texttt{coalesce} & \texttt{groupByKey}, \texttt{reduceByKey}, \texttt{join}, \texttt{distinct}, \texttt{repartition} \\
+\end{longtable}
+
+\begin{minted}{python}
+from pyspark.sql import functions as F
+
+df = spark.read.parquet("s3://bucket/sales/")
+
+result = (
+    df.filter(F.col("amount") > 0)                      # narrow
+      .withColumn("year", F.year("sold_at"))            # narrow (same stage as filter)
+      .groupBy("year", "region").agg(F.sum("amount"))   # wide: Exchange, new stage
+)
+result.explain()   # one Exchange hashpartitioning(year, region, ...) = one shuffle
+\end{minted}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item Count the wide transformations in a job; each one is a shuffle and a stage. Reordering work so that filters and projections (narrow) run before joins and aggregations (wide) shrinks what gets shuffled, and Catalyst does much of this automatically for DataFrames (see \qref{6.11}).
+\item Not every wide-looking operation shuffles. A join between two DataFrames bucketed on the join key, or a broadcast join, avoids the shuffle; \texttt{coalesce} reduces partitions narrowly, while \texttt{repartition} always shuffles (see \qref{6.9}).
+\item \texttt{reduceByKey} is still wide but combines values on the map side first, so it shuffles far less than \texttt{groupByKey} (see \qref{6.18}).
+\item Long chains of narrow transformations are cheap to run but make lineage long; for iterative jobs, checkpointing cuts the lineage so recovery does not replay everything (see \qref{6.8} and \qref{6.15}).
+\end{itemize}
+
+\begin{interviewanswer}
+In a narrow transformation each input partition feeds at most one output partition, so Spark pipelines it within a stage with no data movement; in a wide transformation output partitions need data from many inputs, which forces a shuffle and a new stage. Wide steps dominate cost and recovery time, so I filter and project before them and use broadcast joins or co-partitioning to avoid them where I can.
+\end{interviewanswer}
 
 \section{What is "Lazy Evaluation" in Spark?}\label{q:6.6}
 \index{lazy evaluation spark@lazy evaluation (Spark)}
 
-\textbf{Lazy Evaluation} means Spark \textbf{doesn't execute transformations immediately} when they're called. Instead, it builds up a \textbf{logical execution plan (DAG)} of all the transformations, and only actually runs the computation when an \textbf{action} is triggered.
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{How it works:}
-
-\begin{itemize}
-\item \textbf{Transformations} (e.g., \texttt{map()}, \texttt{filter()}, \texttt{select()}) are \textbf{lazy} --- Spark just records what needs to be done, without doing it yet
-\item \textbf{Actions} (e.g., \texttt{.collect()}, \texttt{.count()}, \texttt{.show()}, \texttt{.write()}) trigger the actual execution --- this is when Spark looks at the full chain of transformations and runs them
-\end{itemize}
+\textbf{Lazy evaluation} means Spark does not execute a transformation when you call it. Each transformation (\texttt{filter}, \texttt{select}, \texttt{join}, \texttt{groupBy}) only adds a step to a \textbf{logical plan}, a DAG of operations. Nothing reads or processes data until an \textbf{action} (\texttt{count}, \texttt{collect}, \texttt{show}, a write) asks for a result. At that point Spark optimizes the whole plan at once and runs it as a job.
 
 \begin{minted}{python}
-df2 = df.filter(df.age > 30)      # Lazy — nothing happens yet
-df3 = df2.select("name", "age")    # Lazy — still nothing happens
-df3.show()                         # ACTION — now Spark executes everything
+df2 = df.filter(df.age > 30)       # lazy: nothing happens yet
+df3 = df2.select("name", "age")    # lazy: still nothing happens
+df3.show()                         # action: now Spark executes everything
 \end{minted}
 
-Until \texttt{.show()} is called, Spark hasn't actually touched the data --- it's just built a plan.
+Until \texttt{.show()} is called, Spark has not touched the data; it has only built a plan.
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+\textbf{How it works.} When an action is called, the DataFrame's logical plan goes through the Catalyst optimizer (see \qref{6.11}): it is analyzed, rewritten with rules, turned into a physical plan, and handed to the scheduler, which splits it into stages at shuffle boundaries and tasks per partition (see \qref{6.2}).
 
 \textbf{Why Spark does this:}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Query Optimization} --- Since Spark sees the \emph{entire} chain of transformations before running anything, it can optimize the execution plan as a whole (e.g., combining filters, reordering operations, skipping unnecessary computations) via the \textbf{Catalyst optimizer}
-\item \textbf{Avoids Unnecessary Computation} --- If part of the data or a transformation isn't actually needed for the final result, Spark can skip it entirely
-\item \textbf{Efficient Pipelining} --- Narrow transformations can be \textbf{chained together} into a single stage, minimizing overhead, since Spark knows the full sequence in advance
-\item \textbf{Fault Tolerance} --- Since Spark keeps track of the \textbf{lineage} (the sequence of transformations, via the DAG), if a partition is lost, Spark can \textbf{recompute just that piece} from the original data rather than needing to store everything redundantly
+\item \textbf{Whole-plan optimization.} Seeing the entire chain before running lets Catalyst combine filters, reorder operations, push filters and column selection down into the Parquet or JDBC reader (predicate pushdown and column pruning; see \qref{6.17}) and choose join strategies.
+\item \textbf{Avoiding unnecessary work.} Columns and rows that the final result does not need are never read; \texttt{df.limit(10).show()} may read only a few files.
+\item \textbf{Pipelining.} Consecutive narrow transformations are fused into one stage and run in a single pass over each partition (see \qref{6.5}).
+\item \textbf{Fault tolerance.} The plan is the \textbf{lineage}: if a partition is lost, Spark recomputes just that partition from its source by replaying the recorded steps, instead of storing every intermediate result (see \qref{6.8}).
 \end{enumerate}
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Example showing optimization benefit:}
+\textbf{Example of the optimization benefit:}
 
 \begin{minted}{python}
 df2 = df.filter(df.country == "US")
 df3 = df2.filter(df.age > 30)
 df3.show()
+df3.explain()   # one Filter (country = US AND age > 30), pushed into the scan
 \end{minted}
 
-Instead of running two separate filter passes over the data, Spark's optimizer can \textbf{combine both filters into one pass}, since it saw the full plan before execution --- this is only possible \emph{because} of lazy evaluation.
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Transformations vs. Actions (quick reference)}
+Instead of running two filter passes, the optimizer merges both conditions into one filter and pushes it into the file scan. This is possible only because it saw the full plan before execution.
 
 \begin{longtable}[]{@{}Y{0.200}Y{0.381}Y{0.419}@{}}
 \toprule
@@ -438,20 +371,43 @@ Type & Behavior & Examples \\
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Transformation} & Lazy --- builds the plan, doesn't execute & \texttt{map()}, \texttt{filter()}, \texttt{select()}, \texttt{groupBy()}, \texttt{join()} \\
-\textbf{Action} & Triggers execution of the full plan & \texttt{.collect()}, \texttt{.count()}, \texttt{.show()}, \texttt{.write()}, \texttt{.take()} \\
+\textbf{Transformation} & Lazy: adds a step to the plan, returns a new DataFrame & \texttt{select()}, \texttt{filter()}, \texttt{withColumn()}, \texttt{groupBy().agg()}, \texttt{join()}, \texttt{map()} \\
+\textbf{Action} & Triggers a job that executes the plan & \texttt{collect()}, \texttt{count()}, \texttt{show()}, \texttt{take()}, \texttt{write...save()}, \texttt{toPandas()} \\
 \end{longtable}
 
+\textbf{The cost of laziness: recomputation.} Each action re-executes the plan from the source unless an intermediate result is cached:
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+\begin{minted}{python}
+from pyspark.sql import functions as F
 
-\textbf{In short:} Spark delays actual computation until an action is called, building a logical plan (DAG) along the way --- this allows for query optimization, efficient execution, and better fault tolerance, rather than executing each transformation immediately and inefficiently.
+events = spark.read.parquet("s3://bucket/events/")
+clean = events.filter(F.col("user_id").isNotNull()).withColumn("day", F.to_date("ts"))
+
+clean.cache()                                    # mark for reuse (itself lazy)
+n = clean.count()                                # job 1: reads source, fills cache
+by_day = clean.groupBy("day").count().collect()  # job 2: reads from cache
+clean.unpersist()
+\end{minted}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item Errors appear late. A wrong column name is caught when the plan is analyzed, but a bad cast or a failing UDF surfaces only when an action runs, often far from the line that caused it. Test transformations on small data with an explicit action.
+\item Cache a DataFrame only when it is reused by several actions and is expensive to recompute; caching everything wastes executor memory (see \qref{6.13}).
+\item Some calls run jobs even though they look like setup: schema inference on CSV or JSON (\texttt{inferSchema}), \texttt{df.count()} used for logging, and \texttt{toPandas()}. Supply schemas explicitly in production and avoid stray actions inside loops.
+\item Very long lineages, such as iterative algorithms or loops that keep adding \texttt{withColumn} steps, slow down planning; checkpointing or writing and re-reading an intermediate table truncates the plan (see \qref{6.15}).
+\item Use \texttt{.explain()} to see the optimized plan without running it; it is the cheapest way to check whether a filter was pushed down or a broadcast join was chosen.
+\end{itemize}
+
+\begin{interviewanswer}
+Spark transformations are lazy: they only build a logical plan, and execution starts when an action such as \texttt{count} or a write is called. That lets Catalyst optimize the whole plan (merging filters, pushing them into the scan, pipelining narrow steps) and gives lineage for recovery; the trade-off is that each action recomputes the plan unless I cache reused results.
+\end{interviewanswer}
 
 \section{What is "Data Skew" and how do you fix it?}\label{q:6.7}
 
 Data skew means a few partitions hold far more data than the rest, usually because a handful of key values (a null key, a default customer, a viral product) dominate a join or aggregation. A stage finishes only when its slowest task finishes, so one 40 GB partition among two thousand 100 MB partitions turns a ten-minute stage into a two-hour one, or kills it with an out-of-memory error.
 
-\textbf{How to recognise it}
+\textbf{How to recognize it}
 
 \begin{itemize}
 \item In the Spark UI stage view, the task duration and shuffle read size have a max far above the median (for example max 30 minutes, median 20 seconds).
@@ -580,20 +536,20 @@ df.repartition("event_date").write.partitionBy("event_date").parquet(path)
 df.hint("rebalance", "event_date").write.partitionBy("event_date").parquet(path)
 \end{minted}
 
-\textbf{Senior point:} with AQE enabled, explicit \texttt{repartition} calls are needed less often. The \texttt{REBALANCE} hint asks AQE to produce evenly sized output partitions and split skewed ones, and table formats offer optimised writes and auto-compaction. Hard-coded \texttt{coalesce(1)} in production jobs is a common cause of slow writes and driver-like bottlenecks on a single executor.
+\textbf{Senior point:} with AQE enabled, explicit \texttt{repartition} calls are needed less often. The \texttt{REBALANCE} hint asks AQE to produce evenly sized output partitions and split skewed ones, and table formats offer optimized writes and auto-compaction. Hard-coded \texttt{coalesce(1)} in production jobs is a common cause of slow writes and driver-like bottlenecks on a single executor.
 
 \section{What are Broadcast Variables?}\label{q:6.10}
 \index{broadcast variables spark@broadcast variables (Spark)}
 
-A broadcast variable ships a read-only value (a lookup dictionary, a small model, a set of IDs) to each executor \textbf{once}, where it is cached and shared by all tasks on that executor. Without it, a value captured in a closure is serialised into every task, so a 50 MB dictionary used by 10,000 tasks becomes 500 GB of network traffic. Broadcast joins (see \qref{6.33}) use the same mechanism for a small table.
+A broadcast variable ships a read-only value (a lookup dictionary, a small model, a set of IDs) to each executor \textbf{once}, where it is cached and shared by all tasks on that executor. Without it, a value captured in a closure is serialized into every task, so a 50 MB dictionary used by 10,000 tasks becomes 500 GB of network traffic. Broadcast joins (see \qref{6.33}) use the same mechanism for a small table.
 
 \textbf{How it works}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item The driver serialises the value and splits it into chunks.
+\item The driver serializes the value and splits it into chunks.
 \item Executors fetch chunks with a BitTorrent-like protocol (from the driver and from each other), so the driver is not the only source.
-\item Each executor deserialises it once and keeps it in its block manager (storage memory). Tasks read the local copy through \texttt{.value}.
+\item Each executor deserializes it once and keeps it in its block manager (storage memory). Tasks read the local copy through \texttt{.value}.
 \end{enumerate}
 
 \begin{minted}{python}
@@ -616,7 +572,7 @@ df = df.join(F.broadcast(lookup), "country_code", "left")
 \textbf{When to use which}
 
 \begin{itemize}
-\item For tabular lookups in DataFrame code, prefer a \textbf{broadcast join}: it stays in the JVM and the optimiser understands it.
+\item For tabular lookups in DataFrame code, prefer a \textbf{broadcast join}: it stays in the JVM and the optimizer understands it.
 \item Use an explicit broadcast variable for non-tabular objects used inside UDFs, \texttt{mapPartitions} or pandas UDFs: a trie, a tokenizer vocabulary, a scikit-learn model for batch scoring.
 \end{itemize}
 
@@ -626,14 +582,14 @@ df = df.join(F.broadcast(lookup), "country_code", "left")
 \item The value must fit in driver memory (it is built there) and in each executor's memory, multiplied by the number of concurrent jobs using it. Above a few hundred MB, broadcasting becomes a liability.
 \item It is \textbf{read-only}. Changing the Python object on the driver after broadcasting does not update executors. To refresh it (for example in a long-running streaming job), \texttt{unpersist()} and broadcast a new one.
 \item Call \texttt{bc.unpersist()} or \texttt{bc.destroy()} when finished in long-running applications, or executor storage fills up.
-\item In PySpark, each Python worker process deserialises its own copy, so a large broadcast multiplies by the number of Python workers per executor. That memory sits outside the JVM heap and counts against \texttt{memoryOverhead}.
+\item In PySpark, each Python worker process deserializes its own copy, so a large broadcast multiplies by the number of Python workers per executor. That memory sits outside the JVM heap and counts against \texttt{memoryOverhead}.
 \end{itemize}
 
 \textbf{Accumulators} are the write-only counterpart: tasks add to them and only the driver reads the total. They are useful for counters such as "malformed rows", but updates made inside transformations can be applied more than once if tasks are retried, so treat them as approximate diagnostics, not business metrics.
 
 \section{Explain Spark's "Catalyst Optimizer."}\label{q:6.11}
 
-Catalyst is the query optimiser behind Spark SQL and DataFrames. It turns your code into a tree, rewrites that tree with rule-based and cost-based optimisations, picks a physical plan, and hands it to Tungsten for whole-stage code generation. That is why the same logic written in SQL, Python or Scala produces the same plan and the same performance.
+Catalyst is the query optimizer behind Spark SQL and DataFrames. It turns your code into a tree, rewrites that tree with rule-based and cost-based optimizations, picks a physical plan, and hands it to Tungsten for whole-stage code generation. That is why the same logic written in SQL, Python or Scala produces the same plan and the same performance.
 
 \textbf{The four phases}
 
@@ -646,7 +602,7 @@ DataFrame / SQL
    -> Whole-stage codegen (Tungsten) -> RDD of binary rows
 \end{minted}
 
-\textbf{Typical rule-based optimisations}
+\textbf{Typical rule-based optimizations}
 
 \begin{itemize}
 \item \textbf{Predicate pushdown:} filters move below joins and into the data source (see \qref{6.17}).
@@ -656,7 +612,7 @@ DataFrame / SQL
 \item \textbf{Join reordering} and selection of join strategy (with statistics, see \qref{6.33}).
 \end{itemize}
 
-\textbf{Cost-based optimisation (CBO)} uses table and column statistics (\texttt{ANALYZE TABLE .\allowbreak{}.\allowbreak{}.\allowbreak{} COMPUTE STATISTICS FOR ALL COLUMNS}) to estimate cardinalities, reorder multi-way joins and choose broadcast versus sort-merge. Statistics are often missing or stale, which is one reason \textbf{Adaptive Query Execution} (see \qref{6.34}) re-optimises at runtime with real sizes.
+\textbf{Cost-based optimization (CBO)} uses table and column statistics (\texttt{ANALYZE TABLE .\allowbreak{}.\allowbreak{}.\allowbreak{} COMPUTE STATISTICS FOR ALL COLUMNS}) to estimate cardinalities, reorder multi-way joins and choose broadcast versus sort-merge. Statistics are often missing or stale, which is one reason \textbf{Adaptive Query Execution} (see \qref{6.34}) re-optimizes at runtime with real sizes.
 
 \textbf{Reading the plan}
 
@@ -672,7 +628,7 @@ Look for \texttt{PushedFilters} and \texttt{ReadSchema} in the scan (proof that 
 \textbf{What blocks Catalyst}
 
 \begin{itemize}
-\item \textbf{Python UDFs} are black boxes. Filters on their output cannot be pushed down, and data must be serialised to Python (see \qref{6.46}).
+\item \textbf{Python UDFs} are black boxes. Filters on their output cannot be pushed down, and data must be serialized to Python (see \qref{6.46}).
 \item \textbf{RDD operations} sit outside Catalyst entirely.
 \item \textbf{Very long plans} built in loops (hundreds of \texttt{withColumn} calls) make analysis slow; use one \texttt{select} with many expressions instead.
 \item \textbf{Non-deterministic expressions} limit reordering.
@@ -683,7 +639,7 @@ Look for \texttt{PushedFilters} and \texttt{ReadSchema} in the scan (proof that 
 \section{What is "Speculative Execution" in Spark?}\label{q:6.12}
 \index{speculative execution spark@speculative execution (Spark)}
 
-Speculative execution launches a duplicate copy of a task that is running much slower than its peers in the same stage. Whichever copy finishes first wins and the other is killed. It targets \textbf{stragglers caused by the machine} (a slow disk, a noisy neighbour, a degraded node), not slowness caused by the data.
+Speculative execution launches a duplicate copy of a task that is running much slower than its peers in the same stage. Whichever copy finishes first wins and the other is killed. It targets \textbf{stragglers caused by the machine} (a slow disk, a noisy neighbor, a degraded node), not slowness caused by the data.
 
 \textbf{How it is configured}
 
@@ -736,14 +692,14 @@ Both mark a DataFrame or RDD to be kept after it is first computed, so later act
 
 \begin{longtable}[]{@{}Y{0.304}Y{0.333}Y{0.363}@{}}
 \toprule
-Level & Behaviour & Use when \\
+Level & Behavior & Use when \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\texttt{MEMORY\_ONLY} & Deserialised in memory; recompute what does not fit & Small, hot data and cheap recomputation \\
+\texttt{MEMORY\_ONLY} & Deserialized in memory; recompute what does not fit & Small, hot data and cheap recomputation \\
 \texttt{MEMORY\_AND\_DISK} & Spill partitions that do not fit to local disk & Default choice for expensive DataFrames \\
-\texttt{MEMORY\_ONLY\_SER} / \texttt{\_SER} variants (Scala/Java) & Serialised, smaller, more CPU to read & Memory-constrained JVM jobs \\
+\texttt{MEMORY\_ONLY\_SER} / \texttt{\_SER} variants (Scala/Java) & Serialized, smaller, more CPU to read & Memory-constrained JVM jobs \\
 \texttt{DISK\_ONLY} & Local disk only & Large, expensive results reused a few times \\
 \texttt{...\_2} variants & Replicated on two executors & Expensive recomputation and unstable executors (spot nodes) \\
 \texttt{OFF\_HEAP} & Off-heap memory & With off-heap memory configured \\
@@ -756,7 +712,7 @@ DataFrames are cached in Spark's compressed columnar in-memory format, so they a
 from pyspark import StorageLevel
 
 features = expensive_joins(df).persist(StorageLevel.MEMORY_AND_DISK)
-features.count()                      # materialise once
+features.count()                      # materialize once
 train = features.filter("split = 'train'")
 valid = features.filter("split = 'valid'")
 # ... several actions reuse the cached data ...
@@ -1008,7 +964,7 @@ avg = sum_count.mapValues(lambda t: t[0] / t[1])
 
 \textbf{The DataFrame equivalent}
 
-In DataFrame code you do not choose: \texttt{df.\allowbreak{}groupBy(\allowbreak{}"k").\allowbreak{}agg(\allowbreak{}F.\allowbreak{}sum(\allowbreak{}"v"))} is planned as a partial \texttt{HashAggregate} before the exchange and a final \texttt{HashAggregate} after it, exactly like \texttt{reduceByKey}. The groupByKey trap reappears with \texttt{collect\_list} / \texttt{collect\_set}, \texttt{applyInPandas} grouped by a hot key, and \texttt{Dataset.groupByKey} with \texttt{mapGroups} in Scala, all of which materialise every value of a key in one place. Prefer built-in aggregations, and for per-group Python logic make sure group sizes are bounded.
+In DataFrame code you do not choose: \texttt{df.\allowbreak{}groupBy(\allowbreak{}"k").\allowbreak{}agg(\allowbreak{}F.\allowbreak{}sum(\allowbreak{}"v"))} is planned as a partial \texttt{HashAggregate} before the exchange and a final \texttt{HashAggregate} after it, exactly like \texttt{reduceByKey}. The groupByKey trap reappears with \texttt{collect\_list} / \texttt{collect\_set}, \texttt{applyInPandas} grouped by a hot key, and \texttt{Dataset.groupByKey} with \texttt{mapGroups} in Scala, all of which materialize every value of a key in one place. Prefer built-in aggregations, and for per-group Python logic make sure group sizes are bounded.
 
 \section{What is "Z-Ordering"?}\label{q:6.19}
 \index{zordering@Z-ordering}
@@ -1139,7 +1095,7 @@ P2: [0][1][2][3][4] ->
 \item \textbf{Schemas:} use Avro or Protobuf with a schema registry (see \qref{6.29}), not ad hoc JSON.
 \end{itemize}
 
-\textbf{What Kafka is not:} a database for ad hoc queries, or a task queue with per-message acknowledgement in classic consumer groups (Kafka 4.x share groups add queue semantics). Durability and delivery guarantees are covered in \qref{6.40}, and consumer groups in 6.22 and 6.42.
+\textbf{What Kafka is not:} a database for ad hoc queries, or a task queue with per-message acknowledgment in classic consumer groups (Kafka 4.x share groups add queue semantics). Durability and delivery guarantees are covered in \qref{6.40}, and consumer groups in 6.22 and 6.42.
 
 \section{What is a "Consumer Group" in Kafka?}\label{q:6.22}
 \index{consumer groups kafka@consumer groups (Kafka)}
@@ -1211,7 +1167,7 @@ Exactly-once semantics means that each input event affects the final output \tex
 
 \begin{longtable}[]{@{}Y{0.222}Y{0.454}Y{0.324}@{}}
 \toprule
-Guarantee & Mechanism & Failure behaviour \\
+Guarantee & Mechanism & Failure behavior \\
 \midrule
 \endhead
 \bottomrule
@@ -1269,10 +1225,10 @@ Use Cassandra when the workload is dominated by very high write throughput and s
 \textbf{Cassandra's design in brief}
 
 \begin{itemize}
-\item \textbf{Leaderless, peer-to-peer ring.} Data is partitioned by a hash of the partition key and replicated to N nodes (often three per data centre). Any node can coordinate a request, so there is no failover step.
+\item \textbf{Leaderless, peer-to-peer ring.} Data is partitioned by a hash of the partition key and replicated to N nodes (often three per data center). Any node can coordinate a request, so there is no failover step.
 \item \textbf{LSM-tree storage.} Writes go to a commit log and an in-memory memtable, then flush to immutable SSTables that are compacted later. Writes are cheap; reads may touch several SSTables.
 \item \textbf{Tunable consistency} per query (\texttt{ONE}, \texttt{QUORUM}, \texttt{LOCAL\_QUORUM}, \texttt{ALL}), see \qref{6.25}.
-\item \textbf{Query-first data modelling.} You design one table per query pattern, denormalise, and choose the partition key and clustering columns to serve that query from one partition.
+\item \textbf{Query-first data modeling.} You design one table per query pattern, denormalize, and choose the partition key and clustering columns to serve that query from one partition.
 \end{itemize}
 
 \textbf{Comparison}
@@ -1308,7 +1264,7 @@ Consistency & Strong by default & Tunable, eventual by default \\
 \textbf{Pitfalls}
 
 \begin{itemize}
-\item \textbf{Modelling it like SQL.} Using \texttt{ALLOW FILTERING} or secondary indexes to answer new questions leads to cluster-wide scans.
+\item \textbf{Modeling it like SQL.} Using \texttt{ALLOW FILTERING} or secondary indexes to answer new questions leads to cluster-wide scans.
 \item \textbf{Large or hot partitions} (all events for one big customer in a single partition) cause latency spikes; bucket by time (\texttt{device\_id, day}).
 \item \textbf{Tombstones} from deletes and TTLs slow reads until compaction removes them.
 \item \textbf{Analytics:} do not run reports on Cassandra. Stream changes (CDC) to a lakehouse or warehouse for analytics.
@@ -1372,7 +1328,7 @@ In Dynamo-style systems with N replicas, a write waits for W acknowledgements an
 \section{What is a "Time-Series Database" (TSDB)?}\label{q:6.26}
 \index{timeseries database@time-series database}
 
-A time-series database is optimised for data points indexed by time, usually with a series identity (metric name plus tags such as host or device) and one or more values: metrics, IoT sensor readings, prices, application telemetry. Workloads are append-heavy, queries are mostly over recent time ranges with aggregation (average per minute, percentiles, rates), and old data is downsampled or deleted. A TSDB builds its storage, compression and query engine around exactly those patterns.
+A time-series database is optimized for data points indexed by time, usually with a series identity (metric name plus tags such as host or device) and one or more values: metrics, IoT sensor readings, prices, application telemetry. Workloads are append-heavy, queries are mostly over recent time ranges with aggregation (average per minute, percentiles, rates), and old data is downsampled or deleted. A TSDB builds its storage, compression and query engine around exactly those patterns.
 
 \textbf{What makes them fast}
 
@@ -1412,7 +1368,7 @@ Cost in metrics TSDBs grows with the number of unique series. Putting a \texttt{
 \item For ML on time series (see Chapter~\ref{ch:32}), the training data usually comes from the lakehouse copy.
 \end{itemize}
 
-\textbf{Interview pitfalls to mention:} late and out-of-order points (some TSDBs reject or penalise them), clock skew between devices, choosing retention and downsampling policies with the business, and cardinality limits.
+\textbf{Interview pitfalls to mention:} late and out-of-order points (some TSDBs reject or penalize them), clock skew between devices, choosing retention and downsampling policies with the business, and cardinality limits.
 
 \section{What is "Windowing" in streaming (Tumbling, Sliding, Session)?}\label{q:6.27}
 
@@ -1533,14 +1489,14 @@ In batch pipelines the same idea appears as quarantine or "rejected rows" tables
 \section{What is "Schema Registry" in Kafka?}\label{q:6.29}
 \index{schema registry kafka@schema registry (Kafka)}
 
-A schema registry is a service that stores versioned schemas (Avro, Protobuf or JSON Schema) for the records on Kafka topics and enforces \textbf{compatibility rules} when a schema changes. Producers register or look up a schema and send only a small schema ID with each record; consumers fetch the schema by ID to deserialise. It turns the topic into a contract, so producers cannot silently break consumers.
+A schema registry is a service that stores versioned schemas (Avro, Protobuf or JSON Schema) for the records on Kafka topics and enforces \textbf{compatibility rules} when a schema changes. Producers register or look up a schema and send only a small schema ID with each record; consumers fetch the schema by ID to deserialize. It turns the topic into a contract, so producers cannot silently break consumers.
 
 \textbf{How it works on the wire}
 
 \begin{minted}{text}
-Producer: serialise with schema v3 -> registry returns id 42
+Producer: serialize with schema v3 -> registry returns id 42
 Record bytes: [magic byte 0][schema id 42 (4 bytes)][Avro/Protobuf payload]
-Consumer: reads id 42 -> fetches and caches schema -> deserialises
+Consumer: reads id 42 -> fetches and caches schema -> deserializes
 \end{minted}
 
 Schemas are grouped into \textbf{subjects}, usually one per topic value (\texttt{orders-value}) under the default \texttt{TopicNameStrategy}. \texttt{RecordNameStrategy} allows several event types on one topic.
@@ -1598,7 +1554,7 @@ Stream (changelog)                   Table (latest per key)
 \end{minted}
 
 \begin{itemize}
-\item \textbf{Stream to table:} aggregate or upsert by key. A Kafka Streams \texttt{KTable} or a Flink SQL table over an upsert-kafka source is a materialised view of a changelog.
+\item \textbf{Stream to table:} aggregate or upsert by key. A Kafka Streams \texttt{KTable} or a Flink SQL table over an upsert-kafka source is a materialized view of a changelog.
 \item \textbf{Table to stream:} emit every insert, update and delete. Database CDC (Debezium), Delta Change Data Feed and Iceberg changelog scans all turn tables back into streams.
 \end{itemize}
 
@@ -1623,7 +1579,7 @@ Getting this wrong causes real bugs: summing a changelog of account balances dou
 \begin{itemize}
 \item \textbf{Fault-tolerant state:} Kafka Streams backs local state stores with compacted changelog topics, so a restarted instance rebuilds its table from the stream (see \qref{6.41}).
 \item \textbf{Stream-table joins:} enrich each event with the current (or time-versioned) row from a table, which keeps state small compared with stream-stream joins (see \qref{6.39}).
-\item \textbf{Incremental view maintenance:} streaming SQL engines keep query results up to date as the underlying tables change, which is what "materialised views over streams" means in Flink, Materialize or RisingWave.
+\item \textbf{Incremental view maintenance:} streaming SQL engines keep query results up to date as the underlying tables change, which is what "materialized views over streams" means in Flink, Materialize or RisingWave.
 \item \textbf{Lakehouse pipelines:} bronze append-only change logs are the stream; silver tables built with \texttt{MERGE} are the table; change data feeds turn silver back into a stream for downstream incremental processing.
 \end{itemize}
 
@@ -2262,7 +2218,7 @@ Measure lag per partition (\texttt{kafka-\allowbreak{}consumer-\allowbreak{}grou
 
 \begin{itemize}
 \item In a classic consumer group, parallelism cannot exceed the number of partitions. Extra consumers sit idle, so plan the partition count for peak throughput.
-\item For work-queue style processing where per-key order does not matter, \textbf{share groups} (Kafka queues, KIP-932, production-ready in Kafka 4.2) let many consumers read the same partition, with per-record acknowledgement.
+\item For work-queue style processing where per-key order does not matter, \textbf{share groups} (Kafka queues, KIP-932, production-ready in Kafka 4.2) let many consumers read the same partition, with per-record acknowledgment.
 \item When a downstream system is the bottleneck, process records in parallel within a consumer (for example with a parallel consumer library that keeps per-key ordering) instead of adding partitions.
 \end{itemize}
 
@@ -2433,7 +2389,7 @@ Spill and OOM & More shuffle partitions or AQE with a high initial count; fewer 
 Huge shuffle & Filter and project earlier, broadcast the small side, pre-aggregate, bucket tables that are joined repeatedly \\
 Reading too much & Partition and cluster for the filter columns, compact small files, fix filters that block pushdown (see \qref{6.17} and \qref{6.19}) \\
 Wrong join strategy & Refresh statistics, broadcast hints, rely on AQE (see \qref{6.33} and \qref{6.34}) \\
-Python UDFs & Replace with built-in functions or vectorised pandas UDFs (see \qref{6.46}) \\
+Python UDFs & Replace with built-in functions or vectorized pandas UDFs (see \qref{6.46}) \\
 Too few tasks & Repartition after reading few large files; remove a stray \texttt{coalesce(1)} \\
 Repeated recomputation & Persist a DataFrame used by several actions, or write it to a table \\
 Slow writes & Too many output files per partition, or one giant file; use \texttt{REBALANCE} or \texttt{repartition} by the partition column \\
@@ -2447,7 +2403,7 @@ Infrastructure & Lost executors on spot nodes, slow object-store throughput, dri
 \item Enable AQE and set \texttt{spark.\allowbreak{}sql.\allowbreak{}adaptive.\allowbreak{}coalescePartitions.\allowbreak{}initialPartitionNum} high, so Spark coalesces down.
 \item Size \texttt{spark.\allowbreak{}sql.\allowbreak{}shuffle.\allowbreak{}partitions} and executors from data volume (see \qref{6.35}).
 \item Check \texttt{spark.\allowbreak{}sql.\allowbreak{}files.\allowbreak{}maxPartitionBytes} for input split size.
-\item Use a vectorised engine (Photon, Gluten with Velox or Comet) where available; they speed up scans, joins and aggregations without code changes.
+\item Use a vectorized engine (Photon, Gluten with Velox or Comet) where available; they speed up scans, joins and aggregations without code changes.
 \end{itemize}
 
 \textbf{5. Verify and prevent regressions}
@@ -2468,7 +2424,7 @@ spark.conf.get("spark.sql.adaptive.enabled")
 
 \section{How do Python UDFs, pandas UDFs and built-in functions compare in PySpark, and when should you use each?}\label{q:6.46}
 
-Built-in Spark SQL functions run inside the JVM as generated code and are always the fastest choice. Classic Python UDFs move every row from the JVM to a Python worker process and back, one row at a time with pickling, and are opaque to the optimiser, so they are often ten or more times slower. Pandas UDFs (vectorised UDFs) use Apache Arrow to move data in columnar batches and run vectorised pandas or NumPy code, which closes most of that gap when Python is genuinely needed.
+Built-in Spark SQL functions run inside the JVM as generated code and are always the fastest choice. Classic Python UDFs move every row from the JVM to a Python worker process and back, one row at a time with pickling, and are opaque to the optimizer, so they are often ten or more times slower. Pandas UDFs (vectorized UDFs) use Apache Arrow to move data in columnar batches and run vectorized pandas or NumPy code, which closes most of that gap when Python is genuinely needed.
 
 \textbf{How the execution differs}
 
@@ -2482,15 +2438,15 @@ pandas UDF:   JVM -> Arrow record batch (e.g. 10,000 rows) -> pandas Series -> A
 
 \begin{longtable}[]{@{}Y{0.269}Y{0.197}Y{0.157}Y{0.378}@{}}
 \toprule
-Option & Speed & Optimiser can see inside & Use for \\
+Option & Speed & Optimizer can see inside & Use for \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
 Built-in functions (\texttt{pyspark.\allowbreak{}sql.\allowbreak{}functions}, SQL expressions) & Fastest & Yes (pushdown, codegen) & Almost everything: string, date, JSON, arrays, maps, window functions, \texttt{transform} and \texttt{aggregate} on arrays \\
-Classic Python UDF (\texttt{@udf}) & Slowest & No & Rare, small datasets, or logic that cannot be vectorised \\
-Arrow-optimised Python UDF (\texttt{useArrow=True}, Spark 3.5+) & Better than classic & No & Row-wise Python logic where you want cheaper serialisation \\
-Scalar pandas UDF (\texttt{@pandas\_udf}, Series to Series) & Close to native for numeric work & No & Vectorised maths, scikit-learn or model scoring, library functions \\
+Classic Python UDF (\texttt{@udf}) & Slowest & No & Rare, small datasets, or logic that cannot be vectorized \\
+Arrow-optimized Python UDF (\texttt{useArrow=True}, Spark 3.5+) & Better than classic & No & Row-wise Python logic where you want cheaper serialization \\
+Scalar pandas UDF (\texttt{@pandas\_udf}, Series to Series) & Close to native for numeric work & No & Vectorized maths, scikit-learn or model scoring, library functions \\
 Grouped map (\texttt{groupBy(\allowbreak{}).\allowbreak{}applyInPandas}) & Good, but one whole group in memory & No & Per-group logic: fitting a model per store, custom resampling \\
 \texttt{mapInPandas} / \texttt{mapInArrow} & Good & No & Batch inference over partitions, loading a model once per worker \\
 \end{longtable}
@@ -2506,7 +2462,7 @@ from pyspark.sql.functions import pandas_udf
 def with_tax_slow(amount):
     return amount * 1.2 if amount is not None else None
 
-# Better: vectorised pandas UDF
+# Better: vectorized pandas UDF
 @pandas_udf("double")
 def with_tax(amount: pd.Series) -> pd.Series:
     return amount * 1.2

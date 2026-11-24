@@ -19,7 +19,7 @@
   \begin{itemize}
   \item \textbf{ATE} (average treatment effect): \(E[Y(1) - Y(0)]\) over the population.
   \item \textbf{ATT} (on the treated): the average effect among those who actually received the treatment.
-  \item \textbf{CATE} (conditional): \(E[Y(1) - Y(0) \mid X = x]\), the effect for a subgroup with features \(x\), which is the basis for personalisation and uplift modelling.
+  \item \textbf{CATE} (conditional): \(E[Y(1) - Y(0) \mid X = x]\), the effect for a subgroup with features \(x\), which is the basis for personalization and uplift modeling.
   \end{itemize}
 \end{itemize}
 
@@ -37,7 +37,7 @@ The two frameworks are compatible: graphs are a convenient way to state and chec
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Randomised experiments} (A/B tests): randomisation makes treatment independent of potential outcomes, so a difference in means estimates the ATE. The gold standard when feasible.
+\item \textbf{Randomized experiments} (A/B tests): randomization makes treatment independent of potential outcomes, so a difference in means estimates the ATE. The gold standard when feasible.
 \item \textbf{Quasi-experiments:} natural experiments, difference-in-differences, regression discontinuity, instrumental variables, synthetic control.
 \item \textbf{Observational adjustment:} matching, weighting, regression, double machine learning, which are valid only if all confounders are measured.
 \end{enumerate}
@@ -70,7 +70,7 @@ Collider & \(T \rightarrow K \leftarrow Y\) & Both the feature and high spend ma
 \begin{itemize}
 \item Adjust for \textbf{pre-treatment} variables that affect both treatment and outcome.
 \item Do not adjust for variables \textbf{caused by the treatment} (mediators, post-treatment outcomes).
-\item Be wary of \textbf{selection}: analysing only customers who responded, only users who stayed, or only approved loans is conditioning on a collider and can create effects that do not exist (survivorship bias).
+\item Be wary of \textbf{selection}: analyzing only customers who responded, only users who stayed, or only approved loans is conditioning on a collider and can create effects that do not exist (survivorship bias).
 \item Variables that affect only the treatment (instruments) do not need adjustment and can increase variance if included.
 \end{itemize}
 
@@ -89,7 +89,7 @@ print(list(nx.all_simple_paths(dag.to_undirected(), "promo", "spend")))
 
 \section{What assumptions are needed to estimate causal effects from observational data?}\label{q:32.3}
 
-Without randomisation, causal estimates rest on assumptions that cannot be fully tested with the data. A senior answer names them and explains how to probe each one.
+Without randomization, causal estimates rest on assumptions that cannot be fully tested with the data. A senior answer names them and explains how to probe each one.
 
 \textbf{1. Unconfoundedness (ignorability, conditional exchangeability)}
 
@@ -123,7 +123,7 @@ Without randomisation, causal estimates rest on assumptions that cannot be fully
 \textbf{5. No measurement or selection problems}
 
 \begin{itemize}
-\item Treatment and outcome are measured correctly; the analysed sample is not selected on post-treatment variables.
+\item Treatment and outcome are measured correctly; the analyzed sample is not selected on post-treatment variables.
 \end{itemize}
 
 \textbf{How to present it:} state the assumptions explicitly with the result, say which are most doubtful, and show sensitivity analysis. Executives should understand that an observational estimate is conditional on these assumptions, unlike a well-run experiment.
@@ -143,9 +143,9 @@ Both methods use the \textbf{propensity score}, \(e(x) = P(T = 1 \mid X = x)\), 
 \textbf{Propensity score matching}
 
 \begin{itemize}
-\item Match each treated unit with one or more control units with similar propensity scores (nearest neighbour, often within a caliper).
+\item Match each treated unit with one or more control units with similar propensity scores (nearest neighbor, often within a caliper).
 \item Estimate the ATT as the average outcome difference within matched pairs.
-\item Check \textbf{covariate balance} after matching with standardised mean differences (below about 0.1 is a common target).
+\item Check \textbf{covariate balance} after matching with standardized mean differences (below about 0.1 is a common target).
 \item Simple to explain, but discards unmatched data and is sensitive to matching choices.
 \end{itemize}
 
@@ -154,7 +154,7 @@ Both methods use the \textbf{propensity score}, \(e(x) = P(T = 1 \mid X = x)\), 
 \begin{itemize}
 \item Weight each unit by the inverse probability of the treatment it actually received: treated units by \(1/e(x)\), control units by \(1/(1 - e(x))\). This creates a pseudo-population in which treatment is independent of \(X\).
 \item \(\hat{\tau}_{\text{ATE}} = \frac{1}{n} \sum_i \left[ \frac{T_i Y_i}{e(X_i)} - \frac{(1 - T_i) Y_i}{1 - e(X_i)} \right]\)
-\item Uses all data, but extreme weights (scores near 0 or 1) cause high variance. Use stabilised weights, trimming or weight clipping.
+\item Uses all data, but extreme weights (scores near 0 or 1) cause high variance. Use stabilized weights, trimming or weight clipping.
 \end{itemize}
 
 \textbf{Pitfalls}
@@ -174,7 +174,7 @@ e = np.clip(ps_model.predict_proba(X)[:, 1], 0.01, 0.99)       # clip to limit e
 
 ate_ipw = np.mean(t * y / e - (1 - t) * y / (1 - e))
 
-# balance check: standardised mean difference of each covariate after weighting
+# balance check: standardized mean difference of each covariate after weighting
 w = np.where(t == 1, 1 / e, 1 / (1 - e))
 def smd(col):
     m1 = np.average(col[t == 1], weights=w[t == 1]); m0 = np.average(col[t == 0], weights=w[t == 0])
@@ -200,7 +200,7 @@ The augmented inverse probability weighted estimator:
 
 \textbf{Double (debiased) machine learning (DML)}
 
-Chernozhukov et al. (2018) give a general recipe for using ML models in causal estimation without the regularisation bias they introduce:
+Chernozhukov et al. (2018) give a general recipe for using ML models in causal estimation without the regularization bias they introduce:
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
@@ -262,7 +262,7 @@ The control group's change estimates what would have happened to the treated gro
 
 \begin{itemize}
 \item \textbf{Different pre-trends:} the groups were already diverging; consider synthetic control or matching on pre-period trends.
-\item \textbf{Anticipation:} units change behaviour before the official start.
+\item \textbf{Anticipation:} units change behavior before the official start.
 \item \textbf{Spillovers:} treatment affects the control group (for example, customers shift purchases between treated and untreated stores).
 \item \textbf{Composition changes:} different customers in the groups before and after.
 \item \textbf{Staggered adoption:} when units are treated at different times, the standard two-way fixed effects regression can be badly biased if effects vary over time, because already-treated units act as controls. Use estimators designed for this (Callaway and Sant'Anna, Sun and Abraham).
@@ -353,7 +353,7 @@ Requirements:
 \item Regress \(Y\) on \(\hat{T}\); the coefficient is the causal effect.
 \end{enumerate}
 
-\textbf{Examples:} random encouragement (a randomised email inviting users to try a feature, where the feature use is the treatment); an A/B test with imperfect compliance, where assignment is the instrument for actual exposure; distance to a facility as an instrument for using it.
+\textbf{Examples:} random encouragement (a randomized email inviting users to try a feature, where the feature use is the treatment); an A/B test with imperfect compliance, where assignment is the instrument for actual exposure; distance to a facility as an instrument for using it.
 
 \textbf{Interpretation:} with heterogeneous effects, IV estimates the \textbf{local average treatment effect (LATE)}, the effect for "compliers" whose treatment is changed by the instrument, not for everyone.
 
@@ -363,7 +363,7 @@ Treatment is assigned by a threshold on a running variable: customers with a cre
 
 \begin{itemize}
 \item Units just above and just below the threshold are very similar, so comparing their outcomes estimates the effect \textbf{at the threshold}.
-\item \textbf{Sharp RDD:} treatment is fully determined by the threshold. \textbf{Fuzzy RDD:} the probability of treatment jumps at the threshold, analysed like IV.
+\item \textbf{Sharp RDD:} treatment is fully determined by the threshold. \textbf{Fuzzy RDD:} the probability of treatment jumps at the threshold, analyzed like IV.
 \item Estimate with local linear regression on each side within a bandwidth (data-driven bandwidth selection).
 \end{itemize}
 
@@ -381,11 +381,11 @@ effect = LinearRegression().fit(t_hat.reshape(-1, 1), y).coef_[0]
 # note: standard errors from this naive second stage are wrong; use a 2SLS library (linearmodels IV2SLS)
 \end{minted}
 
-\section{What is uplift modelling, and how do you estimate heterogeneous treatment effects?}\label{q:32.9}
+\section{What is uplift modeling, and how do you estimate heterogeneous treatment effects?}\label{q:32.9}
 
-Average effects hide large differences between people. \textbf{Uplift modelling} estimates the \textbf{conditional average treatment effect (CATE)}, \(\tau(x) = E[Y(1) - Y(0) \mid X = x]\), so you can target treatments (discounts, retention calls, ads) at the people whose behaviour actually changes.
+Average effects hide large differences between people. \textbf{Uplift modeling} estimates the \textbf{conditional average treatment effect (CATE)}, \(\tau(x) = E[Y(1) - Y(0) \mid X = x]\), so you can target treatments (discounts, retention calls, ads) at the people whose behavior actually changes.
 
-\textbf{Why response models are not enough:} a model predicting who will buy targets "sure things" who would buy anyway. Uplift modelling distinguishes four groups:
+\textbf{Why response models are not enough:} a model predicting who will buy targets "sure things" who would buy anyway. Uplift modeling distinguishes four groups:
 
 \begin{longtable}[]{@{}Y{0.174}Y{0.183}Y{0.163}Y{0.480}@{}}
 \toprule
@@ -401,7 +401,7 @@ Sleeping dogs & Yes & No & \textbf{Never} (treatment causes harm, for example a 
 \end{longtable}
 
 
-\textbf{Data:} ideally from a \textbf{randomised experiment} (treatment assigned at random), so the estimates are unconfounded. Observational data requires the adjustments covered earlier.
+\textbf{Data:} ideally from a \textbf{randomized experiment} (treatment assigned at random), so the estimates are unconfounded. Observational data requires the adjustments covered earlier.
 
 \textbf{Meta-learners}
 
@@ -409,14 +409,14 @@ Sleeping dogs & Yes & No & \textbf{Never} (treatment causes harm, for example a 
 \item \textbf{S-learner:} one model with treatment as a feature; uplift is the prediction with \(T = 1\) minus with \(T = 0\). Simple, but may ignore the treatment if its effect is small.
 \item \textbf{T-learner:} separate models for treated and control; uplift is the difference. Noisy when groups are imbalanced.
 \item \textbf{X-learner:} imputes individual effects using the other group's model, then models them; good when one group is much larger.
-\item \textbf{R-learner and DR-learner:} use residualisation or doubly robust pseudo-outcomes; strong theoretical properties.
-\item \textbf{Causal forests} (Wager and Athey): random forests that split to maximise treatment effect differences, with confidence intervals.
+\item \textbf{R-learner and DR-learner:} use residualization or doubly robust pseudo-outcomes; strong theoretical properties.
+\item \textbf{Causal forests} (Wager and Athey): random forests that split to maximize treatment effect differences, with confidence intervals.
 \end{itemize}
 
 \textbf{Evaluation} (individual effects are never observed)
 
 \begin{itemize}
-\item \textbf{Uplift (Qini) curves:} rank people by predicted uplift, and compare treated and control outcomes cumulatively; the area under the curve (AUUC, Qini coefficient) summarises it.
+\item \textbf{Uplift (Qini) curves:} rank people by predicted uplift, and compare treated and control outcomes cumulatively; the area under the curve (AUUC, Qini coefficient) summarizes it.
 \item Check that the top-ranked segments show a large observed difference in a held-out experiment.
 \end{itemize}
 
@@ -426,7 +426,7 @@ Sleeping dogs & Yes & No & \textbf{Never} (treatment causes harm, for example a 
 import numpy as np
 from sklearn.ensemble import GradientBoostingClassifier
 
-# T-learner on randomised campaign data: X features, t assignment (0/1), y conversion (0/1)
+# T-learner on randomized campaign data: X features, t assignment (0/1), y conversion (0/1)
 m1 = GradientBoostingClassifier().fit(X[t == 1], y[t == 1])
 m0 = GradientBoostingClassifier().fit(X[t == 0], y[t == 0])
 uplift = m1.predict_proba(X_new)[:, 1] - m0.predict_proba(X_new)[:, 1]
@@ -459,11 +459,11 @@ Design & How it works & Trade-off \\
 \endhead
 \bottomrule
 \endlastfoot
-Cluster randomisation & Randomise groups that interact mostly within themselves (cities, regions, social graph clusters) & Fewer units, so higher variance \\
+Cluster randomization & Randomize groups that interact mostly within themselves (cities, regions, social graph clusters) & Fewer units, so higher variance \\
 Switchback experiments & Alternate the whole market between treatment and control over time windows (for example 30-minute or hourly blocks) & Carryover effects between windows; need washout periods and careful analysis \\
-Two-sided randomisation & Randomise both buyers and sellers to estimate and correct marketplace bias & More complex design and analysis \\
+Two-sided randomization & Randomize both buyers and sellers to estimate and correct marketplace bias & More complex design and analysis \\
 Budget or supply splitting & Give each arm its own share of budget or inventory (common for ads) & Not always possible \\
-Ego-network randomisation & Treat a user and their close network together & Needs graph data; complex \\
+Ego-network randomization & Treat a user and their close network together & Needs graph data; complex \\
 Holdout regions or long-term holdouts & Keep an untreated region or group to measure aggregate effects & Slower, less precise \\
 \end{longtable}
 
@@ -471,12 +471,12 @@ Holdout regions or long-term holdouts & Keep an untreated region or group to mea
 \textbf{Analysis considerations}
 
 \begin{itemize}
-\item The unit of analysis must match the unit of randomisation (cluster-level statistics, cluster-robust standard errors).
-\item Switchbacks require adjusting for time effects and dropping or modelling transition periods.
-\item Variance reduction (CUPED with pre-period data) helps compensate for fewer randomisation units.
+\item The unit of analysis must match the unit of randomization (cluster-level statistics, cluster-robust standard errors).
+\item Switchbacks require adjusting for time effects and dropping or modeling transition periods.
+\item Variance reduction (CUPED with pre-period data) helps compensate for fewer randomization units.
 \end{itemize}
 
-\textbf{Leadership angle:} for marketplace and network products, invest in experimentation designs that measure \textbf{global} effects; decisions based on biased user-level tests can systematically favour changes that only redistribute value.
+\textbf{Leadership angle:} for marketplace and network products, invest in experimentation designs that measure \textbf{global} effects; decisions based on biased user-level tests can systematically favor changes that only redistribute value.
 
 \section{How do you measure the true incremental impact of marketing?}\label{q:32.11}
 
@@ -493,10 +493,10 @@ Marketing measurement asks a causal question: \textbf{how many extra sales did t
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Randomised holdouts:} withhold a campaign (emails, push notifications, retargeting) from a random group and compare. Cleanest when you control delivery.
-\item \textbf{Platform lift studies:} advertising platforms run randomised conversion lift tests by withholding ads from a control group (often using "ghost ads" to record who would have seen an ad).
-\item \textbf{Geo experiments:} turn spend up or down in randomly chosen regions, and compare with control regions (with DiD or synthetic control). Works when user-level randomisation is impossible (TV, out-of-home, privacy restrictions).
-\item \textbf{Marketing mix modelling (MMM):} a regression of sales on spend by channel over time, with controls for seasonality, price, promotions and macro factors. Key components:
+\item \textbf{Randomized holdouts:} withhold a campaign (emails, push notifications, retargeting) from a random group and compare. Cleanest when you control delivery.
+\item \textbf{Platform lift studies:} advertising platforms run randomized conversion lift tests by withholding ads from a control group (often using "ghost ads" to record who would have seen an ad).
+\item \textbf{Geo experiments:} turn spend up or down in randomly chosen regions, and compare with control regions (with DiD or synthetic control). Works when user-level randomization is impossible (TV, out-of-home, privacy restrictions).
+\item \textbf{Marketing mix modeling (MMM):} a regression of sales on spend by channel over time, with controls for seasonality, price, promotions and macro factors. Key components:
 
   \begin{itemize}
   \item \textbf{Adstock:} effects carry over into later periods (geometric decay).
@@ -510,8 +510,8 @@ Marketing measurement asks a causal question: \textbf{how many extra sales did t
 
 \begin{itemize}
 \item MMM for strategic budget allocation across channels, updated quarterly.
-\item Experiments to validate and calibrate MMM, prioritising the largest channels and the most uncertain estimates.
-\item Attribution only for fast, tactical optimisation within a channel, with awareness of its bias.
+\item Experiments to validate and calibrate MMM, prioritizing the largest channels and the most uncertain estimates.
+\item Attribution only for fast, tactical optimization within a channel, with awareness of its bias.
 \end{itemize}
 
 \textbf{Outputs that executives use:} incremental return on ad spend (iROAS), marginal return curves per channel (where the next dollar works best), and recommended budget reallocations with uncertainty ranges.
@@ -559,7 +559,7 @@ Observational causal estimates depend on assumptions that cannot be tested direc
 \item Give the estimate \textbf{with a range}, and say what the range covers (statistical uncertainty only, not assumption failures).
 \item List the \textbf{key assumptions} and how plausible they are; flag the biggest threat.
 \item Show the \textbf{robustness checks} briefly.
-\item Translate to the \textbf{decision}: "Even at the low end of the range, the programme pays for itself", or "The evidence is too weak to justify scaling; we recommend a randomised test in two regions."
+\item Translate to the \textbf{decision}: "Even at the low end of the range, the program pays for itself", or "The evidence is too weak to justify scaling; we recommend a randomized test in two regions."
 \item When the stakes are high and an experiment is possible, recommend running one rather than relying on observational analysis.
 \end{itemize}
 
@@ -574,9 +574,9 @@ def e_value(rr):
 print(e_value(1.8))   # 3.0: a confounder would need RR of about 3 with both treatment and outcome to explain the effect away
 \end{minted}
 
-\section{How does matrix factorisation work for implicit feedback, and what are ALS and BPR?}\label{q:32.13}
+\section{How does matrix factorization work for implicit feedback, and what are ALS and BPR?}\label{q:32.13}
 
-Basic matrix factorisation (see \qref{9.36}) learns user and item vectors whose dot product reconstructs explicit ratings. Most real data is \textbf{implicit feedback}: clicks, views, purchases, listening time. Implicit data needs different handling.
+Basic matrix factorization (see \qref{9.36}) learns user and item vectors whose dot product reconstructs explicit ratings. Most real data is \textbf{implicit feedback}: clicks, views, purchases, listening time. Implicit data needs different handling.
 
 \textbf{Why implicit feedback is different}
 
@@ -586,28 +586,28 @@ Basic matrix factorisation (see \qref{9.36}) learns user and item vectors whose 
 \item The matrix is extremely sparse, and every unobserved cell matters, so methods must handle all of them efficiently.
 \end{itemize}
 
-\textbf{Weighted matrix factorisation with ALS (Hu, Koren and Volinsky, 2008)}
+\textbf{Weighted matrix factorization with ALS (Hu, Koren and Volinsky, 2008)}
 
 \begin{itemize}
 \item Binary preference \(p_{ui} = 1\) if user \(u\) interacted with item \(i\), else 0.
 \item Confidence \(c_{ui} = 1 + \alpha r_{ui}\), where \(r_{ui}\) is the interaction count.
-\item Minimise \(\sum_{u,i} c_{ui} (p_{ui} - x_u^\top y_i)^2 + \lambda (\sum_u \lVert x_u \rVert^2 + \sum_i \lVert y_i \rVert^2)\) over \textbf{all} user-item pairs.
-\item \textbf{Alternating least squares:} fix item vectors and solve each user's vector in closed form, then fix users and solve items. Each step is a least-squares problem, parallelises well (Spark MLlib's ALS), and a computational trick avoids iterating over all zero entries explicitly.
+\item Minimize \(\sum_{u,i} c_{ui} (p_{ui} - x_u^\top y_i)^2 + \lambda (\sum_u \lVert x_u \rVert^2 + \sum_i \lVert y_i \rVert^2)\) over \textbf{all} user-item pairs.
+\item \textbf{Alternating least squares:} fix item vectors and solve each user's vector in closed form, then fix users and solve items. Each step is a least-squares problem, parallelizes well (Spark MLlib's ALS), and a computational trick avoids iterating over all zero entries explicitly.
 \end{itemize}
 
-\textbf{Bayesian personalised ranking (BPR, Rendle et al., 2009)}
+\textbf{Bayesian personalized ranking (BPR, Rendle et al., 2009)}
 
 \begin{itemize}
 \item Treats recommendation as \textbf{ranking}: for a user, an item they interacted with should score higher than one they did not.
-\item Samples triples \((u, i, j)\) with \(i\) observed and \(j\) unobserved, and maximises \(\sum \ln \sigma(\hat{x}_{ui} - \hat{x}_{uj})\) with regularisation, using stochastic gradient descent.
-\item Optimises a pairwise ranking objective related to AUC, which aligns better with top-N recommendation than squared error.
+\item Samples triples \((u, i, j)\) with \(i\) observed and \(j\) unobserved, and maximizes \(\sum \ln \sigma(\hat{x}_{ui} - \hat{x}_{uj})\) with regularization, using stochastic gradient descent.
+\item Optimizes a pairwise ranking objective related to AUC, which aligns better with top-N recommendation than squared error.
 \end{itemize}
 
 \textbf{Choosing in practice}
 
 \begin{itemize}
 \item ALS: strong, fast, simple baseline for implicit data; easy to scale; tune factors, \(\lambda\) and \(\alpha\).
-\item BPR: directly optimises ranking; sensitive to negative sampling.
+\item BPR: directly optimizes ranking; sensitive to negative sampling.
 \item Both are \textbf{strong baselines} that well-tuned studies show are often competitive with much more complex neural models. Always include them.
 \end{itemize}
 
@@ -625,7 +625,7 @@ ids, scores = model.recommend(userid=42, user_items=user_items[42], N=10, filter
 
 \section{How are two-tower retrieval models trained, and what is sampling bias correction?}\label{q:32.14}
 
-\textbf{Two-tower (dual encoder) models} are the standard first stage of large recommender systems. A \textbf{user tower} encodes the user and context into a vector; an \textbf{item tower} encodes an item into a vector in the same space. Relevance is their dot product, so item vectors can be precomputed and searched with approximate nearest neighbour indexes.
+\textbf{Two-tower (dual encoder) models} are the standard first stage of large recommender systems. A \textbf{user tower} encodes the user and context into a vector; an \textbf{item tower} encodes an item into a vector in the same space. Relevance is their dot product, so item vectors can be precomputed and searched with approximate nearest neighbor indexes.
 
 \textbf{Inputs}
 
@@ -650,7 +650,7 @@ ids, scores = model.recommend(userid=42, user_items=user_items[42], N=10, filter
 \textbf{Sampling bias correction (logQ correction)}
 
 \begin{itemize}
-\item In-batch negatives are sampled in proportion to item \textbf{popularity} (popular items appear in more batches). The model then over-penalises popular items and under-penalises rare ones.
+\item In-batch negatives are sampled in proportion to item \textbf{popularity} (popular items appear in more batches). The model then over-penalizes popular items and under-penalizes rare ones.
 \item Correction (Yi et al., 2019, YouTube): subtract \(\log Q(j)\) from each logit, where \(Q(j)\) is the item's sampling probability (estimated by streaming frequency counts). This makes the sampled softmax approximate the full softmax.
 \end{itemize}
 
@@ -658,8 +658,8 @@ ids, scores = model.recommend(userid=42, user_items=user_items[42], N=10, filter
 
 \begin{itemize}
 \item \textbf{Temperature} \(\tau\) strongly affects results; tune it.
-\item \textbf{L2-normalise} embeddings to stabilise training and use cosine similarity.
-\item Add \textbf{random negatives} from the whole catalogue (mixed negative sampling) so that rare items are also seen as negatives.
+\item \textbf{L2-normalize} embeddings to stabilize training and use cosine similarity.
+\item Add \textbf{random negatives} from the whole catalog (mixed negative sampling) so that rare items are also seen as negatives.
 \item Item embeddings change as the model trains; refresh the ANN index regularly and keep model and index versions aligned.
 \end{itemize}
 
@@ -691,7 +691,7 @@ Negative type & Description & Effect \\
 \endhead
 \bottomrule
 \endlastfoot
-Random (uniform) & Random items from the catalogue & Easy; teaches coarse relevance; most are trivially irrelevant \\
+Random (uniform) & Random items from the catalog & Easy; teaches coarse relevance; most are trivially irrelevant \\
 Popularity-sampled / in-batch & Items sampled roughly by popularity & Harder; needs logQ correction to avoid popularity bias \\
 Impressed but not clicked & Items shown to the user who ignored them & Real, informative negatives; affected by position bias (the user may not have seen them) \\
 Hard negatives & Items the current model scores highly but the user did not choose & Teaches fine distinctions; risk of \textbf{false negatives} \\
@@ -719,7 +719,7 @@ Explicit negatives & Dislikes, skips, "not interested", returns & Strongest sign
 
 \section{How do sequential and generative recommenders work?}\label{q:32.16}
 
-User behaviour is a \textbf{sequence}: what someone watched or bought in the last few minutes often predicts the next action better than their long-term profile. Sequential recommenders model the order of interactions.
+User behavior is a \textbf{sequence}: what someone watched or bought in the last few minutes often predicts the next action better than their long-term profile. Sequential recommenders model the order of interactions.
 
 \textbf{Evolution of sequential models}
 
@@ -728,15 +728,15 @@ User behaviour is a \textbf{sequence}: what someone watched or bought in the las
 \item \textbf{GRU4Rec:} recurrent networks over session click sequences, trained to predict the next item.
 \item \textbf{SASRec:} a causal (left-to-right) transformer over the user's item sequence, predicting the next item at each position.
 \item \textbf{BERT4Rec:} a bidirectional transformer trained by masking items in the sequence and predicting them.
-\item Modern industrial systems feed long behaviour sequences (hundreds to thousands of events) into transformer encoders in the ranking stage, with attention between the candidate item and the history (target attention, as in Alibaba's DIN and its successors).
+\item Modern industrial systems feed long behavior sequences (hundreds to thousands of events) into transformer encoders in the ranking stage, with attention between the candidate item and the history (target attention, as in Alibaba's DIN and its successors).
 \end{itemize}
 
 \textbf{Generative recommenders}
 
-Recent work treats recommendation like language modelling:
+Recent work treats recommendation like language modeling:
 
 \begin{itemize}
-\item \textbf{Semantic IDs:} instead of an arbitrary ID per item, each item gets a short sequence of discrete codes learned from its content embedding (for example with residual quantisation). Similar items share code prefixes.
+\item \textbf{Semantic IDs:} instead of an arbitrary ID per item, each item gets a short sequence of discrete codes learned from its content embedding (for example with residual quantization). Similar items share code prefixes.
 \item \textbf{Generative retrieval:} a sequence model reads the user's history (as semantic IDs) and \textbf{generates the semantic ID of the next item} token by token, with beam search producing candidates (as in Google's TIGER). This replaces the ANN index with generation and helps new items, which get meaningful codes from their content.
 \item \textbf{Large sequential models:} Meta's generative recommender work (HSTU) reframes ranking and retrieval as sequential transduction over very long action sequences and reports quality improving with model scale, similar to scaling laws in language models.
 \end{itemize}
@@ -744,7 +744,7 @@ Recent work treats recommendation like language modelling:
 \textbf{Practical considerations}
 
 \begin{itemize}
-\item Sequence length versus latency: long histories are expensive at serving; cache encoded history, or summarise older behaviour.
+\item Sequence length versus latency: long histories are expensive at serving; cache encoded history, or summarize older behavior.
 \item Combine short-term sequence signals with long-term preferences and context.
 \item Training data leakage: evaluate with a time-based split, predicting interactions after a cut-off.
 \item Strong, well-tuned baselines (item-to-item, SASRec) should always be compared before adopting complex generative architectures.
@@ -752,7 +752,7 @@ Recent work treats recommendation like language modelling:
 
 \section{How do ranking models handle feature interactions and multiple objectives?}\label{q:32.17}
 
-The ranking stage scores a few hundred candidates with rich features. Two design questions dominate: how to model \textbf{interactions between features}, and how to optimise \textbf{several objectives} at once (click, watch time, purchase, satisfaction).
+The ranking stage scores a few hundred candidates with rich features. Two design questions dominate: how to model \textbf{interactions between features}, and how to optimize \textbf{several objectives} at once (click, watch time, purchase, satisfaction).
 
 \textbf{Feature interaction architectures}
 
@@ -764,18 +764,18 @@ Model & Idea \\
 \bottomrule
 \endlastfoot
 Logistic regression with crosses & Hand-crafted feature crosses; strong, fast baseline \\
-Factorisation machines (FM) & Every pair of features interacts through the dot product of learned embeddings: \(\sum_{i\lt j} \langle v_i, v_j \rangle x_i x_j\); handles sparse data well \\
-Wide \& Deep & A linear "wide" part for memorising crosses plus a deep MLP for generalisation \\
+Factorization machines (FM) & Every pair of features interacts through the dot product of learned embeddings: \(\sum_{i\lt j} \langle v_i, v_j \rangle x_i x_j\); handles sparse data well \\
+Wide \& Deep & A linear "wide" part for memorizing crosses plus a deep MLP for generalization \\
 DeepFM & An FM component and a deep component sharing embeddings, no manual crosses \\
 DCN-v2 & Explicit cross layers, \(x_{l+1} = x_0 \odot (W x_l + b) + x_l\), learn bounded-degree interactions efficiently, alongside an MLP \\
 DLRM & Embedding tables for categorical features, an MLP for dense features, pairwise dot products between all embeddings, then a top MLP \\
-Attention-based (DIN, transformers) & Attention between the candidate item and the user's behaviour history \\
+Attention-based (DIN, transformers) & Attention between the candidate item and the user's behavior history \\
 \end{longtable}
 
 
 \textbf{Multi-task learning}
 
-Optimising only clicks favours clickbait; real objectives are several, and their labels differ in volume and delay.
+Optimizing only clicks favors clickbait; real objectives are several, and their labels differ in volume and delay.
 
 \begin{itemize}
 \item \textbf{Shared-bottom:} shared layers feed task-specific heads. Simple, but conflicting tasks can hurt each other (negative transfer).
@@ -826,7 +826,7 @@ class MMoE(nn.Module):
 
 \begin{itemize}
 \item \textbf{Content-based representations:} text, image and attribute embeddings place a new item near similar existing items from the moment it is created. Two-tower models with content features in the item tower handle this naturally.
-\item \textbf{Embedding warm-up:} initialise a new item's ID embedding from the average of similar items' embeddings, or from a model that maps content features to ID embedding space.
+\item \textbf{Embedding warm-up:} initialize a new item's ID embedding from the average of similar items' embeddings, or from a model that maps content features to ID embedding space.
 \item \textbf{Exploration traffic:} reserve a small share of impressions for new items (bandits, boosted slots) so they can collect feedback quickly.
 \item \textbf{Semantic IDs} in generative recommenders give new items meaningful codes from content.
 \item \textbf{Creator or brand priors:} a new item from a popular creator or brand starts with a reasonable prior.
@@ -839,8 +839,8 @@ class MMoE(nn.Module):
 \item \textbf{Popular and trending items} by segment as a strong baseline.
 \item \textbf{Onboarding:} ask for a few interests or let users pick items; keep it short.
 \item \textbf{Fast session adaptation:} sequential models that update recommendations within the first session based on early clicks.
-\item \textbf{Cross-domain signals:} behaviour from another product or surface the user already uses, where privacy rules allow.
-\item \textbf{Meta-learning and fast adaptation} approaches learn to personalise from very few interactions.
+\item \textbf{Cross-domain signals:} behavior from another product or surface the user already uses, where privacy rules allow.
+\item \textbf{Meta-learning and fast adaptation} approaches learn to personalize from very few interactions.
 \end{itemize}
 
 \textbf{New system or market (no data at all)}
@@ -856,7 +856,7 @@ class MMoE(nn.Module):
 \item Track how quickly new items reach a fair share of exposure, and how quickly new users reach engagement levels of established users.
 \end{itemize}
 
-\textbf{Business framing:} cold start matters most where catalogue turnover is high (news, marketplaces, events, fashion) and for growth, because every new user starts cold.
+\textbf{Business framing:} cold start matters most where catalog turnover is high (news, marketplaces, events, fashion) and for growth, because every new user starts cold.
 
 \section{What biases affect recommender systems, and how do you correct them?}\label{q:32.19}
 
@@ -874,7 +874,7 @@ Bias & What happens \\
 Position bias & Items at the top get more clicks regardless of relevance \\
 Exposure (selection) bias & No feedback exists for items never shown; missing data is not random \\
 Popularity bias & Popular items get more exposure, more clicks and more training signal, so they get recommended even more \\
-Conformity bias & Visible popularity signals (ratings, view counts) influence user behaviour \\
+Conformity bias & Visible popularity signals (ratings, view counts) influence user behavior \\
 Presentation bias & Thumbnails, layout and surface affect engagement independently of relevance \\
 \end{longtable}
 
@@ -889,10 +889,10 @@ Presentation bias & Thumbnails, layout and surface affect engagement independent
   \begin{itemize}
   \item Train with position as a feature, then set it to a fixed value at serving.
   \item A separate "shallow tower" models position effects and is dropped at serving.
-  \item Inverse propensity scoring, with examination probabilities estimated from randomised experiments (swapping positions on small traffic) or click models.
+  \item Inverse propensity scoring, with examination probabilities estimated from randomized experiments (swapping positions on small traffic) or click models.
   \end{itemize}
 \item \textbf{Exposure bias:} inverse propensity weighting of observed interactions by their exposure probability; log the propensity with every impression.
-\item \textbf{Popularity bias:} logQ correction in retrieval, regularisation or re-ranking towards long-tail items, and exposure-aware objectives.
+\item \textbf{Popularity bias:} logQ correction in retrieval, regularization or re-ranking towards long-tail items, and exposure-aware objectives.
 \item \textbf{Breaking the loop:} reserve \textbf{exploration} traffic (random or bandit-driven) that produces less biased data, and use it for training and evaluation.
 \end{itemize}
 
@@ -914,9 +914,9 @@ class RankerWithPositionTower(nn.Module):
         return logit                                          # serving: call without position
 \end{minted}
 
-\section{Beyond accuracy, what objectives should a recommender optimise: diversity, novelty, serendipity and fairness?}\label{q:32.20}
+\section{Beyond accuracy, what objectives should a recommender optimize: diversity, novelty, serendipity and fairness?}\label{q:32.20}
 
-A recommender that only maximises predicted clicks tends to show near-duplicates, popular items and safe choices. Users get bored, catalogues go unused, and suppliers or creators are treated unfairly. \textbf{Beyond-accuracy objectives} address this.
+A recommender that only maximizes predicted clicks tends to show near-duplicates, popular items and safe choices. Users get bored, catalogs go unused, and suppliers or creators are treated unfairly. \textbf{Beyond-accuracy objectives} address this.
 
 \textbf{Definitions and measures}
 
@@ -924,7 +924,7 @@ A recommender that only maximises predicted clicks tends to show near-duplicates
 \item \textbf{Diversity:} how different the items in one list are; measured by average pairwise dissimilarity (intra-list diversity), category or topic coverage.
 \item \textbf{Novelty:} recommending items the user is unlikely to know; often measured by the inverse popularity of recommended items.
 \item \textbf{Serendipity:} relevant \textbf{and} unexpected; harder to measure, sometimes through user surveys or items outside the user's usual categories that still earn engagement.
-\item \textbf{Coverage:} share of the catalogue that gets recommended to anyone.
+\item \textbf{Coverage:} share of the catalog that gets recommended to anyone.
 \item \textbf{Calibration:} the mix of recommended categories matches the user's interest mix (a user who watches 70\% drama and 30\% comedy should not get 100\% drama).
 \item \textbf{Provider fairness and exposure:} how exposure is distributed across sellers, creators or new entrants; important in marketplaces and for regulatory scrutiny.
 \end{itemize}
@@ -946,7 +946,7 @@ A recommender that only maximises predicted clicks tends to show near-duplicates
 \textbf{Trade-offs and evaluation}
 
 \begin{itemize}
-\item More diversity usually lowers short-term click-through slightly but can improve long-term engagement, retention and catalogue health. Only \textbf{long-running online experiments} reveal the true trade-off.
+\item More diversity usually lowers short-term click-through slightly but can improve long-term engagement, retention and catalog health. Only \textbf{long-running online experiments} reveal the true trade-off.
 \item Report a dashboard of metrics, not one number: engagement, diversity, coverage, exposure distribution, and user satisfaction.
 \end{itemize}
 
@@ -974,8 +974,8 @@ Basic ranking metrics are covered in \qref{12.17}. At a senior level, the hard p
 \begin{itemize}
 \item \textbf{Time-based splits:} train on interactions before a cut-off and test on those after. Random splits leak future information (the model learns from interactions that happened after the ones it is tested on) and inflate results.
 \item \textbf{Leave-last-out} per user is common in research but can still leak global trends; a global time cut-off is more realistic.
-\item \textbf{Full ranking versus sampled metrics:} many papers rank the true item against 100 randomly sampled negatives. Krichene and Rendle (2020) showed sampled metrics can \textbf{change the ranking of models} compared with evaluation over the full catalogue. Use full-catalogue ranking (or very large samples) where possible.
-\item \textbf{Strong baselines:} popularity, item-to-item and well-tuned matrix factorisation. Several studies found that many published neural models fail to beat properly tuned simple baselines.
+\item \textbf{Full ranking versus sampled metrics:} many papers rank the true item against 100 randomly sampled negatives. Krichene and Rendle (2020) showed sampled metrics can \textbf{change the ranking of models} compared with evaluation over the full catalog. Use full-catalog ranking (or very large samples) where possible.
+\item \textbf{Strong baselines:} popularity, item-to-item and well-tuned matrix factorization. Several studies found that many published neural models fail to beat properly tuned simple baselines.
 \item \textbf{Segment analysis:} new versus established users, head versus tail items.
 \end{itemize}
 
@@ -984,7 +984,7 @@ Basic ranking metrics are covered in \qref{12.17}. At a senior level, the hard p
 \begin{itemize}
 \item \textbf{Logged data reflects the old policy:} offline tests only reward recommending items users actually interacted with, which were the items the old system showed. A new model that recommends good items the old system never showed gets no credit.
 \item \textbf{Proxy metrics:} offline click prediction does not capture satisfaction, diversity, or long-term effects.
-\item \textbf{Feedback effects:} online, recommendations change user behaviour; offline evaluation is static.
+\item \textbf{Feedback effects:} online, recommendations change user behavior; offline evaluation is static.
 \item \textbf{Serving differences:} latency, feature freshness, and business rules applied after ranking.
 \end{itemize}
 
@@ -993,7 +993,7 @@ Basic ranking metrics are covered in \qref{12.17}. At a senior level, the hard p
 \begin{itemize}
 \item \textbf{Off-policy evaluation (OPE):} with logged propensities (the probability that the old policy showed each item), inverse propensity scoring and doubly robust estimators estimate how a new policy would perform. Requires stochastic logging policies with enough exploration.
 \item \textbf{Interleaving} for sensitive online comparison of rankers with little traffic.
-\item \textbf{Replay evaluation} on randomised exploration traffic.
+\item \textbf{Replay evaluation} on randomized exploration traffic.
 \item Track the historical correlation between offline metric gains and online A/B results, and use it to decide which offline metrics to trust.
 \end{itemize}
 
@@ -1014,7 +1014,7 @@ def ips_value(logged_rewards, logged_propensity, new_policy_prob):
 
 In large recommenders, most parameters are in \textbf{embedding tables} for categorical features: user IDs, item IDs, queries, creators. With hundreds of millions of users and items, these tables reach hundreds of gigabytes to terabytes, far larger than the dense layers, and they dominate memory and serving cost.
 
-\textbf{Size estimate:} 1 billion IDs × 128 dimensions × 4 bytes (float32) \ensuremath{\approx} 512 GB for one table, before optimiser states (Adam roughly triples it during training).
+\textbf{Size estimate:} 1 billion IDs × 128 dimensions × 4 bytes (float32) \ensuremath{\approx} 512 GB for one table, before optimizer states (Adam roughly triples it during training).
 
 \textbf{Techniques to reduce size}
 
@@ -1023,7 +1023,7 @@ In large recommenders, most parameters are in \textbf{embedding tables} for cate
 \item \textbf{Multiple hashing and compositional embeddings:} combine embeddings from several smaller tables (for example the quotient-remainder trick: one table indexed by \(\text{id} \div m\), another by \(\text{id} \bmod m\), combined by multiplication or concatenation). Fewer collisions for the same memory.
 \item \textbf{Mixed-dimension embeddings:} frequent IDs get larger vectors; rare IDs get small ones, projected to a common size.
 \item \textbf{Frequency filtering and eviction:} only create embeddings for IDs seen at least N times; evict IDs not seen recently (important in streaming training where new IDs appear constantly).
-\item \textbf{Quantisation:} store embeddings in int8 or lower precision for serving, and sometimes training.
+\item \textbf{Quantization:} store embeddings in int8 or lower precision for serving, and sometimes training.
 \item \textbf{Feature design:} replace raw IDs with content or cluster features where IDs add little.
 \end{itemize}
 
@@ -1069,7 +1069,7 @@ LLMs are changing recommendation in several ways, from feature generation to con
 
 \begin{itemize}
 \item Give the model the user's history and a short list of candidates in the prompt, and ask it to rank or select.
-\item Strong zero-shot ability and world knowledge, useful for small catalogues, cold start, and explaining recommendations.
+\item Strong zero-shot ability and world knowledge, useful for small catalogs, cold start, and explaining recommendations.
 \item Limitations: cost and latency at scale, position and popularity biases in the prompt, limited context for long histories, and difficulty using collaborative signals that a trained ranker captures well. Usually used for the final step on a handful of items, or distilled into a smaller model.
 \end{itemize}
 
@@ -1077,7 +1077,7 @@ LLMs are changing recommendation in several ways, from feature generation to con
 
 \begin{itemize}
 \item Users describe what they want in natural language ("a light rain jacket for hiking under 100 dollars"), and an LLM-based agent asks clarifying questions, calls search and recommendation tools, and explains choices.
-\item The LLM orchestrates; retrieval and ranking systems still provide the candidates and personalisation.
+\item The LLM orchestrates; retrieval and ranking systems still provide the candidates and personalization.
 \end{itemize}
 
 \textbf{4. Generative recommendation}
@@ -1095,7 +1095,7 @@ LLMs are changing recommendation in several ways, from feature generation to con
 \textbf{Risks and practical concerns}
 
 \begin{itemize}
-\item Hallucinated items (recommending products that do not exist): constrain outputs to valid catalogue IDs.
+\item Hallucinated items (recommending products that do not exist): constrain outputs to valid catalog IDs.
 \item Cost and latency: use LLMs offline or for small candidate sets; cache results.
 \item Evaluation: measure with the same offline and online protocols as any recommender, not with impressions from demos.
 \item Privacy: user histories in prompts must follow data policies, especially with external APIs.
@@ -1103,15 +1103,15 @@ LLMs are changing recommendation in several ways, from feature generation to con
 
 \section{How do you balance short-term engagement with long-term user value in recommendations?}\label{q:32.24}
 
-Most recommenders optimise \textbf{immediate} signals: clicks, watch time in the session, purchases today. These are easy to measure but can diverge from what the business and users actually value over months: satisfaction, trust, retention and healthy habits.
+Most recommenders optimize \textbf{immediate} signals: clicks, watch time in the session, purchases today. These are easy to measure but can diverge from what the business and users actually value over months: satisfaction, trust, retention and healthy habits.
 
-\textbf{How short-term optimisation goes wrong}
+\textbf{How short-term optimization goes wrong}
 
 \begin{itemize}
 \item \textbf{Clickbait and sensational content} win clicks but reduce trust and satisfaction.
 \item \textbf{Over-exploitation} of known interests narrows content and causes boredom.
 \item \textbf{Aggressive notifications and autoplay} increase sessions while increasing churn and complaints later.
-\item \textbf{Marketplace effects:} favouring a few sellers maximises immediate conversions but drives others away, reducing future selection.
+\item \textbf{Marketplace effects:} favoring a few sellers maximizes immediate conversions but drives others away, reducing future selection.
 \end{itemize}
 
 \textbf{Approaches}
@@ -1135,7 +1135,7 @@ Most recommenders optimise \textbf{immediate} signals: clicks, watch time in the
   \item Keep a small group on an older or different policy for months to measure cumulative effects that short tests miss (novelty effects fade; learning effects build up).
   \item Run some experiments long enough to observe retention, not just engagement.
   \end{itemize}
-\item \textbf{Reinforcement learning and value modelling}
+\item \textbf{Reinforcement learning and value modeling}
 
   \begin{itemize}
   \item Model the effect of today's recommendation on future engagement (user state transitions), using off-policy RL methods carefully, since online exploration is costly (see \qref{16.47}).
@@ -1159,7 +1159,7 @@ Most recommenders optimise \textbf{immediate} signals: clicks, watch time in the
 \item A series is (weakly) \textbf{stationary} if its mean, variance and autocorrelation do not change over time.
 \item Most ARIMA theory assumes stationarity. Trends and changing variance break it.
 \item \textbf{Tests:} the augmented Dickey-Fuller (ADF) test has the null hypothesis of a unit root (non-stationary); the KPSS test has the null of stationarity. Using both gives a more reliable picture.
-\item \textbf{Fixes:} \textbf{differencing} (\(y_t - y_{t-1}\)) removes trends; \textbf{seasonal differencing} (\(y_t - y_{t-s}\)) removes seasonal patterns; a \textbf{log or Box-Cox transform} stabilises growing variance.
+\item \textbf{Fixes:} \textbf{differencing} (\(y_t - y_{t-1}\)) removes trends; \textbf{seasonal differencing} (\(y_t - y_{t-s}\)) removes seasonal patterns; a \textbf{log or Box-Cox transform} stabilizes growing variance.
 \end{itemize}
 
 \textbf{The components of ARIMA(p, d, q)}
@@ -1260,7 +1260,7 @@ Strong when & Few, long, regular series & Many related series with external driv
 \begin{itemize}
 \item Features: lags at or beyond the forecast horizon, rolling statistics, calendar, holidays, prices and promotions, static attributes and identifiers (see \qref{10.31} for feature construction).
 \item \textbf{Multi-step strategies:} \emph{recursive} (predict one step, feed it back as a lag; errors compound), \emph{direct} (a separate model or target for each horizon), or \emph{multi-output}.
-\item Normalise series to comparable scales (divide by each series' recent mean) so the model learns shapes rather than magnitudes.
+\item Normalize series to comparable scales (divide by each series' recent mean) so the model learns shapes rather than magnitudes.
 \item Loss matched to the data: Tweedie or Poisson for counts with many zeros; quantile loss for intervals.
 \end{itemize}
 
@@ -1300,7 +1300,7 @@ Simple linear models (DLinear and others) & Linear layers on decomposed series &
 
 \begin{itemize}
 \item Pretrained on very large collections of real and synthetic series, then used \textbf{zero-shot} on new series or fine-tuned.
-\item Examples: Google's TimesFM (decoder-only transformer over patches), Amazon's Chronos (scales and quantises values into tokens and uses a language-model architecture, producing probabilistic forecasts), Salesforce's Moirai, and others.
+\item Examples: Google's TimesFM (decoder-only transformer over patches), Amazon's Chronos (scales and quantizes values into tokens and uses a language-model architecture, producing probabilistic forecasts), Salesforce's Moirai, and others.
 \item \textbf{Useful for:} new products or domains with little history, rapid prototyping, many heterogeneous series without time to build a custom model, and as an extra ensemble member.
 \item \textbf{Limitations:} results versus strong tuned baselines are mixed and domain-dependent; limited support for rich covariates in some models; inference cost; and less transparency.
 \end{itemize}
@@ -1384,8 +1384,8 @@ Metric & Formula idea & Strengths & Weaknesses \\
 \bottomrule
 \endlastfoot
 MAE & Mean absolute error & Easy to explain, in original units & Not comparable across series of different scale \\
-RMSE & Root mean squared error & Penalises large errors & Sensitive to outliers; scale-dependent \\
-MAPE & Mean absolute percentage error & Scale-free, intuitive & Undefined or explosive near zero; penalises over-forecasts more than under-forecasts \\
+RMSE & Root mean squared error & Penalizes large errors & Sensitive to outliers; scale-dependent \\
+MAPE & Mean absolute percentage error & Scale-free, intuitive & Undefined or explosive near zero; penalizes over-forecasts more than under-forecasts \\
 sMAPE & Symmetric percentage error & Bounded & Still unstable near zero; not truly symmetric \\
 WAPE & \(\sum \lvert e \rvert / \sum \lvert y \rvert\) & Robust with many small values; common in retail & Dominated by high-volume series \\
 MASE & MAE divided by the in-sample MAE of a seasonal naive forecast & Scale-free, works with zeros, below 1 means better than naive & Less intuitive to stakeholders \\
@@ -1447,7 +1447,7 @@ Business forecasts usually form a \textbf{hierarchy}: products roll up to catego
 \begin{itemize}
 \item Forecast \textbf{every} level independently (base forecasts), then adjust them so they are coherent, using information from all levels.
 \item With summing matrix \(S\) (how bottom series add up to every level) and base forecasts \(\hat{y}\), reconciled forecasts are \(\tilde{y} = S G \hat{y}\) for a matrix \(G\).
-\item \textbf{MinT (minimum trace)} (Wickramasuriya, Athanasopoulos and Hyndman, 2019) chooses \(G\) using the covariance of base forecast errors, minimising the total variance of reconciled errors. Simpler variants use OLS or weight each series by its error variance (WLS).
+\item \textbf{MinT (minimum trace)} (Wickramasuriya, Athanasopoulos and Hyndman, 2019) chooses \(G\) using the covariance of base forecast errors, minimizing the total variance of reconciled errors. Simpler variants use OLS or weight each series by its error variance (WLS).
 \item Reconciliation often improves accuracy at all levels, not just consistency.
 \end{itemize}
 
@@ -1542,7 +1542,7 @@ Static attributes & Product category, store size, region & Yes \\
 \begin{itemize}
 \item \textbf{Unknown future values:} a model that uses actual weather in training must use \textbf{forecast} weather in production. Train with forecasts as they were available at the time (or simulate their error), otherwise backtests overstate accuracy.
 \item \textbf{Plan reliability:} promotion calendars change late; build processes to get the latest plans, and measure accuracy with plans as they were known at forecast time.
-\item \textbf{Promotion effects:} model uplift during the promotion, \textbf{pull-forward} (dips before and after as customers stock up or wait), \textbf{cannibalisation} of similar products, and \textbf{halo} effects on complementary products.
+\item \textbf{Promotion effects:} model uplift during the promotion, \textbf{pull-forward} (dips before and after as customers stock up or wait), \textbf{cannibalization} of similar products, and \textbf{halo} effects on complementary products.
 \item \textbf{Holiday effects:} include windows before and after each holiday, and handle moving holidays (Easter, Lunar New Year, Eid) by date, not fixed calendar positions.
 \item \textbf{Price elasticity:} price changes are partly confounded with demand (prices are raised when demand is high); for pricing decisions, causal estimation is needed (see the causal inference questions in this chapter and \qref{28.28}).
 \end{itemize}
@@ -1597,14 +1597,14 @@ Forecasting models assume the future resembles the past. \textbf{Structural brea
 \item \textbf{Judgemental adjustment} for unprecedented changes, documented and measured for value added.
 \end{itemize}
 
-\textbf{Communicating in a break:} widen prediction intervals, increase forecast refresh frequency, provide scenarios (fast recovery, slow recovery), and tell stakeholders explicitly that historical accuracy no longer applies until the new pattern stabilises.
+\textbf{Communicating in a break:} widen prediction intervals, increase forecast refresh frequency, provide scenarios (fast recovery, slow recovery), and tell stakeholders explicitly that historical accuracy no longer applies until the new pattern stabilizes.
 
 \begin{minted}{python}
 import numpy as np
 import ruptures as rpt
 
 algo = rpt.Pelt(model="rbf").fit(np.asarray(y).reshape(-1, 1))
-breakpoints = algo.predict(pen=10)           # indexes where the series' behaviour changes
+breakpoints = algo.predict(pen=10)           # indexes where the series' behavior changes
 
 from statsmodels.tsa.seasonal import STL
 resid = STL(y, period=7, robust=True).fit().resid
@@ -1623,7 +1623,7 @@ New product forecasting is a cold-start problem: launches, seasonal fashion item
 \item \textbf{Analogous products ("looks like")}
 
   \begin{itemize}
-  \item Find similar past products by attributes (category, price band, brand, colour, size range, target customer) or by text and image embeddings.
+  \item Find similar past products by attributes (category, price band, brand, color, size range, target customer) or by text and image embeddings.
   \item Use their launch curves, scaled by expected differences in price, distribution and marketing.
   \item Simple, explainable, and often the planners' current method, so it is a good baseline.
   \end{itemize}
@@ -1647,7 +1647,7 @@ New product forecasting is a cold-start problem: launches, seasonal fashion item
 \item \textbf{Fast updating after launch}
 
   \begin{itemize}
-  \item The first days or weeks of sales are highly informative. Update forecasts frequently in early life (Bayesian updating of the prior from analogues with observed sales).
+  \item The first days or weeks of sales are highly informative. Update forecasts frequently in early life (Bayesian updating of the prior from analogs with observed sales).
   \end{itemize}
 \item \textbf{Time-series foundation models} and similar-series transfer learning can provide reasonable zero-shot shapes.
 \end{enumerate}
@@ -1669,7 +1669,7 @@ from sklearn.neighbors import NearestNeighbors
 nn = NearestNeighbors(n_neighbors=5, metric="cosine").fit(product_emb)
 dist, idx = nn.kneighbors(new_product_emb.reshape(1, -1))
 weights = 1 - dist[0]
-launch_curve = np.average(curves[idx[0]], axis=0, weights=weights)          # analogue-based forecast
+launch_curve = np.average(curves[idx[0]], axis=0, weights=weights)          # analog-based forecast
 launch_curve *= expected_store_count / np.mean(store_counts[idx[0]])        # scale for distribution differences
 \end{minted}
 

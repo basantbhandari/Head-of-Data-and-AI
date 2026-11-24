@@ -7,26 +7,62 @@
 \section{What is Feature Engineering?}\label{q:10.1}
 \index{feature engineering@feature engineering}
 
-\textbf{Feature Engineering}
+\textbf{Feature engineering} is the process of creating, transforming and selecting input variables from raw data so that a model can learn the target more easily. It encodes domain knowledge into the data: a model cannot use "days since last purchase" or "transaction amount relative to this customer's average" unless someone computes them. For tabular problems it often has a bigger impact on performance than the choice of algorithm.
 
-\begin{itemize}
-\item Process of creating, transforming, or selecting features from raw data to improve model performance
-\item Uses domain knowledge to make data more informative for ML algorithms
-\end{itemize}
+\textbf{How it works.} A feature is a function of the raw data available at prediction time, \(x' = \phi(\text{raw data})\). Good features make the relationship between input and target simpler, more nearly linear, or less noisy, so the model needs less data and capacity to capture it. Every transformation that learns something from data (a mean, a vocabulary, a scaling range) is fitted on the training set and then applied unchanged to validation, test and production data.
 
 \textbf{Common techniques}
 
+\begin{longtable}[]{@{}Y{0.24}Y{0.40}Y{0.36}@{}}
+\toprule
+Technique & Examples & Why it helps \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Feature creation & Date to day of week, month, holiday flag; ratios; differences; counts & Exposes patterns the raw column hides (see \qref{10.9}) \\
+Aggregations & Rolling 7-day spend, number of logins in the last hour & Summarizes history for event and transaction data (see \qref{10.32}) \\
+Encoding categorical variables & One-hot, ordinal, target encoding & Turns categories into numbers models can use (see \qref{10.6}) \\
+Scaling and normalization & StandardScaler, MinMaxScaler, RobustScaler & Puts features on comparable scales for distance and gradient methods (see \qref{10.5}) \\
+Handling missing values & Mean, median, mode or model-based imputation, plus a missing indicator & Keeps rows usable; missingness itself can be signal (see \qref{10.3}) \\
+Transformations & Log, square root, Box-Cox & Reduces skew and the influence of extremes (see \qref{10.15}) \\
+Binning & Age bands, quantile buckets & Captures non-linear steps, robust to outliers (see \qref{10.29}) \\
+Polynomial and interaction features & \(x_1^2\), \(x_1 x_2\) & Lets linear models fit curved relationships \\
+Feature selection & Remove irrelevant or redundant features & Less noise, faster training, simpler models (see \qref{10.10}) \\
+\end{longtable}
+
+\begin{minted}{python}
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler, FunctionTransformer
+from sklearn.impute import SimpleImputer
+
+df["order_dow"] = df["order_ts"].dt.dayofweek
+df["amount_vs_avg"] = df["amount"] / df.groupby("customer_id")["amount"].transform("mean")
+
+pre = ColumnTransformer([
+    ("num", make_pipeline(SimpleImputer(strategy="median", add_indicator=True),
+                          FunctionTransformer(np.log1p), StandardScaler()), ["amount", "tenure_days"]),
+    ("cat", OneHotEncoder(handle_unknown="ignore", min_frequency=20), ["country", "device"]),
+])
+\end{minted}
+
+In the example, \texttt{amount\_vs\_avg} is computed over the whole table for brevity; in a real pipeline the customer average must use only data from before each row's timestamp, or it leaks the future.
+
+\textbf{Practical points}
+
 \begin{itemize}
-\item \textbf{Feature creation}: combining/deriving new features (e.g., date → day/month/year)
-\item \textbf{Encoding categorical variables}: one-hot, label, target encoding
-\item \textbf{Scaling/normalization}: StandardScaler, MinMaxScaler
-\item \textbf{Handling missing values}: imputation (mean, median, mode, model-based)
-\item \textbf{Binning}: converting continuous variables into categories
-\item \textbf{Feature selection}: removing irrelevant/redundant features
-\item \textbf{Polynomial features}: capturing non-linear relationships
-\item \textbf{Log/power transforms}: handling skewed distributions
-\item Often has bigger impact on model performance than algorithm choice itself
+\item \textbf{Leakage} is the biggest risk: a feature must use only information available at prediction time, and anything computed from the target or from future data inflates offline scores (see \qref{10.30}).
+\item \textbf{Train-serving consistency:} compute features with the same code in training and serving, ideally through a pipeline object or a feature store, to avoid skew (see \qref{10.34}).
+\item Deep learning learns many representations automatically for images, text and audio, but tabular data and business signals still benefit most from engineered features.
+\item Each feature has a maintenance cost (data dependencies, monitoring, documentation), so keep features that earn their place in validation results.
 \end{itemize}
+
+\begin{interviewanswer}
+Feature engineering turns raw data into inputs that make the target easier to learn, through new features, aggregations, encodings, scaling, imputation and selection, guided by domain knowledge. The two things I watch most are leakage, since features may only use data available at prediction time, and computing features identically in training and serving.
+\end{interviewanswer}
 
 \section{What is one-hot encoding? When should you use it?}\label{q:10.2}
 
@@ -96,106 +132,188 @@
 \end{itemize}
 
 \section{How do you handle Outliers?}\label{q:10.4}
+\index{outliers@outliers}
 
-\textbf{Handling Outliers}
-
-An \textbf{outlier} is an observation that differs markedly from the rest of the data. It may be a data entry or measurement error, a rare but genuine event, or natural variation. Outliers strongly affect statistics and models based on means, squared errors or distances.
+An \textbf{outlier} is an observation that differs markedly from the rest of the data. It may be a data entry or measurement error, a rare but genuine event, or natural variation in a heavy-tailed distribution. Handling outliers means first detecting them, then deciding, with domain knowledge, whether they are errors to fix or remove or genuine values to keep, and finally limiting their influence on models that are sensitive to them. Outliers matter most for statistics and models based on means, squared errors or distances.
 
 \textbf{Detection}
 
 \begin{itemize}
-\item \textbf{Statistical}: Z-score (\(\lvert z \rvert \gt 3\) std dev), IQR method (below \(Q_1 - 1.5 \times \text{IQR}\) or above \(Q_3 + 1.5 \times \text{IQR}\))
-\item \textbf{Visualization}: Box plots, scatter plots, histograms
-\item \textbf{Model-based}: Isolation Forest, DBSCAN, LOF (Local Outlier Factor), One-Class SVM
+\item \textbf{Z-score:} flag points with \(\lvert z \rvert = \lvert x - \mu \rvert / \sigma \gt 3\). Simple, but the mean and standard deviation are themselves distorted by the outliers, and it assumes a roughly normal shape.
+\item \textbf{IQR rule:} flag points below \(Q_1 - 1.5 \times \text{IQR}\) or above \(Q_3 + 1.5 \times \text{IQR}\), where \(\text{IQR} = Q_3 - Q_1\). Robust, because quartiles are barely affected by extremes.
+\item \textbf{Robust z-score:} replace the mean and standard deviation with the median and the median absolute deviation (MAD).
+\item \textbf{Visualization:} box plots, scatter plots and histograms, especially by segment.
+\item \textbf{Model-based, for multivariate outliers:} Isolation Forest, Local Outlier Factor, DBSCAN or One-Class SVM catch points that look normal on each feature separately but unusual in combination (see \qref{9.56}).
 \end{itemize}
 
 \textbf{Handling methods}
 
+\begin{longtable}[]{@{}Y{0.24}Y{0.40}Y{0.36}@{}}
+\toprule
+Method & How & When \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Correct or remove & Fix the value from the source, or drop the row & Clear errors (negative age, sensor glitch); use cautiously, since removal can lose valid information \\
+Capping (winsorization) & Clip at, for example, the 1st and 99th percentiles & Genuine but extreme values that would dominate a linear model \\
+Transformation & Log, square root, Box-Cox & Right-skewed positive data such as income or spend \\
+Imputation & Replace with the median & Isolated bad values in otherwise good rows \\
+Robust models and losses & Trees, median-based methods, Huber or quantile loss & You want to keep the data but limit its pull (see \qref{10.18}) \\
+Separate modeling & Treat extremes as their own segment or target & Outliers are the point, as in fraud detection \\
+\end{longtable}
+
+\begin{minted}{python}
+import numpy as np
+
+def fit_iqr_bounds(x_train, k=1.5):
+    q1, q3 = np.percentile(x_train, [25, 75])
+    iqr = q3 - q1
+    return q1 - k * iqr, q3 + k * iqr
+
+low, high = fit_iqr_bounds(train["amount"])           # fit on training data only
+train["amount_capped"] = train["amount"].clip(low, high)
+test["amount_capped"] = test["amount"].clip(low, high)  # reuse the same bounds
+\end{minted}
+
+\textbf{Practical points}
+
 \begin{itemize}
-\item \textbf{Removal}: Drop outliers if clearly errors/noise (use cautiously --- may lose valid info)
-\item \textbf{Capping/Winsorization}: Cap values at a percentile threshold (e.g., 1st/99th percentile)
-\item \textbf{Transformation}: Log, square root, Box-Cox --- reduces impact of extreme values
-\item \textbf{Imputation}: Replace with median/mean
-\item \textbf{Robust algorithms}: Use models less sensitive to outliers (e.g., median-based, tree-based models, Huber loss)
-\item \textbf{Separate modeling}: Treat outliers as distinct segment if meaningful (e.g., fraud)
+\item Understand the cause before acting: correct or remove errors, but keep genuine extremes, because in fraud, failures or high-value customers the outliers may be exactly what the model must learn.
+\item Domain knowledge decides what is "impossible" versus merely rare; a statistical rule alone cannot tell a sensor fault from a real spike.
+\item Fit thresholds (percentiles, IQR bounds) on the training data only and reuse them at inference, so training and serving apply the same treatment.
+\item Compare model performance with and without the treatment on a validation set to measure its real impact, and check performance on the extreme slice separately.
+\item In production, a rising rate of outliers is a data-quality or drift signal worth monitoring (see \qref{10.38}).
 \end{itemize}
 
-\textbf{Considerations}
-
-\begin{itemize}
-\item Understand if outlier is genuine signal (e.g., fraud) vs error before removing: correct or remove errors, keep genuine extremes
-\item Domain knowledge crucial in deciding how to treat
-\item Compare model performance with and without the treatment to measure its real impact
-\item Fit thresholds (percentiles, IQR bounds) on training data only, and reuse them at inference
-\end{itemize}
+\begin{interviewanswer}
+I detect outliers with robust rules such as the IQR or median-based z-scores, plus Isolation Forest for multivariate cases, and then check with domain knowledge whether they are errors or real events. Errors get fixed or removed, genuine extremes are kept but capped, transformed or handled with robust models, and any thresholds are fit on training data and reused at inference.
+\end{interviewanswer}
 
 \section{Explain Feature Scaling. Why is it needed?}\label{q:10.5}
+\index{feature scaling@feature scaling}
 
-\textbf{Feature Scaling}
+\textbf{Feature scaling} transforms numeric features to a common scale or range, for example zero mean and unit variance, or the interval \([0, 1]\). It is needed because many algorithms implicitly treat a feature with a larger numeric range as more important: income in dollars would swamp age in years in a distance calculation, and gradient descent would move very unevenly along the two directions. Scaling changes units, not the information in the feature.
 
-\begin{itemize}
-\item Process of transforming features to a common scale/range
-\item Needed because features with larger ranges can dominate distance-based or gradient-based algorithms
-\end{itemize}
-
-\textbf{Why needed}
+\textbf{Why it is needed}
 
 \begin{itemize}
-\item Distance-based algorithms (KNN, K-Means, SVM) treat larger-scale features as more "important"
-\item Gradient descent converges faster/more stably when features are on similar scales
-\item Regularization (L1/L2) penalizes weights unfairly if features aren't scaled
+\item \textbf{Distance-based algorithms} (k-NN, k-means, SVM with an RBF kernel) compute distances across features, so unscaled features with large ranges dominate.
+\item \textbf{Gradient-based training} converges faster and more stably when features are on similar scales; otherwise the loss surface is elongated and gradient descent zigzags (see \qref{11.33}).
+\item \textbf{Regularization} (L1 and L2) penalizes coefficient size, which depends on each feature's units; without scaling the penalty is applied unfairly across features.
+\item \textbf{PCA} maximizes variance, so it would simply pick the features with the largest units (see \qref{9.19}).
 \end{itemize}
 
 \textbf{Common techniques}
 
+\[
+\text{Standardization: } x' = \frac{x - \mu}{\sigma} \qquad
+\text{Min-max: } x' = \frac{x - x_{\min}}{x_{\max} - x_{\min}} \qquad
+\text{Robust: } x' = \frac{x - \text{median}}{\text{IQR}}
+\]
+
+\begin{longtable}[]{@{}Y{0.20}Y{0.24}Y{0.28}Y{0.28}@{}}
+\toprule
+Scaler & Result & Outliers & Typical use \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Standardization (z-score) & Mean 0, standard deviation 1; unbounded & Affected, since mean and standard deviation shift, but less than min-max & Default for linear models, SVM, PCA, neural networks \\
+Min-max normalization & Range \([0, 1]\) & Very sensitive: one extreme value compresses all others & Bounded inputs, such as pixel intensities \\
+Robust scaling & Median 0, scaled by IQR & Robust & Data with outliers or heavy tails \\
+Log or power transform, then scaling & Reduces skew first & Reduces their influence & Right-skewed data such as income or counts \\
+\end{longtable}
+
+\begin{minted}{python}
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+
+model = make_pipeline(StandardScaler(), SVC(kernel="rbf"))
+model.fit(X_train, y_train)     # the scaler learns mean and std from training data only
+print(model.score(X_test, y_test))  # the same fitted scaler is applied to the test data
+\end{minted}
+
+\textbf{Not needed for} tree-based models (decision trees, random forests, gradient boosting such as XGBoost), because splits depend only on the ordering of values, which scaling does not change (see \qref{9.45}).
+
+\textbf{Practical points}
+
 \begin{itemize}
-\item \textbf{Standardization (Z-score)}: \(\frac{x - \text{mean}}{\text{std}}\) → \(\text{mean} = 0\), \(\text{std} = 1\); handles outliers better
-\item \textbf{Normalization (Min-Max)}: \(\frac{x - \min}{\max - \min}\) → scales to \([0, 1]\); sensitive to outliers
-\item \textbf{Robust Scaling}: uses median and IQR → robust to outliers
+\item Fit the scaler on the training set only and apply it to validation, test and production data; fitting on all data is a subtle form of leakage (see \qref{8.39}).
+\item Keep the fitted scaler with the model artifact so serving uses exactly the same parameters; a mismatch is a common source of train-serving skew (see \qref{10.34}).
+\item Do not scale one-hot or binary indicator columns unless the algorithm requires it; it makes them harder to interpret and rarely helps.
+\item Scaling does not fix skew or outliers; transform or cap first when the distribution is heavily skewed.
 \end{itemize}
 
-\textbf{Not needed for}
+See \qref{10.21} for standard against min-max scaling in more detail.
 
-\begin{itemize}
-\item Tree-based algorithms (Decision Trees, Random Forest, XGBoost) --- splits are scale-invariant
-\end{itemize}
+\begin{interviewanswer}
+Feature scaling puts numeric features on a common scale, usually by standardizing to zero mean and unit variance or normalizing to zero to one, so that no feature dominates just because of its units. It matters for distance-based models, gradient descent, regularization and PCA, not for tree models, and the scaler must be fit on training data only and shipped with the model.
+\end{interviewanswer}
 
 \section{Compare one-hot, label, target and K-fold target encoding.}\label{q:10.6}
+\index{onehot encoding@one-hot encoding}
+\index{target encoding@target encoding}
 
-\textbf{Categorical Encoding Methods}
+All four turn a categorical feature into numbers a model can use, and they trade off dimensionality, implied structure and leakage risk. \textbf{One-hot encoding} creates one binary column per category; \textbf{label (ordinal) encoding} maps each category to an integer; \textbf{target encoding} replaces each category with a statistic of the target for that category, usually its mean; and \textbf{K-fold target encoding} computes that statistic out of fold so a row's own label never contributes to its encoding.
 
-\textbf{One-Hot Encoding}
+\begin{longtable}[]{@{}Y{0.17}Y{0.22}Y{0.22}Y{0.19}Y{0.20}@{}}
+\toprule
+Aspect & One-hot & Label & Target & K-fold target \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Output & One binary column per category & One integer column & One numeric column & One numeric column \\
+Implied order & None & Arbitrary order & Ordered by target rate & Ordered by target rate \\
+Cardinality & Low & Any & High & High \\
+Leakage risk & None & None & High & Low \\
+Best with & Linear models, neural networks & Tree models; true ordinal data & Trees and linear models & Production high-cardinality features \\
+\end{longtable}
+
+\textbf{One-hot encoding.} No ordinal assumption, so it is safe for nominal data and linear or distance-based models. With many categories it creates a wide, sparse matrix, and trees must spend many splits isolating individual categories (see \qref{10.2}).
+
+\textbf{Label encoding.} Compact, but it imposes a false order (Red = 0, Blue = 1, Green = 2 suggests Green \(\gt\) Blue). Tree models cope because they can split repeatedly, though they may need more splits; linear and distance-based models will misread the numbers.
+
+\textbf{Target encoding.} Captures predictive signal in a single column and handles high cardinality well. Naive target encoding leaks the label: a category seen only once is encoded with that row's own target, so the model learns to read the answer. Smoothing towards the global mean reduces the problem for rare categories:
+
+\[
+\text{enc}(c) = \frac{n_c \, \bar{y}_c + m \, \bar{y}}{n_c + m}
+\]
+
+where \(n_c\) is the count of category \(c\), \(\bar{y}_c\) its target mean, \(\bar{y}\) the global mean and \(m\) the smoothing strength.
+
+\textbf{K-fold target encoding.} Split the training data into \(K\) folds; encode each fold using target statistics computed on the other \(K - 1\) folds. Every training row is then encoded without its own label, which matches what happens to unseen rows at inference. For validation, test and production data, use statistics computed on the full training set.
+
+\begin{minted}{python}
+import pandas as pd
+from sklearn.model_selection import KFold
+
+def kfold_target_encode(train, col, target, k=5, m=20, seed=0):
+    prior = train[target].mean()
+    enc = pd.Series(index=train.index, dtype=float)
+    for fit_idx, enc_idx in KFold(k, shuffle=True, random_state=seed).split(train):
+        stats = train.iloc[fit_idx].groupby(col)[target].agg(["sum", "count"])
+        smooth = (stats["sum"] + m * prior) / (stats["count"] + m)
+        enc.iloc[enc_idx] = train.iloc[enc_idx][col].map(smooth).fillna(prior).to_numpy()
+    return enc
+\end{minted}
+
+Recent scikit-learn versions provide \texttt{TargetEncoder}, which applies this cross-fitting automatically in \texttt{fit\_transform}.
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item Binary column per category (1/0)
-\item No ordinal assumption; good for low-cardinality, nominal data
-\item Can cause high dimensionality with many categories
+\item Use one-hot for low-cardinality nominal features, label encoding for genuinely ordinal features or tree models, and out-of-fold target encoding (or native categorical support in LightGBM and CatBoost) for high-cardinality features (see \qref{10.19}).
+\item For temporal data, compute target statistics only from earlier periods, not random folds, or the encoding leaks the future.
+\item Plan for unseen categories at inference: one-hot with \texttt{handle\_unknown="ignore"}, or fall back to the global prior for target encoding.
+\item Target-encoded features drift when the category-target relationship changes, so recompute them with each retraining and monitor them.
 \end{itemize}
 
-\textbf{Label Encoding}
-
-\begin{itemize}
-\item Assigns an integer to each category (e.g., Red=0, Blue=1, Green=2)
-\item Compact, but implies a false ordinal relationship
-\item Works well for tree-based models; risky for linear/distance-based models
-\end{itemize}
-
-\textbf{Target Encoding}
-
-\begin{itemize}
-\item Replaces category with mean of target variable for that category
-\item Handles high cardinality well, captures predictive signal
-\item Risk: \textbf{data leakage}/overfitting (target info leaks into features)
-\end{itemize}
-
-\textbf{K-Fold Target Encoding}
-
-\begin{itemize}
-\item Fixes leakage by computing target encoding using out-of-fold data (K-fold CV approach)
-\item For each fold, encode using target means computed from the other \(K - 1\) folds
-\item Reduces overfitting risk compared to naive target encoding
-\item More robust for high-cardinality categorical features in production models
-\end{itemize}
+\begin{interviewanswer}
+One-hot gives each category its own binary column and suits low cardinality, label encoding maps categories to integers and suits trees or truly ordinal data, and target encoding replaces a category with its smoothed target mean, which suits high cardinality but leaks the label if done naively. K-fold target encoding fixes that by computing each row's encoding from the other folds only, so training matches inference.
+\end{interviewanswer}
 
 \section{How do you handle Categorical Features?}\label{q:10.7}
 
@@ -355,35 +473,15 @@ Goal & Remove irrelevant/redundant features & Reduce dimensionality while preser
 \end{itemize}
 
 \section{Why and how do you split data into a train, test, and validation set?}\label{q:10.11}
+\alsoasked{8.31}
 
-\textbf{Train, Validation, Test Split}
+We split data so that each decision is checked on data that did not influence it: the training set fits the parameters, the validation set tunes hyperparameters and chooses between models, and the test set gives one final, unbiased estimate of performance on unseen data. Without the split, the score measures memorization rather than generalization.
 
-\textbf{Why}
+In a preprocessing and feature engineering context, the split must come \emph{first}. Scalers, encoders, imputers, target encodings and feature selection are fitted on the training set only and then applied unchanged to the validation and test sets; fitting them on all the data leaks information and inflates the score (see \qref{10.30}). How to split depends on the data: random for independent rows, stratified for imbalanced classes, by group for repeated entities, and by time for temporal data, with k-fold cross-validation when data is scarce. Question~\qref{8.31} covers ratios, split strategies and pitfalls in full.
 
-\begin{itemize}
-\item \textbf{Train}: used to fit model parameters
-\item \textbf{Validation}: used to tune hyperparameters, select the best model, and prevent overfitting to the test set
-\item \textbf{Test}: final unbiased evaluation of model performance on unseen data
-\item Prevents overfitting and gives a realistic estimate of real-world performance
-\end{itemize}
-
-\textbf{How}
-
-\begin{itemize}
-\item Common split ratio: 60/20/20 or 70/15/15 or 80/10/10 (depends on dataset size)
-\item \textbf{Random split}: shuffle, then split (for i.i.d. data)
-\item \textbf{Stratified split}: preserves class distribution (important for imbalanced classification)
-\item \textbf{Time-based split}: for time-series --- train on past, test on future (no random shuffling, avoids leakage)
-\item \textbf{K-Fold Cross-Validation}: alternative to fixed validation set --- rotates validation fold across K splits (uses train+val more efficiently)
-\end{itemize}
-
-\textbf{Key rules}
-
-\begin{itemize}
-\item Test set should only be used once, at the very end
-\item No data leakage --- preprocessing (scaling, encoding) is fit only on the train set and applied to val/test
-\item Larger datasets can use smaller validation/test proportions (still enough absolute samples)
-\end{itemize}
+\begin{interviewanswer}
+I split into train, validation and test so that fitting, tuning and the final estimate each use data the earlier steps never saw. The split comes before any preprocessing is fitted, and it mirrors production: by time, by group or stratified as the data requires.
+\end{interviewanswer}
 
 \section{How do you deal with noisy data in machine learning models?}\label{q:10.12}
 
@@ -393,15 +491,15 @@ Separate \textbf{feature noise} (measurement errors, outliers, missing values) f
 
 \begin{itemize}
 \item Profile the data: distributions, impossible values, duplicates, nulls.
-\item Measure annotator agreement (Cohen's kappa) on a re-labelled sample.
-\item Use \textbf{confident learning} (cleanlab) or high-loss examples during training to surface likely mislabelled samples, then review them.
+\item Measure annotator agreement (Cohen's kappa) on a re-labeled sample.
+\item Use \textbf{confident learning} (cleanlab) or high-loss examples during training to surface likely mislabeled samples, then review them.
 \end{itemize}
 
 \textbf{Feature noise:}
 
 \begin{itemize}
 \item Validation rules and data contracts upstream (Great Expectations / dbt tests) so that garbage is caught at the source.
-\item Robust scaling, winsorising or clipping outliers, log transforms; median instead of mean imputation, plus missingness indicator features.
+\item Robust scaling, winsorizing or clipping outliers, log transforms; median instead of mean imputation, plus missingness indicator features.
 \item Smoothing and aggregation (rolling windows) for sensor and time-series noise.
 \item Tree-based models are naturally fairly robust to outliers.
 \end{itemize}
@@ -409,13 +507,13 @@ Separate \textbf{feature noise} (measurement errors, outliers, missing values) f
 \textbf{Label noise:}
 
 \begin{itemize}
-\item Fix the labelling process: clearer guidelines, gold questions, consensus or majority vote, expert adjudication.
+\item Fix the labeling process: clearer guidelines, gold questions, consensus or majority vote, expert adjudication.
 \item Robust losses (MAE, Huber, generalized cross-entropy, symmetric CE), label smoothing.
 \item Down-weight or drop suspected noisy samples. Co-teaching or ensembles that disagree flag the doubtful ones.
 \item Weak supervision (Snorkel) models the accuracy of each noisy source explicitly.
 \end{itemize}
 
-\textbf{Modelling:} regularisation, early stopping (networks memorise noise late in training), and ensembles.
+\textbf{Modeling:} regularization, early stopping (networks memorize noise late in training), and ensembles.
 
 \textbf{Key principle (data-centric AI):} cleaning 5\% of the labels often beats a month of model tuning. Keep a small, very clean \textbf{test set}, otherwise you cannot even measure progress.
 
@@ -437,7 +535,7 @@ In \textbf{R}, the \texttt{factor()} function is used to convert categorical dat
 gender<-factor(c("Male","Female","Male"))
 \end{minted}
 
-\textbf{Why convert categorical variables into factors?} A factor tells R that the values are categories with a fixed set of levels, not numeric quantities. Modelling functions such as \texttt{lm()} and \texttt{glm()} then create the right dummy variables automatically, summaries count by level, and ordered factors record a natural ranking (Low, Medium, High). In Python, the equivalent is pandas' \texttt{category} dtype, which also saves memory and is used natively by LightGBM and CatBoost.
+\textbf{Why convert categorical variables into factors?} A factor tells R that the values are categories with a fixed set of levels, not numeric quantities. Modeling functions such as \texttt{lm()} and \texttt{glm()} then create the right dummy variables automatically, summaries count by level, and ordered factors record a natural ranking (Low, Medium, High). In Python, the equivalent is pandas' \texttt{category} dtype, which also saves memory and is used natively by LightGBM and CatBoost.
 
 \section{Do you believe treating a categorical variable as a continuous variable will result in a better predictive model?}\label{q:10.14}
 
@@ -703,7 +801,7 @@ pre = ColumnTransformer([
 
 Tree-based models need neither scaling nor one-hot encoding in many implementations.
 
-\section{Why is it sometimes needed to scale or normalise features?}\label{q:10.22}
+\section{Why is it sometimes needed to scale or normalize features?}\label{q:10.22}
 
 Feature scaling puts features on comparable ranges. It's needed when an algorithm is sensitive to the \textbf{magnitude} of features:
 
@@ -833,14 +931,14 @@ Both are \textbf{resampling} techniques for imbalanced classification that chang
 \textbf{Undersampling:} remove samples from the majority class.
 
 \begin{itemize}
-\item Random undersampling, or smarter variants: Tomek links, NearMiss, Edited Nearest Neighbours (remove borderline/noisy majority points).
+\item Random undersampling, or smarter variants: Tomek links, NearMiss, Edited Nearest Neighbors (remove borderline/noisy majority points).
 \item \textbf{Pros:} smaller, faster training set. \textbf{Cons:} throws away information; can increase variance. Works best when the majority class is huge (e.g. billions of non-fraud transactions). Ensembles like EasyEnsemble / balanced random forest reduce the information loss by undersampling differently per model.
 \end{itemize}
 
 \textbf{Oversampling:} add samples to the minority class.
 
 \begin{itemize}
-\item Random oversampling (duplicates), \textbf{SMOTE} (interpolates synthetic points between minority neighbours), ADASYN, borderline-SMOTE; data augmentation for images/text.
+\item Random oversampling (duplicates), \textbf{SMOTE} (interpolates synthetic points between minority neighbors), ADASYN, borderline-SMOTE; data augmentation for images/text.
 \item \textbf{Pros:} keeps all data. \textbf{Cons:} duplicates encourage overfitting; SMOTE can create unrealistic points and noise in overlapping regions, and works poorly with high-dimensional or categorical data.
 \end{itemize}
 
@@ -944,47 +1042,54 @@ train_test_split(X,y,stratify=y)
 \item \textbf{Use appropriate loss functions}For deep learning, \textbf{Focal Loss} is useful because it focuses more on difficult/minority examples.
 \item \textbf{Use cost-sensitive learning}If a false negative costs much more than a false positive, explicitly incorporate those business costs into the objective.
 \item \textbf{Use imbalance-aware ensembles}Balanced Random Forest, EasyEnsemble and RUSBoost undersample differently for each model, which reduces the information lost by undersampling.
-\item \textbf{Reframe the problem when positives are extremely rare}Anomaly detection, or collecting more minority-class examples (for example through targeted labelling), can work better than any resampling trick.
+\item \textbf{Reframe the problem when positives are extremely rare}Anomaly detection, or collecting more minority-class examples (for example through targeted labeling), can work better than any resampling trick.
 \end{enumerate}
 
 \section{What is Binning?}\label{q:10.29}
 \index{binning@binning}
 
-\textbf{Binning} is the process of grouping continuous values into discrete intervals or "bins."
+\textbf{Binning} (discretization) groups the values of a continuous variable into a small number of intervals, or bins, and replaces each value with its bin. For example, age can be grouped into 0--18, 19--30, 31--45, 46--60 and over 60. It is used to capture non-linear step effects in simple models, to make features robust to outliers and noise, and to produce interpretable bands for reporting and scorecards. The cost is information loss and artificial boundaries.
 
-Example:
+\textbf{How it works.} Choose edges \(b_0 \lt b_1 \lt \dots \lt b_K\) and map \(x\) to bin \(k\) when \(b_{k-1} \le x \lt b_k\). The bin is then used as a categorical or ordinal feature, often one-hot encoded so a linear model can learn a separate effect per band.
 
-\begin{minted}{text}
-Age:
-0–18
-19–30
-31–45
-46–60
-60+
+\begin{longtable}[]{@{}Y{0.22}Y{0.40}Y{0.38}@{}}
+\toprule
+Type & How edges are chosen & Trade-off \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Equal-width & Same numerical range per bin & Simple, but skewed data leaves some bins nearly empty \\
+Equal-frequency (quantile) & About the same number of observations per bin & Handles skew well; edges can fall at odd values \\
+Domain-defined & Business or regulatory thresholds, such as age bands or credit grades & Interpretable and stable; may not be optimal for prediction \\
+Supervised (tree-based, optimal binning) & Edges chosen to maximize separation of the target & Most predictive; must be fitted on training data only to avoid leakage \\
+\end{longtable}
+
+\begin{minted}{python}
+import pandas as pd
+from sklearn.preprocessing import KBinsDiscretizer
+
+df["age_band"] = pd.cut(df["age"], bins=[0, 18, 30, 45, 60, 120],
+                        labels=["0-18", "19-30", "31-45", "46-60", "60+"], include_lowest=True)
+
+kb = KBinsDiscretizer(n_bins=5, encode="onehot", strategy="quantile")
+income_bins = kb.fit_transform(X_train[["income"]])   # edges learned from training data
 \end{minted}
 
-\subsection*{Common types}
+\textbf{Where it is used:} feature engineering for linear models and credit scorecards (often with weight-of-evidence encoding), histograms and exploratory analysis, outlier handling by putting extremes into open-ended edge bins, risk scoring, calibration analysis such as reliability diagrams (see \qref{12.36}), and internally in histogram-based gradient boosting, which bins features to speed up split finding.
 
-\textbf{Equal-width binning}
-
-Each bin has the same numerical range.
-
-\textbf{Equal-frequency binning}
-
-Each bin contains approximately the same number of observations.
-
-\subsection*{Applications}
+\textbf{Practical points}
 
 \begin{itemize}
-\item Feature engineering
-\item Data preprocessing
-\item Histograms
-\item Outlier handling
-\item Risk scoring
-\item Calibration analysis
+\item Binning discards within-bin variation and creates artificial jumps at the edges, where two nearly identical values can get very different predictions.
+\item Tree-based models find their own split points, so manual binning rarely helps them; it is most useful for linear models and for interpretability.
+\item Learn bin edges on the training data and store them with the model, so training and serving use identical edges.
+\item Too many bins overfit and leave sparse bins; too few lose signal. Check the number of observations and the target rate per bin.
 \end{itemize}
 
-Binning can simplify noisy continuous variables, but excessive binning can cause \textbf{information loss} and introduce artificial boundaries.
+\begin{interviewanswer}
+Binning turns a continuous feature into intervals, using equal-width, quantile, domain-defined or supervised edges, and treats the bin as a category. It helps linear models capture step effects and makes features robust and interpretable, at the cost of information loss and artificial boundaries, so I fit the edges on training data and use it mainly where interpretability matters.
+\end{interviewanswer}
 
 \section{What is data leakage in feature engineering, and how do you detect and prevent it?}\label{q:10.30}
 \index{feature engineering@feature engineering}
@@ -1003,7 +1108,7 @@ Type & Example & Why it leaks \\
 Target leakage & Predicting loan default using "number of collection calls" & Collection calls happen \emph{because} of default \\
 Temporal leakage & Using a customer's 30-day spend computed over a window that ends after the prediction date & Uses the future \\
 Preprocessing leakage & Fitting a scaler, imputer, target encoder or feature selector on the full dataset before splitting & Test statistics flow into training \\
-Duplicate or entity leakage & The same patient, user or near-duplicate image in both train and test & The model memorises the entity, not the pattern \\
+Duplicate or entity leakage & The same patient, user or near-duplicate image in both train and test & The model memorizes the entity, not the pattern \\
 Proxy and ID leakage & A record ID, file path or timestamp that correlates with the label because of how data was collected (for example, all positive scans came from one hospital) & Learns the collection process, not the signal \\
 Label-definition leakage & A churn label defined by "account closed", with a feature "account status" & The feature is the label in disguise \\
 \end{longtable}
@@ -1133,7 +1238,7 @@ Method & How it works & Strengths & Weaknesses \\
 \bottomrule
 \endlastfoot
 Bag of words and TF-IDF (with n-grams) & Sparse vector of term weights & Fast, strong baseline, interpretable & No semantics, large sparse matrices \\
-Hashing vectoriser & Hashes terms into a fixed number of columns & Bounded memory, works on streams, no vocabulary to store & Collisions, not interpretable \\
+Hashing vectorizer & Hashes terms into a fixed number of columns & Bounded memory, works on streams, no vocabulary to store & Collisions, not interpretable \\
 Hand-crafted features & Length, number of digits, presence of keywords, sentiment, readability & Cheap, interpretable, domain knowledge & Limited coverage \\
 Pretrained embeddings & Encode text with a sentence embedding model, use the vector as features & Captures meaning and synonyms, few labels needed & Dense vectors, inference cost, less interpretable \\
 LLM-extracted attributes & Use an LLM to extract structured fields (category, intent, urgency) & Turns free text into clean categorical features & Cost, latency, needs validation \\
@@ -1166,13 +1271,13 @@ LLM-extracted attributes & Use an LLM to extract structured fields (category, in
 \textbf{Prevention}
 
 \begin{itemize}
-\item \textbf{Package preprocessing with the model.} In scikit-learn, put every step in a \texttt{Pipeline} with a \texttt{ColumnTransformer} and save it as one artefact; in deep learning, include preprocessing layers in the model graph or export it with the model.
+\item \textbf{Package preprocessing with the model.} In scikit-learn, put every step in a \texttt{Pipeline} with a \texttt{ColumnTransformer} and save it as one artifact; in deep learning, include preprocessing layers in the model graph or export it with the model.
 \item \textbf{Fit once, reuse everywhere:} learned parameters (scaler means, encoder vocabularies, clipping thresholds) are fitted on training data and loaded at serving, never recomputed.
 \item \textbf{Handle the unexpected explicitly:} unseen categories (\texttt{handle\_\allowbreak{}unknown=\allowbreak{}"ignore"} or an "other" bucket), missing values, and out-of-range inputs.
 \item \textbf{Single feature definitions} for offline and online computation through a feature store or shared library.
 \item \textbf{Log served features} and use the logged values for future training, which removes a whole class of skew.
 \item \textbf{Detect skew:} compare distributions of training features with served features (statistics, PSI), and periodically recompute offline features for a sample of served requests and compare them value by value.
-\item \textbf{Version} preprocessing code, fitted artefacts and the model together, and deploy them as one unit.
+\item \textbf{Version} preprocessing code, fitted artifacts and the model together, and deploy them as one unit.
 \end{itemize}
 
 \begin{minted}{python}
@@ -1188,7 +1293,7 @@ pre = ColumnTransformer([
     ("cat", OneHotEncoder(handle_unknown="ignore", min_frequency=20), cat_cols),
 ])
 model = Pipeline([("pre", pre), ("clf", clf)]).fit(X_train, y_train)
-joblib.dump(model, "model_v3.joblib")   # one artefact: preprocessing + model
+joblib.dump(model, "model_v3.joblib")   # one artifact: preprocessing + model
 \end{minted}
 
 \section{How do you engineer features from geospatial data?}\label{q:10.35}
@@ -1199,7 +1304,7 @@ Location drives many outcomes: delivery times, prices, fraud risk, demand, insur
 
 \begin{itemize}
 \item \textbf{Raw coordinates:} usable by tree models, which can split on regions, but linear models cannot use them meaningfully. Rotated coordinates (for example at 15 and 30 degrees) help trees find diagonal boundaries.
-\item \textbf{Distances:} to key points (city centre, nearest store, warehouse, airport), using haversine distance for great-circle distance, or road-network travel time from a routing engine where it matters.
+\item \textbf{Distances:} to key points (city center, nearest store, warehouse, airport), using haversine distance for great-circle distance, or road-network travel time from a routing engine where it matters.
 \item \textbf{Spatial indexes as categories:} geohash or \textbf{H3} hexagon cells at a chosen resolution. Use them as categorical features with target or frequency encoding, or as join keys for aggregates.
 \item \textbf{Neighbourhood aggregates:} counts and statistics within a radius or cell: number of competitors, population density, average house price, historical demand, crime rates.
 \item \textbf{Spatial clusters:} k-means or DBSCAN on coordinates to create region labels.
@@ -1209,7 +1314,7 @@ Location drives many outcomes: delivery times, prices, fraud risk, demand, insur
 \textbf{Pitfalls}
 
 \begin{itemize}
-\item \textbf{Spatial leakage:} neighbouring points are highly correlated, so random splits overstate performance. Use spatial block cross-validation (hold out whole regions or cells).
+\item \textbf{Spatial leakage:} neighboring points are highly correlated, so random splits overstate performance. Use spatial block cross-validation (hold out whole regions or cells).
 \item \textbf{Target encoding of small cells} overfits; smooth towards the parent cell's average and fit out-of-fold.
 \item \textbf{Coordinate quality:} default values (0, 0), swapped latitude and longitude, and low-precision geocoding.
 \item \textbf{Privacy:} precise locations can identify individuals; aggregate or coarsen where possible.
@@ -1232,13 +1337,13 @@ def haversine_km(lat1, lon1, lat2, lon2):
 \begin{itemize}
 \item \textbf{Interpretation of linear models:} coefficients become unstable and their standard errors large. A coefficient can flip sign between samples, and individual coefficients cannot be interpreted as "the effect of this feature holding others fixed". This matters for statistical inference, credit scorecards and any explanation given to regulators or stakeholders.
 \item \textbf{Feature importance:} importance is split arbitrarily among correlated features, so each looks less important than the underlying signal. Permutation importance can understate them, and SHAP values spread credit across them.
-\item \textbf{Numerical stability} in unregularised linear regression when correlation is near perfect.
+\item \textbf{Numerical stability} in unregularized linear regression when correlation is near perfect.
 \end{itemize}
 
 \textbf{When it matters less}
 
 \begin{itemize}
-\item \textbf{Pure prediction:} if the goal is accuracy and the correlation structure is stable in production, multicollinearity usually does not hurt predictive performance much, especially with regularisation or tree-based models.
+\item \textbf{Pure prediction:} if the goal is accuracy and the correlation structure is stable in production, multicollinearity usually does not hurt predictive performance much, especially with regularization or tree-based models.
 \end{itemize}
 
 \textbf{Detection}
@@ -1253,7 +1358,7 @@ def haversine_km(lat1, lon1, lat2, lon2):
 
 \begin{itemize}
 \item Remove or combine redundant features (keep the most interpretable, or build a ratio or index).
-\item \textbf{Ridge regularisation} stabilises coefficients; Lasso picks one feature from a correlated group (somewhat arbitrarily); Elastic Net keeps groups together.
+\item \textbf{Ridge regularization} stabilizes coefficients; Lasso picks one feature from a correlated group (somewhat arbitrarily); Elastic Net keeps groups together.
 \item \textbf{PCA} or other dimensionality reduction, at the cost of interpretability.
 \item For importance analysis, group correlated features and compute importance per group.
 \end{itemize}
@@ -1271,7 +1376,7 @@ vif = {c: variance_inflation_factor(X.values, i) for i, c in enumerate(X.columns
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item Combine the two datasets, labelling rows from the training data 0 and rows from the other data 1 (drop the real target).
+\item Combine the two datasets, labeling rows from the training data 0 and rows from the other data 1 (drop the real target).
 \item Train a classifier (gradient-boosted trees work well) with cross-validation to predict the label.
 \item Look at the ROC-AUC:
 
@@ -1285,10 +1390,10 @@ vif = {c: variance_inflation_factor(X.values, i) for i, c in enumerate(X.columns
 \textbf{What to do with the result}
 
 \begin{itemize}
-\item \textbf{Find leaks and artefacts:} IDs, timestamps or row indexes that differ between sets often top the importance list; remove them.
+\item \textbf{Find leaks and artifacts:} IDs, timestamps or row indexes that differ between sets often top the importance list; remove them.
 \item \textbf{Fix or drop drifting features} that would behave differently in production (a feature computed differently after a system change).
 \item \textbf{Build a better validation set:} select training rows that the classifier thinks look most like the test data, so validation reflects the target distribution.
-\item \textbf{Reweight training data:} use the classifier's probabilities as importance weights, \(w = \frac{p}{1 - p}\), to emphasise training rows that resemble the target distribution (covariate shift correction).
+\item \textbf{Reweight training data:} use the classifier's probabilities as importance weights, \(w = \frac{p}{1 - p}\), to emphasize training rows that resemble the target distribution (covariate shift correction).
 \item \textbf{Monitor production:} run it periodically between training data and recent traffic as a drift check that captures multivariate changes that per-feature statistics miss.
 \end{itemize}
 

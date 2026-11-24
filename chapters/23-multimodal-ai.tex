@@ -5,33 +5,69 @@
 \chaptertoc
 
 \section{What are Multimodal AI models, and how do they process different types of data?}\label{q:23.1}
+\index{multimodal models@multimodal models}
 
-\alsoasked{13.45}
+\textbf{Multimodal AI models} understand, relate and often generate information across several data types (\textbf{modalities}), such as text, images, audio, video and structured data, within one system. They matter because real-world understanding usually needs more than one signal: a video has frames and speech, an invoice has text and layout. They also enable tasks that a single-modality model cannot do, such as image captioning, visual question answering and text-to-image generation.
 
-\textbf{Multimodal AI models} are models that can understand and generate information across multiple data types, such as \textbf{text, images, audio, video, and structured data}, within a unified AI system.
+\textbf{How they process different data types.} Each modality first goes through an encoder suited to its structure, then the encoded features are projected into a shared space where a fusion mechanism lets them interact.
 
-\begin{itemize}
-\item \textbf{Text:} Processed using tokenization and text embeddings.
-\item \textbf{Images:} Processed using vision encoders, often converting image patches/features into embeddings or visual tokens.
-\item \textbf{Audio:} Processed using audio encoders or speech models that convert sound into representations/tokens.
-\item \textbf{Video:} Processed by combining spatial visual features with temporal information across frames.
-\item \textbf{Structured data:} Converted into suitable feature representations or tokens.
-\end{itemize}
-
-\subsubsection*{How they work}
+\begin{longtable}[]{@{}Y{0.16}Y{0.42}Y{0.42}@{}}
+\toprule
+Modality & Typical encoder & What the model sees \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Text & Tokenizer and Transformer & Token embeddings \\
+Images & Vision Transformer or CNN & Patch embeddings, used as visual tokens (see \qref{15.32}) \\
+Audio & Spectrogram encoder or audio Transformer & Frame embeddings or discrete audio tokens \\
+Video & Image encoder per frame plus temporal modeling & Spatial tokens across sampled frames \\
+Structured data & Feature projection or serialization to text & Feature vectors or tokens \\
+\end{longtable}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Modality-specific encoders} process each input type.
-\item Each modality is converted into a \textbf{shared representation or embedding space}.
-\item \textbf{Fusion mechanisms}, such as cross-attention or multimodal transformers, combine information across modalities.
-\item The model reasons over the combined representations.
-\item A decoder or task-specific head produces the output, such as text, classification, image generation, or an action.
+\item \textbf{Modality-specific encoders} turn each input into a sequence of vectors.
+\item \textbf{Projection into a shared space}: a linear layer or small MLP maps each encoder's output to a common dimension, so an image and its caption end up close together.
+\item \textbf{Alignment and fusion} combine the modalities. \textbf{Contrastive learning} (as in CLIP) pulls matching image and text pairs together and pushes others apart; \textbf{cross-attention} lets text tokens attend to image regions; or the visual tokens are simply placed in the same sequence as the text tokens of a decoder-only LLM.
+\item \textbf{Reasoning and output}: a decoder or task head produces text, a label, a similarity score or, for diffusion models, an image.
 \end{enumerate}
 
-\textbf{Example:} For ``What is happening in this image?'', the vision encoder converts the image into visual representations, the text encoder processes the question, and the multimodal model combines both through attention to generate the answer.
+For a batch of \(N\) image and text embeddings \(u_i, v_i\) (normalized), CLIP's contrastive loss for the image-to-text direction is
 
-\textbf{Key idea:} Multimodal AI doesn't simply process different inputs independently; it \textbf{learns relationships between modalities}, allowing it to reason across text, vision, audio, and other data types.
+\[
+\mathcal{L} = -\frac{1}{N} \sum_{i=1}^{N} \log \frac{\exp(u_i^\top v_i / \tau)}{\sum_{j=1}^{N} \exp(u_i^\top v_j / \tau)}
+\]
+
+and the text-to-image term is symmetric (see \qref{23.3}). Fusion can happen early (low-level features combined before most processing) or late (each modality processed separately and combined near the output); see \qref{23.20}.
+
+\begin{minted}{python}
+import torch
+from PIL import Image
+from transformers import CLIPModel, CLIPProcessor
+
+model = CLIPModel.from_pretrained("openai/clip-vit-base-patch32")
+proc = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32")
+inputs = proc(text=["a dog", "a cat"], images=Image.open("pet.jpg"),
+              return_tensors="pt", padding=True)
+with torch.no_grad():
+    probs = model(**inputs).logits_per_image.softmax(dim=-1)
+print(probs)  # zero-shot classification from the shared embedding space
+\end{minted}
+
+\textbf{Well-known examples:} CLIP (joint image and text embeddings for zero-shot classification and retrieval), Stable Diffusion and DALL-E (text embeddings condition an image generator), GPT-4V-style and Gemini-style models (LLMs that read images alongside text), and Whisper (speech to text).
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item \textbf{Alignment} is the hard part: if the projection is poorly trained, the language model ignores the image and answers from text priors (see \qref{23.23}).
+\item Large, clean paired datasets (image and caption, audio and transcript) are harder to curate than single-modality data.
+\item Images and video produce many tokens, so cost and latency grow quickly with resolution and frame rate (see \qref{23.17} and \qref{23.31}).
+\item Evaluate each modality path separately as well as end to end, because a failure in OCR or audio transcription looks like a reasoning error downstream (see \qref{23.11}).
+\end{itemize}
+
+\begin{interviewanswer}
+A multimodal model encodes each modality with its own encoder, such as a ViT for images or a spectrogram encoder for audio, projects those features into a shared space, and fuses them, through contrastive alignment like CLIP, cross-attention, or visual tokens fed straight into an LLM. The value is that it learns relationships between modalities rather than processing each input in isolation.
+\end{interviewanswer}
 
 \section{How do vision-language models process images?}\label{q:23.2}
 \index{visionlanguage models@vision-language models}
@@ -341,70 +377,64 @@ Unified Transformer & Multiple modalities in one model & General multimodal AI \
 \textbf{Key idea:} Whisper converts \textbf{audio into a learned representation and then uses a Transformer decoder to generate the corresponding text tokens}.
 
 \section{What is multi-modal RAG, and how does it differ from text-only RAG?}\label{q:23.8}
+\index{multimodal RAG}
 
-\textbf{Multimodal RAG} extends Retrieval-Augmented Generation to retrieve and reason over \textbf{multiple data modalities}, such as text, images, tables, audio, and video, instead of only text documents.
+\textbf{Multimodal RAG} extends Retrieval-Augmented Generation (see \qref{20.1}) so that the system retrieves and reasons over \textbf{several modalities}, such as text, images, tables, charts, audio and video, instead of only text chunks. The difference from text-only RAG is in three places: how content is ingested and indexed, what is retrieved, and which model generates the answer. A text-only pipeline throws away the information in a chart or a scanned table; a multimodal one keeps it as evidence.
 
-\subsubsection*{How Multimodal RAG works}
+\textbf{How it works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Ingestion}
-
-  \begin{itemize}
-  \item Extract and preprocess text, images, tables, PDFs, audio, or video.
-  \end{itemize}
-\item \textbf{Multimodal embedding}
-
-  \begin{itemize}
-  \item Convert different modalities into searchable representations using modality-aware or shared embedding models.
-  \end{itemize}
-\item \textbf{Retrieval}
-
-  \begin{itemize}
-  \item Retrieve the most relevant text, images, tables, or other media based on the user's query.
-  \end{itemize}
-\item \textbf{Multimodal reasoning}
-
-  \begin{itemize}
-  \item A vision-language or multimodal model processes the retrieved context together with the query.
-  \end{itemize}
-\item \textbf{Generation}
-
-  \begin{itemize}
-  \item The model produces an answer grounded in the retrieved multimodal evidence.
-  \end{itemize}
+\item \textbf{Ingestion.} Extract and preprocess text, images, tables, PDFs, audio or video. Keep the link between each element and its page or timestamp.
+\item \textbf{Representation.} There are three common designs. (a) Embed every element into a \textbf{shared multimodal space}, such as CLIP, so a text query can retrieve an image directly (see \qref{23.10}). (b) \textbf{Convert to text}: caption images, transcribe audio, serialize tables to Markdown, then use a normal text index. (c) Embed \textbf{whole page images} with a visual document retriever such as ColPali (see \qref{23.34}).
+\item \textbf{Retrieval.} Retrieve the most relevant text, images, tables or media for the query, often with hybrid search and a reranker.
+\item \textbf{Multimodal reasoning.} A vision-language model reads the retrieved images alongside the text and the query.
+\item \textbf{Generation.} The answer is grounded in, and cites, the retrieved multimodal evidence.
 \end{enumerate}
 
-\subsubsection*{Text RAG vs Multimodal RAG}
+Retrieval itself is the same nearest-neighbor search as in text RAG: with a query embedding \(q\) and element embeddings \(e_i\) in a shared space, rank by \(\cos(q, e_i) = q^\top e_i / (\|q\|\,\|e_i\|)\).
 
-\begin{longtable}[]{@{}Y{0.198}Y{0.300}Y{0.501}@{}}
+\begin{longtable}[]{@{}Y{0.20}Y{0.30}Y{0.50}@{}}
 \toprule
 Aspect & Text-only RAG & Multimodal RAG \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Data & Text & Text, images, tables, audio, video \\
-Embeddings & Text embeddings & Multimodal/modality-specific embeddings \\
-Retrieval & Text chunks & Text + visual/media elements \\
-Generator & LLM & Multimodal LLM/VLM \\
-Example & Search documentation & Answer questions using PDFs, charts, and images \\
+Data & Text & Text, images, tables, charts, audio, video \\
+Embeddings & Text embeddings & Multimodal or modality-specific embeddings, or text derived from media \\
+Retrieved unit & Text chunks & Text chunks plus figures, tables, page images or clips \\
+Generator & LLM & Multimodal LLM or vision-language model \\
+Cost & Low per query & Higher: image tokens and captioning at ingestion \\
+Example & Search product documentation & Answer questions from PDFs with charts and scanned tables \\
 \end{longtable}
 
+\textbf{Example.} A financial assistant asked ``Why did revenue decline in Q3?'' can retrieve a text paragraph describing revenue, a chart showing quarterly growth and a table of figures, and a multimodal model combines all three into one grounded answer.
 
-\subsubsection*{Example}
+\begin{minted}{python}
+import numpy as np
 
-A financial RAG system could retrieve:
+def retrieve(query_vec, index_vecs, items, k=5):
+    """index_vecs: (n, d) L2-normalized embeddings of text chunks and images
+    in one shared space; items: metadata such as type, page and source path."""
+    q = query_vec / np.linalg.norm(query_vec)
+    scores = index_vecs @ q
+    top = np.argsort(-scores)[:k]
+    return [(items[i], float(scores[i])) for i in top]
+\end{minted}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item A \textbf{text paragraph} describing revenue
-\item A \textbf{chart} showing quarterly growth
-\item A \textbf{table} containing financial figures
+\item Converting media to text first is the simplest and often the strongest baseline, because mature text retrievers and rerankers apply; keep the original image so the generator can still look at it.
+\item Text and image similarity scores are on different scales, so normalize per modality or rerank before mixing results.
+\item Tables and charts are where text-only pipelines fail most; parse tables into structure rather than flattening them (see \qref{23.15}).
+\item Evaluate retrieval per modality and check that answers cite the figure or page they used (see \qref{23.11}).
+\item Images inside documents can carry hidden instructions, so treat retrieved media as untrusted input (see \qref{23.36}).
 \end{itemize}
 
-A multimodal model can combine all three to answer a question such as \emph{``Why did revenue decline in Q3?''}
-
-\textbf{Key difference:} Text RAG retrieves \textbf{textual evidence}, while multimodal RAG retrieves and grounds generation in \textbf{multiple types of information}, enabling reasoning over documents, images, tables, charts, and other media.
+\begin{interviewanswer}
+Multimodal RAG retrieves images, tables, charts or audio as well as text, either through a shared embedding space, by converting media to text, or by embedding whole page images, and then has a vision-language model answer from that evidence. Compared with text RAG, the hard parts move to ingestion and parsing, and the payoff is that information in charts and scanned tables is no longer lost.
+\end{interviewanswer}
 
 \section{How do you build a system that processes both images and text?}\label{q:23.9}
 
@@ -733,131 +763,120 @@ The system can:
 \section{What is visual question answering (VQA)?}\label{q:23.14}
 \index{visual question answering vqa@visual question answering (VQA)}
 
-\textbf{Visual Question Answering (VQA)} is a multimodal AI task where a model \textbf{answers natural-language questions about an image}.
+\textbf{Visual question answering (VQA)} is a multimodal task in which a model \textbf{answers a natural-language question about an image}. Given a picture of a dog playing with a ball and the question ``What is the dog playing with?'', the model answers ``A ball.'' It combines computer vision and language understanding, because the model must find the objects, attributes, text and relationships in the image that the question refers to.
 
-\subsubsection*{How VQA works}
+\textbf{How it works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Image processing}
-
-  \begin{itemize}
-  \item A vision encoder processes the image and extracts visual features or visual tokens.
-  \end{itemize}
-\item \textbf{Question processing}
-
-  \begin{itemize}
-  \item A language encoder/tokenizer converts the question into text representations.
-  \end{itemize}
-\item \textbf{Multimodal fusion}
-
-  \begin{itemize}
-  \item The model combines visual and textual information using mechanisms such as \textbf{cross-attention or multimodal transformers}.
-  \end{itemize}
-\item \textbf{Reasoning}
-
-  \begin{itemize}
-  \item The model identifies relevant objects, relationships, text, and visual context needed to answer the question.
-  \end{itemize}
-\item \textbf{Answer generation}
-
-  \begin{itemize}
-  \item A language decoder generates the final answer.
-  \end{itemize}
+\item \textbf{Image processing.} A vision encoder, usually a ViT, turns the image into visual features or visual tokens (see \qref{23.2}).
+\item \textbf{Question processing.} The question is tokenized and embedded.
+\item \textbf{Multimodal fusion.} The model combines both, through cross-attention in which text tokens attend to image patches, or by placing projected visual tokens directly in the LLM's input sequence.
+\item \textbf{Reasoning.} The model identifies the relevant objects, relationships, text in the image and context.
+\item \textbf{Answer generation.} A classifier over a fixed answer vocabulary (older VQA models) or a language decoder (modern vision-language models) produces the answer.
 \end{enumerate}
 
-\subsubsection*{Example}
+For cross-attention fusion, the question tokens form the queries and the image patches the keys and values: \(\mathrm{Attn}(Q_{\text{text}}, K_{\text{img}}, V_{\text{img}}) = \mathrm{softmax}\left(Q_{\text{text}} K_{\text{img}}^\top / \sqrt{d}\right) V_{\text{img}}\).
 
-\textbf{Image:} A picture of a dog playing with a ball.
+\begin{longtable}[]{@{}Y{0.24}Y{0.38}Y{0.38}@{}}
+\toprule
+Aspect & Classic VQA models & Modern vision-language models \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Output & Pick one of a few thousand answers & Free-form generated text \\
+Training & Task-specific VQA datasets & Large-scale image-text pretraining plus instruction tuning \\
+Strengths & Cheap, easy to score & Open questions, reading text, multi-step reasoning \\
+Weaknesses & Cannot answer outside the vocabulary & Hallucination, higher cost \\
+\end{longtable}
 
-\textbf{Question:} ``What is the dog playing with?''
+\begin{minted}{python}
+from transformers import pipeline
 
-\textbf{Answer:} ``A ball.''
+vqa = pipeline("visual-question-answering", model="dandelin/vilt-b32-finetuned-vqa")
+print(vqa(image="dog.jpg", question="What is the dog playing with?", top_k=1))
+# [{'score': ..., 'answer': 'ball'}]
+\end{minted}
 
-\subsubsection*{Applications}
+\textbf{Applications:} document and chart understanding, image-based customer support, accessibility for visually impaired users, medical image analysis, visual search, and robotics.
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item Document and chart understanding
-\item Image-based customer support
-\item Accessibility for visually impaired users
-\item Medical image analysis
-\item Visual search
-\item Robotics and autonomous systems
+\item Models exploit language priors: asked ``What color is the banana?'' they answer ``yellow'' without looking. Test with counterfactual images to check the model uses the image (see \qref{23.23}).
+\item Counting, small text and spatial relationships are common failure modes; higher input resolution or tiling helps (see \qref{23.31}).
+\item Free-form answers need normalized matching or an LLM judge to score, not exact string match (see \qref{23.11}).
+\item In regulated domains such as medicine, use VQA as decision support with human review, not as the final decision.
 \end{itemize}
 
-\textbf{Key idea:} VQA combines \textbf{computer vision + natural language understanding} to answer questions grounded in visual information.
+\begin{interviewanswer}
+VQA means answering a natural-language question about an image: a vision encoder turns the image into tokens, the question is fused with them through cross-attention or a shared sequence, and a decoder generates the answer. Today it is mostly done with general vision-language models, and the things I test for are hallucination, counting and whether the model actually uses the image rather than language priors.
+\end{interviewanswer}
 
 \section{What is document understanding, and how do models parse documents with layouts?}\label{q:23.15}
+\index{document understanding}
+\index{LayoutLM}
 
-\textbf{Document understanding} is the ability of AI systems to understand not only the \textbf{text in a document}, but also its \textbf{layout, structure, visual elements, and relationships}.
+\textbf{Document understanding} is the ability of an AI system to interpret not only the \textbf{text} of a document but also its \textbf{layout, structure, visual elements and the relationships between them}. An invoice, a form or a financial report carries meaning in where things appear: a number is a total because of the label to its left and its position in a table. Models parse such documents by combining text, its 2D position on the page and visual features, so they treat a page as a structured layout rather than a flat string.
 
-\subsubsection*{How models process document layouts}
+\textbf{How models parse documents}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Document ingestion}
-
-  \begin{itemize}
-  \item Accept PDFs, scanned documents, images, Word files, etc.
-  \item Convert pages into images when visual layout is important.
-  \end{itemize}
-\item \textbf{Text extraction}
-
-  \begin{itemize}
-  \item Use OCR for scanned documents.
-  \item Extract text along with \textbf{bounding boxes, coordinates, font information, and page numbers} when available.
-  \end{itemize}
-\item \textbf{Layout analysis}
-
-  \begin{itemize}
-  \item Identify structural elements such as:
-
-    \begin{itemize}
-    \item Headings
-    \item Paragraphs
-    \item Tables
-    \item Lists
-    \item Forms
-    \item Figures/images
-    \item Headers and footers
-    \end{itemize}
-  \item Spatial relationships between elements are important.
-  \end{itemize}
-\item \textbf{Multimodal representation}
-
-  \begin{itemize}
-  \item Combine \textbf{text embeddings + visual features + positional/layout information}.
-  \item Models such as \textbf{LayoutLM, LayoutLMv3, Donut, and modern vision-language models} use different combinations of these signals.
-  \end{itemize}
-\item \textbf{Document reasoning}
-
-  \begin{itemize}
-  \item The model uses the combined representation to understand relationships between elements.
-  \item For example, it can determine which value belongs to which table column or form field.
-  \end{itemize}
-\item \textbf{Task-specific output}
-
-  \begin{itemize}
-  \item Information extraction
-  \item Table understanding
-  \item Document classification
-  \item Question answering
-  \item Form understanding
-  \item Summarization
-  \end{itemize}
+\item \textbf{Ingestion.} Accept PDFs, scans, images or Word files, and render pages to images when visual layout matters.
+\item \textbf{Text extraction.} Use the PDF text layer when it exists and OCR for scans, and keep each word's \textbf{bounding box}, page number and, where available, font information (see \qref{15.7}).
+\item \textbf{Layout analysis.} Detect structural elements: headings, paragraphs, lists, tables, forms, figures, headers and footers, and the reading order between them.
+\item \textbf{Multimodal representation.} Combine text embeddings, visual features and layout. LayoutLM-style models add a 2D position embedding for each token's box \((x_0, y_0, x_1, y_1)\), normalized to a 0 to 1000 grid:
+\[
+h_i = E_{\text{tok}}(w_i) + E_{\text{1D}}(i) + E_x(x_0) + E_y(y_0) + E_x(x_1) + E_y(y_1)
+\]
+LayoutLMv3 adds image patch embeddings; OCR-free models such as Donut and modern vision-language models read the page image directly.
+\item \textbf{Document reasoning.} The model links elements, for example which value belongs to which table column or form field.
+\item \textbf{Task output.} Key-value extraction, table understanding, classification, question answering, form understanding or summarization.
 \end{enumerate}
 
-\subsubsection*{Example}
+For an invoice the flow is: PDF, then OCR text with bounding boxes, then a layout-aware encoder, then structured fields such as invoice number, date, vendor, line items and total.
 
-For an invoice:
+\begin{longtable}[]{@{}Y{0.22}Y{0.26}Y{0.26}Y{0.26}@{}}
+\toprule
+Approach & Inputs & Strengths & Weaknesses \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+OCR plus rules or templates & Text and boxes & Cheap, predictable & Breaks on new layouts \\
+Layout-aware encoders (LayoutLM family) & Text, boxes, image & Accurate extraction once fine-tuned & Needs labeled data and OCR \\
+OCR-free models (Donut) & Page image & No OCR errors to propagate & Weaker on dense small text \\
+General vision-language models & Page image and prompt & Zero-shot, flexible output & Cost, hallucinated values \\
+\end{longtable}
 
-\textbf{PDF → OCR/Text + Bounding Boxes → Layout/Visual Encoder → Multimodal Model →}
+\begin{minted}{python}
+import pytesseract
+from PIL import Image
 
-\texttt{Invoice Number \textbar{} Date \textbar{} Vendor \textbar{} Items \textbar{} Total}
+page = Image.open("invoice.png")
+data = pytesseract.image_to_data(page, output_type=pytesseract.Output.DICT)
+words = [
+    (data["text"][i], (data["left"][i], data["top"][i],
+                       data["left"][i] + data["width"][i],
+                       data["top"][i] + data["height"][i]))
+    for i in range(len(data["text"])) if data["text"][i].strip()
+]
+print(words[:5])  # words with boxes: the input a layout-aware model needs
+\end{minted}
 
-The model understands not just the words, but \textbf{where they appear and how they relate to one another}.
+\textbf{Practical points}
 
-\textbf{Key idea:} Document understanding combines \textbf{text, visual structure, and spatial relationships} so AI can understand a document as a structured layout rather than treating it as plain text.
+\begin{itemize}
+\item Use the native PDF text layer when it exists; OCR errors propagate into every later step.
+\item Tables are the hardest element. Extract them as structure (rows and cells), not as flattened text, and validate totals and dates with business rules.
+\item Ask for structured output with a schema and attach a confidence score, then route low-confidence fields to human review (see \qref{23.28}).
+\item Multi-page documents need page-level chunking and cross-page linking, because a table often continues on the next page (see \qref{23.22}).
+\item Measure field-level precision and recall on a labeled set of real, messy documents, not clean samples.
+\end{itemize}
+
+\begin{interviewanswer}
+Document understanding means reading a document as a layout, not just a string: models combine the text, each word's bounding box and the page image, as in LayoutLM, or read the page image directly, as OCR-free models and VLMs do. In production I pair that with schema-validated output, business-rule checks and human review for low-confidence fields.
+\end{interviewanswer}
 
 \section{How do you fine-tune a vision-language model?}\label{q:23.16}
 
@@ -1557,7 +1576,7 @@ Aspect & Traditional CV models (YOLO, segmentation nets, classifiers, OCR engine
 \bottomrule
 \endlastfoot
 Strengths & Fast, cheap, precise, predictable on well-defined tasks & Flexible understanding, open-ended questions, zero-shot on new categories, reasoning over image plus text \\
-Training data & Needs labelled data per task & Works zero-shot or few-shot; fine-tune for higher accuracy \\
+Training data & Needs labeled data per task & Works zero-shot or few-shot; fine-tune for higher accuracy \\
 Latency and cost & Milliseconds on modest hardware; suits video streams and edge devices & Hundreds of milliseconds to seconds; GPU-heavy; cost per image \\
 Output & Boxes, masks, labels, scores & Free text or structured JSON \\
 Failure mode & Misses things outside the trained classes & Hallucinates plausible but wrong details \\
@@ -1569,12 +1588,12 @@ Failure mode & Misses things outside the trained classes & Hallucinates plausibl
 \begin{itemize}
 \item \textbf{Cascade:} a cheap detector or classifier runs on everything; only uncertain or interesting cases go to a VLM. For example, a defect detector flags candidate regions and a VLM explains the defect type in words for an operator.
 \item \textbf{CV for perception, VLM for reasoning:} OCR and layout detection extract text and positions; a VLM or LLM interprets them ("does this invoice match the purchase order?").
-\item \textbf{VLM as labeller:} use a VLM to pre-label images for a new category, have humans correct the labels, then train a small, fast specialised model for production volume (distillation).
+\item \textbf{VLM as labeller:} use a VLM to pre-label images for a new category, have humans correct the labels, then train a small, fast specialized model for production volume (distillation).
 \item \textbf{VLM for the long tail:} a traditional model handles the known classes; the VLM handles rare cases with no training data yet.
 \item \textbf{Documents and forms:} scanned documents where layout and visuals matter are a natural fit for VLMs, often replacing a chain of OCR, layout and rule-based extraction steps.
 \end{itemize}
 
-\textbf{Decision guide:} if the task is narrow, high-volume, latency-sensitive or must run on the edge, use or train a traditional model. If it is open-ended, changes often, needs reasoning or language output, or lacks labelled data, use a VLM, and consider distilling into a smaller model once volume grows.
+\textbf{Decision guide:} if the task is narrow, high-volume, latency-sensitive or must run on the edge, use or train a traditional model. If it is open-ended, changes often, needs reasoning or language output, or lacks labeled data, use a VLM, and consider distilling into a smaller model once volume grows.
 
 \section{Describe your approach to an OCR and document parsing pipeline for messy, real-world documents such as scanned forms or invoices.}\label{q:23.28}
 \index{ocr@OCR}
@@ -1615,7 +1634,7 @@ ingest (PDF, scans, photos, email attachments)
 \textbf{Evaluation and operations}
 
 \begin{itemize}
-\item Character and word error rate on a labelled sample for recognition; field-level precision, recall and exact match for extraction; straight-through processing rate (documents needing no human touch); cost and latency per page.
+\item Character and word error rate on a labeled sample for recognition; field-level precision, recall and exact match for extraction; straight-through processing rate (documents needing no human touch); cost and latency per page.
 \item Monitor confidence distributions and review rates by document source; a new scanner or supplier template often shows up as a quality drop.
 \item Protect sensitive data: documents often contain personal and financial information, so control access, retention and any use of external APIs.
 \end{itemize}
@@ -1623,7 +1642,7 @@ ingest (PDF, scans, photos, email attachments)
 \section{What is Unlimited-OCR, and where does Baidu's open-source OCR fit in the document AI landscape?}\label{q:23.29}
 \index{ocr@OCR}
 
-\textbf{Unlimited-OCR} (\texttt{baidu/Unlimited-OCR} on Hugging Face) is an open-source \textbf{vision-language document parsing model} from Baidu. Instead of recognising characters line by line, it reads page images and produces a structured textual representation of the document, aiming at \textbf{long-horizon parsing}: whole multi-page documents and PDFs in one pass rather than page by page.
+\textbf{Unlimited-OCR} (\texttt{baidu/Unlimited-OCR} on Hugging Face) is an open-source \textbf{vision-language document parsing model} from Baidu. Instead of recognizing characters line by line, it reads page images and produces a structured textual representation of the document, aiming at \textbf{long-horizon parsing}: whole multi-page documents and PDFs in one pass rather than page by page.
 
 \textbf{Key points}
 
@@ -1693,7 +1712,7 @@ A ViT encoder works at a fixed input size. At 336 × 336 pixels with 14-pixel pa
 \begin{itemize}
 \item \textbf{Tiling (AnyRes, used in LLaVA-NeXT and others):} split the image into tiles at the encoder's native size, encode each tile, and add a downscaled thumbnail of the whole image for global context. Detail improves, but token count grows with the number of tiles.
 \item \textbf{Native dynamic resolution (for example Qwen2-VL):} the encoder accepts images at their original aspect ratio and size, producing a variable number of patches, with 2D position encoding to keep spatial layout.
-\item \textbf{Token compression:} merge neighbouring patches (for example 2 × 2 into one token), pixel-shuffle, pooling, or resamplers that output a fixed number of tokens. This trades detail for cost.
+\item \textbf{Token compression:} merge neighboring patches (for example 2 × 2 into one token), pixel-shuffle, pooling, or resamplers that output a fixed number of tokens. This trades detail for cost.
 \end{itemize}
 
 \textbf{Why token count matters}
@@ -1721,7 +1740,7 @@ A ViT encoder works at a fixed input size. At 336 × 336 pixels with 14-pixel pa
 
 \begin{itemize}
 \item \textbf{Audio input:} either continuous features from an audio encoder (as Whisper's encoder produces), projected into the LLM like visual tokens, or discrete \textbf{audio tokens}.
-\item \textbf{Audio tokens} come from \textbf{neural audio codecs} (such as SoundStream, EnCodec or Mimi), which compress waveforms into sequences of discrete codes using residual vector quantisation. Several codebooks capture coarse to fine detail. Language models can then predict audio codes much as they predict text tokens.
+\item \textbf{Audio tokens} come from \textbf{neural audio codecs} (such as SoundStream, EnCodec or Mimi), which compress waveforms into sequences of discrete codes using residual vector quantization. Several codebooks capture coarse to fine detail. Language models can then predict audio codes much as they predict text tokens.
 \item \textbf{Audio output:} the model generates audio codes, and the codec's decoder turns them back into a waveform. Some designs split the work: a "thinker" generates text and meaning, and a "talker" generates speech tokens from it (as in Qwen2.5-Omni).
 \end{itemize}
 
@@ -1844,10 +1863,10 @@ The standard way to do RAG over PDFs is to \textbf{parse} them (OCR, layout anal
 
 \begin{itemize}
 \item \textbf{Word error rate (WER):} \(\text{WER} = \frac{S + D + I}{N}\), where \(S\), \(D\) and \(I\) are substitutions, deletions and insertions needed to turn the hypothesis into the reference, and \(N\) is the number of reference words. It can exceed 100\% when there are many insertions.
-\item \textbf{Normalise before scoring:} case, punctuation, numbers ("twenty five" versus "25") and spelling variants change WER dramatically. Use a consistent normaliser for every system you compare.
+\item \textbf{Normalize before scoring:} case, punctuation, numbers ("twenty five" versus "25") and spelling variants change WER dramatically. Use a consistent normalizer for every system you compare.
 \item \textbf{Character error rate (CER)} for languages without spaces between words (Chinese, Japanese, Thai) or for codes and IDs.
 \item \textbf{Entity-level accuracy:} for business use, errors on names, numbers, product codes and addresses matter far more than errors on filler words. Measure them separately.
-\item \textbf{Diarisation error rate (DER)} when the system must say who spoke when: missed speech, false alarms and speaker confusion.
+\item \textbf{Diarization error rate (DER)} when the system must say who spoke when: missed speech, false alarms and speaker confusion.
 \item \textbf{Latency for streaming ASR:} time from speech to final transcript, and how often partial results change.
 \item \textbf{Slices:} accents, noise levels, microphones and telephony audio, domain vocabulary, and languages. Average WER hides large gaps between groups.
 \end{itemize}
@@ -1860,7 +1879,7 @@ The standard way to do RAG over PDFs is to \textbf{parse} them (OCR, layout anal
 \item \textbf{Speaker similarity} for voice cloning: cosine similarity of speaker embeddings between reference and generated audio.
 \item \textbf{Pronunciation accuracy} on a test set of hard items: names, abbreviations, numbers, dates, currencies and domain terms.
 \item \textbf{Latency:} time to first audio and real-time factor (generation time divided by audio duration; below 1 means faster than real time).
-\item \textbf{Robustness:} long inputs, unusual punctuation, mixed languages; check for skipped or repeated words and artefacts.
+\item \textbf{Robustness:} long inputs, unusual punctuation, mixed languages; check for skipped or repeated words and artifacts.
 \end{itemize}
 
 \textbf{Process:} build fixed test sets from real production audio and text, score every model change against them, and add listening tests for important releases. Automatic metrics catch regressions; humans judge quality.
@@ -1879,32 +1898,32 @@ Multimodal models read instructions not only from text but also from \textbf{ima
 \item \textbf{Jailbreaks through images:} harmful requests written in an image to bypass text-only safety filters.
 \end{itemize}
 
-\textbf{Defences (layered, since none is complete)}
+\textbf{Defenses (layered, since none is complete)}
 
 \begin{itemize}
 \item \textbf{Treat all content from images, files, web pages and audio as untrusted data,} never as instructions. Make this explicit in the system prompt and in the application's design.
 \item \textbf{Limit what the agent can do:} least-privilege tools, no access to secrets, allowlisted domains, and human confirmation before consequential actions (payments, sending messages, changing data).
-\item \textbf{Separate reading from acting:} a model that reads untrusted content summarises or extracts it into a constrained format, and a separate step with no exposure to the raw content decides on actions.
+\item \textbf{Separate reading from acting:} a model that reads untrusted content summarizes or extracts it into a constrained format, and a separate step with no exposure to the raw content decides on actions.
 \item \textbf{Scan inputs:} run OCR on images to detect embedded instruction-like text, and apply the same injection classifiers used for text.
 \item \textbf{Apply safety moderation to every modality,} including image and audio inputs, not just the text prompt.
 \item \textbf{Red-team with multimodal attacks} and add successful ones to regression tests.
 \item \textbf{Monitor agent actions} for unusual patterns, and log what content the agent saw before each action.
 \end{itemize}
 
-\section{How do vision-language models perform visual grounding and object localisation?}\label{q:23.37}
+\section{How do vision-language models perform visual grounding and object localization?}\label{q:23.37}
 
 \textbf{Visual grounding} links language to specific regions of an image: "the red mug on the left" to a bounding box, or "click the submit button" to a screen coordinate. It is needed for detection-style tasks, document field extraction with positions, robotics, and computer-use agents.
 
 \textbf{How VLMs output locations}
 
 \begin{itemize}
-\item \textbf{Coordinates as text:} the model is trained to output box coordinates as numbers, often normalised to a fixed range (for example 0 to 1000), such as \texttt{[x1,\allowbreak{} y1,\allowbreak{} x2,\allowbreak{} y2]}. Several open VLMs (the Qwen-VL family, for example) are trained this way.
-\item \textbf{Special location tokens:} some models add dedicated tokens for quantised positions (PaliGemma's location tokens, Kosmos-2's grounding tokens).
+\item \textbf{Coordinates as text:} the model is trained to output box coordinates as numbers, often normalized to a fixed range (for example 0 to 1000), such as \texttt{[x1,\allowbreak{} y1,\allowbreak{} x2,\allowbreak{} y2]}. Several open VLMs (the Qwen-VL family, for example) are trained this way.
+\item \textbf{Special location tokens:} some models add dedicated tokens for quantized positions (PaliGemma's location tokens, Kosmos-2's grounding tokens).
 \item \textbf{Points} rather than boxes for pointing and clicking tasks.
 \item Training data comes from detection and referring-expression datasets converted into question-answer form.
 \end{itemize}
 
-\textbf{Specialised alternatives}
+\textbf{Specialized alternatives}
 
 \begin{itemize}
 \item \textbf{Open-vocabulary detectors} (Grounding DINO, OWL-ViT, Florence-2) detect objects described by free text and are more precise and much faster than general VLMs.
@@ -1923,9 +1942,9 @@ Multimodal models read instructions not only from text but also from \textbf{ima
 
 \textbf{Evaluation:} intersection over union (IoU) against ground-truth boxes, accuracy at an IoU threshold (for example 0.5), and for agents, click success rate on real interfaces.
 
-\section{Design a meeting transcription and summarisation system.}\label{q:23.38}
+\section{Design a meeting transcription and summarization system.}\label{q:23.38}
 
-\textbf{See also:} 29.38 designs an AI meeting summariser that runs at the scale of thousands of meetings a day.
+\textbf{See also:} 29.38 designs an AI meeting summarizer that runs at the scale of thousands of meetings a day.
 
 \textbf{Clarify:} recorded or live meetings (video calls, phone calls, in-room audio), several speakers, multiple languages possible. Outputs: transcript with speaker labels and timestamps, summary, decisions and action items with owners, searchable archive. Privacy and consent are central.
 
@@ -1935,7 +1954,7 @@ Multimodal models read instructions not only from text but also from \textbf{ima
 audio capture (per-participant channels if available) ─► voice activity detection
   ─► ASR (streaming for live captions; batch for highest accuracy)
   ─► word-level timestamps (forced alignment)
-  ─► speaker diarisation (who spoke when) ─► map speaker clusters to names (calendar, per-channel identity, voice enrolment with consent)
+  ─► speaker diarization (who spoke when) ─► map speaker clusters to names (calendar, per-channel identity, voice enrolment with consent)
   ─► transcript cleanup (punctuation, disfluency removal, domain vocabulary correction)
   ─► LLM: summary, decisions, action items (owner, due date), open questions, with links to transcript timestamps
   ─► storage + search index (with access control) ─► integrations (task tools, CRM, notes)
@@ -1944,16 +1963,16 @@ audio capture (per-participant channels if available) ─► voice activity dete
 \textbf{Key design choices}
 
 \begin{itemize}
-\item \textbf{Per-speaker audio channels} (from conferencing platforms) make diarisation almost trivial; single-microphone room audio needs a diarisation model and is much harder, especially with overlapping speech.
+\item \textbf{Per-speaker audio channels} (from conferencing platforms) make diarization almost trivial; single-microphone room audio needs a diarization model and is much harder, especially with overlapping speech.
 \item \textbf{Custom vocabulary:} product names, people's names and acronyms are the most common transcription errors; use ASR vocabulary boosting or LLM correction with a glossary.
-\item \textbf{Long meetings:} transcripts can exceed a convenient context size; summarise in sections and then combine, keeping timestamp references so every summary point can be traced back.
+\item \textbf{Long meetings:} transcripts can exceed a convenient context size; summarize in sections and then combine, keeping timestamp references so every summary point can be traced back.
 \item \textbf{Grounded summaries:} instruct the model to attribute decisions and action items only when they are clearly stated, and to link each to the transcript; hallucinated action items damage trust quickly.
 \end{itemize}
 
 \textbf{Evaluation}
 
 \begin{itemize}
-\item ASR word error rate and diarisation error rate on representative meetings.
+\item ASR word error rate and diarization error rate on representative meetings.
 \item Summary quality: factual consistency with the transcript (human review plus LLM-judge checks), completeness of decisions and action items, and correct owner attribution.
 \item User signals: edits to summaries, action items accepted or deleted.
 \end{itemize}
@@ -1972,8 +1991,8 @@ audio capture (per-participant channels if available) ─► voice activity dete
 \textbf{Quality evaluation}
 
 \begin{itemize}
-\item \textbf{Fréchet Inception Distance (FID):} compares the distribution of generated images with real images using features from an Inception network. Lower is better. Useful for comparing model versions on the same setup, but needs thousands of samples, depends on the reference set, and correlates imperfectly with human judgement.
-\item \textbf{Prompt alignment:} CLIPScore (similarity between the prompt and the image in CLIP space), and question-answering based checks (generate questions from the prompt and ask a VLM whether the image satisfies them). Compositional benchmarks (for example GenEval) test counting, colours, positions and attribute binding, which models often get wrong.
+\item \textbf{Fréchet Inception Distance (FID):} compares the distribution of generated images with real images using features from an Inception network. Lower is better. Useful for comparing model versions on the same setup, but needs thousands of samples, depends on the reference set, and correlates imperfectly with human judgment.
+\item \textbf{Prompt alignment:} CLIPScore (similarity between the prompt and the image in CLIP space), and question-answering based checks (generate questions from the prompt and ask a VLM whether the image satisfies them). Compositional benchmarks (for example GenEval) test counting, colors, positions and attribute binding, which models often get wrong.
 \item \textbf{Human preference:} pairwise human ratings remain the gold standard. Learned preference models (ImageReward, PickScore, HPS) approximate them for quick iteration.
 \item \textbf{Product-specific checks:} text rendering accuracy, brand and style consistency, correct product appearance, aspect ratios and resolution.
 \item \textbf{Diversity:} ensure the model does not produce near-identical images for different seeds, and check demographic diversity for prompts about people.
@@ -1985,7 +2004,7 @@ audio capture (per-participant channels if available) ─► voice activity dete
 \item \textbf{Input filtering:} classify prompts for disallowed content (sexual content involving minors, extreme violence, harassment), and block requests for realistic images of real private individuals.
 \item \textbf{Output filtering:} run NSFW, violence and other classifiers on generated images, since harmless prompts can still produce unsafe output.
 \item \textbf{Likeness and intellectual property:} policies and detection for public figures, copyrighted characters and trademarks; review the licensing of training data.
-\item \textbf{Provenance and labelling:} invisible watermarks (for example SynthID-style watermarking) and C2PA content credentials to mark images as AI-generated. Regulations such as the EU AI Act include transparency obligations for AI-generated content.
+\item \textbf{Provenance and labeling:} invisible watermarks (for example SynthID-style watermarking) and C2PA content credentials to mark images as AI-generated. Regulations such as the EU AI Act include transparency obligations for AI-generated content.
 \item \textbf{Bias audits:} check how occupations, nationalities and genders are depicted across many samples.
 \item \textbf{Abuse monitoring:} rate limits, account-level abuse detection, and a reporting and takedown process.
 \end{itemize}

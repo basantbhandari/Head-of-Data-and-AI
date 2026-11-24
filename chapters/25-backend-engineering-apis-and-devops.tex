@@ -156,19 +156,70 @@ In a modern back-end system, a web server often sits in front of an \textbf{appl
 \section{What does REST stand for?}\label{q:25.7}
 \index{rest@REST}
 
-\textbf{REST} stands for \textbf{Representational State Transfer}.
+\textbf{REST} stands for \textbf{Representational State Transfer}. It is an \textbf{architectural style} for networked applications, described by Roy Fielding in his 2000 doctoral dissertation, and it is the dominant style for web APIs. In a REST API, everything the client works with is a \textbf{resource} identified by a URL (for example \texttt{/orders/42}); the client manipulates resources by transferring \textbf{representations} of them, usually JSON, using the standard HTTP methods; and each request carries everything the server needs, so the server keeps no session state between requests. The name describes this: the client moves from one application state to the next by transferring representations of resources.
 
-It is an \textbf{architectural style for designing web APIs} that use standard HTTP methods to interact with resources.
+\textbf{The constraints that define REST}
 
 \begin{itemize}
-\item \textbf{GET} → Retrieve a resource
-\item \textbf{POST} → Create a resource
-\item \textbf{PUT} → Replace/update a resource
-\item \textbf{PATCH} → Partially update a resource
-\item \textbf{DELETE} → Delete a resource
+\item \textbf{Client-server}: the user interface and the data storage evolve independently.
+\item \textbf{Stateless}: each request is self-contained (authentication token, parameters), which makes horizontal scaling and load balancing simple.
+\item \textbf{Cacheable}: responses declare whether they can be cached, through headers such as \texttt{Cache-Control} and \texttt{ETag}.
+\item \textbf{Uniform interface}: resources are identified by URIs and manipulated through a small, fixed set of methods with standard semantics and status codes.
+\item \textbf{Layered system}: proxies, gateways and load balancers can sit between client and server transparently.
+\item \textbf{Code on demand} (optional): the server can send executable code, such as JavaScript.
 \end{itemize}
 
-\textbf{In short:} REST is a set of principles for building \textbf{simple, scalable, stateless, and resource-oriented web APIs}.
+\begin{longtable}[]{@{}Y{0.14}Y{0.36}Y{0.16}Y{0.16}Y{0.18}@{}}
+\toprule
+Method & Purpose & Safe & Idempotent & Typical success code \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+GET & Retrieve a resource & Yes & Yes & 200 \\
+POST & Create a resource or trigger an action & No & No & 201 \\
+PUT & Replace a resource completely & No & Yes & 200 or 204 \\
+PATCH & Partially update a resource & No & Not guaranteed & 200 \\
+DELETE & Delete a resource & No & Yes & 204 \\
+\end{longtable}
+
+A method is \textbf{safe} if it does not change server state and \textbf{idempotent} if repeating it has the same effect as doing it once, which is what makes retries safe (see \qref{25.23}).
+
+\begin{minted}{python}
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+app = FastAPI()
+orders: dict[int, dict] = {}
+
+class Order(BaseModel):
+    item: str
+    quantity: int
+
+@app.get("/orders/{order_id}")
+def get_order(order_id: int):
+    if order_id not in orders:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return orders[order_id]
+
+@app.put("/orders/{order_id}", status_code=200)
+def replace_order(order_id: int, order: Order):
+    orders[order_id] = order.model_dump()   # same request twice -> same state
+    return orders[order_id]
+\end{minted}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item Use nouns for resources and let the method express the action: \texttt{POST /orders}, not \texttt{POST /createOrder}.
+\item Return meaningful status codes (see \qref{25.1}), version the API, and paginate large collections (see \qref{25.24}).
+\item Most ``REST'' APIs in practice skip hypermedia links (HATEOAS), which Fielding considered part of the style; that is a common and accepted simplification.
+\item REST is a good default for public and resource-oriented APIs; gRPC and GraphQL fit other needs (see \qref{25.21} and \qref{25.22}).
+\end{itemize}
+
+\begin{interviewanswer}
+REST stands for Representational State Transfer, an architectural style in which clients manipulate resources identified by URLs through standard HTTP methods, and every request is stateless and self-contained. In practice that means resource-oriented URLs, the right method and status codes, cacheable responses and idempotent operations where retries are possible.
+\end{interviewanswer}
 
 \section{What is the difference between static and dynamic websites?}\label{q:25.8}
 
@@ -202,141 +253,133 @@ It is an \textbf{architectural style for designing web APIs} that use standard H
 \textbf{Dynamic = content generated or updated based on data and user interaction.}
 
 \section{What do p50, p75, p90, p95 and p99 latency metrics mean?}\label{q:25.9}
+\index{percentile latency}
+\index{tail latency}
 
-\subsection*{P50, P75, P90, P95, and P99 Latency}
+p50, p75, p90, p95 and p99 are \textbf{latency percentiles}: the p-th percentile is the latency below which p percent of requests complete. p50 is the median, the typical request; p95 and p99 describe the slow end, the \textbf{tail}. If an API has p50 = 100 ms, p90 = 200 ms, p95 = 300 ms and p99 = 800 ms, then half the requests finish within 100 ms, 95 percent within 300 ms, 99 percent within 800 ms, and the slowest 1 percent take longer than 800 ms. Percentiles are used instead of the average because the average hides slow requests: a few very slow calls barely move the mean but are exactly what users complain about.
 
-These are \textbf{percentile latency metrics} used to understand how fast or slow a system is across different requests.
+\textbf{How they are computed.} Sort the \(n\) observed latencies \(x_{(1)} \le \dots \le x_{(n)}\) in a time window. With the nearest-rank method,
+
+\[
+p_q = x_{(\lceil q \cdot n / 100 \rceil)}
+\]
+
+so with 1,000 requests p99 is the 990th smallest value. At scale, systems estimate percentiles from histograms (fixed or exponential buckets, or sketches such as HDR histograms and t-digest) instead of storing every value.
+
+\begin{longtable}[]{@{}Y{0.14}Y{0.43}Y{0.43}@{}}
+\toprule
+Percentile & What it represents & Typical use \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+p50 & The typical request & Everyday user experience, capacity planning \\
+p75, p90 & Most users, including somewhat slow requests & Product dashboards, front-end performance budgets \\
+p95 & Near-worst case for regular users & Common SLO target \\
+p99 & Tail latency, 1 in 100 requests & SLOs for critical paths; reveals contention and outliers \\
+p99.9 & Rare extremes & High-volume or fan-out systems \\
+\end{longtable}
+
+\textbf{Why the tail matters more than it seems.} A user session or a page often makes many requests, and a service that fans out to many backends waits for the slowest. If each of \(N\) independent calls has a 1 percent chance of exceeding the p99, the probability that at least one does is
+
+\[
+P(\text{at least one slow}) = 1 - 0.99^{N}
+\]
+
+which is about 63 percent for \(N = 100\). The backend's p99 becomes the user's typical experience.
+
+\begin{minted}{python}
+import numpy as np
+
+latencies_ms = np.random.lognormal(mean=4.6, sigma=0.5, size=10_000)
+for q in (50, 75, 90, 95, 99):
+    print(f"p{q}: {np.percentile(latencies_ms, q, method='inverted_cdf'):.0f} ms")
+print(f"mean: {latencies_ms.mean():.0f} ms")  # above p50: the tail pulls it up
+\end{minted}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{P50 (Median):} 50\% of requests are completed within this latency.
-\item \textbf{P75:} 75\% of requests are completed within this latency.
-\item \textbf{P90:} 90\% of requests are completed within this latency.
-\item \textbf{P95:} 95\% of requests are completed within this latency.
-\item \textbf{P99:} 99\% of requests are completed within this latency.
+\item Never average percentiles across servers or time windows; merge the underlying histograms and recompute.
+\item A large gap between p50 and p99 points to tail problems: overloaded instances, garbage-collection pauses, lock or database contention, network retries, cold starts, rate limiting or, for LLMs, long generations.
+\item For LLM services, track percentiles of time to first token and inter-token latency separately from total latency, because total latency depends on output length (see \qref{27.21} and \qref{17.26}).
+\item Define SLOs on percentiles over a window, for example ``p95 below 300 ms over 28 days'', and alert on burn rate rather than single spikes (see \qref{25.36}).
+\item Measure at the client as well as the server: queueing and network time are invisible in server-side metrics.
 \end{itemize}
 
-\subsubsection*{Example}
-
-Suppose an API has:
-
-\begin{itemize}
-\item P50 = \textbf{100 ms}
-\item P90 = \textbf{200 ms}
-\item P95 = \textbf{300 ms}
-\item P99 = \textbf{800 ms}
-\end{itemize}
-
-This means:
-
-\begin{itemize}
-\item 50\% of requests finish in \textbf{\ensuremath{\leq}100 ms}
-\item 90\% finish in \textbf{\ensuremath{\leq}200 ms}
-\item 95\% finish in \textbf{\ensuremath{\leq}300 ms}
-\item 99\% finish in \textbf{\ensuremath{\leq}800 ms}
-\item The slowest 1\% take \textbf{more than 800 ms}
-\end{itemize}
-
-\subsubsection*{Why P99 matters}
-
-\textbf{Average latency can hide slow requests.} Percentiles show the experience of users at the slower end.
-
-For production AI/LLM systems, you might monitor:
-
-\begin{itemize}
-\item \textbf{P50:} Typical user experience
-\item \textbf{P95:} Near-worst-case experience
-\item \textbf{P99:} Tail latency and extreme slowdowns
-\end{itemize}
-
-A large gap between P50 and P99 often indicates \textbf{tail-latency problems}, such as overloaded servers, database contention, network delays, cold starts, long LLM generation, or rate limiting.
+\begin{interviewanswer}
+pN latency is the value below which N percent of requests finish: p50 is the typical request and p95 and p99 describe the tail. I set SLOs on p95 or p99 rather than averages, because averages hide the slow requests users notice, and with fan-out the backend's p99 quickly becomes the user's normal experience.
+\end{interviewanswer}
 
 \section{What is exponential backoff with jitter?}\label{q:25.10}
 \index{exponential backoff@exponential backoff}
+\index{jitter}
+\index{thundering herd}
 
-\textbf{Exponential backoff with jitter} is a retry strategy used in distributed systems when an operation fails temporarily, such as an API call, database request, or LLM request.
+\textbf{Exponential backoff with jitter} is a retry strategy for temporary failures, such as a timed-out API call, a database deadlock or an LLM provider returning 429 (rate limited) or 503 (unavailable). \textbf{Exponential backoff} means waiting longer after each failed attempt, doubling the delay up to a cap: about 1 second, then 2, 4, 8 and 16. \textbf{Jitter} means adding randomness to each delay, so that many clients that failed at the same moment do not all retry at the same moment. Together they give an overloaded service room to recover instead of hitting it again in synchronized waves.
 
-\subsection*{How it works}
+\textbf{Why jitter matters.} Suppose an LLM API goes down and 10,000 clients all retry after exactly 8 seconds. The service receives 10,000 requests at once, fails again, and the clients all wait 16 seconds and repeat. This is the \textbf{thundering herd} problem: backoff alone reduces the number of retries but keeps them synchronized. With jitter, retries spread over the interval, the load arrives gradually and the service has a much better chance of recovering.
 
-Instead of retrying immediately, the system waits longer after each failure:
+\textbf{The formulas.} With base delay \(b\), cap \(c\) and attempt number \(n\) (starting at 0):
+
+\[
+\begin{aligned}
+\text{exponential:}\quad & d_n = \min(c,\ b \cdot 2^{n}) \\
+\text{full jitter:}\quad & d_n \sim \mathrm{Uniform}\left(0,\ \min(c,\ b \cdot 2^{n})\right) \\
+\text{equal jitter:}\quad & d_n = \tfrac{1}{2}\min(c,\ b \cdot 2^{n}) + \mathrm{Uniform}\left(0,\ \tfrac{1}{2}\min(c,\ b \cdot 2^{n})\right)
+\end{aligned}
+\]
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+Strategy & Behavior & When to use \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Immediate retry & Retries at once & Almost never; amplifies outages \\
+Fixed delay & Same wait every time & Simple background jobs with low concurrency \\
+Exponential, no jitter & Growing waits, synchronized clients & Single client only \\
+Full jitter & Random wait up to the exponential bound & Default for many concurrent clients \\
+Equal jitter & Half fixed, half random & When a guaranteed minimum wait is wanted \\
+\end{longtable}
+
+\begin{minted}{python}
+import random
+import time
+
+RETRYABLE = {429, 502, 503, 504}
+
+class TransientError(Exception):
+    def __init__(self, status, retry_after=None):
+        self.status, self.retry_after = status, retry_after
+
+def call_with_backoff(fn, max_attempts=5, base=1.0, cap=30.0):
+    for attempt in range(max_attempts):
+        try:
+            return fn()
+        except TransientError as err:
+            if err.status not in RETRYABLE or attempt == max_attempts - 1:
+                raise
+            delay = random.uniform(0, min(cap, base * 2 ** attempt))  # full jitter
+            if err.retry_after is not None:                           # server hint wins
+                delay = max(delay, err.retry_after)
+            time.sleep(delay)
+\end{minted}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item 1st retry → wait \textasciitilde1 second
-\item 2nd retry → wait \textasciitilde2 seconds
-\item 3rd retry → wait \textasciitilde4 seconds
-\item 4th retry → wait \textasciitilde8 seconds
-\item 5th retry → wait \textasciitilde16 seconds
+\item Retry only transient failures (429, 502, 503, 504, timeouts, connection resets), never permanent ones such as 400 or failed authentication.
+\item Set a maximum number of attempts and a maximum delay, and respect a \texttt{Retry-After} header when the server sends one.
+\item Retry only idempotent operations, or make them idempotent with an idempotency key, or a retried payment may be charged twice (see \qref{25.23}).
+\item Retries multiply load across layers: if three layers each retry three times, one user request can become 27 calls. Retry at one layer, use a retry budget, and pair retries with a circuit breaker (see \qref{25.28}).
+\item For LLM providers, combine backoff with client-side rate limiting and fallbacks to another model or region (see \qref{26.36}).
 \end{itemize}
 
-This is \textbf{exponential backoff}.
-
-\subsection*{What is jitter?}
-
-\textbf{Jitter adds a random amount of variation to the delay.}
-
-For example, instead of every server retrying exactly after 4 seconds:
-
-\begin{minted}{text}
-Server A → 3.2 seconds
-Server B → 4.7 seconds
-Server C → 3.8 seconds
-Server D → 4.3 seconds
-\end{minted}
-
-This prevents thousands of clients from retrying simultaneously.
-
-\subsection*{Why is jitter important?}
-
-Imagine an LLM API goes down, and \textbf{10,000 clients} retry after exactly 8 seconds:
-
-\begin{minted}{text}
-Failure
-   ↓
-Wait 8 seconds
-   ↓
-10,000 retries at the same time
-   ↓
-API overloaded again
-   ↓
-Failure
-   ↓
-Wait 16 seconds
-   ↓
-10,000 retries again
-\end{minted}
-
-This creates a \textbf{thundering herd problem}.
-
-With jitter:
-
-\begin{minted}{text}
-Failure
-   ↓
-Exponential backoff
-   +
-Random jitter
-   ↓
-Retries spread over time
-   ↓
-Lower load
-   ↓
-Higher recovery probability
-\end{minted}
-
-\subsection*{Common implementation}
-
-\begin{minted}{text}
-delay=min(max_delay,base_delay*2**retry)delay+=random.uniform(0,jitter)
-\end{minted}
-
-For production systems, you would also typically use:
-
-\begin{itemize}
-\item \textbf{Maximum retry limit}
-\item \textbf{Maximum backoff delay}
-\item \textbf{Jitter}
-\item \textbf{Retry only transient failures} such as \texttt{429}, \texttt{502}, \texttt{503}, \texttt{504}
-\item \textbf{Do not retry permanent errors} such as \texttt{400} or invalid authentication
-\end{itemize}
+\begin{interviewanswer}
+Exponential backoff doubles the wait after each failed retry up to a cap, and jitter randomizes each wait so that many clients do not retry in sync and knock the recovering service over again, the thundering herd. I use full jitter, retry only transient and idempotent calls, cap attempts, respect Retry-After and pair it with a circuit breaker.
+\end{interviewanswer}
 
 \section{How can you build scalability into a software program?}\label{q:25.11}
 
@@ -520,7 +563,7 @@ Overall, I follow a cycle of \textbf{requirements → design → implementation 
 \textbf{Define requirements → prepare environment → create workload → test → monitor → identify bottlenecks → optimize → retest.}
 
 \section{What is Containerization?}\label{q:25.18}
-\index{containerisation@containerisation}
+\index{containerization@containerization}
 
 \textbf{Containerization} is the process of packaging an application together with its \textbf{code, dependencies, libraries, and configuration} into a lightweight, isolated container so it can run consistently across different environments.
 

@@ -146,45 +146,65 @@ Multiple examples help the model infer the task and desired format more reliably
 \end{quote}
 
 \section{What is chain-of-thought (CoT) prompting, and when should you use it?}\label{q:18.3}
+\index{chain-of-thought prompting@chain-of-thought (CoT) prompting}
 
-\subsection*{Chain-of-Thought (CoT) Prompting}
+\textbf{Chain-of-thought (CoT) prompting} asks a language model to produce \textbf{intermediate reasoning steps} before its final answer, instead of answering in one jump. Because the model generates text token by token, writing out the steps gives it more computation per problem and lets each step condition on the previous ones. You should use it for multi-step problems (arithmetic, logic, planning, debugging) with standard chat models, and mostly skip it for simple lookups, classification and for reasoning models that already think before answering.
 
-\textbf{Chain-of-thought prompting} is a technique where a model is encouraged to solve a complex problem through \textbf{multiple intermediate reasoning steps} before giving the final answer.
+\textbf{How it works}
 
-Instead of:
+Instead of ``What is 27 \(\times\) 18? Give the answer.'', you prompt ``Solve the problem step by step, then give the final answer.'' The model then writes something like ``27 \(\times\) 18 = 27 \(\times\) 20 \(-\) 27 \(\times\) 2 = 540 \(-\) 54 = 486'' before answering. Conceptually the model now generates a reasoning trace \(z\) and then the answer \(y\), so
+\[
+p(y \mid x) = \sum_{z} p(z \mid x)\, p(y \mid x, z),
+\]
+and each step in \(z\) is an easier prediction than the whole answer at once. Sampling several traces and taking the majority answer approximates this sum better, which is self-consistency (see \qref{18.4}).
 
-\begin{quote}
-``What is 27 × 18? Give the answer.''
-\end{quote}
+There are two main forms. \textbf{Zero-shot CoT} adds an instruction such as ``Let's think step by step''. \textbf{Few-shot CoT} includes worked examples whose answers show the reasoning, which also controls the format and depth of the steps (see \qref{18.2}).
 
-You can prompt:
+\begin{longtable}[]{@{}Y{0.30}Y{0.35}Y{0.35}@{}}
+\toprule
+Situation & Use CoT? & Why \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{Math, logic, multi-step planning} & Yes & Intermediate steps reduce errors on multi-step problems \\
+\textbf{Code debugging, scientific problems} & Yes & Steps expose where the reasoning goes wrong and can be checked \\
+\textbf{Simple lookup or classification} & Usually no & Adds tokens, latency and cost with little or no accuracy gain \\
+\textbf{Small models} & Test it & Benefits are strongest in large models; small ones can produce fluent but wrong steps \\
+\textbf{Reasoning models} & No explicit CoT & They reason internally; detailed step instructions can even hurt (see \qref{18.40}) \\
+\end{longtable}
 
-\begin{quote}
-``Solve the problem step by step and give the final answer.''
-\end{quote}
+In production, separate the reasoning from the answer so the application parses only the final result:
 
-The model may internally work through the multiplication before producing the result.
+\begin{minted}{python}
+import re
 
-\subsection*{When should you use it?}
+PROMPT = """Solve the problem. Think through the key steps inside <reasoning> tags,
+then give only the final number inside <answer> tags.
+
+Problem: {problem}"""
+
+def extract_answer(completion: str) -> str | None:
+    match = re.search(r"<answer>\s*(.*?)\s*</answer>", completion, re.DOTALL)
+    return match.group(1) if match else None
+
+completion = "<reasoning>27*20 = 540, minus 27*2 = 54, gives 486</reasoning><answer>486</answer>"
+print(extract_answer(completion))  # 486
+\end{minted}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{Mathematical problems}
-\item \textbf{Complex logical reasoning}
-\item \textbf{Multi-step planning}
-\item \textbf{Code debugging}
-\item \textbf{Scientific problem solving}
-\item \textbf{Tasks where intermediate verification is useful}
+\item For user-facing products, it is often better to ask for a \textbf{concise explanation, key steps or a verification} than to show a long raw chain of thought. Some providers also do not expose the internal reasoning of reasoning models at all.
+\item The written chain is not guaranteed to be the real cause of the answer. Models can produce plausible steps and a contradicting answer, so verify answers (with code execution, unit tests or a checker) rather than trusting the trace.
+\item CoT increases output tokens, latency and cost, so measure the accuracy gain on your evaluation set before turning it on everywhere (see \qref{18.17}).
+\item If CoT does not help, check that the task really needs multi-step reasoning, that examples show good reasoning, and that the answer is extracted correctly (see \qref{18.27}).
+\item Spending more inference compute on reasoning is the idea behind test-time compute scaling and reasoning models (see \qref{17.150}).
 \end{itemize}
 
-\subsection*{Important distinction}
-
-For production systems, it is often better to ask for a \textbf{concise explanation, key steps, or verification} rather than requiring the model to expose its private chain-of-thought.
-
-For example:
-
-\begin{quote}
-``Solve the problem and provide the key reasoning steps and final answer.''
-\end{quote}
+\begin{interviewanswer}
+Chain-of-thought prompting asks the model to write intermediate reasoning steps before the answer, which gives it more computation per problem and improves accuracy on multi-step tasks like math, logic and planning. I use it with standard models on those tasks, keep the reasoning separate from a parseable final answer, verify results independently, and skip it for simple tasks or reasoning models where it only adds cost.
+\end{interviewanswer}
 
 \section{Explain self-consistency prompting and how it improves reasoning.}\label{q:18.4}
 
@@ -242,19 +262,19 @@ It works particularly well for:
 \section{What is tree-of-thought prompting?}\label{q:18.5}
 \index{treeofthought prompting@tree-of-thought prompting}
 
-\subsection*{Tree-of-Thought (ToT) Prompting}
+\textbf{Tree-of-thought (ToT) prompting} is a reasoning technique in which the model explores \textbf{several possible reasoning paths as a search tree}, evaluates partial solutions, prunes weak branches and can backtrack, instead of following one linear chain of thought. It was introduced in 2023 (Yao et al.) and helps on problems where early choices matter and a wrong first step ruins a single chain, such as puzzles like the Game of 24, planning and constrained creative writing.
 
-\textbf{Tree-of-Thought prompting} is a reasoning technique where the model explores \textbf{multiple possible reasoning paths} instead of following a single linear chain of reasoning.
+\textbf{How it works}
 
-The idea is:
+The overall flow is: problem \(\rightarrow\) generate candidate approaches \(\rightarrow\) explore branches \(\rightarrow\) evaluate them \(\rightarrow\) keep the best \(\rightarrow\) final answer. It has four components:
 
-\begin{quote}
-\textbf{Problem → Generate possible approaches → Explore branches → Evaluate them → Select the best path → Final answer}
-\end{quote}
-
-\subsection*{How it works}
-
-Suppose the model needs to solve a complex problem:
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item \textbf{Thought decomposition:} decide what one step (one ``thought'') is, for example one equation or one paragraph plan.
+\item \textbf{Thought generation:} from a partial solution \(s\), the model proposes \(k\) candidate next thoughts.
+\item \textbf{State evaluation:} the model (or a program) scores each partial solution, \(V(s)\), for example as ``sure, likely, impossible'' or a number.
+\item \textbf{Search:} breadth-first (beam) search keeps the \(b\) best states at each depth, \(S_{t+1} = \operatorname{top}_b \{ s' : s' \in \text{expand}(S_t) \}\) by \(V(s')\); depth-first search follows the most promising branch and backtracks when \(V\) drops below a threshold.
+\end{enumerate}
 
 \begin{minted}{text}
                  Problem
@@ -271,34 +291,56 @@ Suppose the model needs to solve a complex problem:
               Best solution
 \end{minted}
 
-The model can \textbf{evaluate intermediate states}, discard weak approaches, and continue exploring promising ones.
+The orchestration lives in application code, which calls the model to propose and evaluate:
 
-\subsection*{Why use ToT?}
+\begin{minted}{python}
+from typing import Callable
 
-It is useful when:
+def tree_of_thought(
+    problem: str,
+    propose: Callable[[str, str], list[str]],    # LLM call: (problem, partial) -> next thoughts
+    evaluate: Callable[[str, str], float],       # LLM or program: (problem, partial) -> score
+    depth: int = 3,
+    beam: int = 2,
+) -> str:
+    frontier = [""]
+    for _ in range(depth):
+        candidates = [p + "\n" + t for p in frontier for t in propose(problem, p)]
+        candidates.sort(key=lambda c: evaluate(problem, c), reverse=True)
+        frontier = candidates[:beam]              # prune weak branches
+    return frontier[0]
+\end{minted}
 
-\begin{itemize}
-\item There are \textbf{multiple possible solutions}
-\item The problem requires \textbf{planning}
-\item Early decisions can lead to very different outcomes
-\item Backtracking may be necessary
-\item The task involves complex mathematics, puzzles, or strategic reasoning
-\end{itemize}
+\subsection*{CoT vs self-consistency vs ToT}
 
-\subsection*{CoT vs Self-Consistency vs ToT}
-
-\begin{longtable}[]{@{}Y{0.311}Y{0.689}@{}}
+\begin{longtable}[]{@{}Y{0.22}Y{0.43}Y{0.35}@{}}
 \toprule
-Technique & Reasoning approach \\
+Technique & Reasoning approach & Cost \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{CoT} & One reasoning path \\
-\textbf{Self-Consistency} & Multiple independent reasoning paths → majority answer \\
-\textbf{Tree-of-Thought} & Multiple interconnected paths → evaluate, prune, and explore \\
+\textbf{CoT} & One reasoning path (see \qref{18.3}) & One call \\
+\textbf{Self-consistency} & Several independent paths, majority answer (see \qref{18.4}) & \(n\) calls \\
+\textbf{Tree-of-thought} & Several interconnected paths: evaluate, prune, explore and backtrack & Many calls: roughly \(k \times b\) proposals plus evaluations per level \\
 \end{longtable}
 
+\textbf{When to use it}
+
+ToT is useful when there are several plausible solution routes, the problem requires planning or lookahead, early decisions lead to very different outcomes, backtracking may be needed, and partial solutions can be scored reliably.
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item It is expensive: tens of model calls per question, with matching latency. Use it offline or for high-value tasks, and compare against self-consistency at the same budget.
+\item The evaluator is the weak point. A program-based check (does the equation equal 24, do the tests pass) is far more reliable than asking the model to grade itself.
+\item A single-prompt imitation (``imagine three experts discussing'') is cheaper but is not a real search, since nothing is pruned or backtracked.
+\item Reasoning models now perform much of this exploration internally, so explicit ToT matters less for them; the search pattern still appears in agent planning (see \qref{18.40}).
+\end{itemize}
+
+\begin{interviewanswer}
+Tree-of-thought turns reasoning into a search: the model proposes several next steps, each partial solution is scored, and a breadth- or depth-first search keeps the promising branches and backtracks from dead ends. It beats a single chain of thought on planning and puzzle-like problems, but it costs many calls and depends on a reliable evaluator, ideally a programmatic check.
+\end{interviewanswer}
 
 \section{What is ReAct (Reasoning + Acting) prompting, and how does it work?}\label{q:18.6}
 \index{react@ReAct}
@@ -837,99 +879,83 @@ Final Answer
 \end{minted}
 
 \section{How do you evaluate and iterate on prompt quality?}\label{q:18.17}
+\index{prompt evaluation@prompt evaluation}
 
-\subsection*{Evaluating and Iterating on Prompt Quality}
+You evaluate a prompt the way you evaluate a model: run it on a \textbf{representative, versioned evaluation dataset}, score the outputs with \textbf{measurable criteria}, and compare every change against a baseline, instead of eyeballing a few outputs. Iteration then becomes a loop of failure analysis, targeted changes and regression testing, which continues in production by feeding real failures back into the dataset. This is evaluation-driven development applied to prompts (see \qref{24.4}).
 
-Prompt quality should be evaluated using \textbf{measurable criteria and representative test cases}, not just by checking a few outputs manually.
-
-\subsection*{Evaluation process}
+\subsection*{The evaluation process}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Define evaluation criteria}
-
-  \begin{itemize}
-  \item Accuracy
-  \item Relevance
-  \item Consistency
-  \item Instruction following
-  \item Structured-output correctness
-  \item Hallucination rate
-  \item Latency and token cost
-  \end{itemize}
-\item \textbf{Create an evaluation dataset}
-
-  \begin{itemize}
-  \item Normal examples
-  \item Edge cases
-  \item Ambiguous inputs
-  \item Adversarial/prompt-injection cases
-  \item Previously failed examples
-  \end{itemize}
-\item \textbf{Establish a baseline}
-
-  \begin{itemize}
-  \item Test the initial prompt and record its performance.
-  \end{itemize}
-\item \textbf{Test prompt variations}
-
-  \begin{itemize}
-  \item Change instructions, examples, formatting, constraints, or context.
-  \item Compare each version against the same evaluation set.
-  \end{itemize}
-\item \textbf{Use automated evaluation}
-
-  \begin{itemize}
-  \item Exact-match or rule-based checks for deterministic tasks.
-  \item LLM-as-a-judge for qualitative tasks.
-  \item Task-specific metrics where available.
-  \end{itemize}
-\item \textbf{Perform human evaluation}
-
-  \begin{itemize}
-  \item Useful for subjective qualities such as helpfulness, clarity, and factuality.
-  \end{itemize}
-\item \textbf{Analyze failures}
-
-  \begin{itemize}
-  \item Identify recurring failure patterns rather than changing the prompt randomly.
-  \end{itemize}
-\item \textbf{Iterate and regression-test}
-
-  \begin{itemize}
-  \item Improve the prompt based on failures.
-  \item Re-run the full evaluation set to ensure improvements don't break existing behavior.
-  \end{itemize}
-\item \textbf{Monitor production}
-
-  \begin{itemize}
-  \item Track quality, user feedback, latency, cost, and failure rates.
-  \item Feed real production failures back into the evaluation dataset.
-  \end{itemize}
+\item \textbf{Define evaluation criteria} that reflect the task: accuracy, relevance, consistency, instruction following, structured-output correctness, hallucination rate, and latency and token cost.
+\item \textbf{Create an evaluation dataset} with normal examples, edge cases, ambiguous inputs, adversarial and prompt-injection cases, and previously failed examples. Weight it to match real traffic, and keep a separate held-out set so you do not overfit the prompt to the cases you inspect.
+\item \textbf{Establish a baseline:} run the initial prompt and record its scores.
+\item \textbf{Test prompt variations:} change instructions, examples, formatting, constraints or context, one idea at a time, and compare each version on the same dataset.
+\item \textbf{Use automated evaluation:} exact-match or rule-based checks for deterministic tasks, schema validation for structured output, task-specific metrics where available, and LLM-as-a-judge for qualitative criteria (see \qref{24.7}).
+\item \textbf{Perform human evaluation} for subjective qualities such as helpfulness, clarity and factuality, and to calibrate the automated judge (see \qref{24.8}).
+\item \textbf{Analyze failures:} group them into recurring patterns (wrong format, missing information, over-refusal) rather than changing the prompt at random (see \qref{18.19}).
+\item \textbf{Iterate and regression-test:} fix the largest failure category, then re-run the full set to make sure the improvement does not break existing behavior (see \qref{24.11}).
+\item \textbf{Monitor production:} track quality, user feedback, latency, cost and failure rates, and add real production failures to the evaluation dataset.
 \end{enumerate}
 
-\subsection*{Typical workflow}
-
 \begin{minted}{text}
-Prompt
-  ↓
-Evaluation Dataset
-  ↓
-Run Tests
-  ↓
-Measure Metrics
-  ↓
-Analyze Failures
-  ↓
-Modify Prompt
-  ↓
-Regression Test
-  ↓
-Deploy
-  ↓
-Monitor Production
-  ↺
+Prompt -> Evaluation dataset -> Run tests -> Measure metrics -> Analyze failures
+   ^                                                                 |
+   |                                                                 v
+Monitor production <- Deploy <- Regression test <-------------- Modify prompt
 \end{minted}
+
+\subsection*{Choosing the scoring method}
+
+\begin{longtable}[]{@{}Y{0.24}Y{0.40}Y{0.36}@{}}
+\toprule
+Method & Good for & Watch out for \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{Exact match and rules} & Classification, extraction, JSON validity & Too strict for free text \\
+\textbf{Reference metrics} & Tasks with a gold answer & Surface overlap is not correctness \\
+\textbf{LLM-as-a-judge} & Helpfulness, tone, faithfulness, rubric scoring & Position and verbosity bias; must be calibrated against humans \\
+\textbf{Human review} & Subjective quality, judge calibration, high-stakes outputs & Slow, costly, needs clear guidelines and agreement checks \\
+\textbf{Online signals} & Real user satisfaction, A/B tests & Noisy and delayed; needs enough traffic \\
+\end{longtable}
+
+A minimal harness compares prompt versions on the same cases:
+
+\begin{minted}{python}
+import json
+from typing import Callable
+
+def evaluate_prompt(prompt: str, cases: list[dict], call_llm: Callable[[str], str]) -> dict:
+    passed, valid_json = 0, 0
+    for case in cases:
+        output = call_llm(prompt.format(**case["inputs"]))
+        try:
+            parsed = json.loads(output)
+            valid_json += 1
+            passed += parsed.get("label") == case["expected_label"]
+        except json.JSONDecodeError:
+            pass
+    n = len(cases)
+    return {"accuracy": passed / n, "json_valid_rate": valid_json / n}
+
+# results = {name: evaluate_prompt(p, cases, call_llm) for name, p in prompt_versions.items()}
+\end{minted}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item LLM outputs are non-deterministic, so run each case several times or at temperature 0 and look at variance and confidence intervals before declaring a winner; small evaluation sets cannot detect small differences (see \qref{24.28}).
+\item Version prompts together with the model, parameters and evaluation results, so any production output can be traced back to the exact configuration (see \qref{18.33}).
+\item Re-run the whole suite when the underlying model changes; prompts tuned for one model often regress on its successor (see \qref{18.42}).
+\item Track cost and latency alongside quality. A prompt that is 1 point more accurate but twice as long may be the wrong choice.
+\item Once the dataset and metric are solid, automatic prompt optimization tools can search the prompt space for you (see \qref{18.44}).
+\end{itemize}
+
+\begin{interviewanswer}
+I treat prompts like models: a versioned evaluation set with normal, edge and adversarial cases, clear metrics scored by rules, schema checks or a calibrated LLM judge, and a baseline that every change is compared against. I iterate by analyzing failure patterns, fixing the biggest one, re-running the full set as a regression test, and feeding production failures back into the dataset.
+\end{interviewanswer}
 
 \section{What are meta-prompts, and how can they be used to generate prompts?}\label{q:18.18}
 
@@ -1176,7 +1202,7 @@ If the answer is contained only in \textbf{Document 50}, the model may fail to r
 \item Test against common extraction techniques, including requests to \emph{ignore previous instructions}, role-play attacks, and indirect prompt injection.
 \item Assume that \textbf{anything placed in the model's context is potentially recoverable}; prompts should not be treated as a secure secret store.
 \item \textbf{Filter outputs:} check responses for system-prompt leakage, credentials and internal URLs before returning them. A unique canary string placed in the system prompt makes leaks easy to detect in outputs and logs.
-\item \textbf{Use injection detectors as a signal, not the only defence:} classifiers or rules can flag "ignore previous instructions" style attacks, including indirect injection hidden in retrieved documents and tool outputs, but the real protection is that the model has nothing secret to leak and no permissions to abuse.
+\item \textbf{Use injection detectors as a signal, not the only defense:} classifiers or rules can flag "ignore previous instructions" style attacks, including indirect injection hidden in retrieved documents and tool outputs, but the real protection is that the model has nothing secret to leak and no permissions to abuse.
 \item \textbf{Turn every successful attack into a regression test,} covering direct, indirect, multi-turn and tool-based injection.
 \end{itemize}
 
@@ -1236,7 +1262,7 @@ ingest ─► parse (text layer, OCR, layout and tables) ─► classify documen
 \item \textbf{Validation and human review:} business rules (totals add up, dates in a valid range, IDs match a checksum), confidence signals, and a review queue for failures.
 \end{itemize}
 
-\textbf{Evaluation:} a labelled set of documents with field-level ground truth. Measure per-field precision, recall and exact match, document-level accuracy (all critical fields correct), the human review rate, and cost per document.
+\textbf{Evaluation:} a labeled set of documents with field-level ground truth. Measure per-field precision, recall and exact match, document-level accuracy (all critical fields correct), the human review rate, and cost per document.
 
 \section{What does schema enforcement mean for LLM outputs, and how is it achieved?}\label{q:18.30}
 
@@ -1294,7 +1320,7 @@ generate ─► validate ─┬─ pass ─► accept
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Deterministic fixes} in code: trim whitespace, normalise dates and currencies, coerce numeric strings.
+\item \textbf{Deterministic fixes} in code: trim whitespace, normalize dates and currencies, coerce numeric strings.
 \item \textbf{Targeted re-prompt:} send the output and the precise error ("\texttt{total} is 120.00 but line items sum to 112.50; re-check the document") rather than repeating the original request.
 \item \textbf{Escalation:} retry with a stronger model, then route to human review with the error attached.
 \end{enumerate}
@@ -1325,7 +1351,7 @@ System prompt and instructions & Fixed, kept as short as possible and cacheable 
 Tool definitions & Only the tools relevant to the task; concise descriptions \\
 Few-shot examples & Few, chosen dynamically for the input \\
 Retrieved documents & Top-k after reranking, with a token cap \\
-Conversation history & Recent turns verbatim, older turns summarised \\
+Conversation history & Recent turns verbatim, older turns summarized \\
 Memory (user preferences, prior facts) & Retrieved selectively \\
 Reserved output space & Enough for the longest expected answer, plus reasoning tokens for reasoning models \\
 \end{longtable}
@@ -1337,7 +1363,7 @@ Reserved output space & Enough for the longest expected answer, plus reasoning t
 \def\labelenumi{\arabic{enumi}.}
 \item Set a total input budget well below the model's maximum (quality and cost both suffer near the limit).
 \item Allocate a budget to each component and enforce it in code with a tokenizer, not by character count.
-\item When over budget, degrade in priority order: drop low-ranked retrieved chunks, summarise older history, remove optional examples, and never cut the core instructions.
+\item When over budget, degrade in priority order: drop low-ranked retrieved chunks, summarize older history, remove optional examples, and never cut the core instructions.
 \item Measure quality against budget on your evaluation set. Often a smaller, better-selected context beats a larger one.
 \end{enumerate}
 
@@ -1356,7 +1382,7 @@ Reserved output space & Enough for the longest expected answer, plus reasoning t
 \item Retrieval settings that shape the context (top-k, filters).
 \end{itemize}
 
-A change to any of these can change behaviour, so treat the combination as one versioned configuration.
+A change to any of these can change behavior, so treat the combination as one versioned configuration.
 
 \textbf{Practices}
 
@@ -1392,7 +1418,7 @@ online:  new input ─► embed ─► retrieve top-N similar examples
 \end{minted}
 
 \begin{itemize}
-\item \textbf{Similarity retrieval:} nearest neighbours by embedding, optionally filtered by metadata such as language or document type.
+\item \textbf{Similarity retrieval:} nearest neighbors by embedding, optionally filtered by metadata such as language or document type.
 \item \textbf{Diversity:} use maximal marginal relevance so the examples are not near-duplicates of each other.
 \item \textbf{Label balance:} for classification, avoid selecting examples that all share one label, which biases the model towards it.
 \item \textbf{Ordering:} models are sensitive to example order; placing the most similar example last (closest to the input) often works well, but test it.
@@ -1401,9 +1427,9 @@ online:  new input ─► embed ─► retrieve top-N similar examples
 \textbf{Risks and good practice}
 
 \begin{itemize}
-\item \textbf{Pool quality is everything:} wrong examples teach wrong behaviour. Review and version the pool.
+\item \textbf{Pool quality is everything:} wrong examples teach wrong behavior. Review and version the pool.
 \item \textbf{Leakage in evaluation:} make sure test inputs are not in the example pool.
-\item \textbf{Privacy:} examples from real data can expose one customer's information in another customer's prompt; anonymise them.
+\item \textbf{Privacy:} examples from real data can expose one customer's information in another customer's prompt; anonymize them.
 \item \textbf{Measure} against a fixed few-shot baseline and zero-shot; with strong modern models, good instructions sometimes make examples unnecessary.
 \end{itemize}
 
@@ -1422,7 +1448,7 @@ Aspect & Prompt engineering & Context engineering \\
 \endlastfoot
 Scope & The instruction text of one call & All information in the window, across many calls \\
 Main questions & How do I phrase the task? Which examples? & What does the model need right now, from where, and in what form? \\
-Typical techniques & Clear instructions, few-shot examples, output formats & Retrieval, memory, summarisation and compaction, tool design, sub-agents, caching, token budgets \\
+Typical techniques & Clear instructions, few-shot examples, output formats & Retrieval, memory, summarization and compaction, tool design, sub-agents, caching, token budgets \\
 Typical failure & Ambiguous or conflicting instructions & Missing, stale, irrelevant or overloaded context \\
 \end{longtable}
 
@@ -1453,9 +1479,9 @@ Typical failure & Ambiguous or conflicting instructions & Missing, stale, irrele
 
 \begin{itemize}
 \item \textbf{Stable content first, variable content last:} put the system prompt, tool definitions, long reference documents and few-shot examples at the start; put the user's question and per-request data at the end.
-\item \textbf{Keep the prefix byte-for-byte identical:} no timestamps, request IDs or randomly ordered tool lists near the top. Serialise JSON and tools deterministically.
+\item \textbf{Keep the prefix byte-for-byte identical:} no timestamps, request IDs or randomly ordered tool lists near the top. Serialize JSON and tools deterministically.
 \item \textbf{Append, do not rewrite:} in multi-turn conversations and agent loops, add new messages at the end so the earlier conversation stays cached. Editing or reordering earlier messages invalidates the cache from that point.
-\item \textbf{Be careful with compaction:} summarising history changes the prefix, so do it occasionally in larger steps, not on every turn.
+\item \textbf{Be careful with compaction:} summarizing history changes the prefix, so do it occasionally in larger steps, not on every turn.
 \item \textbf{Route consistently:} for self-hosted fleets, send requests with the same prefix to the same replica (prefix-aware load balancing), or the cache on other replicas does not help.
 \end{itemize}
 
@@ -1472,13 +1498,13 @@ An agent that works for many steps (coding, research, data analysis) accumulates
 \item \textbf{Tool result hygiene}
 
   \begin{itemize}
-  \item Return only what the agent needs: truncate long outputs, paginate, and summarise large results. A tool that dumps 50,000 tokens of logs into the context is a design bug.
+  \item Return only what the agent needs: truncate long outputs, paginate, and summarize large results. A tool that dumps 50,000 tokens of logs into the context is a design bug.
   \item Clear or shorten old tool results once they have been used; the agent can call the tool again if it needs the detail.
   \end{itemize}
 \item \textbf{Compaction}
 
   \begin{itemize}
-  \item When the context approaches a threshold, summarise the conversation so far into a compact state: the goal, decisions made, important findings, open problems and next steps. Then continue from that summary plus the most recent turns.
+  \item When the context approaches a threshold, summarize the conversation so far into a compact state: the goal, decisions made, important findings, open problems and next steps. Then continue from that summary plus the most recent turns.
   \item The art is choosing what to keep: decisions and unresolved issues are more important than the full history of how they were reached.
   \end{itemize}
 \item \textbf{Structured external memory (note-taking)}
@@ -1542,7 +1568,7 @@ Models with very large context windows make it tempting to skip retrieval and se
 
 \begin{longtable}[]{@{}Y{0.215}Y{0.419}Y{0.366}@{}}
 \toprule
-Factor & Favours long context & Favours retrieval (RAG) \\
+Factor & Favors long context & Favors retrieval (RAG) \\
 \midrule
 \endhead
 \bottomrule
@@ -1586,11 +1612,11 @@ Citations and auditability & Less critical & Need precise sources \\
 
 \begin{itemize}
 \item \textbf{Do not script the reasoning.} Instructions such as "think step by step", or detailed step-by-step procedures for how to reason, are usually unnecessary and can even hurt; the model already reasons, often better than the scripted procedure. State the goal, constraints and success criteria instead, and let the model plan.
-\item \textbf{Be clear about the outcome.} Describe what a good answer looks like, the audience, the format, and what to optimise (correctness, brevity, completeness). High-level guidance works better than micro-management.
+\item \textbf{Be clear about the outcome.} Describe what a good answer looks like, the audience, the format, and what to optimize (correctness, brevity, completeness). High-level guidance works better than micro-management.
 \item \textbf{Provide complete context.} Reasoning cannot invent missing facts. Give the relevant documents, data and constraints.
 \item \textbf{Few-shot examples need care.} Examples can over-constrain the approach. Start zero-shot; add examples mainly to show output format.
 \item \textbf{Control reasoning effort.} Most APIs offer a reasoning effort or thinking budget setting. Use low effort for simple tasks (cheaper and faster) and high effort for hard problems. Remember that reasoning tokens are billed and count towards output limits, so leave enough room.
-\item \textbf{Do not depend on the visible chain of thought.} Many APIs hide or summarise the reasoning. Ask for a short explanation in the final answer if you need one, and do not parse the internal reasoning in application logic.
+\item \textbf{Do not depend on the visible chain of thought.} Many APIs hide or summarize the reasoning. Ask for a short explanation in the final answer if you need one, and do not parse the internal reasoning in application logic.
 \end{itemize}
 
 \textbf{When to use which model}
@@ -1603,7 +1629,7 @@ Citations and auditability & Less critical & Need precise sources \\
 
 \section{How do you structure a production system prompt?}\label{q:18.41}
 
-A production system prompt is a \textbf{specification} of the assistant's job. It should be complete enough that a capable new colleague could do the job from it, and organised so that the model, and the engineers maintaining it, can find each part.
+A production system prompt is a \textbf{specification} of the assistant's job. It should be complete enough that a capable new colleague could do the job from it, and organized so that the model, and the engineers maintaining it, can find each part.
 
 \textbf{A common structure}
 
@@ -1621,7 +1647,7 @@ A production system prompt is a \textbf{specification} of the assistant's job. I
 \textbf{Writing guidelines}
 
 \begin{itemize}
-\item \textbf{Explain why, not just what.} "Keep answers under 100 words because users read them on mobile" generalises better than a bare rule.
+\item \textbf{Explain why, not just what.} "Keep answers under 100 words because users read them on mobile" generalizes better than a bare rule.
 \item \textbf{Be specific and positive.} Say what to do ("respond in plain prose paragraphs") rather than only what to avoid.
 \item \textbf{Set priorities} for conflicting goals (safety over helpfulness, policy over user request) so the model knows how to resolve conflicts.
 \item \textbf{Use clear delimiters} (XML tags or Markdown headings) to separate instructions from data, and refer to the sections by name.
@@ -1634,7 +1660,7 @@ A production system prompt is a \textbf{specification} of the assistant's job. I
 
 \section{How do you handle prompt regressions when the underlying model is upgraded?}\label{q:18.42}
 
-Model providers release new versions and retire old ones regularly, and self-hosted teams swap in better open models. Prompts tuned for one model often behave differently on another: output length, format adherence, refusal behaviour, tool-calling habits and tone all shift. Treat a model upgrade as a \textbf{migration project}, not a configuration change.
+Model providers release new versions and retire old ones regularly, and self-hosted teams swap in better open models. Prompts tuned for one model often behave differently on another: output length, format adherence, refusal behavior, tool-calling habits and tone all shift. Treat a model upgrade as a \textbf{migration project}, not a configuration change.
 
 \textbf{Process}
 
@@ -1675,16 +1701,16 @@ Model providers release new versions and retire old ones regularly, and self-hos
 \item Plot accuracy against length and choose an operating budget where quality is still acceptable.
 \end{enumerate}
 
-\textbf{Mitigations:} retrieve and rerank rather than including everything; put key information and instructions at the start or end; summarise or compact history; use sub-agents with focused contexts; and keep a context budget well below the maximum.
+\textbf{Mitigations:} retrieve and rerank rather than including everything; put key information and instructions at the start or end; summarize or compact history; use sub-agents with focused contexts; and keep a context budget well below the maximum.
 
-\section{What is automatic prompt optimisation, and how do frameworks like DSPy work?}\label{q:18.44}
+\section{What is automatic prompt optimization, and how do frameworks like DSPy work?}\label{q:18.44}
 
-Manual prompt engineering is slow, subjective and has to be redone when models change. \textbf{Automatic prompt optimisation} treats the prompt as a parameter to be optimised against a metric on a dataset.
+Manual prompt engineering is slow, subjective and has to be redone when models change. \textbf{Automatic prompt optimization} treats the prompt as a parameter to be optimized against a metric on a dataset.
 
 \textbf{Approaches}
 
 \begin{itemize}
-\item \textbf{LLM-proposed prompts:} an optimiser model proposes new instructions based on the task, current prompt and failures, and the best candidates by measured score are kept (APE and OPRO-style methods). This is meta-prompting with a measurement loop.
+\item \textbf{LLM-proposed prompts:} an optimizer model proposes new instructions based on the task, current prompt and failures, and the best candidates by measured score are kept (APE and OPRO-style methods). This is meta-prompting with a measurement loop.
 \item \textbf{Example selection and bootstrapping:} automatically choose or generate the few-shot demonstrations that most improve the metric.
 \item \textbf{Gradient-like feedback:} use model-written critiques of failures as "textual gradients" to edit the prompt (TextGrad-style methods).
 \end{itemize}
@@ -1694,14 +1720,14 @@ Manual prompt engineering is slow, subjective and has to be redone when models c
 \begin{itemize}
 \item You write the program as \textbf{modules with signatures} (for example, \texttt{question,\allowbreak{} context -\allowbreak{}\textgreater{} answer}) instead of hand-written prompts. Modules can be composed into pipelines (retrieve, then reason, then answer).
 \item You provide a \textbf{metric} (exact match, an LLM judge, a custom function) and a training set.
-\item An \textbf{optimiser} compiles the program: it bootstraps demonstrations by running the pipeline and keeping traces that score well, and searches over instructions and example combinations (MIPRO-style optimisers propose candidates and search with Bayesian optimisation).
-\item The result is optimised prompts for each module for the chosen model. When the model changes, you recompile rather than rewrite by hand.
+\item An \textbf{optimizer} compiles the program: it bootstraps demonstrations by running the pipeline and keeping traces that score well, and searches over instructions and example combinations (MIPRO-style optimizers propose candidates and search with Bayesian optimization).
+\item The result is optimized prompts for each module for the chosen model. When the model changes, you recompile rather than rewrite by hand.
 \end{itemize}
 
 \textbf{When it pays off}
 
 \begin{itemize}
-\item Tasks with a clear, automatic metric and a few hundred labelled examples.
+\item Tasks with a clear, automatic metric and a few hundred labeled examples.
 \item Multi-step pipelines where hand-tuning every step is impractical.
 \item Frequent model switches.
 \end{itemize}
@@ -1710,7 +1736,7 @@ Manual prompt engineering is slow, subjective and has to be redone when models c
 
 \begin{itemize}
 \item \textbf{Overfitting} to a small training set: keep a held-out test set.
-\item \textbf{The metric is everything:} a weak LLM-judge metric gets optimised in the wrong direction.
-\item \textbf{Cost:} optimisation runs many model calls.
-\item Optimised prompts can be hard to read; review them before production, and still run the usual regression and safety tests.
+\item \textbf{The metric is everything:} a weak LLM-judge metric gets optimized in the wrong direction.
+\item \textbf{Cost:} optimization runs many model calls.
+\item Optimized prompts can be hard to read; review them before production, and still run the usual regression and safety tests.
 \end{itemize}

@@ -6,32 +6,31 @@
 
 \section{What is the difference between ETL and ELT?}\label{q:7.1}
 \index{etl@ETL}
+\index{elt@ELT}
 
-\textbf{ETL (Extract, Transform, Load)} and \textbf{ELT (Extract, Load, Transform)} describe the order in which data moves through a pipeline, and that ordering has real consequences.
+\textbf{ETL (Extract, Transform, Load)} and \textbf{ELT (Extract, Load, Transform)} name the order of the steps in a data pipeline, and specifically \emph{where} the transformation runs. In ETL, data is cleaned, joined and reshaped on a separate processing engine and only the finished result is loaded into the target system. In ELT, raw data is loaded into the target (a cloud warehouse or lakehouse) first and transformed there with the target's own compute, usually in SQL. The order decides whether raw data is kept, how quickly new questions can be answered, and where compute cost and governance controls sit.
 
 \textbf{ETL}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item Extract data from source systems
-\item Transform it (clean, join, aggregate, reshape) on a separate processing engine
-\item Load the finished, transformed data into the target system (usually a data warehouse)
+\item Extract data from source systems.
+\item Transform it (clean, join, aggregate, reshape) on a separate engine: an ETL tool, Spark, or Python jobs.
+\item Load the finished data into the target, usually a data warehouse.
 \end{enumerate}
 
-The transformation happens \emph{before} the data lands in its final home. This was the standard approach when warehouses were expensive and had limited compute, so you did the heavy lifting elsewhere first.
+ETL was the standard when warehouses were expensive and had limited compute, so the heavy lifting had to happen before the data arrived.
 
 \textbf{ELT}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item Extract data from source systems
-\item Load the raw data directly into the target system
-\item Transform it \emph{inside} the target system using its own compute
+\item Extract data from source systems.
+\item Load the raw data directly into the target, often into a raw or staging layer (see \qref{7.10}).
+\item Transform it \emph{inside} the target using its own compute, typically as version-controlled SQL models.
 \end{enumerate}
 
-This became popular once cloud data warehouses (like Snowflake, BigQuery, Redshift) got cheap and powerful enough to handle transformation workloads themselves.
-
-\textbf{Key differences:}
+ELT became the default once cloud warehouses such as Snowflake, BigQuery and Redshift separated storage from elastic compute and became cheap and powerful enough to run transformation workloads themselves (see \qref{4.17}).
 
 \begin{longtable}[]{@{}Y{0.279}Y{0.345}Y{0.376}@{}}
 \toprule
@@ -40,16 +39,54 @@ This became popular once cloud data warehouses (like Snowflake, BigQuery, Redshi
 \endhead
 \bottomrule
 \endlastfoot
-Where transformation happens & External engine & Inside the target warehouse \\
-Raw data stored? & Usually not & Yes, raw data is kept \\
-Speed to load & Slower (transform first) & Faster (load first, transform later) \\
-Flexibility & Rigid --- must know schema/needs upfront & Flexible --- can re-transform raw data anytime \\
-Infrastructure cost & Separate transformation servers & Relies on warehouse compute (can get pricey) \\
-Common tools & Informatica, Talend, SSIS & dbt, Fivetran + warehouse-native SQL \\
+Where transformation happens & External engine & Inside the target warehouse or lakehouse \\
+Raw data stored in target? & Usually not & Yes, raw data is kept \\
+Time to load & Slower; transform first & Faster; load first, transform later \\
+Flexibility & Rigid: schema and needs must be known upfront & Flexible: raw data can be re-transformed at any time \\
+Reprocessing after a logic bug & Re-extract from sources & Rerun the SQL models on stored raw data \\
+Infrastructure cost & Separate transformation servers & Uses warehouse compute (can get expensive) \\
+Sensitive data & Can be masked before it lands & Lands raw; needs access controls on the raw layer \\
+Common tools & Informatica, Talend, SSIS, Spark jobs & Fivetran or Airbyte for loading, dbt or warehouse-native SQL for transforming \\
 \end{longtable}
 
+A minimal Python illustration of the two orders, using pandas for the external transform and DuckDB as the "warehouse":
 
-\textbf{In short:} ETL transforms data \emph{before} loading it, which is more controlled but less flexible. ELT loads raw data first and transforms it \emph{inside} the destination, which is more flexible and scales better with modern cloud warehouses, but means you're storing and processing raw (sometimes messy) data at scale.
+\begin{minted}{python}
+import duckdb
+import pandas as pd
+
+raw = pd.DataFrame({"order_id": [1, 2, 2], "amount": ["10.5", "20", "20"]})
+wh = duckdb.connect()
+
+# ETL: transform outside, load only the result
+clean = raw.drop_duplicates().assign(amount=lambda d: d["amount"].astype(float))
+wh.execute("CREATE TABLE orders_etl AS SELECT * FROM clean")
+
+# ELT: load raw as-is, transform inside the warehouse with SQL
+wh.execute("CREATE TABLE raw_orders AS SELECT * FROM raw")
+wh.execute("""
+    CREATE TABLE orders_elt AS
+    SELECT DISTINCT order_id, CAST(amount AS DOUBLE) AS amount
+    FROM raw_orders
+""")
+print(wh.execute("SELECT * FROM orders_elt ORDER BY order_id").fetchall())
+# [(1, 10.5), (2, 20.0)]
+\end{minted}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item Most modern platforms are ELT at heart, organized in layers: raw (bronze), cleaned (silver) and business-ready (gold), with transformations in dbt or Spark SQL (see \qref{4.4} and \qref{4.26}).
+\item Pure ELT is rare in practice. A light transform before loading, sometimes called EtLT, is common: dropping or hashing PII, flattening nested payloads, or fixing encodings. Regulations may require that some fields never land in raw form (see \qref{4.24}).
+\item ETL still wins when the target is not a powerful engine (an operational database, a search index, a feature store), when heavy non-SQL processing is needed (parsing documents, ML feature computation), or when shipping raw data is too costly.
+\item Keeping raw data is ELT's biggest advantage: when business logic changes or a bug is found, you rebuild downstream tables from raw data instead of re-extracting from sources that may no longer have it.
+\item ELT shifts cost to the warehouse. Badly written incremental models or full rebuilds of large tables on every run can make compute the largest line in the data budget (see \qref{4.39} and \qref{7.14}).
+\item The extract step is often change data capture rather than full dumps, which makes loads incremental in both patterns (see \qref{7.11}).
+\end{itemize}
+
+\begin{interviewanswer}
+ETL transforms data on a separate engine before loading only the result, while ELT loads raw data into the warehouse or lakehouse first and transforms it there, usually in SQL with dbt. I default to ELT because keeping raw data makes reprocessing and new use cases easy, but I add a light transform before loading for things like PII masking, and use ETL when the target cannot do the heavy processing.
+\end{interviewanswer}
 
 \section{What is Apache Airflow, what problems does it solve, and how do you design a workflow (DAG) in it?}\label{q:7.2}
 
@@ -77,7 +114,7 @@ Resource contention & Pools, concurrency limits and priorities \\
 \textbf{Architecture (Airflow 3)}
 
 \begin{minted}{text}
-DAG files (Python) -> DAG processor parses them -> serialised DAGs in the metadata DB
+DAG files (Python) -> DAG processor parses them -> serialized DAGs in the metadata DB
 Scheduler: creates DAG runs, queues task instances when dependencies are met
 Executor (Local, Celery, Kubernetes, ...): launches tasks on workers (see 7.17)
 Workers: run tasks and talk to the API server (Task Execution Interface)
@@ -138,7 +175,7 @@ orders_pipeline()
 
 Alternatives such as Dagster (asset-first, see \qref{7.20}), Prefect, and platform-native schedulers (Databricks Workflows, dbt Cloud) are worth considering; for ML pipelines see \qref{26.83}.
 
-\textbf{What interviewers look for:} understanding that Airflow orchestrates rather than processes, that tasks must be idempotent and parameterised by the data interval, and awareness of the production concerns covered in \qref{7.17} to \qref{7.20}.
+\textbf{What interviewers look for:} understanding that Airflow orchestrates rather than processes, that tasks must be idempotent and parameterized by the data interval, and awareness of the production concerns covered in \qref{7.17} to \qref{7.20}.
 
 \section{How do you handle pipeline failures in production?}\label{q:7.3}
 
@@ -275,7 +312,7 @@ Backfilling means running a pipeline for past data intervals: to populate histor
 \textbf{Ways to backfill in Airflow}
 
 \begin{itemize}
-\item \textbf{Backfill command or UI / API (Airflow 3):} backfills are first-class objects run by the scheduler, with options such as \texttt{max\_active\_runs}, reprocessing behaviour (only missing runs, failed runs, or all) and run order (newest first is often useful).
+\item \textbf{Backfill command or UI / API (Airflow 3):} backfills are first-class objects run by the scheduler, with options such as \texttt{max\_active\_runs}, reprocessing behavior (only missing runs, failed runs, or all) and run order (newest first is often useful).
 \end{itemize}
 
 \begin{minted}{bash}
@@ -325,7 +362,7 @@ Pass \textbf{metadata} through XCom (cross-communication): file paths, table nam
 \begin{itemize}
 \item A task pushes a value (implicitly by returning it from a \texttt{@task} function or an operator's \texttt{execute}, or explicitly with \texttt{xcom\_push}), stored with the DAG run, task and key.
 \item Downstream tasks pull it (\texttt{ti.xcom\_pull}, templates like \texttt{\{\{\ ti.\allowbreak{}xcom\_\allowbreak{}pull(\allowbreak{}task\_\allowbreak{}ids=\allowbreak{}'extract')\ \}\}}, or automatically in TaskFlow when you pass one task's output to another).
-\item Values must be JSON-serialisable (or handled by a custom serialiser).
+\item Values must be JSON-serializable (or handled by a custom serializer).
 \end{itemize}
 
 \begin{minted}{python}
@@ -362,11 +399,11 @@ You can configure an XCom backend that stores values in S3, GCS or Azure Blob st
 \item \textbf{Staging tables} in the warehouse when the next step is SQL anyway.
 \end{itemize}
 
-\textbf{Pitfalls:} returning a DataFrame from a TaskFlow task by accident (it gets serialised into XCom), writing intermediate files to the worker's local disk (the next task may run elsewhere), and non-deterministic paths that break reruns. Derive paths from the data interval, not from the current time.
+\textbf{Pitfalls:} returning a DataFrame from a TaskFlow task by accident (it gets serialized into XCom), writing intermediate files to the worker's local disk (the next task may run elsewhere), and non-deterministic paths that break reruns. Derive paths from the data interval, not from the current time.
 
 \section{What is "Functional Data Engineering", and why do functional programming ideas matter in pipelines?}\label{q:7.7}
 
-Functional programming favours \textbf{pure functions} (output depends only on inputs, no side effects) and \textbf{immutable data}. Applied to data engineering, the idea (popularised by Maxime Beauchemin as "functional data engineering") is to treat each pipeline task like a pure function: it reads immutable inputs for a defined period and \textbf{deterministically overwrites} an output partition, so any run can be repeated, reproduced or backfilled safely. The same ideas explain why Spark and similar engines are built the way they are.
+Functional programming favors \textbf{pure functions} (output depends only on inputs, no side effects) and \textbf{immutable data}. Applied to data engineering, the idea (popularized by Maxime Beauchemin as "functional data engineering") is to treat each pipeline task like a pure function: it reads immutable inputs for a defined period and \textbf{deterministically overwrites} an output partition, so any run can be repeated, reproduced or backfilled safely. The same ideas explain why Spark and similar engines are built the way they are.
 
 \textbf{Core principles applied to pipelines}
 
@@ -427,7 +464,7 @@ def run(spark, ds: str) -> None:                               # I/O only here
 
 \section{How do you choose between pandas, Polars, DuckDB and Spark for a pipeline step, and how do you process data larger than memory in Python?}\label{q:7.8}
 
-Choose the simplest engine that comfortably handles the data volume and the team can operate. pandas is ideal for small data and the ecosystem around it; Polars and DuckDB are fast, multi-threaded, single-node engines that handle tens to hundreds of GB efficiently, including out-of-core processing; Spark is for data that genuinely needs a cluster or for platforms already standardised on it. Most pipeline steps are smaller than people assume.
+Choose the simplest engine that comfortably handles the data volume and the team can operate. pandas is ideal for small data and the ecosystem around it; Polars and DuckDB are fast, multi-threaded, single-node engines that handle tens to hundreds of GB efficiently, including out-of-core processing; Spark is for data that genuinely needs a cluster or for platforms already standardized on it. Most pipeline steps are smaller than people assume.
 
 \textbf{Comparison}
 
@@ -439,9 +476,9 @@ Engine & Model & Sweet spot & Limits \\
 \bottomrule
 \endlastfoot
 pandas & Eager, mostly single-threaded, in memory & Up to a few GB; rich ecosystem; ML preprocessing & Memory often 5 to 10 times the file size; slow on wide joins and group-bys \\
-Polars & Columnar (Arrow), multi-threaded, lazy query optimiser, streaming engine & Single machine, GB to hundreds of GB & Single node; API differs from pandas \\
-DuckDB & In-process analytical SQL database, vectorised, spills to disk & SQL over Parquet, CSV and lakehouse tables on one machine & Single node; one writer at a time to a database file \\
-Spark (PySpark) & Distributed, lazy, Catalyst optimiser & Terabytes, cluster-scale joins, existing Spark platforms & Cluster cost and overhead; slow for small data \\
+Polars & Columnar (Arrow), multi-threaded, lazy query optimizer, streaming engine & Single machine, GB to hundreds of GB & Single node; API differs from pandas \\
+DuckDB & In-process analytical SQL database, vectorized, spills to disk & SQL over Parquet, CSV and lakehouse tables on one machine & Single node; one writer at a time to a database file \\
+Spark (PySpark) & Distributed, lazy, Catalyst optimizer & Terabytes, cluster-scale joins, existing Spark platforms & Cluster cost and overhead; slow for small data \\
 Dask, Ray & Distributed Python & Scaling Python and pandas-like code, ML workloads & More operational complexity \\
 \end{longtable}
 
@@ -484,12 +521,12 @@ for i, chunk in enumerate(pd.read_csv("big.csv", chunksize=500_000, dtype={"id":
 \item Long-running production pipelines where dtype inference surprises (mixed types, integer columns turning into floats on nulls) cause bugs. Declare dtypes or use Arrow-backed dtypes.
 \end{itemize}
 
-\textbf{Senior guidance:} standardise on a small set of engines, use Arrow and Parquet to move between them without conversion cost, and right-size infrastructure. A single large VM running DuckDB or Polars often replaces a Spark cluster for mid-sized data at a fraction of the cost and complexity. For general Python performance techniques see \qref{2.68}.
+\textbf{Senior guidance:} standardize on a small set of engines, use Arrow and Parquet to move between them without conversion cost, and right-size infrastructure. A single large VM running DuckDB or Polars often replaces a Spark cluster for mid-sized data at a fraction of the cost and complexity. For general Python performance techniques see \qref{2.68}.
 
 \section{How do you ingest data from external APIs reliably, including rate limiting, retries and pagination?}\label{q:7.9}
 \index{api@API}
 
-Treat an external API as an unreliable, rate-limited dependency. A reliable ingestion job \textbf{respects the provider's limits proactively} (throttling below the quota), \textbf{retries only transient errors} with exponential backoff and jitter while honouring \texttt{Retry-After}, \textbf{paginates and extracts incrementally} using cursors or updated-since filters, \textbf{writes idempotently} so reruns are safe, and \textbf{records progress} so it can resume after failure.
+Treat an external API as an unreliable, rate-limited dependency. A reliable ingestion job \textbf{respects the provider's limits proactively} (throttling below the quota), \textbf{retries only transient errors} with exponential backoff and jitter while honoring \texttt{Retry-After}, \textbf{paginates and extracts incrementally} using cursors or updated-since filters, \textbf{writes idempotently} so reruns are safe, and \textbf{records progress} so it can resume after failure.
 
 \textbf{Error handling by status}
 
@@ -590,7 +627,7 @@ A staging area is an intermediate storage zone where data lands after extraction
 
 \begin{longtable}[]{@{}Y{0.226}Y{0.258}Y{0.273}Y{0.243}@{}}
 \toprule
-Type & Behaviour & Pros & Cons \\
+Type & Behavior & Pros & Cons \\
 \midrule
 \endhead
 \bottomrule
@@ -732,7 +769,7 @@ Monitored & Drift and quality issues caught after deployment & Feature and predi
 \def\labelenumi{\arabic{enumi}.}
 \item \textbf{Ingest and validate} raw data into bronze and silver with quality checks and quarantine of malformed records (counted and reported, not silently dropped).
 \item \textbf{Build features} with point-in-time correct joins against the label timestamp.
-\item \textbf{Create the training set} from a fixed snapshot (Delta or Iceberg version, or a materialised dataset), record its version and statistics.
+\item \textbf{Create the training set} from a fixed snapshot (Delta or Iceberg version, or a materialized dataset), record its version and statistics.
 \item \textbf{Split} by time or entity to avoid leakage between train and test.
 \item \textbf{Log} data version, feature code version and data statistics in the experiment tracker with the model.
 \end{enumerate}
@@ -926,7 +963,7 @@ CALL catalog.system.fast_forward('db.orders', 'main', 'audit_20260315');
 
 \section{What are Airflow executors, and how do you choose one?}\label{q:7.17}
 
-The executor is the part of Airflow that decides where and how queued task instances actually run. The scheduler decides when a task should run; the executor launches it. The executor sets the deployment's isolation, scaling behaviour and operating cost. In Airflow 3, tasks talk to the API server through the Task Execution Interface instead of connecting to the metadata database directly, which makes remote and edge execution much cleaner.
+The executor is the part of Airflow that decides where and how queued task instances actually run. The scheduler decides when a task should run; the executor launches it. The executor sets the deployment's isolation, scaling behavior and operating cost. In Airflow 3, tasks talk to the API server through the Task Execution Interface instead of connecting to the metadata database directly, which makes remote and edge execution much cleaner.
 
 \textbf{The main executors}
 
@@ -938,7 +975,7 @@ Executor & How tasks run & Strengths & Weaknesses \\
 \bottomrule
 \endlastfoot
 LocalExecutor & Subprocesses on the scheduler host & Zero extra infrastructure, low latency. The default. & Limited to one machine. A noisy task affects the scheduler. \\
-CeleryExecutor & A pool of long-running workers that pull from a broker (Redis or RabbitMQ) & Fast task start, horizontal scaling, queues for routing to specialised workers & Workers idle when nothing runs. Shared Python environment across tasks. Broker to operate. \\
+CeleryExecutor & A pool of long-running workers that pull from a broker (Redis or RabbitMQ) & Fast task start, horizontal scaling, queues for routing to specialized workers & Workers idle when nothing runs. Shared Python environment across tasks. Broker to operate. \\
 KubernetesExecutor & One pod per task instance & Strong isolation, per-task images and resources (\texttt{executor\_config} / pod override), scales to zero & Pod start-up adds seconds of overhead per task. Needs Kubernetes expertise. Poor fit for thousands of tiny tasks. \\
 EdgeExecutor (Edge3 provider) & Lightweight workers in remote sites that poll the API server over HTTPS & Runs tasks in other networks, on-prem or other clouds, without opening inbound ports & Newer and less mature. You manage remote workers. \\
 AWS ECS / Batch executors (Amazon provider) & One container or job per task on managed AWS compute & Serverless-style isolation without running Kubernetes & Tied to a cloud. Container start latency. \\
@@ -1167,7 +1204,7 @@ select * from {{ ref('stg_orders') }}
 
 \begin{longtable}[]{@{}Y{0.224}Y{0.372}Y{0.404}@{}}
 \toprule
-Strategy & Behaviour & Good for \\
+Strategy & Behavior & Good for \\
 \midrule
 \endhead
 \bottomrule

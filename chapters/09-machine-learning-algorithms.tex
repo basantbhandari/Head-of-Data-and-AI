@@ -4,7 +4,7 @@
 \chapter{Machine Learning Algorithms}\label{ch:09}
 \chaptertoc
 
-\section{How does K-Nearest Neighbours (KNN) work, how does k affect overfitting, and why is it called a lazy learner?}\label{q:9.1}
+\section{How does K-Nearest Neighbors (KNN) work, how does k affect overfitting, and why is it called a lazy learner?}\label{q:9.1}
 
 KNN is a non-parametric, instance-based algorithm: it stores the training set and, for a new point, predicts from the \(k\) closest training examples (majority vote for classification, mean or distance-weighted mean for regression). There is no model fitting step, which is why it is called a \textbf{lazy learner}.
 
@@ -21,12 +21,12 @@ KNN is a non-parametric, instance-based algorithm: it stores the training set an
 
 \begin{longtable}[]{@{}Y{0.158}Y{0.451}Y{0.391}@{}}
 \toprule
-k & Behaviour & Risk \\
+k & Behavior & Risk \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Small (k = 1) & Very jagged boundary that follows individual points, training error is zero & Overfits, sensitive to noise and mislabelled points \\
+Small (k = 1) & Very jagged boundary that follows individual points, training error is zero & Overfits, sensitive to noise and mislabeled points \\
 Large & Smooth boundary, averages over a wide area & Underfits; at \(k = n\) it always predicts the majority class \\
 \end{longtable}
 
@@ -44,9 +44,9 @@ Choose \(k\) by cross-validation; odd values avoid ties in binary problems, and 
 \textbf{Practical issues}
 
 \begin{itemize}
-\item \textbf{Scaling is mandatory:} distances are dominated by large-range features, so standardise first (see \qref{10.5}).
+\item \textbf{Scaling is mandatory:} distances are dominated by large-range features, so standardize first (see \qref{10.5}).
 \item \textbf{Curse of dimensionality:} in high dimensions all points are roughly equidistant and "nearest" loses meaning (see \qref{8.27}). Reduce dimensions or use learned embeddings.
-\item \textbf{Speed at scale:} KD-trees and ball trees help in low dimensions; for millions of high-dimensional vectors use approximate nearest neighbour indexes (HNSW, IVF, FAISS). This is exactly how embedding retrieval in RAG and recommender candidate generation works.
+\item \textbf{Speed at scale:} KD-trees and ball trees help in low dimensions; for millions of high-dimensional vectors use approximate nearest neighbor indexes (HNSW, IVF, FAISS). This is exactly how embedding retrieval in RAG and recommender candidate generation works.
 \item \textbf{Imbalanced classes:} the majority class wins votes; use distance weighting or class weights.
 \item \textbf{Categorical features:} need a suitable distance (Hamming, Gower) or encoding.
 \end{itemize}
@@ -63,11 +63,13 @@ grid = GridSearchCV(pipe, {"kneighborsclassifier__n_neighbors": [3, 5, 11, 21, 4
 grid.fit(X_train, y_train)
 \end{minted}
 
-\textbf{Where it is still used:} small tabular problems as a baseline, imputation (\texttt{KNNImputer}), anomaly scores (distance to the k-th neighbour), and anywhere similarity search over embeddings is the real task.
+\textbf{Where it is still used:} small tabular problems as a baseline, imputation (\texttt{KNNImputer}), anomaly scores (distance to the k-th neighbor), and anywhere similarity search over embeddings is the real task.
 
 \section{What is the difference between k-NN and k-means?}\label{q:9.2}
+\index{knearest neighbors@k-nearest neighbors (k-NN)}
+\index{kmeans clustering@k-means clustering}
 
-\subsection*{Core difference}
+\textbf{k-nearest neighbors (k-NN)} is a \emph{supervised} algorithm: it predicts the label or value of a new point from the \(k\) closest labeled training points. \textbf{k-means} is an \emph{unsupervised} clustering algorithm: it partitions unlabeled data into \(k\) groups around \(k\) centroids. They share a letter and a reliance on distance, but they solve different problems and their \(k\) means different things.
 
 \begin{longtable}[]{@{}Y{0.229}Y{0.404}Y{0.368}@{}}
 \toprule
@@ -76,48 +78,57 @@ grid.fit(X_train, y_train)
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Type} & Supervised (classification/regression) & Unsupervised (clustering) \\
-\textbf{Goal} & Predict a label/value for a new point & Group unlabeled points into k clusters \\
-\textbf{What "k" means} & Number of neighbors to consult & Number of clusters to form \\
+\textbf{Type} & Supervised (classification or regression) & Unsupervised (clustering) \\
+\textbf{Goal} & Predict a label or value for a new point & Group unlabeled points into \(k\) clusters \\
+\textbf{What \(k\) means} & Number of neighbors to consult & Number of clusters to form \\
 \textbf{Needs labeled data?} & Yes & No \\
-\textbf{Training phase} & None really --- it's "lazy," just stores the data & Yes --- iteratively fits cluster centroids \\
-\textbf{Output} & A prediction per query point & A cluster assignment per point + centroids \\
+\textbf{Training phase} & Essentially none; it is a "lazy" learner that stores the data & Yes; iteratively fits cluster centroids \\
+\textbf{Output} & A prediction per query point & A cluster assignment per point, plus centroids \\
+\textbf{Prediction cost} & High: search the training set for every query & Low: compare with \(k\) centroids \\
+\textbf{How \(k\) is tuned} & Cross-validated prediction error (bias-variance) & Elbow, silhouette, business usefulness \\
 \end{longtable}
 
+\textbf{How k-NN works.} Given a query point \(x\), find the set \(N_k(x)\) of its \(k\) nearest labeled training points, then take a majority vote for classification or an average for regression:
 
-\subsection*{How each actually works}
+\[
+\hat{y}(x) = \frac{1}{k}\sum_{i \in N_k(x)} y_i
+\]
 
-\textbf{k-NN:}
+No model is built ahead of time; all the work happens at prediction time, which is why it is called a lazy learner (see \qref{9.1}). Small \(k\) gives a jagged, high-variance boundary; large \(k\) smooths it and raises bias.
 
-\begin{itemize}
-\item Given a new point, find its k closest points in the \emph{labeled} training set
-\item Classification → majority vote; regression → average
-\item No model is built ahead of time --- all the "work" happens at prediction time (hence "lazy learner")
-\end{itemize}
+\textbf{How k-means works.} Initialize \(k\) centroids (randomly or with k-means++), then repeat two steps until the assignments stop changing: assign each point to its nearest centroid, and recompute each centroid as the mean of its assigned points. This minimizes the within-cluster sum of squares and builds an explicit model, the centroids, up front, so it is an "eager" method (see \qref{9.14}).
 
-\textbf{k-means:}
+\begin{minted}{python}
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.cluster import KMeans
 
-\begin{itemize}
-\item Given unlabeled data, initialize k centroids (randomly, or via k-means++)
-\item Repeat: assign each point to its nearest centroid → recompute centroids as the mean of assigned points
-\item Converges when assignments stop changing
-\item This is "eager" --- it builds a model (centroids) upfront
-\end{itemize}
+knn = KNeighborsClassifier(n_neighbors=5).fit(X_train, y_train)  # needs labels
+y_pred = knn.predict(X_test)
 
-\subsection*{Where confusion usually comes from}
+km = KMeans(n_clusters=5, n_init=10, random_state=0).fit(X)       # no labels
+cluster_ids, centroids = km.labels_, km.cluster_centers_
+\end{minted}
 
-\begin{itemize}
-\item Both rely on \textbf{distance metrics} (usually Euclidean) --- that's the main surface similarity
-\item Both have a \textbf{k that needs tuning} --- but tuning k in k-NN is about bias/variance on predictions, while tuning k in k-means is about how many natural groupings exist in the data (elbow method, silhouette score)
-\item \textbf{k-means uses k-NN-style distance calculations internally} during the assignment step, which can make them feel related --- but the \emph{purpose} of the k is completely different
-\end{itemize}
-
-\subsection*{Quick way to remember}
+\textbf{Where the confusion comes from}
 
 \begin{itemize}
-\item k-\textbf{NN}: k = how many neighbors \emph{vote} on a label you don't know
-\item k-\textbf{means}: k = how many \emph{groups} you're trying to discover
+\item Both rely on a \textbf{distance metric}, usually Euclidean, and the k-means assignment step does a nearest-centroid search that looks like a k-NN lookup.
+\item Both have a \(k\) to tune, but tuning \(k\) in k-NN trades bias against variance in predictions, while tuning \(k\) in k-means is about how many natural or useful groups exist (see \qref{9.53}).
+\item A simple way to remember it: in k-NN, \(k\) is how many neighbors \emph{vote} on a label you do not know; in k-means, \(k\) is how many \emph{groups} you are trying to discover.
 \end{itemize}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item Both are sensitive to feature scale, so standardize features first; otherwise the feature with the largest range dominates the distance (see \qref{10.5}).
+\item Both degrade in high dimensions, where distances become less informative (see \qref{8.27}).
+\item k-NN at scale needs an index (KD-tree, ball tree or approximate nearest neighbor search) to keep prediction latency acceptable.
+\item The two can be combined: k-means centroids can summarize a large training set so that a nearest-centroid lookup replaces a full k-NN search.
+\end{itemize}
+
+\begin{interviewanswer}
+k-NN is supervised: it predicts a new point's label from the k closest labeled examples and does its work at prediction time. k-means is unsupervised: it groups unlabeled data into k clusters by alternating between assigning points to the nearest centroid and recomputing the centroids, so the only real similarity is that both use distances.
+\end{interviewanswer}
 
 \section{How does a decision tree work, and what are its advantages and disadvantages?}\label{q:9.3}
 
@@ -166,7 +177,7 @@ The greedy search is not globally optimal; finding the optimal tree is NP-hard.
 
 \begin{itemize}
 \item \textbf{High variance:} a small change in the data can produce a very different tree.
-\item \textbf{Overfits} when grown deep; a fully grown tree memorises the training set.
+\item \textbf{Overfits} when grown deep; a fully grown tree memorizes the training set.
 \item \textbf{Axis-aligned splits:} a diagonal boundary such as \(x_1 \gt x_2\) needs a staircase of many splits.
 \item \textbf{Cannot extrapolate:} predictions are piecewise constant, bounded by the training targets.
 \item \textbf{Biased impurity-based importance} towards high-cardinality features.
@@ -176,36 +187,72 @@ The greedy search is not globally optimal; finding the optimal tree is NP-hard.
 \textbf{What interviewers look for:} that you know a single tree is rarely the final model, why ensembles help (variance reduction in random forests, bias reduction in boosting), and when a single tree is still the right choice (see \qref{9.34}).
 
 \section{Explain how Decision Trees make splits and handle categorical features.}\label{q:9.4}
+\index{gini impurity@Gini impurity}
+\index{information gain@information gain}
 
-\textbf{How Decision Trees Make Splits}
+A decision tree grows by \textbf{greedy, top-down recursive partitioning}: at each node it evaluates candidate splits on every feature and picks the one that makes the child nodes as pure as possible, meaning it maximizes the reduction in impurity (the \textbf{information gain}). It then repeats the process on each child until a stopping rule is met. Categorical features are handled either by splitting the categories into two subsets directly, which some libraries support natively, or by encoding them as numbers first.
+
+\textbf{Impurity measures.} For a node whose classes have proportions \(p_i\):
+
+\[
+\text{Gini} = 1 - \sum_i p_i^2, \qquad \text{Entropy} = -\sum_i p_i \log_2 p_i
+\]
+
+A split of parent node \(P\) into children \(L\) and \(R\) is scored by the weighted impurity decrease:
+
+\[
+\Delta = I(P) - \frac{n_L}{n_P} I(L) - \frac{n_R}{n_P} I(R)
+\]
+
+With entropy as \(I\), \(\Delta\) is the information gain. Regression trees use \textbf{variance reduction} (equivalently, the decrease in squared error) instead. Gini and entropy usually choose very similar splits; Gini is slightly cheaper because it avoids the logarithm (see \qref{9.38}).
+
+\textbf{Finding the split.} For a numeric feature, sort its values and test thresholds between consecutive distinct values, keeping the best \(\Delta\). Gradient-boosting libraries speed this up by bucketing values into histograms. The search is greedy: the best split now is not necessarily part of the best tree overall, which is why trees are pruned or depth-limited (see \qref{9.37}).
+
+\textbf{Handling categorical features}
+
+\begin{longtable}[]{@{}Y{0.24}Y{0.40}Y{0.36}@{}}
+\toprule
+Approach & How it works & Trade-off \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Native subset splits & Split categories into two groups, for example \{A\} against \{B, C\}; for a binary target, sorting categories by their target rate makes the optimal grouping cheap to find & Best signal; supported natively by LightGBM, CatBoost and recent scikit-learn histogram models; can overfit rare categories \\
+One-hot encoding & One binary column per category & Simple, but each split isolates one category, so many levels give deep, fragmented trees \\
+Ordinal encoding & Map categories to integers & Fine if there is a natural order; otherwise the tree must spend splits undoing an arbitrary order \\
+Target (mean) encoding & Replace a category with a target statistic computed out of fold & Handles high cardinality well; must be computed out of fold to avoid leakage (see \qref{10.6}) \\
+\end{longtable}
+
+\begin{minted}{python}
+import numpy as np
+
+def gini(y):
+    _, counts = np.unique(y, return_counts=True)
+    p = counts / counts.sum()
+    return 1.0 - np.sum(p ** 2)
+
+def split_gain(y, left_mask):
+    yl, yr = y[left_mask], y[~left_mask]
+    w = len(yl) / len(y)
+    return gini(y) - w * gini(yl) - (1 - w) * gini(yr)
+
+y = np.array([0, 0, 1, 1, 1, 0])
+x = np.array([2.0, 3.1, 7.5, 8.0, 6.2, 1.0])
+print(split_gain(y, x < 5))  # 0.5: a perfect split of a 50/50 node
+\end{minted}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item At each node, algorithm evaluates all possible splits across all features
-\item Selects split that maximizes \textbf{information gain} (or minimizes impurity) between parent and child nodes
-\item \textbf{Impurity measures}:
-
-  \begin{itemize}
-  \item \textbf{Gini Impurity}: \(\text{Gini} = 1 - \sum_i p_i^2\) --- lower is purer
-  \item \textbf{Entropy}: \(-\sum_i p_i \log_2(p_i)\), used with \(\text{Information Gain} = \text{Entropy}(\text{parent}) - \text{weighted Entropy}(\text{children})\)
-  \item \textbf{Variance Reduction}: used for regression trees
-  \end{itemize}
-\item Process repeats recursively for each child node (greedy, top-down approach)
+\item Impurity-based splitting favors features with many distinct values (IDs, high-cardinality categories), because they offer more ways to split; this also inflates impurity-based feature importance (see \qref{9.55}).
+\item Trees do not need feature scaling, since splits depend only on the order of values (see \qref{9.45}).
+\item For high-cardinality categories, prefer native categorical support or out-of-fold target encoding over one-hot encoding (see \qref{10.19}).
+\item Control growth with maximum depth, minimum samples per leaf and minimum impurity decrease; an unconstrained tree memorizes the training data.
 \end{itemize}
 
-\textbf{Handling Categorical Features}
-
-\begin{itemize}
-\item \textbf{Binary/low-cardinality categories}: Split into subsets, e.g., \{A\} vs \{B, C\}
-\item \textbf{One-hot encoding}: Convert category into multiple binary features before splitting
-\item \textbf{Ordinal encoding}: If categories have natural order, map to integers
-\item \textbf{High-cardinality categories}:
-
-  \begin{itemize}
-  \item Some libraries (e.g., LightGBM, CatBoost) handle natively via optimal category grouping
-  \item Target/mean encoding sometimes used to convert categories to numeric based on target statistic
-  \end{itemize}
-\item Tree evaluates each possible category split/grouping and picks the one minimizing impurity
-\end{itemize}
+\begin{interviewanswer}
+At each node the tree greedily tries splits on every feature and keeps the one with the largest weighted drop in impurity, using Gini or entropy for classification and variance for regression, then recurses. Categorical features are either split into category subsets natively, as LightGBM and CatBoost do, or encoded first, with one-hot for low cardinality and out-of-fold target encoding for high cardinality.
+\end{interviewanswer}
 
 \section{How does the random forest algorithm work, and how does it improve on a single decision tree?}\label{q:9.5}
 
@@ -261,7 +308,7 @@ Parameter & Effect \\
 \item Probabilities are pulled away from 0 and 1; calibrate if you need them.
 \end{itemize}
 
-\textbf{Variant:} Extra Trees also randomise the split thresholds, which decorrelates trees further and trains faster.
+\textbf{Variant:} Extra Trees also randomize the split thresholds, which decorrelates trees further and trains faster.
 
 \section{What are ensemble methods, which techniques can combine multiple models, and why do they work?}\label{q:9.6}
 
@@ -296,7 +343,7 @@ Voting or averaging & Independently & Hard vote, soft vote (average probabilitie
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
 \item Produce \textbf{out-of-fold} predictions for each base model with K-fold cross-validation; never fit the meta-model on in-sample predictions or it learns to trust the most overfitted model.
-\item Train a simple meta-model (regularised logistic or linear regression) on those predictions.
+\item Train a simple meta-model (regularized logistic or linear regression) on those predictions.
 \item Refit the base models on all training data for inference.
 \end{enumerate}
 
@@ -336,9 +383,9 @@ Data & Each model sees a bootstrap sample (with replacement) & All data, but \te
 Goal & Reduce variance & Reduce bias (and variance via shrinkage and subsampling) \\
 Base learners & Strong, low-bias, high-variance models (deep trees) & Weak learners (shallow trees or stumps) \\
 Combination & Simple average or majority vote & Weighted sum of learners \\
-Overfitting & Robust; more trees rarely hurt & Can overfit with too many rounds; needs learning rate, early stopping, regularisation \\
-Noise and outliers & Robust & Sensitive, because it keeps focusing on hard and possibly mislabelled points \\
-Speed & Easily parallelised across models (see \qref{9.44}) & Sequential across rounds; parallel within a tree in XGBoost and LightGBM \\
+Overfitting & Robust; more trees rarely hurt & Can overfit with too many rounds; needs learning rate, early stopping, regularization \\
+Noise and outliers & Robust & Sensitive, because it keeps focusing on hard and possibly mislabeled points \\
+Speed & Easily parallelized across models (see \qref{9.44}) & Sequential across rounds; parallel within a tree in XGBoost and LightGBM \\
 Examples & Random forest, Extra Trees, bagged models & AdaBoost, GBM, XGBoost, LightGBM, CatBoost \\
 \end{longtable}
 
@@ -355,7 +402,7 @@ Examples & Random forest, Extra Trees, bagged models & AdaBoost, GBM, XGBoost, L
 \section{What is gradient boosting, and how does XGBoost work?}\label{q:9.8}
 \index{xgboost@XGBoost}
 
-Gradient boosting builds an additive model of shallow trees one at a time, where each new tree is fitted to the \textbf{negative gradient of the loss} with respect to the current predictions. For squared error that gradient is just the residual, so each tree literally predicts "what the model still gets wrong"; for other losses (log loss, quantile, ranking) it is the generalised residual.
+Gradient boosting builds an additive model of shallow trees one at a time, where each new tree is fitted to the \textbf{negative gradient of the loss} with respect to the current predictions. For squared error that gradient is just the residual, so each tree literally predicts "what the model still gets wrong"; for other losses (log loss, quantile, ranking) it is the generalized residual.
 
 \textbf{The algorithm}
 
@@ -383,7 +430,7 @@ Here \(T\) is the number of leaves and \(w_j\) the leaf weights. This gives a cl
 \textbf{Other additions}
 
 \begin{itemize}
-\item \textbf{Regularisation:} L2 (\texttt{lambda}) and L1 (\texttt{alpha}) on leaf weights, and \texttt{gamma} as the minimum gain to keep a split; splits with gain below \texttt{gamma} are pruned after growing to \texttt{max\_depth}.
+\item \textbf{Regularization:} L2 (\texttt{lambda}) and L1 (\texttt{alpha}) on leaf weights, and \texttt{gamma} as the minimum gain to keep a split; splits with gain below \texttt{gamma} are pruned after growing to \texttt{max\_depth}.
 \item \textbf{Sparsity-aware splits:} missing values are sent down a learned default direction at each split.
 \item \textbf{Speed:} column blocks, parallel split finding within a tree, the \texttt{hist} method (binned features), GPU training, out-of-core data.
 \item \textbf{Row and column subsampling} (stochastic gradient boosting) for variance reduction.
@@ -401,7 +448,7 @@ Group them by what they control:
 \textbf{Boosting process}
 
 \begin{itemize}
-\item \texttt{n\_estimators} (number of rounds) and \texttt{learning\_rate} / \texttt{eta} (0.01 to 0.3). They trade off: a lower learning rate needs more trees but generalises better. Use \textbf{early stopping} (\texttt{early\_\allowbreak{}stopping\_\allowbreak{}rounds}) on a validation set instead of fixing the tree count.
+\item \texttt{n\_estimators} (number of rounds) and \texttt{learning\_rate} / \texttt{eta} (0.01 to 0.3). They trade off: a lower learning rate needs more trees but generalizes better. Use \textbf{early stopping} (\texttt{early\_\allowbreak{}stopping\_\allowbreak{}rounds}) on a validation set instead of fixing the tree count.
 \end{itemize}
 
 \textbf{Tree complexity (the main overfitting controls)}
@@ -420,7 +467,7 @@ Group them by what they control:
 \item \texttt{colsample\_bytree}, \texttt{colsample\_bylevel}, \texttt{colsample\_bynode} (feature sampling).
 \end{itemize}
 
-\textbf{Regularisation}
+\textbf{Regularization}
 
 \begin{itemize}
 \item \texttt{reg\_lambda} (L2 on leaf weights, default 1) and \texttt{reg\_alpha} (L1 on leaf weights).
@@ -447,7 +494,7 @@ Group them by what they control:
 \def\labelenumi{\arabic{enumi}.}
 \item Fix a moderately high learning rate (0.1) with early stopping.
 \item Tune \texttt{max\_depth} and \texttt{min\_child\_weight}, then \texttt{gamma}.
-\item Tune \texttt{subsample} and the \texttt{colsample} parameters, then the regularisation.
+\item Tune \texttt{subsample} and the \texttt{colsample} parameters, then the regularization.
 \item Lower the learning rate (e.g. 0.02) and let early stopping raise the number of rounds.
 \end{enumerate}
 
@@ -469,7 +516,7 @@ Trees & Deep, low bias, high variance & Shallow (depth 3 to 8), high bias indivi
 Main effect & Reduces variance & Reduces bias \\
 Loss function & Implicit (impurity) & Explicit and pluggable: log loss, quantile, Poisson, Tweedie, ranking, custom \\
 Accuracy on tabular data & Very good & Usually best when tuned \\
-Tuning & Easy, robust defaults & Sensitive: learning rate, depth, rounds, regularisation \\
+Tuning & Easy, robust defaults & Sensitive: learning rate, depth, rounds, regularization \\
 Overfitting with more trees & Effectively no & Yes, needs early stopping \\
 Noisy labels & Robust & More sensitive \\
 Training & Embarrassingly parallel & Sequential across rounds (parallel within a tree) \\
@@ -480,7 +527,7 @@ Validation estimate & Free out-of-bag error & Needs a validation set \\
 \textbf{Advantages of gradient boosting}
 
 \begin{itemize}
-\item Directly optimises the loss you care about, including ranking and custom business losses.
+\item Directly optimizes the loss you care about, including ranking and custom business losses.
 \item Typically a few points better than random forest on structured data.
 \item Supports monotonic and interaction constraints, native missing values and categorical handling (LightGBM, CatBoost).
 \item Smaller models at equal accuracy (hundreds of shallow trees rather than hundreds of deep ones), so often faster inference.
@@ -498,7 +545,7 @@ Validation estimate & Free out-of-bag error & Needs a validation set \\
 
 \section{How does logistic regression work, how does it differ from linear regression, and can it handle more than two classes?}\label{q:9.11}
 
-Logistic regression models the probability of the positive class by passing a linear score through the sigmoid: \(z = w^\top x + b\) and \(p = \sigma(z) = 1/(1 + e^{-z})\). It is trained by maximum likelihood (minimising log loss), and a threshold on \(p\) turns it into a classifier.
+Logistic regression models the probability of the positive class by passing a linear score through the sigmoid: \(z = w^\top x + b\) and \(p = \sigma(z) = 1/(1 + e^{-z})\). It is trained by maximum likelihood (minimizing log loss), and a threshold on \(p\) turns it into a classifier.
 
 \textbf{How it works}
 
@@ -542,37 +589,77 @@ Using linear regression for a 0/1 target gives predictions outside \([0, 1]\) an
 \textbf{Practical points}
 
 \begin{itemize}
-\item Regularise (L2 by default, L1 for sparsity) and scale features so the penalty is fair.
-\item Perfect separation makes unregularised weights diverge.
+\item Regularize (L2 by default, L1 for sparsity) and scale features so the penalty is fair.
+\item Perfect separation makes unregularized weights diverge.
 \item Add interactions or splines for non-linear effects, or move to trees.
 \item It gives reasonably calibrated probabilities, which is why it remains the default for credit scoring and as a calibration layer (see \qref{9.35}).
 \end{itemize}
 
 \section{Explain R-squared and adjusted R-squared.}\label{q:9.12}
+\index{rsquared@R-squared}
+\index{adjusted rsquared@adjusted R-squared}
 
-\textbf{R-squared vs Adjusted R-squared}
+\textbf{R-squared} (\(R^2\), the coefficient of determination) is the proportion of the variance in the target that a regression model explains, compared with the baseline of always predicting the mean. \textbf{Adjusted R-squared} modifies it to penalize the number of predictors, because plain \(R^2\) never decreases when you add a feature, even an irrelevant one.
 
-\textbf{R-squared (\(R^2\))}
+\textbf{Formulas}
+
+\[
+R^2 = 1 - \frac{SS_{\text{res}}}{SS_{\text{tot}}} = 1 - \frac{\sum_i (y_i - \hat{y}_i)^2}{\sum_i (y_i - \bar{y})^2}
+\]
+
+\[
+R^2_{\text{adj}} = 1 - \frac{(1 - R^2)(n - 1)}{n - k - 1}
+\]
+
+where \(n\) is the number of observations and \(k\) the number of predictors (excluding the intercept).
+
+\textbf{How to read them}
 
 \begin{itemize}
-\item Measures the proportion of variance in the dependent variable explained by the model
-\item Formula: \(R^2 = 1 - \frac{SS_{\text{residual}}}{SS_{\text{total}}}\)
-\item Range: 0 to 1 (higher = better fit)
-\item \textbf{Problem}: Always increases (or stays same) when adding more features, even irrelevant ones
+\item On the training data of an ordinary least squares model with an intercept, \(R^2\) lies between 0 and 1; higher means more variance explained. On held-out data it can be \textbf{negative}, which means the model is worse than predicting the mean.
+\item Adding a predictor can only lower \(SS_{\text{res}}\) on the training data, so \(R^2\) rises or stays the same. Adjusted \(R^2\) rises only if the new feature improves the fit by more than would be expected by chance; otherwise it falls.
+\item Adjusted \(R^2\) is always at most \(R^2\), and the gap grows as \(k\) approaches \(n\).
 \end{itemize}
 
-\textbf{Adjusted R-squared}
+\begin{longtable}[]{@{}Y{0.28}Y{0.36}Y{0.36}@{}}
+\toprule
+Aspect & \(R^2\) & Adjusted \(R^2\) \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Measures & Share of variance explained & Same, penalized for model size \\
+Effect of adding a useless feature & Rises or stays the same & Usually falls \\
+Good for & Describing the fit of one model & Comparing linear models with different numbers of features \\
+Weakness & Rewards complexity & Still an in-sample measure; not a substitute for validation \\
+\end{longtable}
+
+\begin{minted}{python}
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import r2_score
+
+model = LinearRegression().fit(X_train, y_train)
+r2 = r2_score(y_train, model.predict(X_train))
+n, k = X_train.shape
+adj_r2 = 1 - (1 - r2) * (n - 1) / (n - k - 1)
+test_r2 = r2_score(y_test, model.predict(X_test))  # can be negative
+print(f"R2={r2:.3f}  adjusted={adj_r2:.3f}  test R2={test_r2:.3f}")
+\end{minted}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item Modifies \(R^2\) to penalize adding unnecessary/irrelevant features
-\item Formula: \(\text{Adj } R^2 = 1 - \frac{(1 - R^2)(n - 1)}{n - k - 1}\)
-
-  \begin{itemize}
-  \item \(n\) = number of observations, \(k\) = number of predictors
-  \end{itemize}
-\item Increases only if new feature improves model more than expected by chance
-\item Better for comparing models with different numbers of features
+\item A high \(R^2\) does not mean the model is correct or useful: it says nothing about bias in the residuals, violated assumptions or causal validity (see \qref{9.22}).
+\item What counts as a "good" \(R^2\) depends on the domain; noisy human behavior data may top out at modest values while physical systems reach near 1.
+\item For model selection in practice, prefer cross-validated error (RMSE or MAE in the target's units) over adjusted \(R^2\), which is an in-sample correction (see \qref{12.10}).
+\item \(R^2\) is scale-free, which makes it easy to communicate, but stakeholders usually understand an error in units (dollars, minutes) better.
 \end{itemize}
+
+See \qref{12.25} for the evaluation-focused comparison.
+
+\begin{interviewanswer}
+R-squared is the fraction of the target's variance the model explains relative to predicting the mean, and it never goes down when you add features. Adjusted R-squared penalizes the number of predictors, so it only rises when a feature helps more than chance, which makes it better for comparing linear models of different sizes, although I still prefer cross-validated error for real model selection.
+\end{interviewanswer}
 
 \section{What is multicollinearity, how do you detect it, and how do you handle it in a regression model?}\label{q:9.13}
 
@@ -609,10 +696,10 @@ Method & When \\
 \endlastfoot
 Drop one of the correlated features & Redundant measures of the same thing \\
 Combine them (ratio, average, index) & They represent one concept \\
-Ridge (L2) regularisation & You care about prediction and stable coefficients; spreads weight across correlated features \\
+Ridge (L2) regularization & You care about prediction and stable coefficients; spreads weight across correlated features \\
 Lasso or elastic net & You want sparsity; lasso picks one arbitrarily, elastic net keeps groups \\
 PCA or PLS & Many correlated features; costs interpretability \\
-Centre variables & Collinearity created by polynomial or interaction terms \\
+Center variables & Collinearity created by polynomial or interaction terms \\
 More data & Reduces standard errors, not the correlation itself \\
 \end{longtable}
 
@@ -620,42 +707,79 @@ More data & Reduces standard errors, not the correlation itself \\
 \textbf{When it does not matter:} if you only need predictions and the correlation structure is stable in production, multicollinearity is largely harmless; tree ensembles are unaffected for accuracy, though their importance scores split between correlated features. It matters when you interpret coefficients, make causal claims or the correlation might change. See \qref{10.36} for the feature-engineering view.
 
 \section{Explain K-Means Clustering. How does it work? Limitations?}\label{q:9.14}
+\index{kmeans clustering@k-means clustering}
 
-\textbf{K-Means Clustering}
+\textbf{K-means} is an unsupervised algorithm that partitions data into \(K\) clusters so that each point belongs to the cluster with the nearest centroid (the cluster mean). It is fast, simple and scales to large datasets, which makes it the default first clustering method, but it assumes compact, roughly spherical clusters of similar size and requires you to choose \(K\) in advance.
 
-\begin{itemize}
-\item Unsupervised algorithm that partitions data into K clusters based on feature similarity
-\end{itemize}
+\textbf{Objective.} K-means minimizes the within-cluster sum of squares (WCSS, also called inertia):
 
-\textbf{How it works}
+\[
+J = \sum_{j=1}^{K} \sum_{x_i \in C_j} \lVert x_i - \mu_j \rVert^2
+\]
+
+\textbf{How it works (Lloyd's algorithm)}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item Choose K (number of clusters), initialize K centroids (randomly or via K-Means++)
-\item \textbf{Assignment step}: Assign each point to nearest centroid (Euclidean distance)
-\item \textbf{Update step}: Recompute centroids as mean of points in each cluster
-\item Repeat steps 2--3 until centroids stabilize (convergence) or max iterations reached
-\item Objective: minimize within-cluster sum of squares (WCSS/inertia)
+\item Choose \(K\) and initialize \(K\) centroids, randomly or with \textbf{k-means++}, which spreads the initial centroids apart.
+\item \textbf{Assignment step:} assign each point to its nearest centroid (Euclidean distance).
+\item \textbf{Update step:} recompute each centroid as the mean of the points assigned to it.
+\item Repeat steps 2 and 3 until the assignments stop changing or a maximum number of iterations is reached.
 \end{enumerate}
 
-\textbf{Choosing K}
+Each step can only lower \(J\), so the algorithm always converges, but only to a \textbf{local} minimum; running it from several initializations and keeping the best result is standard. Each iteration costs \(O(nKd)\) for \(n\) points in \(d\) dimensions.
+
+\textbf{Choosing \(K\)}
 
 \begin{itemize}
-\item Elbow method (plot WCSS vs K, find "elbow")
-\item Silhouette score
+\item \textbf{Elbow method:} plot WCSS against \(K\) and look for the point where improvement flattens.
+\item \textbf{Silhouette score:} compares each point's distance to its own cluster with the nearest other cluster; higher is better.
+\item \textbf{Usefulness:} in business segmentation, the right \(K\) is often the number of segments a team can act on (see \qref{9.53}).
 \end{itemize}
 
-\textbf{Limitations}
+\begin{minted}{python}
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+from sklearn.preprocessing import StandardScaler
+
+X_scaled = StandardScaler().fit_transform(X)
+for k in range(2, 9):
+    km = KMeans(n_clusters=k, init="k-means++", n_init=10, random_state=0).fit(X_scaled)
+    print(k, round(km.inertia_, 1), round(silhouette_score(X_scaled, km.labels_), 3))
+\end{minted}
+
+\textbf{Limitations and alternatives}
+
+\begin{longtable}[]{@{}Y{0.40}Y{0.60}@{}}
+\toprule
+Limitation & What to do \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Must specify \(K\) in advance & Elbow, silhouette, or a method that infers it (DBSCAN, HDBSCAN) \\
+Sensitive to initialization; local optima & k-means++ and several restarts (\texttt{n\_init}) \\
+Assumes spherical, equally sized clusters & Gaussian mixture models for elliptical clusters (see \qref{9.52}); DBSCAN or spectral clustering for irregular shapes \\
+Struggles with clusters of varying density & Density-based methods such as HDBSCAN \\
+Sensitive to outliers, because the mean is pulled by extremes & Remove or cap outliers, or use k-medoids \\
+Requires feature scaling & Standardize features before clustering \\
+Works only with numeric data and Euclidean distance & k-modes or k-prototypes for categorical data, or embed the data first \\
+Every point is forced into a cluster & Use a method with a noise label, such as DBSCAN \\
+\end{longtable}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item Must specify K in advance
-\item Sensitive to initial centroid placement (can converge to local optima) --- mitigated by K-Means++
-\item Assumes spherical, equally-sized clusters --- struggles with irregular shapes
-\item Sensitive to outliers (mean-based)
-\item Requires feature scaling
-\item Struggles with clusters of varying density/size
-\item Only works well with numeric data
+\item For very large data, Mini-Batch K-means trades a little quality for much lower cost.
+\item In high dimensions, reduce dimensionality first (PCA, or embeddings from a pretrained model), because Euclidean distances lose contrast (see \qref{8.27}).
+\item Validate clusters with domain experts and check that they are stable across random seeds and data samples; a clean silhouette score does not guarantee meaningful segments (see \qref{12.16}).
 \end{itemize}
+
+See \qref{9.27} for how k-means compares with other clustering algorithms.
+
+\begin{interviewanswer}
+K-means picks K centroids, assigns every point to its nearest centroid, moves each centroid to the mean of its points, and repeats until nothing changes, which minimizes within-cluster squared distance. It is fast and simple, but you must choose K, it finds only local optima, and it assumes scaled, roughly spherical clusters and is sensitive to outliers.
+\end{interviewanswer}
 
 \section{How do support vector machines work, and what are support vectors?}\label{q:9.15}
 
@@ -667,7 +791,7 @@ A support vector machine finds the hyperplane that separates the classes with th
 \min_{w,b} \tfrac{1}{2}\lVert w\rVert^2 \quad \text{subject to} \quad y_i (w^\top x_i + b) \ge 1
 \]
 
-The margin width is \(2/\lVert w\rVert\), so minimising \(\lVert w\rVert\) maximises it.
+The margin width is \(2/\lVert w\rVert\), so minimizing \(\lVert w\rVert\) maximizes it.
 
 \textbf{Soft margin (real data overlaps):} add slack variables \(\xi_i\) and a penalty \(C\):
 
@@ -675,7 +799,7 @@ The margin width is \(2/\lVert w\rVert\), so minimising \(\lVert w\rVert\) maxim
 \min_{w,b,\xi} \tfrac{1}{2}\lVert w\rVert^2 + C\sum_i \xi_i \quad \text{subject to} \quad y_i (w^\top x_i + b) \ge 1 - \xi_i\quad \xi_i \ge 0
 \]
 
-Equivalently, minimise hinge loss \(\max(0, 1 - y_i f(x_i))\) plus L2 regularisation. Small \(C\) means a wide margin that tolerates errors (more regularisation); large \(C\) means a narrow margin that fits training data closely.
+Equivalently, minimize hinge loss \(\max(0, 1 - y_i f(x_i))\) plus L2 regularization. Small \(C\) means a wide margin that tolerates errors (more regularization); large \(C\) means a narrow margin that fits training data closely.
 
 \textbf{Support vectors in detail}
 
@@ -687,7 +811,7 @@ Equivalently, minimise hinge loss \(\max(0, 1 - y_i f(x_i))\) plus L2 regularisa
 
 \textbf{Non-linear boundaries:} the dual depends on data only through dot products, so a kernel can replace them (see \qref{9.28} for kernels and the kernel trick).
 
-\textbf{Strengths:} effective in high dimensions (text), robust margin-based generalisation, convex optimisation with a unique solution, memory-light at inference when support vectors are few.
+\textbf{Strengths:} effective in high dimensions (text), robust margin-based generalization, convex optimization with a unique solution, memory-light at inference when support vectors are few.
 
 \textbf{Weaknesses:} kernel SVMs scale roughly \(O(n^2)\) to \(O(n^3)\), so they are impractical beyond about \(10^5\) rows; need feature scaling (see \qref{9.48}); outputs are scores, not probabilities (Platt scaling is needed); sensitive to \(C\) and \(\gamma\) (see \qref{9.46}). On large tabular data gradient boosting usually wins (see \qref{9.23}).
 
@@ -696,14 +820,58 @@ Equivalently, minimise hinge loss \(\max(0, 1 - y_i f(x_i))\) plus L2 regularisa
 \section{What is the decision boundary in classifiers?}\label{q:9.16}
 \index{decision boundary@decision boundary}
 
+A \textbf{decision boundary} is the surface in feature space that separates regions assigned to different classes: points on one side are predicted as one class, points on the other side as another. It is determined by the model's learned parameters and its decision threshold, and its shape reflects the model's inductive bias, from a straight line for linear models to complex curved or axis-aligned regions for flexible models.
+
+\textbf{How it is defined.} For a probabilistic binary classifier, the boundary is the set of points where the predicted probability equals the threshold \(t\). For logistic regression with \(t = 0.5\):
+
+\[
+\sigma(w^\top x + b) = 0.5 \iff w^\top x + b = 0
+\]
+
+which is a hyperplane: a line in two dimensions. Changing the threshold shifts it parallel to itself. In multi-class problems, the boundary between classes \(i\) and \(j\) is where their scores are equal, \(f_i(x) = f_j(x)\).
+
+\textbf{Boundary shape by model}
+
+\begin{longtable}[]{@{}Y{0.30}Y{0.34}Y{0.36}@{}}
+\toprule
+Model & Boundary shape & Notes \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Logistic regression, perceptron & Hyperplane & Non-linear only through engineered features \\
+Linear SVM & Hyperplane with maximum margin & Defined by the support vectors (see \qref{9.15}) \\
+Kernel SVM (RBF) & Smooth, curved & Flexibility set by \(\gamma\) and \(C\) (see \qref{9.28}) \\
+Naive Bayes & Linear or quadratic, depending on the likelihood & Follows from class-conditional densities \\
+Decision trees and ensembles & Axis-aligned, piecewise steps & Many small rectangles; ensembles smooth them \\
+k-NN & Irregular, follows the training points & Small \(k\) gives a jagged boundary \\
+Neural networks & Arbitrarily complex & Composition of many learned non-linearities \\
+\end{longtable}
+
+\begin{minted}{python}
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+
+clf = LogisticRegression().fit(X2d, y)            # X2d has two features
+w, b = clf.coef_[0], clf.intercept_[0]
+xs = np.linspace(X2d[:, 0].min(), X2d[:, 0].max(), 100)
+boundary_y = -(w[0] * xs + b) / w[1]              # the line w0*x0 + w1*x1 + b = 0
+\end{minted}
+
+\textbf{Complexity and generalization.} A simple boundary generalizes well but may underfit when the true separation is curved; a very flexible boundary can wrap around individual training points and overfit. This is the bias-variance trade-off seen geometrically (see \qref{8.6}). Regularization, tree depth, \(k\) in k-NN and kernel width all control how wiggly the boundary can be.
+
+\textbf{Practical points}
+
 \begin{itemize}
-\item The surface/line that separates different predicted classes in feature space
-\item Points on one side classified as one class, other side as another class
-\item \textbf{Linear boundary}: straight line/hyperplane (e.g., Logistic Regression, Linear SVM)
-\item \textbf{Non-linear boundary}: curved/complex surface (e.g., Kernel SVM, Decision Trees, Neural Networks)
-\item Determined by model parameters learned during training
-\item Simpler boundaries → more generalizable but may underfit; complex boundaries → fit training data closely but may overfit
+\item The boundary depends on the threshold as well as the model; moving the threshold is often the cheapest way to trade precision against recall (see \qref{12.21}).
+\item Plotting the boundary on two features, or on a two-dimensional projection, is a quick way to see underfitting, overfitting and the effect of scaling, but it does not show the full high-dimensional picture.
+\item Points close to the boundary are the uncertain ones; they are natural candidates for human review or for labeling in active learning (see \qref{8.43}).
+\item Linear models can learn curved boundaries if you add interaction or polynomial features, which is often enough before switching to a more complex model.
 \end{itemize}
+
+\begin{interviewanswer}
+The decision boundary is the surface in feature space where the classifier's prediction switches from one class to another, for example the hyperplane w transpose x plus b equals zero for logistic regression at a 0.5 threshold. Its shape comes from the model, linear for logistic regression and curved or stepwise for kernels and trees, and how flexible it is determines whether the model underfits or overfits.
+\end{interviewanswer}
 
 \section{How does Naive Bayes work, why is it called naive, and what is Bayes' theorem in this context?}\label{q:9.17}
 
@@ -765,38 +933,63 @@ Categorical & Discrete categories & Categorical tabular features \\
 \section{What is Dimensionality Reduction?}\label{q:9.18}
 \index{dimensionality reduction@dimensionality reduction}
 
-\textbf{Dimensionality Reduction}
+\textbf{Dimensionality reduction} reduces the number of input variables while preserving the information or structure that matters. It is used to fight the curse of dimensionality, reduce overfitting and noise, cut computation and storage, and make high-dimensional data visible in two or three dimensions. There are two main approaches: \textbf{feature selection}, which keeps a subset of the original features, and \textbf{feature extraction}, which builds a smaller set of new features from combinations of the originals (see \qref{10.8}).
 
-\begin{itemize}
-\item Technique to reduce number of input features while preserving important information/structure
-\item Helps combat curse of dimensionality, reduces overfitting, speeds up training, aids visualization
-\end{itemize}
+\textbf{How it works.} Feature extraction learns a mapping \(f: \mathbb{R}^{d} \rightarrow \mathbb{R}^{k}\) with \(k \ll d\). The linear case is PCA, which projects the centered data onto the top \(k\) eigenvectors of its covariance matrix, the directions of maximum variance:
 
-\textbf{Main approaches}
+\[
+Z = X_c W_k, \qquad \frac{1}{n-1} X_c^\top X_c = W \Lambda W^\top
+\]
 
-\begin{itemize}
-\item \textbf{Feature Selection}: Choose subset of original features (filter, wrapper, embedded methods)
-\item \textbf{Feature Extraction}: Transform features into new, smaller set
-\end{itemize}
+where \(W_k\) holds the first \(k\) eigenvectors. The share of variance kept is \(\sum_{i \le k} \lambda_i / \sum_i \lambda_i\), which guides the choice of \(k\) (see \qref{9.19}). Non-linear methods instead try to preserve neighborhoods (t-SNE, UMAP) or learn an encoder that can reconstruct the input (autoencoders).
 
-\textbf{Common techniques}
+\begin{longtable}[]{@{}Y{0.20}Y{0.22}Y{0.30}Y{0.28}@{}}
+\toprule
+Technique & Type & Preserves & Typical use \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+PCA & Linear, unsupervised & Directions of maximum variance & Preprocessing, compression, decorrelation \\
+LDA (linear discriminant analysis) & Linear, supervised & Class separability & Preprocessing for classification \\
+t-SNE & Non-linear & Local neighborhoods & Two-dimensional visualization only \\
+UMAP & Non-linear & Local and, partly, global structure; faster than t-SNE & Visualization, clustering embeddings \\
+Autoencoders & Non-linear, neural & Whatever allows reconstruction & Compression, anomaly detection, images \\
+Feature selection (filter, wrapper, embedded) & Keeps original features & Interpretability & Tabular models that must be explained \\
+\end{longtable}
 
-\begin{itemize}
-\item \textbf{PCA (Principal Component Analysis)}: Linear technique, projects data onto directions of max variance
-\item \textbf{t-SNE}: Non-linear, mainly for visualization, preserves local structure
-\item \textbf{UMAP}: Non-linear, faster than t-SNE, preserves both local and global structure
-\item \textbf{LDA (Linear Discriminant Analysis)}: Supervised, maximizes class separability
-\item \textbf{Autoencoders}: Neural network-based, learns compressed representation
-\end{itemize}
+\begin{minted}{python}
+from sklearn.decomposition import PCA
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+pipe = make_pipeline(StandardScaler(), PCA(n_components=0.95))  # keep 95% of variance
+Z = pipe.fit_transform(X_train)
+print(X_train.shape[1], "->", Z.shape[1], "features")
+\end{minted}
 
 \textbf{Benefits}
 
 \begin{itemize}
-\item Reduces computation cost and storage
-\item Removes noise/redundant features
-\item Helps visualization (2D/3D)
-\item Mitigates overfitting
+\item Lower computation and storage cost, and faster training and inference.
+\item Less noise and redundancy, which can reduce overfitting, especially with few samples per feature.
+\item Visualization of high-dimensional data in two or three dimensions.
+\item Mitigation of the curse of dimensionality for distance-based methods (see \qref{8.27}).
 \end{itemize}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item Fit the reduction on the training data only and apply the same fitted transform at inference, or it becomes a source of leakage and train-serving skew.
+\item Scale features before PCA, since it is driven by variance and large-scale features would dominate.
+\item Extracted components are hard to interpret; if stakeholders need to know which original features matter, prefer feature selection.
+\item Do not read cluster sizes or distances between clusters off a t-SNE or UMAP plot; those methods distort global geometry, and t-SNE has no transform for new data.
+\item Modern tree ensembles and deep networks often handle many features well, so test whether reduction actually improves validation performance rather than assuming it will.
+\end{itemize}
+
+\begin{interviewanswer}
+Dimensionality reduction cuts the number of features while keeping the useful structure, either by selecting a subset of features or by extracting new ones such as PCA components, t-SNE or UMAP coordinates, or autoencoder codes. I use it to reduce noise, cost and overfitting or to visualize data, fitting it on training data only and checking that it actually helps validation performance.
+\end{interviewanswer}
 
 \section{How does PCA work, and when would you use it?}\label{q:9.19}
 \index{principal component analysis pca@principal component analysis (PCA)}
@@ -807,14 +1000,14 @@ Principal component analysis finds orthogonal directions (principal components) 
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item Centre the data (and standardise if features are on different scales, otherwise large-unit features dominate).
+\item Center the data (and standardize if features are on different scales, otherwise large-unit features dominate).
 \item Compute the covariance matrix \(\Sigma = \frac{1}{n-1}X^\top X\).
 \item Find its eigenvectors (directions) and eigenvalues (variance along each direction).
 \item Sort by eigenvalue and keep the top \(k\) eigenvectors \(W_k\).
 \item Project: \(Z = X W_k\).
 \end{enumerate}
 
-In practice libraries compute the SVD \(X = U\Sigma V^\top\) directly, which is more numerically stable; the right singular vectors are the components and the squared singular values divided by \(n-1\) are the variances. Randomised SVD scales to large data.
+In practice libraries compute the SVD \(X = U\Sigma V^\top\) directly, which is more numerically stable; the right singular vectors are the components and the squared singular values divided by \(n-1\) are the variances. Randomized SVD scales to large data.
 
 \textbf{Choosing k:} keep enough components to explain a target share of variance (say 90 to 95 percent), look for an elbow in the scree plot, or choose \(k\) by the downstream model's cross-validated score.
 
@@ -833,7 +1026,7 @@ print(pca[-1].n_components_, pca[-1].explained_variance_ratio_.cumsum()[-1])
 \begin{itemize}
 \item Many correlated numeric features (sensor channels, spectra, financial factors): compress and remove multicollinearity before a linear model.
 \item Before distance-based methods (KNN, k-means) to reduce noise and the curse of dimensionality.
-\item Visualisation in 2-D or 3-D, and as a first step before t-SNE or UMAP (see \qref{9.43}).
+\item Visualization in 2-D or 3-D, and as a first step before t-SNE or UMAP (see \qref{9.43}).
 \item Denoising and compression, and anomaly detection via reconstruction error (see \qref{9.40}).
 \end{itemize}
 
@@ -849,45 +1042,70 @@ print(pca[-1].n_components_, pca[-1].explained_variance_ratio_.cumsum()[-1])
 \end{itemize}
 
 \section{Explain Gradient Descent and its variants.}\label{q:9.20}
+\index{gradient descent@gradient descent}
 
-\textbf{Gradient Descent}
+\textbf{Gradient descent} is an iterative optimization algorithm that minimizes a loss function by repeatedly moving the parameters a small step in the direction of the negative gradient, the direction in which the loss decreases fastest. Its variants differ in how much data they use to estimate the gradient at each step (batch, stochastic, mini-batch) and in how they turn the gradient into an update (momentum, RMSProp, Adam).
 
-\begin{itemize}
-\item Optimization algorithm that iteratively adjusts model parameters to minimize a loss function
-\item Computes gradient (partial derivatives) of loss w.r.t. parameters, updates in opposite direction of gradient
-\item Update rule: \(\theta = \theta - \alpha \nabla J(\theta)\), where \(\alpha\) = learning rate
-\end{itemize}
+\textbf{Update rule}
 
-\textbf{Variants}
+\[
+\theta_{t+1} = \theta_t - \alpha \nabla_\theta J(\theta_t)
+\]
 
-\textbf{Batch Gradient Descent}
+where \(\alpha\) is the learning rate and \(\nabla_\theta J\) the vector of partial derivatives of the loss with respect to each parameter. Too small a learning rate makes progress slow; too large a rate overshoots and can diverge (see \qref{11.3}).
 
-\begin{itemize}
-\item Uses entire training dataset to compute gradient per update
-\item Stable convergence but slow, memory-intensive for large datasets
-\end{itemize}
+\textbf{Variants by how much data each step uses}
 
-\textbf{Stochastic Gradient Descent (SGD)}
+\begin{longtable}[]{@{}Y{0.22}Y{0.24}Y{0.27}Y{0.27}@{}}
+\toprule
+Variant & Data per update & Strengths & Weaknesses \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Batch gradient descent & The full training set & Exact gradient, smooth and stable convergence & Slow and memory-heavy for large datasets; one update per epoch \\
+Stochastic gradient descent (SGD) & One random example & Very cheap updates; the noise can help escape saddle points and poor minima & High-variance, noisy path; poor use of vectorized hardware \\
+Mini-batch gradient descent & A small batch, for example 32 to 512 examples & Balances stability and speed; uses GPUs efficiently & Batch size becomes a hyperparameter that interacts with the learning rate \\
+\end{longtable}
 
-\begin{itemize}
-\item Uses one random sample per update
-\item Fast, noisy updates --- can escape local minima but has high variance
-\end{itemize}
+Mini-batch is what is used in practice, and "SGD" in deep learning frameworks almost always means mini-batch SGD (see \qref{8.10} and \qref{11.12}).
 
-\textbf{Mini-Batch Gradient Descent}
-
-\begin{itemize}
-\item Uses small batch (e.g., 32, 64, 128 samples) per update
-\item Balance between stability (batch) and speed (SGD) --- most commonly used
-\end{itemize}
-
-\textbf{Advanced optimizers (build on GD)}
+\textbf{Variants by how the update is computed}
 
 \begin{itemize}
-\item \textbf{Momentum}: adds fraction of previous update to accelerate convergence, dampens oscillations
-\item \textbf{RMSProp}: adapts learning rate per parameter using moving average of squared gradients
-\item \textbf{Adam}: combines Momentum + RMSProp --- adaptive learning rates, most widely used in deep learning
+\item \textbf{Momentum} keeps a running average of past gradients, \(v_t = \beta v_{t-1} + \nabla J(\theta_t)\), and steps along \(v_t\). It accelerates progress along consistent directions and dampens oscillations across steep, narrow valleys.
+\item \textbf{RMSProp} divides each parameter's step by a moving average of its squared gradients, giving every parameter its own adaptive learning rate (see \qref{11.9}).
+\item \textbf{Adam} combines momentum and RMSProp with bias correction; it is the most widely used optimizer in deep learning, and \textbf{AdamW} adds correctly decoupled weight decay (see \qref{11.8} and \qref{11.18}).
 \end{itemize}
+
+\begin{minted}{python}
+import numpy as np
+
+def minibatch_gd(X, y, lr=0.1, batch_size=32, epochs=50, seed=0):
+    """Linear regression with mean squared error, trained by mini-batch gradient descent."""
+    rng = np.random.default_rng(seed)
+    w = np.zeros(X.shape[1])
+    for _ in range(epochs):
+        idx = rng.permutation(len(X))
+        for start in range(0, len(X), batch_size):
+            b = idx[start:start + batch_size]
+            grad = 2 * X[b].T @ (X[b] @ w - y[b]) / len(b)
+            w -= lr * grad
+    return w
+\end{minted}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item For convex problems such as linear and logistic regression, gradient descent with a suitable learning rate reaches the global minimum; for neural networks it finds a good local solution, which is usually enough (see \qref{11.24}).
+\item Scale the input features; badly scaled features make the loss surface elongated and gradient descent zigzags slowly (see \qref{11.33}).
+\item Use a learning-rate schedule, typically warmup followed by decay, rather than a fixed rate for long training runs (see \qref{11.20}).
+\item Adam converges quickly with little tuning; well-tuned SGD with momentum sometimes generalizes slightly better, notably on some vision tasks (see \qref{11.17}).
+\end{itemize}
+
+\begin{interviewanswer}
+Gradient descent updates the parameters by subtracting the learning rate times the gradient of the loss, repeating until the loss stops improving. Batch, stochastic and mini-batch versions differ in how much data estimates each gradient, with mini-batch the practical default, and momentum, RMSProp and Adam change how the gradient becomes a step, with Adam or AdamW the usual choice for deep learning.
+\end{interviewanswer}
 
 \section{What is the ROC curve and AUC, and how are they interpreted?}\label{q:9.21}
 \index{auc@AUC}
@@ -991,7 +1209,7 @@ KNN & Similarity search, small baselines, imputation & No training & Slow at sca
 SVM & Medium-size high-dimensional data, text & Strong margins & Does not scale to millions of rows \\
 Naive Bayes & Text baseline & Very fast, works on little data & Poor probabilities \\
 k-means, DBSCAN, GMM & Segmentation, clustering & Unsupervised structure & Choosing k, scaling \\
-PCA, UMAP & Compression, visualisation & Reduce noise and dimensions & Interpretability \\
+PCA, UMAP & Compression, visualization & Reduce noise and dimensions & Interpretability \\
 Neural networks & Images, text, audio, very large data & Learn representations & Data, compute and tuning cost \\
 \end{longtable}
 
@@ -1012,7 +1230,7 @@ Measure & Formula idea & Best for & Notes \\
 Cosine similarity & \(\frac{a \cdot b}{\lVert a\rVert \lVert b\rVert}\) & Sparse interaction vectors, TF-IDF, embeddings & Ignores magnitude; the default for embeddings \\
 Adjusted cosine or Pearson correlation & Cosine after subtracting each user's mean rating & Explicit ratings & Removes "generous rater" bias \\
 Jaccard & \(\lvert A \cap B\rvert / \lvert A \cup B\rvert\) & Binary data (bought or not) & Simple, works on sets \\
-Dot product & \(a \cdot b\) & Learned embeddings (matrix factorisation, two-tower) & Rewards popular items with large norms \\
+Dot product & \(a \cdot b\) & Learned embeddings (matrix factorization, two-tower) & Rewards popular items with large norms \\
 Euclidean or Manhattan distance & Distance in feature space & Dense item features & Needs scaling; less common for sparse data \\
 \end{longtable}
 
@@ -1020,9 +1238,9 @@ Euclidean or Manhattan distance & Distance in feature space & Dense item feature
 \textbf{Practical issues}
 
 \begin{itemize}
-\item \textbf{Popularity bias:} raw co-occurrence makes best-sellers similar to everything; normalise (cosine, lift, or PMI) or penalise popular items.
+\item \textbf{Popularity bias:} raw co-occurrence makes best-sellers similar to everything; normalize (cosine, lift, or PMI) or penalize popular items.
 \item \textbf{Sparsity:} two users with one shared item can look perfectly similar; apply significance weighting or shrinkage when overlap is small.
-\item \textbf{Scale:} all-pairs similarity is \(O(n^2)\); compute item-item similarities offline in batch, or use approximate nearest neighbour search over embeddings.
+\item \textbf{Scale:} all-pairs similarity is \(O(n^2)\); compute item-item similarities offline in batch, or use approximate nearest neighbor search over embeddings.
 \end{itemize}
 
 Collaborative and content-based approaches that use these measures are described in \qref{9.29}; modern learned-embedding recommenders are covered in Chapter~\ref{ch:32}.
@@ -1039,7 +1257,7 @@ A Bayesian network (also called a \textbf{Bayes network, Bayes net, belief netwo
 \item \textbf{Conditional probability tables or distributions:} \(P(X_i \mid \text{parents}(X_i))\) for each node.
 \end{itemize}
 
-The joint distribution factorises as
+The joint distribution factorizes as
 
 \[
 P(X_1, \ldots, X_n) = \prod_{i=1}^{n} P(X_i \mid \text{parents}(X_i))
@@ -1065,9 +1283,9 @@ Observing wet grass raises the probability of both rain and sprinkler; then lear
 \item \textbf{Structure learning:} search for the DAG from data (score-based or constraint-based); hard and data-hungry, so expert-defined structure is common.
 \end{itemize}
 
-\textbf{Uses:} medical diagnosis, fault diagnosis, risk modelling, decision support, and as the foundation for causal graphs (see \qref{32.1} and \qref{32.2}).
+\textbf{Uses:} medical diagnosis, fault diagnosis, risk modeling, decision support, and as the foundation for causal graphs (see \qref{32.1} and \qref{32.2}).
 
-\textbf{Limitations:} structure learning is difficult, exact inference is NP-hard in general, and continuous variables need parametric assumptions or discretisation. Naive Bayes (see \qref{9.17}) is the simplest Bayesian network: a class node with every feature as an independent child.
+\textbf{Limitations:} structure learning is difficult, exact inference is NP-hard in general, and continuous variables need parametric assumptions or discretization. Naive Bayes (see \qref{9.17}) is the simplest Bayesian network: a class node with every feature as an independent child.
 
 \section{What is clustering, and how do the main clustering algorithms compare?}\label{q:9.27}
 
@@ -1099,7 +1317,7 @@ Grid-based & STING, CLIQUE & Dense grid cells & No & Yes & Large, low dimensions
 \item Unknown number of clusters, irregular shapes, noise to discard: \textbf{HDBSCAN}.
 \item Need probabilities or overlapping segments: \textbf{Gaussian mixtures} (see \qref{9.52}).
 \item Need a hierarchy or a small data set to explore: \textbf{agglomerative} with a dendrogram.
-\item Text or embeddings: normalise vectors and use cosine distance; reduce dimensions first (UMAP then HDBSCAN is a common pattern).
+\item Text or embeddings: normalize vectors and use cosine distance; reduce dimensions first (UMAP then HDBSCAN is a common pattern).
 \end{itemize}
 
 \textbf{Pitfalls}
@@ -1169,7 +1387,7 @@ Both are classic recommender approaches. \textbf{Content-based filtering} recomm
 \item Build an item representation from attributes (genre, brand, text, image embeddings) and a user profile from the items they engaged with.
 \item Score candidate items by similarity to the profile (see \qref{9.25}).
 \item Works for new items with no interactions, and recommendations are explainable ("because you watched...").
-\item Over-specialises (filter bubble), needs good item features, and cannot capture quality or taste that features miss.
+\item Over-specializes (filter bubble), needs good item features, and cannot capture quality or taste that features miss.
 \end{itemize}
 
 \textbf{Collaborative filtering}
@@ -1177,7 +1395,7 @@ Both are classic recommender approaches. \textbf{Content-based filtering} recomm
 \begin{itemize}
 \item \textbf{User-user:} find users with similar histories and recommend what they liked.
 \item \textbf{Item-item:} find items co-consumed by the same users. More stable than user-user because item relationships change slowly, and similarities can be precomputed.
-\item \textbf{Model-based:} learn latent user and item vectors with matrix factorisation (see \qref{9.36}) or neural models.
+\item \textbf{Model-based:} learn latent user and item vectors with matrix factorization (see \qref{9.36}) or neural models.
 \item Finds non-obvious relationships, but suffers from cold start for new users and items, sparsity, and popularity bias.
 \end{itemize}
 
@@ -1196,7 +1414,7 @@ Explainability & High & Medium ("people like you...") \\
 \end{longtable}
 
 
-\textbf{"People who bought this also bought"} is \textbf{item-to-item collaborative filtering}, popularised by Amazon: for each item, find the items most often bought by the same customers, normalised so that best-sellers do not dominate (cosine, lift or conditional probability), precompute the top neighbours offline, and look them up at request time. A related method is association rule mining (support, confidence, lift) on baskets, which is used for "frequently bought together".
+\textbf{"People who bought this also bought"} is \textbf{item-to-item collaborative filtering}, popularized by Amazon: for each item, find the items most often bought by the same customers, normalized so that best-sellers do not dominate (cosine, lift or conditional probability), precompute the top neighbors offline, and look them up at request time. A related method is association rule mining (support, confidence, lift) on baskets, which is used for "frequently bought together".
 
 \textbf{In practice} most systems are hybrids: collaborative signals for users with history, content features for cold start, combined in a learned ranking model. Cold start and modern hybrids are covered in \qref{32.18} and \qref{32.14}.
 
@@ -1209,9 +1427,9 @@ P(H \mid E) = \frac{P(E \mid H)\thinspace P(H)}{P(E)}
 \]
 
 \begin{itemize}
-\item \textbf{Prior \(P(H)\):} base rates, past data or expert judgement.
+\item \textbf{Prior \(P(H)\):} base rates, past data or expert judgment.
 \item \textbf{Likelihood \(P(E \mid H)\):} a model of how the data arise if \(H\) is true.
-\item \textbf{Evidence \(P(E)\):} a normalising constant, the total probability of the data across all hypotheses.
+\item \textbf{Evidence \(P(E)\):} a normalizing constant, the total probability of the data across all hypotheses.
 \end{itemize}
 
 \textbf{Worked example (base-rate neglect).} A disease affects 1 in 1,000 people. A test detects it 99 percent of the time and gives false positives 5 percent of the time. After a positive result:
@@ -1222,19 +1440,19 @@ P(D \mid +) = \frac{0.99 \times 0.001}{0.99 \times 0.001 + 0.05 \times 0.999} \a
 
 Only about 2 percent of positives are real, because the prior is so small. The same logic explains why fraud and anomaly alerts on rare events are mostly false alarms unless the false positive rate is tiny.
 
-\textbf{Where it appears in ML:} Naive Bayes (see \qref{9.17}), Bayesian networks (see \qref{9.26}), regularisation as a prior (ridge is a Gaussian prior on weights), Bayesian optimisation for hyperparameters, and Bayesian A/B testing. Chapter~\ref{ch:01} covers Bayes' theorem and Bayesian inference in more depth.
+\textbf{Where it appears in ML:} Naive Bayes (see \qref{9.17}), Bayesian networks (see \qref{9.26}), regularization as a prior (ridge is a Gaussian prior on weights), Bayesian optimization for hyperparameters, and Bayesian A/B testing. Chapter~\ref{ch:01} covers Bayes' theorem and Bayesian inference in more depth.
 
 \section{What is a recommender system, and what are the main types?}\label{q:9.31}
 
-A recommender system ranks items (products, videos, articles, jobs) for a user in a context, using past behaviour, item attributes and context, so that the most relevant items appear first. This question gives the map; Chapter~\ref{ch:32} covers the modern techniques in depth (\qref{32.13} to \qref{32.24}).
+A recommender system ranks items (products, videos, articles, jobs) for a user in a context, using past behavior, item attributes and context, so that the most relevant items appear first. This question gives the map; Chapter~\ref{ch:32} covers the modern techniques in depth (\qref{32.13} to \qref{32.24}).
 
 \textbf{Main families}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Popularity and rules:} trending or best-selling items. A strong baseline and the fallback for cold start, but not personalised.
+\item \textbf{Popularity and rules:} trending or best-selling items. A strong baseline and the fallback for cold start, but not personalized.
 \item \textbf{Content-based filtering:} items similar to what the user liked, using item features (see \qref{9.29}).
-\item \textbf{Collaborative filtering:} neighbourhood methods (user-user, item-item) and matrix factorisation (see \qref{9.36}, \qref{32.13}).
+\item \textbf{Collaborative filtering:} neighbourhood methods (user-user, item-item) and matrix factorization (see \qref{9.36}, \qref{32.13}).
 \item \textbf{Hybrid:} combine content and collaborative signals, by weighting, switching or as features in one model.
 \item \textbf{Deep learning:} two-tower retrieval models and deep ranking models (\qref{32.14}, \qref{32.17}).
 \item \textbf{Sequential and session-based:} model the order of interactions with RNNs or Transformers (\qref{32.16}).
@@ -1255,7 +1473,7 @@ millions of items
 
 \textbf{Evaluation:} offline with recall@k, NDCG and MAP on time-based splits, then online A/B tests on click-through, conversion and retention (see \qref{12.17} and \qref{32.21}).
 
-\textbf{Common problems:} cold start (\qref{32.18}), popularity and position bias (\qref{32.19}), feedback loops, and optimising short-term clicks at the expense of long-term value (\qref{32.24}).
+\textbf{Common problems:} cold start (\qref{32.18}), popularity and position bias (\qref{32.19}), feedback loops, and optimizing short-term clicks at the expense of long-term value (\qref{32.24}).
 
 \section{Explain Genetic programming as it relates to Evolutionary algorithm.}\label{q:9.32}
 
@@ -1407,7 +1625,7 @@ clf = DecisionTreeClassifier(ccp_alpha=best_alpha).fit(X_tr, y_tr)
 Both measure node impurity for choosing splits in decision trees.
 
 \begin{itemize}
-\item \textbf{Gini impurity:} \(G = 1 - \sum_k p_k^2\), the probability of misclassifying a random sample if it were labelled at random from the node's class distribution. Range \([0, 1 - 1/K]\) (0.5 for binary).
+\item \textbf{Gini impurity:} \(G = 1 - \sum_k p_k^2\), the probability of misclassifying a random sample if it were labeled at random from the node's class distribution. Range \([0, 1 - 1/K]\) (0.5 for binary).
 \item \textbf{Entropy:} \(H = -\sum_k p_k \log_2 p_k\), the information content; splitting maximizes \textbf{information gain} (the reduction in entropy). Range \([0, \log_2 K]\) (1 for binary).
 \end{itemize}
 
@@ -1415,7 +1633,7 @@ Both measure node impurity for choosing splits in decision trees.
 
 \begin{itemize}
 \item \textbf{Computation:} Gini avoids logarithms, so it is slightly faster. This is why it is the default in CART/scikit-learn.
-\item \textbf{Behaviour:} entropy penalizes mixed nodes a little more and tends to produce slightly more balanced trees. Gini tends to isolate the most frequent class in its own branch.
+\item \textbf{Behavior:} entropy penalizes mixed nodes a little more and tends to produce slightly more balanced trees. Gini tends to isolate the most frequent class in its own branch.
 \item \textbf{Origin:} Gini comes from CART; entropy/information gain from ID3/C4.5 (C4.5 uses gain ratio to correct the bias toward many-valued features).
 \end{itemize}
 
@@ -1511,7 +1729,7 @@ Adding \(\lambda I\) puts a constant "ridge" along the diagonal of \(X^TX\). Thi
 \textbf{Yes, and it is common practice.} The typical pattern is a \textbf{cheap linear method first, then an expensive non-linear one}:
 
 \begin{itemize}
-\item \textbf{PCA → t-SNE / UMAP:} reduce 10,000-dimensional data (gene expression, embeddings, image pixels) to roughly 50 PCA components, then run t-SNE or UMAP to 2-D. PCA removes noise and redundant dimensions and makes the neighbour computations much faster. scikit-learn's t-SNE docs recommend exactly this.
+\item \textbf{PCA → t-SNE / UMAP:} reduce 10,000-dimensional data (gene expression, embeddings, image pixels) to roughly 50 PCA components, then run t-SNE or UMAP to 2-D. PCA removes noise and redundant dimensions and makes the neighbor computations much faster. scikit-learn's t-SNE docs recommend exactly this.
 \item \textbf{Feature selection → PCA:} drop irrelevant or noisy features first, then decorrelate.
 \item \textbf{TF-IDF → Truncated SVD (LSA) → UMAP} for visualizing text corpora.
 \item \textbf{Autoencoder → clustering or t-SNE} on the latent space.
@@ -1819,7 +2037,7 @@ best_k = max(scores, key=scores.get)
 \section{How do XGBoost, LightGBM and CatBoost differ internally, and how do you choose between them?}\label{q:9.54}
 \index{xgboost@XGBoost}
 
-All three implement gradient-boosted decision trees with second-order (gradient and Hessian) leaf estimates and similar regularisation, so on most problems their tuned accuracy is close. They differ in \textbf{how trees are grown, how splits are found and how categorical features are handled}, which drives speed, memory and behaviour on small or categorical-heavy data.
+All three implement gradient-boosted decision trees with second-order (gradient and Hessian) leaf estimates and similar regularization, so on most problems their tuned accuracy is close. They differ in \textbf{how trees are grown, how splits are found and how categorical features are handled}, which drives speed, memory and behavior on small or categorical-heavy data.
 
 \textbf{Side-by-side}
 
@@ -1831,7 +2049,7 @@ Aspect & XGBoost & LightGBM & CatBoost \\
 \bottomrule
 \endlastfoot
 Tree growth & Level-wise (depth-wise) by default; \texttt{lossguide} optional & \textbf{Leaf-wise} (best-first): always split the leaf with the largest gain & \textbf{Symmetric (oblivious) trees}: the same split condition across a whole level \\
-Split finding & Exact greedy or \textbf{histogram} (\texttt{hist}, the modern default) & Histogram-based, plus GOSS and EFB & Histogram-based on quantised features \\
+Split finding & Exact greedy or \textbf{histogram} (\texttt{hist}, the modern default) & Histogram-based, plus GOSS and EFB & Histogram-based on quantized features \\
 Categorical features & Native support with \texttt{hist} (newer versions); otherwise encode & Native: sorts categories by gradient statistics to find a good partition & \textbf{Ordered target statistics}: target encoding computed on a random permutation using only "earlier" rows \\
 Leakage control & Standard & Standard & \textbf{Ordered boosting} to avoid prediction shift \\
 Missing values & Learned default direction & Learned default direction & Treated as min or max by default \\
@@ -1848,7 +2066,7 @@ Defaults & Need some tuning & Need care with \texttt{num\_leaves} on small data 
 \item \textbf{GOSS (gradient-based one-side sampling):} keep all rows with large gradients, randomly sample the rows with small gradients and up-weight them, so the split statistics stay roughly unbiased while using fewer rows.
 \item \textbf{EFB (exclusive feature bundling):} sparse features that are rarely non-zero together (for example one-hot columns) are bundled into one feature, reducing the effective feature count.
 \item \textbf{Ordered boosting:} in standard boosting, the gradient for a row is computed by a model that was trained on that same row, so residuals on training data are biased compared with unseen data. CatBoost maintains models trained on prefixes of a random permutation and computes each row's residual from a model that has not seen it. The same idea, applied to target encoding, prevents the leakage that naive mean encoding causes (see \qref{10.6}).
-\item \textbf{Oblivious trees:} every node at a given depth uses the same feature and threshold, so a tree is a lookup table indexed by \(d\) binary tests. This acts as regularisation and makes inference very fast and branch-free.
+\item \textbf{Oblivious trees:} every node at a given depth uses the same feature and threshold, so a tree is a lookup table indexed by \(d\) binary tests. This acts as regularization and makes inference very fast and branch-free.
 \end{itemize}
 
 \textbf{How to choose}
@@ -1919,7 +2137,7 @@ shap.plots.waterfall(sv[0])                      # reason codes for one predicti
 \item \textbf{Not causal:} a high SHAP value for "number of support calls" in a churn model does not mean reducing calls reduces churn. For intervention questions use causal methods (see Chapter~\ref{ch:32}).
 \item \textbf{Leakage shows up as importance:} a feature with suspiciously dominant importance is often a leak (see \qref{12.33}).
 \item \textbf{Instability:} importances can change a lot between retrains or seeds; look at rankings across bootstraps before acting.
-\item \textbf{Training versus held-out data:} compute importance on validation data; training-set importance reflects memorisation.
+\item \textbf{Training versus held-out data:} compute importance on validation data; training-set importance reflects memorization.
 \item \textbf{Explanations can be gamed or misleading} for adversarial or out-of-distribution inputs; they are approximations, not proofs.
 \end{enumerate}
 
@@ -1930,7 +2148,7 @@ shap.plots.waterfall(sv[0])                      # reason codes for one predicti
 \section{Which anomaly detection algorithms are there, how do they compare, and how do you choose one?}\label{q:9.56}
 \index{anomaly detection@anomaly detection}
 
-Anomaly detection finds observations that do not fit the normal pattern. Because labelled anomalies are rare, most methods are unsupervised or semi-supervised: they model "normal" and score how far each point is from it. The right algorithm depends on the data type (tabular, time series, high-dimensional), whether any labels exist and whether you need explanations. See \qref{8.23} for the basic definition.
+Anomaly detection finds observations that do not fit the normal pattern. Because labeled anomalies are rare, most methods are unsupervised or semi-supervised: they model "normal" and score how far each point is from it. The right algorithm depends on the data type (tabular, time series, high-dimensional), whether any labels exist and whether you need explanations. See \qref{8.23} for the basic definition.
 
 \textbf{Algorithm families}
 
@@ -1941,15 +2159,15 @@ Method & Idea & Strengths & Weaknesses \\
 \endhead
 \bottomrule
 \endlastfoot
-Robust statistics (z-score, median absolute deviation, IQR) & Distance from a robust centre per feature & Simple, explainable, fast & Univariate; misses unusual combinations \\
+Robust statistics (z-score, median absolute deviation, IQR) & Distance from a robust center per feature & Simple, explainable, fast & Univariate; misses unusual combinations \\
 Isolation Forest & Random splits isolate anomalies in fewer steps; score is average path length & Fast, scales, handles many features, little tuning & Struggles with local anomalies in dense regions; axis-aligned splits \\
-Local Outlier Factor (LOF) & Compares a point's local density with its neighbours' & Finds local anomalies between clusters of different density & \(O(n^2)\) without indexing; sensitive to k and scaling \\
-k-NN distance & Distance to the k-th nearest neighbour & Simple, strong baseline & Slow on large data; curse of dimensionality \\
+Local Outlier Factor (LOF) & Compares a point's local density with its neighbors' & Finds local anomalies between clusters of different density & \(O(n^2)\) without indexing; sensitive to k and scaling \\
+k-NN distance & Distance to the k-th nearest neighbor & Simple, strong baseline & Slow on large data; curse of dimensionality \\
 One-class SVM & Learns a boundary around normal data & Works with kernels on medium data & Hard to tune, does not scale, sensitive to scaling \\
 Gaussian mixture or density models & Low likelihood under a fitted density & Probabilistic score & Assumes a distributional shape \\
 PCA or autoencoder reconstruction & Points the model cannot reconstruct are unusual & Handles correlated, high-dimensional data, images, sensors & Can learn to reconstruct anomalies too; threshold needs care \\
 Forecast residuals (time series) & Large deviation from a seasonal forecast & Handles trend and seasonality & Needs a good forecaster; level shifts confuse it \\
-Supervised classifier & Trained on labelled fraud or failures & Most accurate when labels exist & Labels are scarce, delayed and biased; misses new patterns \\
+Supervised classifier & Trained on labeled fraud or failures & Most accurate when labels exist & Labels are scarce, delayed and biased; misses new patterns \\
 \end{longtable}
 
 
@@ -2001,13 +2219,13 @@ For most structured, tabular problems the winning recipe is a careful validation
 \item \textbf{Frame the decision:} what action the prediction drives, the cost of each error type, and the metric that reflects it (see \qref{12.11}).
 \item \textbf{Design validation to mirror production:} time-based splits when the future is predicted from the past, grouped splits when the same customer or patient appears many times. A random split on such data gives optimistic results that disappear in production.
 \item \textbf{Check for leakage:} features that are only known after the prediction time, IDs that encode the label, aggregates computed over the whole data set (see \qref{8.39} and \qref{10.30}).
-\item \textbf{Baselines:} majority class or last value, then a regularised linear model. If gradient boosting cannot beat it clearly, the problem is the data.
+\item \textbf{Baselines:} majority class or last value, then a regularized linear model. If gradient boosting cannot beat it clearly, the problem is the data.
 \item \textbf{Gradient boosting with defaults} (LightGBM, XGBoost or CatBoost) and early stopping.
 \item \textbf{Feature engineering:} aggregates over time windows, ratios, recency and frequency, domain features. This usually beats hyperparameter tuning.
 \item \textbf{Tune} a few key parameters with Bayesian search (see \qref{9.9}), keeping the same validation design.
 \item \textbf{Calibrate} if decisions use probabilities, choose thresholds from business costs, check performance on important segments.
 \item \textbf{Explain and constrain:} SHAP reason codes, monotonic constraints where the domain requires them.
-\item \textbf{Productionise:} same feature code for training and serving (see \qref{10.34}), monitoring for drift and performance.
+\item \textbf{Productionize:} same feature code for training and serving (see \qref{10.34}), monitoring for drift and performance.
 \end{enumerate}
 
 \textbf{When something other than gradient boosting is better}
@@ -2019,9 +2237,9 @@ Situation & Better choice & Why \\
 \endhead
 \bottomrule
 \endlastfoot
-Very small data (hundreds of rows) & Regularised linear model, or a tabular foundation model such as TabPFN & Trees overfit; strong priors help \\
+Very small data (hundreds of rows) & Regularized linear model, or a tabular foundation model such as TabPFN & Trees overfit; strong priors help \\
 Need to extrapolate beyond the training range (trends, prices) & Linear model, or linear trend plus boosting on residuals & Trees predict a constant outside the seen range \\
-Very wide sparse data (text, millions of one-hot columns) & Linear model or factorisation machine & Trees split on one sparse feature at a time \\
+Very wide sparse data (text, millions of one-hot columns) & Linear model or factorization machine & Trees split on one sparse feature at a time \\
 Regulation demands a transparent model & Scorecard, GAM or explainable boosting machine & Inspectable by construction \\
 Rows also contain text, images or long sequences & Neural network, or embeddings fed into boosting & Representation learning \\
 Very large data with many categorical IDs and online updates & Deep models with embeddings (as in recommenders) & Scale and continual training \\
@@ -2038,4 +2256,4 @@ Strict latency on tiny devices & Small tree or linear model & Hundreds of trees 
 \item Skipping the linear baseline, which hides that the signal is weak.
 \end{itemize}
 
-\textbf{What interviewers look for:} a validation-first mindset, a default you can justify (gradient boosting), and the judgement to recognise when the default is wrong.
+\textbf{What interviewers look for:} a validation-first mindset, a default you can justify (gradient boosting), and the judgment to recognize when the default is wrong.

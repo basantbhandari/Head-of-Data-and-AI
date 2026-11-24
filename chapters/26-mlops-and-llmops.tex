@@ -6,128 +6,71 @@
 
 \section{How does Prompt Caching work?}\label{q:26.1}
 \index{prompt caching@prompt caching}
+\alsoasked{27.26}
 
-\subsubsection*{What is Prompt Caching?}
+Prompt caching stores the internal state an LLM computes for a prompt prefix (the KV cache built during prefill), so that a later request starting with the exact same prefix reuses it and only the new suffix is processed. A request containing a long system prompt and a 100-page document followed by ``What is X?'' pays the full prefill cost once; the next request with the same prompt and document followed by ``What is Y?'' reuses the cached prefix. The result is lower time to first token and, with most hosted providers, a lower price for cached input tokens.
 
-\begin{itemize}
-\item \textbf{Prompt caching} stores reusable parts of a prompt so the system does not need to fully process the same input repeatedly.
-\item It is especially useful when requests repeatedly contain a \textbf{large, unchanged prefix}, such as:
+From an LLMOps point of view, prompt caching is mainly a prompt-design and monitoring concern. Put stable content (system instructions, tool definitions, few-shot examples, long documents) before dynamic content (conversation history, the user's question), keep serialization deterministic so the prefix stays token-identical, and track the cache hit rate alongside cost and latency. A change at the start of the prompt invalidates everything after it. It is different from response caching, which returns a previously generated answer and skips the model entirely. Question~\qref{27.26} covers the mechanism, provider behavior and self-hosted implementations.
 
-  \begin{itemize}
-  \item System instructions
-  \item Long documents
-  \item Tool definitions
-  \item Few-shot examples
-  \item Conversation context
-  \end{itemize}
-\end{itemize}
-
-\subsubsection*{How does it work?}
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item First request sends the full prompt.
-\item The system processes the prompt and creates internal representations, such as \textbf{KV-cache states}.
-\item The reusable portion is cached.
-\item A later request contains the same prefix plus a new question.
-\item The system reuses the cached portion instead of recomputing it from scratch.
-\item Only the new portion needs significant additional processing.
-\end{enumerate}
-
-Example:
-
-\begin{minted}{text}
-Request 1:
-[Large system prompt + 100-page document] + "What is X?"
-
-Request 2:
-[Same system prompt + same document] + "What is Y?"
-                                      ↑
-                              Reuse cached prefix
-\end{minted}
-
-\subsubsection*{Benefits}
-
-\begin{itemize}
-\item \textbf{Lower latency}
-\item \textbf{Lower inference cost} when the provider charges less for cached input tokens
-\item Better performance for \textbf{long-context applications}
-\item Particularly useful for \textbf{agents, RAG systems, and multi-turn conversations}
-\end{itemize}
-
-\subsubsection*{Important considerations}
-
-\begin{itemize}
-\item The cached portion generally needs to be \textbf{identical or sufficiently matching} for reuse.
-\item Put stable content \textbf{before dynamic content} to maximize cache hits.
-\item Changing the beginning of the prompt can invalidate the cache for subsequent content.
-\item Prompt caching is different from \textbf{response caching}:
-
-  \begin{itemize}
-  \item Prompt caching → avoids recomputing input/context.
-  \item Response caching → reuses a previously generated answer.
-  \end{itemize}
-\end{itemize}
+\begin{interviewanswer}
+Prompt caching reuses the KV cache computed for an identical prompt prefix, so repeated system prompts, tools or documents are not recomputed, which cuts time to first token and input cost. Operationally, I order prompts from static to dynamic and monitor the cache hit rate.
+\end{interviewanswer}
 
 \section{What is the difference between prefill and decode?}\label{q:26.2}
+\index{prefill}
+\index{decode phase}
 
-\alsoasked{17.112}
+\textbf{Prefill} and \textbf{decode} are the two phases of LLM inference. In \textbf{prefill}, the model processes the \textbf{entire input prompt in parallel}, builds the \textbf{KV cache} (the keys and values of every prompt token in every layer) and produces the first output token. In \textbf{decode}, the model generates the response \textbf{one token at a time}, each step processing only the newest token and reading the KV cache for everything before it. Prefill is usually \textbf{compute-bound}; decode is usually \textbf{memory-bandwidth-bound}. The difference explains most LLM serving metrics and optimizations: prefill determines time to first token (TTFT), and decode determines inter-token latency and how long a long answer takes.
 
-\subsubsection*{Prefill vs Decode}
+\textbf{Why the bottlenecks differ.} A forward pass of a model with \(P\) parameters costs about \(2P\) floating-point operations per token. In prefill with a prompt of \(n\) tokens, every weight loaded from GPU memory is used for \(n\) tokens, so the work is roughly \(2Pn\) FLOPs for one pass over the weights, a high arithmetic intensity that keeps the GPU's compute units busy. In decode, each step does \(2P\) FLOPs per sequence but must still read all the weights and the KV cache from memory, so the speed of a single sequence is bounded by memory bandwidth:
 
-In LLM inference, \textbf{prefill} and \textbf{decode} are the two main phases of generating a response.
+\[
+\text{decode tokens/s per sequence} \lesssim \frac{\text{memory bandwidth}}{\text{bytes of weights} + \text{bytes of KV cache read}}
+\]
 
-\begin{longtable}[]{@{}Y{0.229}Y{0.431}Y{0.340}@{}}
+Batching many sequences together shares each weight read across them, which is why batching helps decode so much (see \qref{27.35}).
+
+\begin{longtable}[]{@{}Y{0.229}Y{0.385}Y{0.386}@{}}
 \toprule
 & Prefill & Decode \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Purpose & Process the input prompt & Generate output tokens \\
-Processing & Processes many/all input tokens in parallel & Generates one token at a time \\
-Main bottleneck & Compute / GPU FLOPs & Memory bandwidth / KV cache \\
-Parallelism & High & Low \\
-KV cache & Created for prompt tokens & Continuously extended \\
-Example & Process 1,000 prompt tokens & Generate 100 response tokens \\
+Purpose & Process the prompt & Generate output tokens \\
+Input per step & All prompt tokens & One new token per sequence \\
+Parallelism & High, across tokens & Sequential across tokens \\
+Main bottleneck & Compute (FLOPs) & Memory bandwidth, KV-cache size \\
+KV cache & Created for prompt tokens & Read and extended every step \\
+Latency metric & Time to first token & Inter-token latency, total generation time \\
+Grows with & Prompt length & Output length and batch size \\
 \end{longtable}
 
+For example, the prompt ``Explain how transformers work in simple terms'' is processed in one prefill pass into the KV cache, and then decode produces ``Transformers'', ``are'', ``neural'', ``networks'' and so on, one step each.
 
-\subsubsection*{1. Prefill}
+\begin{minted}{python}
+def decode_ceiling(params_b: float, bytes_per_param: float, bandwidth_tb_s: float) -> float:
+    """Upper bound on tokens/s for one sequence when decode is bandwidth-bound."""
+    weight_bytes = params_b * 1e9 * bytes_per_param
+    return bandwidth_tb_s * 1e12 / weight_bytes
 
-\begin{itemize}
-\item The model receives the entire input prompt.
-\item Transformer layers process the prompt \textbf{in parallel}.
-\item The model computes attention and creates the \textbf{KV cache} for those tokens.
-\item Produces the first next-token prediction.
-\item Usually \textbf{compute-intensive}.
-\end{itemize}
-
-\subsubsection*{2. Decode}
-
-\begin{itemize}
-\item The model generates the response \textbf{one token at a time}.
-\item For each new token, it uses the previously generated tokens' \textbf{KV cache}.
-\item Only the new token needs to be processed through the model.
-\item Continues until an end condition is reached.
-\item Usually \textbf{memory-bandwidth and latency-sensitive}.
-\end{itemize}
-
-\subsubsection*{Example}
-
-\begin{minted}{text}
-Prompt:
-"Explain how transformers work in simple terms."
-
-        ↓
-     PREFILL
-Process all prompt tokens
-        ↓
-     KV Cache
-        ↓
-     DECODE
-"Transformers" → "are" → "neural" → "networks" → ...
+print(decode_ceiling(8, 2, 2.0))    # 8B model, FP16, 2 TB/s: about 125 tokens/s
+print(decode_ceiling(8, 0.5, 2.0))  # same model in INT4: about 500 tokens/s
 \end{minted}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item Long prompts mainly increase prefill cost and TTFT; long answers mainly increase decode cost. RAG with large contexts is prefill-heavy, chat with long answers is decode-heavy.
+\item Prompt caching removes repeated prefill work for shared prefixes (see \qref{27.26}).
+\item Continuous batching, PagedAttention, KV-cache quantization, grouped-query attention and speculative decoding mainly improve decode (see \qref{27.5}, \qref{27.8} and \qref{27.6}).
+\item A long prefill can stall the decode steps of other requests in the same batch; chunked prefill splits it into pieces, and prefill-decode disaggregation runs the phases on separate GPU pools (see \qref{27.39} and \qref{27.40}).
+\item Weight quantization speeds up decode largely because fewer bytes have to be read per token (see \qref{26.6}).
+\end{itemize}
+
+\begin{interviewanswer}
+Prefill processes the whole prompt in parallel and builds the KV cache, so it is compute-bound and sets the time to first token; decode generates one token at a time reading the weights and KV cache, so it is memory-bandwidth-bound and sets inter-token latency. That is why long prompts and long answers are optimized differently: prompt caching and chunked prefill for the first, batching, KV-cache management and speculative decoding for the second.
+\end{interviewanswer}
 
 \section{Explain the AI product lifecycle from ideation to production.}\label{q:26.3}
 
@@ -371,283 +314,176 @@ For RAG:
 \textbf{Client → API → Retrieval → Reranking → Prompt Construction → LLM → Guardrails → Response}
 
 \section{What is model quantization?}\label{q:26.6}
-\index{quantisation@quantisation}
+\index{quantization@quantization}
 
-\subsubsection*{What is Model Quantization?}
+\textbf{Model quantization} represents a model's weights, and sometimes its activations and KV cache, with \textbf{lower numerical precision}: FP32 to FP16 or BF16, or 16-bit to INT8, FP8 or INT4. The goal is to \textbf{reduce memory use and serving cost and increase speed} while keeping quality acceptable. For LLM serving it is one of the most effective optimizations, because decode is limited by how many bytes must be read from memory per token (see \qref{26.2}).
+
+\textbf{How it works.} With uniform affine quantization, a real value \(x\) is mapped to a \(b\)-bit integer with a scale \(s\) and zero point \(z\):
+
+\[
+q = \mathrm{clip}\left(\mathrm{round}\left(\tfrac{x}{s}\right) + z,\ 0,\ 2^{b}-1\right), \qquad
+\hat{x} = s\,(q - z)
+\]
+
+The scale is chosen per tensor, per channel or per group of weights (for example groups of 128); smaller groups track the range more closely and lose less accuracy. The error \(x - \hat{x}\) is what degrades quality, and outlier values that stretch the range are the main cause. Methods such as GPTQ and AWQ choose the rounding or scaling to minimize the effect on layer outputs using a small calibration set.
+
+\textbf{Memory example.} Raw weight storage for a 7B-parameter model is about 28 GB in FP32, 14 GB in FP16 or BF16, 7 GB in INT8 and 3.5 GB in INT4. Runtime memory is higher because of the KV cache, activations and framework overhead (see \qref{27.37}).
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+Type & How & Trade-off \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Post-training quantization (PTQ) & Quantize a trained model, optionally with a calibration set & Fast and cheap; can lose quality at 4 bits or below \\
+Quantization-aware training (QAT) & Simulate quantization in training or fine-tuning so the model adapts & Better quality at aggressive precision; needs training \\
+Weight-only (for example INT4 weights, FP16 compute) & Shrink weights, dequantize on the fly & Large memory and decode gains, little accuracy loss \\
+Weights and activations (INT8, FP8) & Low-precision matrix multiplication & Faster compute on supporting hardware; activation outliers are harder \\
+\end{longtable}
+
+\begin{minted}{python}
+import numpy as np
+
+def quantize_int8(w: np.ndarray):
+    scale = np.abs(w).max() / 127.0          # symmetric, per tensor
+    q = np.clip(np.round(w / scale), -127, 127).astype(np.int8)
+    return q, scale
+
+w = np.random.randn(4096, 4096).astype(np.float32)
+q, scale = quantize_int8(w)
+err = np.abs(w - q.astype(np.float32) * scale).mean()
+print(f"{w.nbytes / q.nbytes:.0f}x smaller, mean abs error {err:.4f}")
+\end{minted}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{Model quantization} is the process of representing a model's weights and sometimes activations using \textbf{lower numerical precision}.
-\item For example:
-
-  \begin{itemize}
-  \item FP32 → FP16/BF16
-  \item FP16/BF16 → INT8
-  \item FP16/BF16 → INT4
-  \end{itemize}
-\item The goal is to \textbf{reduce memory usage and improve inference efficiency} while keeping model quality acceptable.
+\item Lower precision means lower memory and cost and potentially lower quality, so evaluate on your own task, not only on perplexity; reasoning, math, code and long-context tasks often degrade first (see \qref{27.11}).
+\item Speed gains depend on hardware and kernels: INT4 weights save memory everywhere, but FP8 compute needs hardware that supports it (see \qref{27.31}).
+\item Quantizing the KV cache, not just the weights, raises the batch size and context length you can serve (see \qref{27.7}).
+\item If accuracy drops, use smaller groups, keep sensitive layers in higher precision, try a different method or move to QAT (see \qref{26.43} and \qref{27.32}).
 \end{itemize}
 
-\subsubsection*{Why use quantization?}
-
-\begin{itemize}
-\item \textbf{Lower GPU/CPU memory usage}
-\item \textbf{Faster inference} on hardware that supports low-precision operations
-\item \textbf{Higher throughput}
-\item \textbf{Lower serving cost}
-\item Makes larger models possible on limited hardware
-\end{itemize}
-
-\subsubsection*{Example}
-
-A 7B-parameter model's raw weight storage is approximately:
-
-\begin{itemize}
-\item FP32: \textbf{28 GB}
-\item FP16/BF16: \textbf{14 GB}
-\item INT8: \textbf{7 GB}
-\item INT4: \textbf{3.5 GB}
-\end{itemize}
-
-Actual runtime memory is higher because of the \textbf{KV cache, activations, and other overhead}.
-
-\subsubsection*{Types}
-
-\begin{itemize}
-\item \textbf{Post-Training Quantization (PTQ):}
-
-  \begin{itemize}
-  \item Quantize an already-trained model.
-  \item Simple and commonly used for deployment.
-  \end{itemize}
-\item \textbf{Quantization-Aware Training (QAT):}
-
-  \begin{itemize}
-  \item Simulates quantization during training/fine-tuning.
-  \item Usually provides better quality when aggressive quantization is required.
-  \end{itemize}
-\end{itemize}
-
-\subsubsection*{Important trade-off}
-
-\textbf{Lower precision → lower memory/cost → potentially lower model quality.}
-
-Therefore, quantization should be evaluated on the actual workload rather than assuming that INT4 or INT8 will always be better.
+\begin{interviewanswer}
+Quantization stores weights, and sometimes activations and the KV cache, in fewer bits, mapping values to integers with a scale and zero point, which cuts memory and speeds up memory-bound decode. I usually start with post-training weight-only INT8 or INT4, validate on the real task because math and long-context quality degrade first, and use quantization-aware training only if post-training quantization loses too much.
+\end{interviewanswer}
 
 \section{How do you monitor LLM applications in production?}\label{q:26.7}
+\index{LLM monitoring}
 
-\subsubsection*{How do you monitor LLM applications in production?}
+Monitor an LLM application in \textbf{four main areas: system performance, cost, response quality and safety}, plus the extra layers that RAG and agents add. Classic service monitoring (latency, errors, saturation) is necessary but not sufficient: an LLM application can return HTTP 200 quickly and cheaply while giving wrong, ungrounded or unsafe answers. So LLM monitoring adds quality and safety signals, which are measured by sampling traffic and scoring it with automated evaluators, judges and user feedback.
 
-Monitor \textbf{four main areas: system performance, cost, LLM quality, and safety}.
+\textbf{What to track}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{System performance}
-
-  \begin{itemize}
-  \item Track:
-
-    \begin{itemize}
-    \item TTFT (Time to First Token)
-    \item End-to-end latency
-    \item Tokens/second
-    \item Throughput/QPS
-    \item Error and timeout rates
-    \item GPU/CPU/memory utilization
-    \end{itemize}
-  \item Monitor p50, p95, and p99 latency.
-  \end{itemize}
-\item \textbf{LLM usage and cost}
-
-  \begin{itemize}
-  \item Input/output token usage
-  \item Cost per request/user/task
-  \item Model usage by application
-  \item Cache hit rate
-  \item Track expensive prompts and unusually large contexts.
-  \end{itemize}
-\item \textbf{Response quality}
-
-  \begin{itemize}
-  \item Track:
-
-    \begin{itemize}
-    \item Answer correctness
-    \item Relevance
-    \item Faithfulness
-    \item Hallucination rate
-    \item Instruction following
-    \end{itemize}
-  \item Use automated evaluators plus human feedback.
-  \item Maintain a production evaluation dataset and regression tests.
-  \end{itemize}
-\item \textbf{RAG monitoring}
-
-  \begin{itemize}
-  \item Retrieval latency
-  \item Recall@K / Precision@K
-  \item Context relevance
-  \item Reranker performance
-  \item Missing or irrelevant retrieved documents
-  \item Embedding/index version and drift
-  \end{itemize}
-\item \textbf{Agent monitoring}
-
-  \begin{itemize}
-  \item Trace the complete agent workflow.
-  \item Monitor:
-
-    \begin{itemize}
-    \item Tool-selection accuracy
-    \item Tool-call failures
-    \item Number of steps
-    \item Loop detection
-    \item Execution time
-    \item Failed workflows
-    \end{itemize}
-  \item Log structured traces rather than only the final response.
-  \end{itemize}
-\item \textbf{Safety and security}
-
-  \begin{itemize}
-  \item Detect prompt injection and jailbreak attempts.
-  \item Monitor sensitive-data leakage.
-  \item Validate tool calls and permissions.
-  \item Track unsafe outputs and policy violations.
-  \item Apply guardrails and access controls.
-  \end{itemize}
-\item \textbf{Drift and regression}
-
-  \begin{itemize}
-  \item Monitor changes in input distributions and output quality.
-  \item Detect degradation after changing the model, prompt, embedding model, RAG pipeline, or system configuration.
-  \item Compare new versions against a fixed evaluation baseline.
-  \end{itemize}
-\item \textbf{Observability}
-
-  \begin{itemize}
-  \item Use centralized logs, metrics, and distributed traces.
-  \item Correlate a request across: \textbf{API → retrieval → reranking → prompt → LLM → tools → response}.
-  \item Keep enough information for debugging while respecting privacy.
-  \end{itemize}
+\item \textbf{System performance}: time to first token (TTFT), end-to-end latency at p50, p95 and p99, tokens per second, throughput, error and timeout rates, GPU, CPU and memory utilization, and queue length (see \qref{25.9}).
+\item \textbf{Usage and cost}: input and output tokens, cost per request, per user and per task, model usage by application, cache hit rate, and outliers such as very large contexts.
+\item \textbf{Response quality}: correctness, relevance, faithfulness, hallucination rate and instruction following, scored by automated evaluators on sampled traffic, plus thumbs up or down, edits and retries as implicit feedback. Keep a production evaluation set and regression tests (see \qref{24.17}).
+\item \textbf{RAG}: retrieval latency, retrieval scores and context relevance, reranker behavior, empty or irrelevant retrievals, and embedding and index versions (see \qref{24.13}).
+\item \textbf{Agents}: full workflow traces, tool-selection accuracy, tool-call failures, number of steps, loop detection, execution time and failed workflows. Log structured traces, not only the final response.
+\item \textbf{Safety and security}: prompt-injection and jailbreak attempts, sensitive-data leakage, unsafe outputs and policy violations, guardrail trigger rates and unauthorized tool calls (see \qref{26.9}).
+\item \textbf{Drift and regressions}: changes in the input distribution (topics, languages, length) and in output quality, especially after changing the model, prompt, embedding model or retrieval pipeline. Compare against a fixed baseline.
 \end{enumerate}
 
-\subsubsection*{Key dashboard}
+\begin{longtable}[]{@{}Y{0.20}Y{0.40}Y{0.40}@{}}
+\toprule
+Area & Example signals & How measured \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Performance & TTFT, p95 latency, error rate & Metrics from gateway and serving layer \\
+Cost & Tokens and dollars per request & Token counts times price, per feature \\
+Quality & Faithfulness, hallucination rate, user feedback & Sampled judge scoring, feedback events \\
+Safety & Injection attempts, PII leakage, refusals & Guardrail logs and classifiers \\
+Drift & Topic mix, embedding distance to baseline & Batch analysis of logged inputs \\
+\end{longtable}
 
-\textbf{Latency + Throughput + Errors + Token Cost + Quality + Retrieval Quality + Safety + User Feedback}
+A simple drift signal compares the mean embedding of this week's queries with a reference window, \(d = 1 - \cos(\bar{e}_{\text{now}}, \bar{e}_{\text{ref}})\), and alerts when it exceeds a threshold set from historical variation.
+
+\begin{minted}{python}
+import random
+
+def maybe_score(trace: dict, judge, sample_rate: float = 0.05) -> dict | None:
+    """Score a sample of production traces for quality, asynchronously from serving."""
+    if random.random() > sample_rate:
+        return None
+    verdict = judge(question=trace["input"], context=trace["context"],
+                    answer=trace["output"])
+    return {"trace_id": trace["trace_id"], "faithful": verdict["faithful"],
+            "model": trace["model"], "prompt_version": trace["prompt_version"]}
+\end{minted}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item Build one dashboard per feature with latency, throughput, errors, token cost, quality, retrieval quality, safety and user feedback, sliced by model and prompt version.
+\item Alert on SLO burn rates and sustained quality drops, not single bad answers; route individual failures to a review queue that feeds the evaluation set.
+\item Run quality scoring asynchronously so it adds no latency, and calibrate the judge before alerting on it (see \qref{24.7}).
+\item Respect privacy: redact or hash personal data before logging prompts and responses, and set retention limits (see \qref{26.21}).
+\item Monitoring tells you that something is wrong; tracing tells you where. Instrument both (see \qref{26.8}).
+\end{itemize}
+
+\begin{interviewanswer}
+I monitor four areas: performance (TTFT, p95 latency, errors), cost (tokens and dollars per request), quality (sampled judge scores for faithfulness and hallucination plus user feedback) and safety (injection attempts, leakage, guardrail triggers), with extra retrieval and agent-step metrics where relevant. Everything is sliced by model and prompt version, and the failures feed back into the evaluation set.
+\end{interviewanswer}
 
 \section{What is LLM observability?}\label{q:26.8}
 \index{llm observability@LLM observability}
 
-\subsubsection*{What is LLM Observability?}
+\textbf{LLM observability} is the practice of instrumenting an LLM application so you can understand \textbf{what happened on any request, why it happened, and how well it went}. It extends classic observability (metrics, logs, traces) with LLM-specific data: the exact prompt and prompt version, retrieved documents and scores, model parameters, tool calls, token counts, cost and quality scores. It is needed because LLM behavior is probabilistic and depends on prompts, context and retrieved data, so a bad answer cannot be debugged from a status code. \textbf{Monitoring tells you that something is wrong} (latency rose from 2 to 8 seconds); \textbf{observability helps you find why} (retrieval returned too many documents, which inflated the context).
 
-\begin{itemize}
-\item \textbf{LLM observability} is the practice of monitoring and tracing an LLM application to understand \textbf{what happened, why it happened, and how well it performed} in production.
-\item It goes beyond traditional application monitoring because LLM behavior is probabilistic and depends heavily on prompts, context, retrieved data, and model outputs.
-\end{itemize}
+\textbf{How it works.} Each request becomes a \textbf{trace} made of nested \textbf{spans}, one per step, linked by a shared trace ID. Instead of seeing only ``user, then bad answer'', you can inspect the query, the query rewrite, the retriever and its documents, the reranker, the final prompt, the LLM call, each tool call and the response, with timing and attributes for each. That makes it possible to locate the step where the failure occurred. OpenTelemetry provides the standard data model and propagation; LLM tools such as Langfuse, LangSmith or Arize Phoenix add prompt views, evaluation and feedback on top (see \qref{26.57}).
 
-\subsubsection*{What do you monitor?}
+\begin{longtable}[]{@{}Y{0.18}Y{0.41}Y{0.41}@{}}
+\toprule
+Signal & What to capture & Example question it answers \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Performance & TTFT, latency per span, tokens per second, errors & Which step made this request slow? \\
+LLM behavior & Prompt, prompt version, model, parameters, output, quality scores & Did a prompt change cause the hallucinations? \\
+Tokens and cost & Input, output and cached tokens per call & Which feature drives the bill? \\
+RAG & Retrieved document IDs, scores, reranker order & Was the right document retrieved but ignored? \\
+Agents & Steps, tool calls and arguments, tool errors, loops & Why did the agent take 30 steps? \\
+Safety & Injection detections, leakage, unauthorized tool use & Which inputs triggered the guardrail? \\
+\end{longtable}
 
-\begin{itemize}
-\item \textbf{Performance}
+\begin{minted}{python}
+from opentelemetry import trace
 
-  \begin{itemize}
-  \item TTFT
-  \item End-to-end latency
-  \item Tokens/second
-  \item Throughput
-  \item Errors and timeouts
-  \end{itemize}
-\item \textbf{LLM behavior}
+tracer = trace.get_tracer("rag-service")
+# retrieve, build_prompt and llm are the application's own functions
 
-  \begin{itemize}
-  \item Prompt and response quality
-  \item Hallucinations
-  \item Instruction following
-  \item Output relevance and correctness
-  \item Model failures
-  \end{itemize}
-\item \textbf{Token \& cost usage}
-
-  \begin{itemize}
-  \item Input/output tokens
-  \item Cost per request
-  \item Context size
-  \item Cache hit rate
-  \end{itemize}
-\item \textbf{RAG}
-
-  \begin{itemize}
-  \item Retrieved documents
-  \item Retrieval scores
-  \item Context relevance
-  \item Retrieval latency
-  \item Reranker performance
-  \end{itemize}
-\item \textbf{Agents}
-
-  \begin{itemize}
-  \item Agent reasoning/workflow traces
-  \item Tool calls
-  \item Tool-call failures
-  \item Number of steps
-  \item Loops and unexpected behavior
-  \end{itemize}
-\item \textbf{Safety}
-
-  \begin{itemize}
-  \item Prompt injection
-  \item Sensitive-data leakage
-  \item Unsafe outputs
-  \item Unauthorized tool usage
-  \end{itemize}
-\end{itemize}
-
-\subsubsection*{Why is tracing important?}
-
-Instead of only seeing:
-
-\begin{minted}{text}
-User → Bad Answer
+def answer(question: str) -> str:
+    with tracer.start_as_current_span("rag.request") as root:
+        root.set_attribute("prompt.version", "support-v12")
+        with tracer.start_as_current_span("retrieve") as span:
+            docs = retrieve(question)
+            span.set_attribute("retrieval.doc_ids", [d.id for d in docs])
+        with tracer.start_as_current_span("llm.generate") as span:
+            result = llm(build_prompt(question, docs))
+            span.set_attribute("llm.model", result.model)
+            span.set_attribute("llm.input_tokens", result.input_tokens)
+            span.set_attribute("llm.output_tokens", result.output_tokens)
+        return result.text
 \end{minted}
 
-Observability lets you inspect:
-
-\begin{minted}{text}
-User Query
-   ↓
-Query Rewrite
-   ↓
-Retriever
-   ↓
-Retrieved Documents
-   ↓
-Reranker
-   ↓
-Prompt
-   ↓
-LLM
-   ↓
-Tool Calls
-   ↓
-Final Response
-\end{minted}
-
-This makes it possible to identify \textbf{where the failure occurred}.
-
-\subsubsection*{LLM Monitoring vs LLM Observability}
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{Monitoring:} Tells you \textbf{that something is wrong}.
-
-  \begin{itemize}
-  \item Example: latency increased from 2s to 8s.
-  \end{itemize}
-\item \textbf{Observability:} Helps you understand \textbf{why it is wrong}.
-
-  \begin{itemize}
-  \item Example: latency increased because retrieval returned too many documents, increasing the LLM context size.
-  \end{itemize}
+\item Record versions on every trace (model, prompt, index, embedding model) so you can compare behavior before and after a change.
+\item Attach user feedback and evaluation scores to the trace ID, so a bad rating leads straight to the full context of that request.
+\item Full prompts and responses may contain personal data: redact, restrict access and set retention, and sample payload capture at high volume (see \qref{26.21}).
+\item Use traces as the raw material for evaluation: interesting failures become golden-set cases (see \qref{26.87}).
+\item Logging and tracing implementation details are covered in \qref{26.20}; observability for agents in \qref{26.61}.
 \end{itemize}
+
+\begin{interviewanswer}
+LLM observability means tracing every request step by step (retrieval, prompt, model call, tool calls) with prompt and model versions, tokens, cost and quality scores attached, so that when an answer is bad I can see which step caused it. Monitoring tells me something is wrong; observability tells me why.
+\end{interviewanswer}
 
 \section{What are guardrails for LLMs, and how do you implement them?}\label{q:26.9}
 
@@ -922,119 +758,78 @@ Grounding / PII / Schema Checks
 \textbf{Don't rely on the LLM's system prompt as the only safety mechanism.} Critical controls such as authorization, tool permissions, schema validation, and business rules should be enforced by deterministic application code.
 
 \section{How do you estimate the cost of running an AI-powered feature in production?}\label{q:26.11}
+\index{unit economics}
 
-\subsubsection*{How do you estimate AI feature cost in production?}
+Estimate the cost bottom-up from \textbf{traffic and tokens}, add \textbf{infrastructure and operational costs}, and express the result as \textbf{unit economics}: cost per request, per user or per completed task, compared with the value each one creates. The model bill is usually the largest and most variable part, and the most common mistake is to price one model call per request when agents and RAG pipelines make several.
 
-Break the cost into \textbf{usage, infrastructure, and operational costs}.
+\textbf{Step by step}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Estimate traffic}
-
-  \begin{itemize}
-  \item Requests per day/month
-  \item Peak QPS
-  \item Average requests per user
-  \item Expected growth
-  \end{itemize}
-\item \textbf{Estimate token usage}
-
-  \begin{itemize}
-  \item Average input tokens/request
-  \item Average output tokens/request
-  \item Context size for RAG/agents
-  \item Number of LLM calls per request
-  \end{itemize}
-
-  For agentic systems, count \textbf{all model calls}, not just the final response.
-\item \textbf{Calculate model/API cost}
-
-  \begin{itemize}
-  \item Input-token cost
-  \item Output-token cost
-  \item Cached-token cost, if applicable
-  \item Multiply by expected monthly usage.
-  \end{itemize}
-\item \textbf{Calculate RAG costs}
-
-  \begin{itemize}
-  \item Embedding generation
-  \item Vector database storage
-  \item Vector queries
-  \item Reranking
-  \item Document processing and re-indexing
-  \end{itemize}
-\item \textbf{Calculate infrastructure}
-
-  \begin{itemize}
-  \item GPU/CPU compute
-  \item Model serving
-  \item Kubernetes/container infrastructure
-  \item Database and object storage
-  \item Network/egress
-  \item Monitoring and logging
-  \end{itemize}
-\item \textbf{Include operational costs}
-
-  \begin{itemize}
-  \item Data pipelines
-  \item Evaluation
-  \item Fine-tuning/training
-  \item Engineering and maintenance
-  \item Backup and disaster recovery
-  \end{itemize}
-\item \textbf{Account for caching and optimization}
-
-  \begin{itemize}
-  \item Prompt caching
-  \item Response caching
-  \item Smaller/cheaper models
-  \item Quantization
-  \item Batching
-  \item Model routing
-  \item Context reduction
-  \end{itemize}
-\item \textbf{Calculate unit economics}
+\item \textbf{Traffic}: requests per day and month, peak queries per second, requests per user and expected growth.
+\item \textbf{Tokens}: average input and output tokens per call, context added by RAG or conversation history, and the number of LLM calls per request. For agents, count \textbf{every} model call, including planning, tool-result processing and retries.
+\item \textbf{Model cost}: input, output and cached-token prices times the monthly volume. Output tokens are typically priced several times higher than input tokens.
+\item \textbf{RAG costs}: embedding generation, vector database storage and queries, reranking, and document processing and re-indexing.
+\item \textbf{Infrastructure}: GPU or CPU compute for self-hosted models, serving and container platform, databases and object storage, network egress, and monitoring and logging.
+\item \textbf{Operational costs}: data pipelines, evaluation runs (judge calls cost tokens too), fine-tuning, engineering and maintenance, backup and disaster recovery.
+\item \textbf{Optimizations}: prompt caching, response caching, smaller models and routing, quantization, batching and context reduction (see \qref{26.12}).
+\item \textbf{Unit economics} and comparison with business value.
 \end{enumerate}
 
-\[
-\begin{aligned}
-\text{Monthly Cost} = {} & \text{LLM Cost} \cr
-& + \text{Embedding/Reranking Cost} \cr
-& + \text{Compute} \cr
-& + \text{Storage} \cr
-& + \text{Network} \cr
-& + \text{Monitoring} \cr
-& + \text{Other Operational Costs}
-\end{aligned}
-\]
-
-Then calculate:
+\textbf{The formulas.} With \(R\) requests per month, \(k\) LLM calls per request, \(T_{\text{in}}\) and \(T_{\text{out}}\) average tokens per call, and prices \(p_{\text{in}}\) and \(p_{\text{out}}\) per million tokens,
 
 \[
-\text{Cost per request} = \frac{\text{Monthly Cost}}{\text{Monthly Requests}}
+C_{\text{LLM}} = R \cdot k \cdot \frac{T_{\text{in}}\,p_{\text{in}} + T_{\text{out}}\,p_{\text{out}}}{10^{6}}
 \]
-
-and, where useful:
 
 \[
-\text{Cost per user} = \frac{\text{Monthly Cost}}{\text{Monthly Active Users}}
+C_{\text{month}} = C_{\text{LLM}} + C_{\text{embed+rerank}} + C_{\text{compute}} + C_{\text{storage}} + C_{\text{network}} + C_{\text{monitoring}} + C_{\text{other}}
 \]
 
-\subsubsection*{Example}
+\[
+\text{cost per request} = \frac{C_{\text{month}}}{R}, \qquad \text{cost per user} = \frac{C_{\text{month}}}{\text{monthly active users}}
+\]
 
-Suppose:
+\begin{minted}{python}
+def monthly_llm_cost(requests, calls_per_request, in_tokens, out_tokens,
+                     price_in_per_m, price_out_per_m, cached_share=0.0, cached_discount=0.9):
+    in_price = price_in_per_m * (1 - cached_share * cached_discount)
+    per_call = (in_tokens * in_price + out_tokens * price_out_per_m) / 1e6
+    return requests * calls_per_request * per_call
+
+# 1M requests, 2 calls each, 2,000 input and 500 output tokens per call,
+# illustrative prices of $3 and $15 per million tokens
+base = monthly_llm_cost(1_000_000, 2, 2_000, 500, 3.0, 15.0)
+cached = monthly_llm_cost(1_000_000, 2, 2_000, 500, 3.0, 15.0, cached_share=0.6)
+print(f"${base:,.0f} per month, ${cached:,.0f} with 60% of input tokens cached")
+\end{minted}
+
+With those illustrative prices the example is \$27,000 per month, or 2.7 cents per request, before retrieval, infrastructure and operations.
+
+\begin{longtable}[]{@{}Y{0.24}Y{0.38}Y{0.38}@{}}
+\toprule
+Cost driver & Scales with & Main lever \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+LLM API tokens & Requests, calls per request, context size & Routing to smaller models, caching, shorter context \\
+Self-hosted GPUs & Peak load and utilization & Batching, quantization, autoscaling \\
+Retrieval & Corpus size and query volume & Index tuning, fewer reranked candidates \\
+Evaluation and monitoring & Sample rate and judge model & Sampling, cheaper judges for screening \\
+\end{longtable}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item 1M requests/month
-\item 2,000 input tokens/request
-\item 500 output tokens/request
-\item Average 2 LLM calls/request
+\item Model a range, not a point: use the token distribution (p50 and p95 context sizes) and best, expected and worst traffic, because a few very long conversations can dominate the bill.
+\item Measure real token counts in a pilot as soon as possible; estimates from prompt templates usually miss history, retrieved context and retries.
+\item Compare API pricing with self-hosting only at realistic utilization; idle GPUs are expensive (see \qref{27.16}).
+\item Put per-feature cost on a dashboard and set budgets and alerts, so a prompt change that doubles context is caught in days, not at month end (see \qref{26.35}).
 \end{itemize}
 
-You first calculate total input/output tokens across \textbf{all model calls}, apply the provider's pricing, then add embeddings, vector DB, compute, networking, and observability costs.
-
-Finally, compare the result against the \textbf{business value per request/user}.
+\begin{interviewanswer}
+I estimate bottom-up: requests times LLM calls per request times input and output tokens times price, then add retrieval, infrastructure, evaluation and operational costs, and express it as cost per request or per completed task against the value it creates. I model a range using token distributions rather than averages, and validate with real token counts from a pilot as early as possible.
+\end{interviewanswer}
 
 \section{How do you optimize LLM inference costs in production?}\label{q:26.12}
 
@@ -2263,68 +2058,82 @@ Continue from checkpoint
 \end{minted}
 
 \section{Your AI pipeline has zero visibility into which step is failing. How do you add observability?}\label{q:26.42}
+\index{distributed tracing}
 
-\begin{itemize}
-\item \textbf{Add end-to-end tracing} across the entire AI pipeline so every request gets a unique \texttt{trace\_id}.
-\item \textbf{Create a span for each pipeline step}, such as:
+I would add \textbf{end-to-end distributed tracing} first, then structured logs and metrics keyed to the same IDs, then alerts and AI-specific quality signals. The immediate goal is that every request gets a unique \texttt{trace\_id}, every pipeline step becomes a \textbf{span} with its own timing, status and attributes, and the IDs propagate across every service, so ``AI request failed'' turns into ``the LLM call in step four timed out after 1,200 ms''. The standard way to do this is OpenTelemetry, which separates instrumentation from the backend (Jaeger, Grafana Tempo, Datadog or an LLM-specific tool).
 
-  \begin{itemize}
-  \item API request
-  \item Prompt construction
-  \item Retrieval
-  \item Reranking
-  \item Tool/API calls
-  \item LLM inference
-  \item Post-processing
-  \item Final response
-  \end{itemize}
-\item \textbf{Capture structured logs} for each step:
+\textbf{Step by step}
 
-  \begin{itemize}
-  \item \texttt{trace\_id}
-  \item \texttt{span\_id}
-  \item step name
-  \item status
-  \item latency
-  \item error type/message
-  \item model/provider
-  \item token usage
-  \item retrieved document count
-  \end{itemize}
-\item \textbf{Track key metrics} such as:
-
-  \begin{itemize}
-  \item p50/p95/p99 latency
-  \item error rate
-  \item timeout rate
-  \item token usage
-  \item LLM cost
-  \item retrieval quality
-  \item throughput
-  \end{itemize}
-\item \textbf{Propagate correlation IDs} between microservices so a single request can be followed across the entire system.
-\item \textbf{Use distributed tracing} with tools such as OpenTelemetry and visualize traces in platforms such as Jaeger, Grafana, or Datadog.
-\item \textbf{Add alerts} for abnormal error rates, latency, token consumption, or specific pipeline-step failures.
-\item \textbf{Track AI-specific signals}, including hallucination/evaluation scores, retrieval failures, tool-call failures, model fallbacks, and guardrail violations.
-\end{itemize}
-
-\subsubsection*{Example}
+\begin{enumerate}
+\item \textbf{Trace every request} with a \texttt{trace\_id} created at the entry point (API gateway or first service).
+\item \textbf{Create a span for each step}: API request, prompt construction, retrieval, reranking, tool or API calls, LLM inference, post-processing and the final response.
+\item \textbf{Propagate context} between services and queues (W3C \texttt{traceparent} header, or message attributes for asynchronous steps), so one request can be followed across the whole system.
+\item \textbf{Capture structured logs} with \texttt{trace\_id}, \texttt{span\_id}, step name, status, latency, error type and message, model and provider, token usage and retrieved document count.
+\item \textbf{Derive metrics} per step: latency at p50, p95 and p99, error and timeout rates, token usage and cost, retrieval quality and throughput.
+\item \textbf{Alert} on abnormal error rates, latency, token consumption or failures of a specific step, with the alert linking to example traces.
+\item \textbf{Add AI-specific signals}: evaluation scores such as faithfulness, retrieval failures (empty or low-score results), tool-call failures, model fallbacks and guardrail violations.
+\end{enumerate}
 
 \begin{minted}{text}
-Request
-  │
-  ├── API ───────────── 20 ms
-  ├── Retrieval ─────── 80 ms
-  ├── Reranking ─────── 40 ms
-  ├── LLM ───────────── 1,200 ms  ← timeout
-  ├── Post-processing ── skipped
-  └── Response ───────── failed
+Request  trace_id=7f3a...
+  |-- API ................ 20 ms    ok
+  |-- Retrieval .......... 80 ms    ok   (5 docs)
+  |-- Reranking .......... 40 ms    ok
+  |-- LLM ................ 1,200 ms TIMEOUT  model=primary
+  |-- Post-processing .... skipped
+  '-- Response ........... failed
 \end{minted}
 
-Now instead of seeing only \textbf{"AI request failed"}, you can immediately identify that the \textbf{LLM inference step timed out}.
+\begin{longtable}[]{@{}Y{0.18}Y{0.41}Y{0.41}@{}}
+\toprule
+Pillar & Answers & AI-specific additions \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Traces & Which step failed or was slow? & Prompt version, model, token counts on LLM spans \\
+Logs & What exactly happened in that step? & Redacted prompts, retrieved IDs, tool arguments \\
+Metrics & How often, and is it getting worse? & Cost per request, fallback rate, judge scores \\
+\end{longtable}
+
+\begin{minted}{python}
+import time
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
+
+tracer = trace.get_tracer("ai-pipeline")
+
+def traced_step(name, fn, *args, **attrs):
+    with tracer.start_as_current_span(name) as span:
+        for key, value in attrs.items():
+            span.set_attribute(key, value)
+        start = time.perf_counter()
+        try:
+            return fn(*args)
+        except Exception as exc:
+            span.record_exception(exc)
+            span.set_status(Status(StatusCode.ERROR, type(exc).__name__))
+            raise
+        finally:
+            span.set_attribute("duration_ms", (time.perf_counter() - start) * 1000)
+\end{minted}
+
+\textbf{Practical points}
+
+\begin{itemize}
+\item Start with automatic instrumentation for HTTP clients, web frameworks and databases, then add manual spans for retrieval, LLM calls and tools.
+\item Sample traces at high volume, but keep 100 percent of errors and slow requests (tail-based sampling).
+\item Redact personal data before it reaches logs and trace attributes (see \qref{26.21}).
+\item Put trace IDs in error responses and user-feedback events so support tickets map to traces.
+\item Once you can see failures, make them survivable: timeouts, fallbacks and circuit breakers per step (see \qref{26.41} and \qref{26.44}).
+\end{itemize}
+
+\begin{interviewanswer}
+I would add OpenTelemetry tracing so every request has a trace ID and every step (retrieval, reranking, LLM call, tools, post-processing) is a span with latency, status, model and token attributes, propagated across services. Then I would add structured logs and per-step metrics keyed to the same IDs, alerts that link to example traces, and AI signals such as fallbacks, guardrail hits and evaluation scores.
+\end{interviewanswer}
 
 \section{You quantized your LLM, but accuracy dropped significantly. How do you minimize quantization loss?}\label{q:26.43}
-\index{quantisation@quantisation}
+\index{quantization@quantization}
 
 \begin{itemize}
 \item \textbf{Use a less aggressive quantization level:} If INT4 causes a large accuracy drop, try \textbf{INT8}, \textbf{W8A8}, or mixed precision instead of forcing everything to INT4.
@@ -2391,10 +2200,10 @@ Start from the problem and constraints, not the algorithm.
   \begin{itemize}
   \item \emph{Tabular, small to medium:} gradient-boosted trees (XGBoost/LightGBM/CatBoost) are the default winner. Logistic or linear regression is the baseline.
   \item \emph{Images, audio, text:} deep learning, almost always \textbf{transfer learning} from pretrained models or foundation models.
-  \item \emph{Very little labelled data:} pretrained embeddings plus a simple classifier, few-shot LLMs, or semi-supervised methods.
+  \item \emph{Very little labeled data:} pretrained embeddings plus a simple classifier, few-shot LLMs, or semi-supervised methods.
   \item \emph{Sequences and time series:} seasonal baselines, GBDT on lags, or sequence models.
   \end{itemize}
-\item \textbf{Constraints:} latency and memory (on-device means small models), interpretability and regulation (credit scoring favours monotonic GBDT or scorecards), training budget, and team skills.
+\item \textbf{Constraints:} latency and memory (on-device means small models), interpretability and regulation (credit scoring favors monotonic GBDT or scorecards), training budget, and team skills.
 \item \textbf{Empirical process:} build a trivial baseline, then a simple model, then iterate toward complexity only when validation metrics justify it. Use proper cross-validation (time-split when time matters) and compare on the \emph{business metric}.
 \item \textbf{Operational fit:} retraining cost, monitoring, explainability for stakeholders, and the cost of serving.
 \end{enumerate}
@@ -2480,7 +2289,7 @@ def psi(expected, actual, bins=10):
 \item \emph{Edge or on-device:} privacy, offline use, latency.
 \end{itemize}
 
-\textbf{2. Package:} serialise the model plus the \emph{exact} preprocessing (a sklearn Pipeline, a TorchScript/ONNX graph) and pin dependencies in a Docker image. Register it in a \textbf{model registry} (MLflow, SageMaker, Vertex) with lineage: data version, code commit, metrics.
+\textbf{2. Package:} serialize the model plus the \emph{exact} preprocessing (a sklearn Pipeline, a TorchScript/ONNX graph) and pin dependencies in a Docker image. Register it in a \textbf{model registry} (MLflow, SageMaker, Vertex) with lineage: data version, code commit, metrics.
 
 \textbf{3. Serve:} FastAPI/BentoML for simple models; Triton, TorchServe, KServe or vLLM for GPU and LLM serving with dynamic batching. Run on Kubernetes or managed endpoints with autoscaling.
 
@@ -2526,7 +2335,7 @@ Set the budget first (for example p99 under 20 ms end to end) and break it down:
 
 \begin{itemize}
 \item Pick or design a smaller model: GBDT or shallow networks, distillation from a big teacher.
-\item \textbf{Quantisation} (INT8/FP8), pruning, and operator fusion. Compile with ONNX Runtime, TensorRT or OpenVINO.
+\item \textbf{Quantization} (INT8/FP8), pruning, and operator fusion. Compile with ONNX Runtime, TensorRT or OpenVINO.
 \item Cascades: a cheap model handles most traffic, and only uncertain cases go to the heavy model.
 \end{itemize}
 
@@ -2557,7 +2366,7 @@ Set the budget first (for example p99 under 20 ms end to end) and break it down:
 \item \textbf{Data leakage discovered late:} a great offline AUC collapses online because a feature isn't available at prediction time. \emph{Fix:} point-in-time-correct joins and time-based validation.
 \item \textbf{Data quality and pipeline fragility:} upstream schema changes, nulls, late data. \emph{Fix:} data contracts, validation (Great Expectations), and alerting.
 \item \textbf{Drift and decay:} the world changes. \emph{Fix:} monitoring and retraining pipelines.
-\item \textbf{Delayed or missing ground truth:} you can't measure accuracy quickly. \emph{Fix:} proxy metrics, human labelling samples.
+\item \textbf{Delayed or missing ground truth:} you can't measure accuracy quickly. \emph{Fix:} proxy metrics, human labeling samples.
 \item \textbf{Latency, scalability and cost:} a big model is too slow or expensive. \emph{Fix:} compression, batching, caching, right-sized hardware.
 \item \textbf{Reproducibility and versioning:} unknown data, code or hyperparameters behind the production model. \emph{Fix:} model registry, data versioning, experiment tracking.
 \item \textbf{Dependency and environment issues:} "works on my notebook". \emph{Fix:} containers, pinned environments, CI.
@@ -2582,12 +2391,12 @@ Set the budget first (for example p99 under 20 ms end to end) and break it down:
 \textbf{Scalability levers:}
 
 \begin{itemize}
-\item \emph{Horizontal scaling:} stateless inference services behind a load balancer, with Kubernetes HPA scaling on QPS, GPU utilisation or queue depth.
+\item \emph{Horizontal scaling:} stateless inference services behind a load balancer, with Kubernetes HPA scaling on QPS, GPU utilization or queue depth.
 \item \emph{Batching:} dynamic batching raises GPU throughput at a small latency cost. This is the core throughput/latency trade-off.
-\item \emph{Multi-stage funnels:} cheap retrieval over millions of items, expensive ranking over hundreds. Cost scales with the funnel, not the catalogue.
+\item \emph{Multi-stage funnels:} cheap retrieval over millions of items, expensive ranking over hundreds. Cost scales with the funnel, not the catalog.
 \item \emph{Caching:} results, embeddings and features. Use semantic caching for LLMs.
 \item \emph{Sharding:} embedding tables, ANN indexes, feature stores.
-\item \emph{Model efficiency:} quantisation, distillation, efficient serving runtimes (TensorRT, vLLM with continuous batching).
+\item \emph{Model efficiency:} quantization, distillation, efficient serving runtimes (TensorRT, vLLM with continuous batching).
 \end{itemize}
 
 \textbf{Training scalability:} distributed data processing, distributed training, incremental retraining.
@@ -2603,13 +2412,13 @@ Set the budget first (for example p99 under 20 ms end to end) and break it down:
 \begin{itemize}
 \item Choose algorithms that scale: mini-batch SGD-trained models, GBDT with histogram binning (LightGBM), distributed implementations (XGBoost on Spark/Dask, PyTorch DDP/FSDP). Avoid \(O(n^2)\) methods (kernel SVMs, exact kNN) at scale. Use approximate versions (ANN, random features).
 \item Efficient data handling: columnar formats, partitioning, streaming data loaders, out-of-core and incremental learning (\texttt{partial\_fit}), sampling where learning curves show diminishing returns.
-\item Cache and reuse feature computation; vectorise; push heavy joins to Spark or the warehouse.
+\item Cache and reuse feature computation; vectorize; push heavy joins to Spark or the warehouse.
 \end{itemize}
 
-\textbf{Generalisation as the data grows:}
+\textbf{Generalization as the data grows:}
 
 \begin{itemize}
-\item Larger data usually supports higher-capacity models; re-tune regularisation and check learning curves.
+\item Larger data usually supports higher-capacity models; re-tune regularization and check learning curves.
 \item Validate on large, representative, time-split holdouts and check performance per segment, not just overall.
 \item Watch for label noise and class imbalance at scale.
 \end{itemize}
@@ -2626,7 +2435,7 @@ Set the budget first (for example p99 under 20 ms end to end) and break it down:
 
 \begin{itemize}
 \item Benchmark training time and inference latency/throughput as data grows (scaling tests on 10× synthetic data).
-\item Profile bottlenecks: I/O, CPU and GPU utilisation, memory.
+\item Profile bottlenecks: I/O, CPU and GPU utilization, memory.
 \item Monitor cost per training run and per prediction.
 \item Automate retraining pipelines so the scale stays manageable operationally.
 \end{itemize}
@@ -2653,7 +2462,7 @@ Set the budget first (for example p99 under 20 ms end to end) and break it down:
 
 \textbf{Maturity levels (Google):} level 0, manual notebooks and hand-offs. Level 1, automated training pipelines with continuous training. Level 2, full CI/CD of the pipelines themselves.
 
-\textbf{Head-of perspective:} MLOps is a platform and team investment. Standardise paved roads (templates, a shared feature store and registry) so data scientists ship in days, not months. Measure time-to-production, the number of models in production, and incident rates.
+\textbf{Head-of perspective:} MLOps is a platform and team investment. Standardize paved roads (templates, a shared feature store and registry) so data scientists ship in days, not months. Measure time-to-production, the number of models in production, and incident rates.
 
 \section{What is a feature store, and why is it important?}\label{q:26.55}
 
@@ -2665,7 +2474,7 @@ A \textbf{feature store} is a central system for defining, computing, storing an
 \item \textbf{Feature definitions / registry:} features defined once as code (entity, transformation, owner, freshness), discoverable and versioned.
 \item \textbf{Offline store} (warehouse or lake: BigQuery, Snowflake, Delta): full history for training, with \textbf{point-in-time-correct joins}, meaning each training row gets feature values as they were at that event's timestamp. This prevents leakage.
 \item \textbf{Online store} (Redis, DynamoDB, Cassandra): the latest feature values per entity with millisecond lookups for real-time inference.
-\item \textbf{Materialisation and ingestion:} batch jobs and streaming pipelines (Kafka/Flink) that compute features and keep both stores in sync.
+\item \textbf{Materialization and ingestion:} batch jobs and streaming pipelines (Kafka/Flink) that compute features and keep both stores in sync.
 \item \textbf{Monitoring:} freshness, null rates, drift.
 \end{itemize}
 
@@ -2680,7 +2489,7 @@ A \textbf{feature store} is a central system for defining, computing, storing an
 \item \textbf{Governance and discovery:} lineage, ownership, access control.
 \end{enumerate}
 
-\textbf{Trade-offs:} operational complexity and cost. A small team with only batch models may not need one: well-modelled warehouse tables plus dbt may be enough. It pays off with many models, real-time features and several teams.
+\textbf{Trade-offs:} operational complexity and cost. A small team with only batch models may not need one: well-modeled warehouse tables plus dbt may be enough. It pays off with many models, real-time features and several teams.
 
 \begin{minted}{python}
 from feast import FeatureStore
@@ -2719,7 +2528,7 @@ Tooling & Triton, KServe, SageMaker, vLLM & TFLite/LiteRT, Core ML, ONNX Runtime
 \item \emph{Cloud:} large or frequently updated models, heavy compute (big LLMs), need for central data and fast iteration.
 \end{itemize}
 
-\textbf{Hybrid is common:} a small on-device model handles common or simple requests (and privacy filtering), and hard requests escalate to a cloud model (Apple Intelligence's on-device plus Private Cloud Compute is one example). \textbf{Federated learning} can improve on-device models without centralising raw data.
+\textbf{Hybrid is common:} a small on-device model handles common or simple requests (and privacy filtering), and hard requests escalate to a cloud model (Apple Intelligence's on-device plus Private Cloud Compute is one example). \textbf{Federated learning} can improve on-device models without centralizing raw data.
 
 \section{Why use tracing tools like Langfuse, LangSmith, or OpenTelemetry?}\label{q:26.57}
 
@@ -2823,7 +2632,7 @@ Type & What changes? & Example \\
 \begin{itemize}
 \item \textbf{Single source of feature definitions} via a feature store (Feast, Tecton, Databricks) serving the same logic offline and online.
 \item \textbf{Point-in-time correct joins} for training data.
-\item \textbf{Package preprocessing with the model} (sklearn Pipeline, TF Transform, model graph includes tokenisation) so serving can't diverge.
+\item \textbf{Package preprocessing with the model} (sklearn Pipeline, TF Transform, model graph includes tokenization) so serving can't diverge.
 \item \textbf{Log features at serving time} and train on those logged features ("log and wait").
 \item Shared libraries and unit tests asserting offline and online feature values match for the same entity/time.
 \end{itemize}
@@ -2915,7 +2724,7 @@ Goal: any prediction must be \textbf{reproducible and traceable} to the exact co
 
 Monitoring has to cover the \textbf{system}, the \textbf{data} and the \textbf{model's quality}, because models fail silently.
 
-\textbf{1. Operational health:} latency (p50/p95/p99), throughput, error/timeout rates, resource utilisation (CPU/GPU/memory), queue depth, cost.
+\textbf{1. Operational health:} latency (p50/p95/p99), throughput, error/timeout rates, resource utilization (CPU/GPU/memory), queue depth, cost.
 
 \textbf{2. Data quality and drift:}
 
@@ -2927,7 +2736,7 @@ Monitoring has to cover the \textbf{system}, the \textbf{data} and the \textbf{m
 
 \textbf{3. Prediction monitoring:} distribution of scores/classes, confidence, rate of positive predictions --- changes are an early proxy when labels are delayed.
 
-\textbf{4. Model performance with ground truth:} join predictions with labels when they arrive (immediately for clicks, weeks later for chargebacks/churn); track accuracy, precision/recall, AUC, calibration, RMSE by segment (region, device, customer type) to catch localised degradation and fairness issues.
+\textbf{4. Model performance with ground truth:} join predictions with labels when they arrive (immediately for clicks, weeks later for chargebacks/churn); track accuracy, precision/recall, AUC, calibration, RMSE by segment (region, device, customer type) to catch localized degradation and fairness issues.
 
 \textbf{5. Business KPIs:} conversion, revenue, fraud losses, user feedback --- the ultimate measure.
 
@@ -2936,48 +2745,62 @@ Monitoring has to cover the \textbf{system}, the \textbf{data} and the \textbf{m
 \begin{itemize}
 \item Log every prediction with model version, features and request ID.
 \item Dashboards and alerts with sensible thresholds; on-call runbooks.
-\item Scheduled evaluation on fresh labelled samples; human review for LLM outputs.
+\item Scheduled evaluation on fresh labeled samples; human review for LLM outputs.
 \item Triggers for retraining or rollback; champion/challenger comparisons.
 \end{itemize}
 
 \section{What metrics would you monitor for an ML service?}\label{q:26.71}
+\index{model monitoring}
 
-I group them into four layers:
+I group the metrics into \textbf{four layers: service health, data and inputs, model outputs, and business impact}. Service metrics tell you whether the system is up and fast; data metrics tell you whether the inputs still look like the training data; model metrics tell you whether predictions are still good; business metrics tell you whether the model still creates value. A model can be healthy at one layer and failing at another, for example fast and error-free while its accuracy decays because of drift, so all four are needed.
 
-\textbf{Service (SRE golden signals):}
+\begin{longtable}[]{@{}Y{0.16}Y{0.46}Y{0.38}@{}}
+\toprule
+Layer & Metrics & Typical alert \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Service (golden signals) & Latency p50, p95, p99 (and time to first token for LLMs); throughput (requests or tokens per second); error rate (5xx, timeouts, fallbacks); saturation (CPU and GPU utilization, GPU memory, queue length, autoscaling events); availability and SLO burn rate; cost per 1,000 predictions & SLO burn rate, error spike \\
+Data and inputs & Schema violations, missing and out-of-range values; feature drift (PSI or KS per feature); new unseen categories; feature freshness from the feature store; input volume anomalies & Drift above threshold on important features, stale features \\
+Model outputs & Prediction distribution, class balance, mean score, confidence or entropy; online accuracy, precision, recall, AUC or RMSE and calibration once labels arrive, by segment; for LLMs, groundedness or hallucination rate, refusal rate, toxicity, token usage, tool-call failures and user feedback & Prediction shift, performance drop in a segment \\
+Business & The KPI the model drives: click-through, conversion, fraud loss, approval rate, deflection rate, revenue & Sustained KPI change against control \\
+\end{longtable}
+
+\textbf{A drift metric.} The population stability index compares the share of a feature in each bin between a reference window (\(r_i\)) and the current window (\(c_i\)):
+
+\[
+\mathrm{PSI} = \sum_{i} (c_i - r_i) \ln \frac{c_i}{r_i}
+\]
+
+A common rule of thumb treats PSI below 0.1 as stable, 0.1 to 0.25 as a moderate shift and above 0.25 as a significant shift, but thresholds should be set per feature from historical variation.
+
+\begin{minted}{python}
+import numpy as np
+
+def psi(reference, current, bins=10, eps=1e-6):
+    edges = np.quantile(reference, np.linspace(0, 1, bins + 1))
+    edges[0], edges[-1] = -np.inf, np.inf
+    r = np.histogram(reference, edges)[0] / len(reference) + eps
+    c = np.histogram(current, edges)[0] / len(current) + eps
+    return float(np.sum((c - r) * np.log(c / r)))
+
+print(psi(np.random.normal(0, 1, 50_000), np.random.normal(0.3, 1, 50_000)))
+\end{minted}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item Latency p50/p95/p99 (and time-to-first-token for LLMs)
-\item Throughput (RPS, tokens/s)
-\item Error rate (5xx, timeouts, fallbacks triggered)
-\item Saturation: CPU/GPU utilisation, GPU memory, queue length, autoscaling events
-\item Availability/SLO burn rate; cost per 1k predictions
+\item Alert on SLO breaches and significant drift, but review business metrics alongside model metrics: a model can be accurate and still hurt the business, or the reverse.
+\item Always slice metrics by model version and key segments (region, device, customer tier); averages hide failures in small but important groups.
+\item When labels arrive late or never, rely on proxy signals such as prediction drift, input drift and confidence, and on delayed-label backfills (see \qref{26.81}).
+\item Drift is a reason to investigate, not automatically to retrain; check whether performance actually dropped (see \qref{26.62} and \qref{26.72}).
+\item Keep the number of paging alerts small; everything else goes to dashboards and weekly review.
 \end{itemize}
 
-\textbf{Data/input:}
-
-\begin{itemize}
-\item Schema violations, missing values, out-of-range values
-\item Feature drift (PSI/KS per feature), new unseen categories
-\item Feature freshness/staleness from the feature store
-\item Input volume anomalies
-\end{itemize}
-
-\textbf{Model/output:}
-
-\begin{itemize}
-\item Prediction distribution, class balance, mean score, confidence/entropy
-\item Online performance when labels arrive: accuracy, precision/recall, AUC, RMSE, calibration (by segment)
-\item For LLMs: groundedness/hallucination rate, refusal rate, toxicity, token usage, tool-call failures, user thumbs up/down
-\end{itemize}
-
-\textbf{Business:}
-
-\begin{itemize}
-\item The KPI the model drives: CTR, conversion, fraud loss, approval rate, deflection rate, revenue
-\end{itemize}
-
-Alert on SLO breaches and significant drift; review business metrics alongside model metrics because a model can be "accurate" yet hurt the business (or vice versa). Always slice metrics by model version and key segments.
+\begin{interviewanswer}
+I monitor four layers: service golden signals (latency percentiles, throughput, errors, saturation, cost), input data quality and drift, model outputs and online performance once labels arrive, and the business KPI the model drives. Everything is sliced by model version and segment, and I alert on SLO burn and significant drift while reviewing business impact alongside model metrics.
+\end{interviewanswer}
 
 \section{How would you detect data drift automatically?}\label{q:26.72}
 
@@ -3084,7 +2907,7 @@ with mlflow.start_run(run_name="ranker-v7-lr-sweep"):
     mlflow.sklearn.log_model(pipeline, "model", signature=signature)
 \end{minted}
 
-\textbf{Tooling:} MLflow (open source, sits next to the Databricks registry), Weights \& Biases (strong for deep learning dashboards, sweeps and artifact lineage), Vertex AI Experiments, SageMaker Experiments, Neptune or Comet. Pick one per organisation so that runs can be compared across teams.
+\textbf{Tooling:} MLflow (open source, sits next to the Databricks registry), Weights \& Biases (strong for deep learning dashboards, sweeps and artifact lineage), Vertex AI Experiments, SageMaker Experiments, Neptune or Comet. Pick one per organization so that runs can be compared across teams.
 
 \textbf{What goes wrong in practice:}
 
@@ -3108,7 +2931,7 @@ A \textbf{model registry} is the system of record for deployable models. It hold
 \item Link to the experiment run: code SHA, dataset snapshot, config.
 \item Evaluation report: global and per-slice metrics, fairness checks, latency and size benchmarks.
 \item Governance metadata: owner, intended use, model card, approval records, risk tier.
-\item Deployment pointers: aliases or stages such as \texttt{candidate}, \texttt{challenger}, \texttt{champion}. MLflow has deprecated fixed stages in favour of free-form \textbf{aliases} (for example \texttt{models:\allowbreak{}/\allowbreak{}fraud@champion}), Unity Catalog uses aliases with access control, and SageMaker uses model package groups with an approval status.
+\item Deployment pointers: aliases or stages such as \texttt{candidate}, \texttt{challenger}, \texttt{champion}. MLflow has deprecated fixed stages in favor of free-form \textbf{aliases} (for example \texttt{models:\allowbreak{}/\allowbreak{}fraud@champion}), Unity Catalog uses aliases with access control, and SageMaker uses model package groups with an approval status.
 \end{itemize}
 
 \textbf{Promotion workflow:}
@@ -3121,7 +2944,7 @@ A \textbf{model registry} is the system of record for deployable models. It hold
   \begin{itemize}
   \item Schema and signature compatible with the current feature pipeline.
   \item Offline metrics beat the champion on a frozen holdout and on a fresh recent window, with no regression on critical slices beyond a set tolerance.
-  \item Behavioural tests pass: invariance, directional checks, known-bad regression cases.
+  \item Behavioral tests pass: invariance, directional checks, known-bad regression cases.
   \item Latency, memory and model size within the serving budget. The package loads and serves in a staging container.
   \item Bias and fairness checks for regulated use cases.
   \end{itemize}
@@ -3178,7 +3001,7 @@ Level & What is automated & Typical symptoms \\
 \item \textbf{Feature computation:} reuse the same feature definitions that serving uses, with point-in-time correct joins.
 \item \textbf{Train and tune:} a fixed or bounded hyperparameter search. Warm-start where it is safe to do so.
 \item \textbf{Evaluate:} against the current champion on the same fresh holdout, overall and per slice.
-\item \textbf{Validate and register:} infrastructure compatibility, latency, behavioural tests. Register as a candidate with lineage.
+\item \textbf{Validate and register:} infrastructure compatibility, latency, behavioral tests. Register as a candidate with lineage.
 \item \textbf{Deploy:} automatically through shadow or canary for low-risk models, or wait for an approval step.
 \item \textbf{Monitor:} production metrics feed back into the trigger.
 \end{enumerate}
@@ -3190,7 +3013,7 @@ Level & What is automated & Typical symptoms \\
 \begin{itemize}
 \item Don't aim for level 2 everywhere. A quarterly-updated model whose input data barely changes is fine at level 1 with a scheduled run. Invest where data changes quickly and models matter commercially: fraud, ranking, pricing.
 \item The order of investment that usually pays off is: reproducible training script, then a pipeline orchestrator, then data validation, then a model registry with gates, then monitoring, then triggers driven by monitoring.
-\item LLM applications follow a similar ladder, but the artefacts are prompts, retrieval configs and evaluation sets instead of trained weights. "Continuous training" becomes continuous evaluation, plus occasional fine-tuning.
+\item LLM applications follow a similar ladder, but the artifacts are prompts, retrieval configs and evaluation sets instead of trained weights. "Continuous training" becomes continuous evaluation, plus occasional fine-tuning.
 \end{itemize}
 
 \textbf{Failure modes of CT:} an automated pipeline that faithfully retrains on corrupted data, feedback loops where the model learns from its own decisions, and silent promotion of a slightly worse model every week. Validation gates and champion/challenger comparisons are what make CT safe.
@@ -3209,7 +3032,7 @@ Trigger & Good for & Watch out for \\
 \bottomrule
 \endlastfoot
 Schedule (daily, weekly) & Stable, predictable decay; simple to operate & Wasted compute when nothing changed; too slow for sudden shifts \\
-New data volume & Data arrives in batches, such as new labelled cases & Label delay means "new" data may be weeks old \\
+New data volume & Data arrives in batches, such as new labeled cases & Label delay means "new" data may be weeks old \\
 Performance decay & Labels arrive quickly (clicks, short-horizon outcomes) & Needs reliable labels and a threshold set with statistical care \\
 Drift alert & Labels late or absent & Many drift alerts are upstream data bugs, and retraining on a bug locks it in \\
 Upstream change & New features, a schema change, a new product line & Usually needs a human, not only a retrain \\
@@ -3275,17 +3098,17 @@ Method & What users see & What it measures & Strengths & Limits \\
 \endhead
 \bottomrule
 \endlastfoot
-Shadow & Only the old model & Technical behaviour, agreement, offline-style accuracy on live data & Zero user risk; catches pipeline bugs & No causal measure of user impact; doesn't work when the model's output changes later inputs \\
+Shadow & Only the old model & Technical behavior, agreement, offline-style accuracy on live data & Zero user risk; catches pipeline bugs & No causal measure of user impact; doesn't work when the model's output changes later inputs \\
 Canary & Small, growing share sees the new model & Errors, latency, guardrails, early KPI signal & Limits blast radius; standard rollout safety & Small slices give weak statistics; mainly a safety mechanism \\
-A/B test & Users randomised to old or new & Causal effect on business metrics & Gold standard for impact; supports long-term metrics & Needs a lot of traffic and time; one comparison at a time \\
+A/B test & Users randomized to old or new & Causal effect on business metrics & Gold standard for impact; supports long-term metrics & Needs a lot of traffic and time; one comparison at a time \\
 Interleaving & One mixed ranked list built from both rankers & Which ranker's items users prefer (clicks attributed to each) & Far more sensitive, often reported as 10 to 100 times fewer users needed, because each user compares both & Only for ranking and recommendation; measures preference, not retention or revenue \\
-Multi-armed bandit & Traffic shifts towards the better arm as evidence grows & Cumulative reward & Less regret during the test; good for many variants or short-lived content & Biased effect estimates; poor for slow-arriving or long-term metrics; harder to analyse \\
+Multi-armed bandit & Traffic shifts towards the better arm as evidence grows & Cumulative reward & Less regret during the test; good for many variants or short-lived content & Biased effect estimates; poor for slow-arriving or long-term metrics; harder to analyze \\
 \end{longtable}
 
 
 \textbf{Interleaving in practice:} team-draft interleaving alternates picks from rankers A and B into one list and credits each click to the ranker that supplied the item. Netflix, Spotify and DoorDash use it as a fast first filter: many candidate rankers are interleaved, and only the winners go to a full A/B test that measures long-term metrics.
 
-\textbf{Bandits in practice:} Thompson sampling or UCB fit headline selection, promotions, or choosing among several prompts when the reward is immediate (a click or a thumbs up). Contextual bandits personalise the choice. Don't use them when the success metric arrives weeks later or when you need a clean, unbiased effect estimate for a launch decision.
+\textbf{Bandits in practice:} Thompson sampling or UCB fit headline selection, promotions, or choosing among several prompts when the reward is immediate (a click or a thumbs up). Contextual bandits personalize the choice. Don't use them when the success metric arrives weeks later or when you need a clean, unbiased effect estimate for a launch decision.
 
 \textbf{How I sequence them for a new ranking model:} offline evaluation, then shadow for a few days (skew, latency, agreement), then interleaving against the champion to filter candidates, then a canary for safety, then an A/B test for the business decision, then a full rollout with a small long-term holdback group.
 
@@ -3298,7 +3121,7 @@ Multi-armed bandit & Traffic shifts towards the better arm as evidence grows & C
 \textbf{How a point-in-time join works:}
 
 \begin{itemize}
-\item Start from a \textbf{spine} (Feast calls it the entity DataFrame): one row per labelled event with an entity key, an event timestamp and the label.
+\item Start from a \textbf{spine} (Feast calls it the entity DataFrame): one row per labeled event with an entity key, an event timestamp and the label.
 \item For each row and each feature view, pick the \textbf{latest feature value whose timestamp is at or before the event timestamp}. This is an "as-of" join, not an equality join.
 \item Apply a \textbf{TTL} or maximum age: if the latest value is older than the TTL, return null rather than a stale value. This mirrors what the online store would have served.
 \item Feast's \texttt{get\_\allowbreak{}historical\_\allowbreak{}features}, Tecton, Databricks Feature Engineering and SageMaker Feature Store all implement this. You can also write it yourself in SQL.
@@ -3344,7 +3167,7 @@ Spark, Snowflake and DuckDB offer \texttt{ASOF JOIN} or window-function patterns
 
 \section{How do you test ML systems?}\label{q:26.80}
 
-ML systems need ordinary software tests \textbf{plus} tests for data and for learned behaviour, because a model can pass every unit test and still be wrong. Google's "ML Test Score" rubric groups these into four areas: \textbf{data tests, model tests, ML infrastructure tests and monitoring tests}. I use that structure and add behavioural testing from NLP practice.
+ML systems need ordinary software tests \textbf{plus} tests for data and for learned behavior, because a model can pass every unit test and still be wrong. Google's "ML Test Score" rubric groups these into four areas: \textbf{data tests, model tests, ML infrastructure tests and monitoring tests}. I use that structure and add behavioral testing from NLP practice.
 
 \textbf{1. Data tests (before training and on every batch):}
 
@@ -3360,7 +3183,7 @@ ML systems need ordinary software tests \textbf{plus} tests for data and for lea
 
 \begin{itemize}
 \item \textbf{Quality gates:} beats a simple baseline and the current champion on an out-of-time holdout, overall and per important slice.
-\item \textbf{Behavioural tests} (the CheckList approach):
+\item \textbf{Behavioral tests} (the CheckList approach):
 
   \begin{itemize}
   \item \textbf{Minimum functionality tests:} simple cases the model must get right ("I love this" is positive).
@@ -3406,17 +3229,17 @@ Stage & Tests \\
 \bottomrule
 \endlastfoot
 Pull request & Unit, feature parity on fixtures, tiny-batch training \\
-Training pipeline & Data validation, quality gates, behavioural suite, fairness \\
+Training pipeline & Data validation, quality gates, behavioral suite, fairness \\
 Pre-deploy & Load test, shadow comparison, signature checks \\
 Production & Monitoring checks and alerts \\
 \end{longtable}
 
 
-\textbf{Senior points:} tests are probabilistic, so set tolerances and run behavioural suites as pass rates (for example, 98\% of invariance cases must hold) rather than single asserts. Keep evaluation datasets versioned like code. And remember the trap in ML testing: the dangerous failures are silent, so most of the value is in data and monitoring tests, not unit tests.
+\textbf{Senior points:} tests are probabilistic, so set tolerances and run behavioral suites as pass rates (for example, 98\% of invariance cases must hold) rather than single asserts. Keep evaluation datasets versioned like code. And remember the trap in ML testing: the dangerous failures are silent, so most of the value is in data and monitoring tests, not unit tests.
 
 \section{How do you monitor a model when ground-truth labels arrive late or never?}\label{q:26.81}
 
-When labels are delayed (loan defaults after months, chargebacks after weeks) or never arrive (a declined transaction never shows whether it was fraud), you cannot measure accuracy directly. Instead you combine \textbf{proxy signals}, \textbf{performance estimation} and \textbf{targeted labelling}, and you still join real labels whenever they do arrive.
+When labels are delayed (loan defaults after months, chargebacks after weeks) or never arrive (a declined transaction never shows whether it was fraud), you cannot measure accuracy directly. Instead you combine \textbf{proxy signals}, \textbf{performance estimation} and \textbf{targeted labeling}, and you still join real labels whenever they do arrive.
 
 \textbf{1. Monitor the inputs.}
 
@@ -3439,7 +3262,7 @@ When labels are delayed (loan defaults after months, chargebacks after weeks) or
 \begin{itemize}
 \item \textbf{Confidence-based performance estimation (CBPE):} for a well-calibrated classifier, expected accuracy, precision or AUC can be computed from predicted probabilities. NannyML implements this. It fails when the model is poorly calibrated or under concept drift, because the model's confidence is then wrong in exactly the cases that matter.
 \item \textbf{Direct loss estimation:} train a second model to predict the primary model's error from its inputs and outputs. Useful for regression.
-\item \textbf{Importance weighting:} reweight the labelled reference set to resemble current inputs and recompute metrics. Works for covariate shift only.
+\item \textbf{Importance weighting:} reweight the labeled reference set to resemble current inputs and recompute metrics. Works for covariate shift only.
 \end{itemize}
 
 \textbf{4. Use early and proxy labels.}
@@ -3522,15 +3345,15 @@ dynamic_batching {
 instance_group [{ count: 2, kind: KIND_GPU }]
 \end{minted}
 
-\textbf{The trade-off:} batching adds queueing delay to every request in exchange for much higher throughput. Under light load the delay is pure cost. Under heavy load, batching \emph{reduces} tail latency because queues drain faster. Tune using measured load: sweep the queue delay and batch size with a load generator (Triton's \texttt{perf\_analyzer}) and choose the setting that maximises throughput while meeting the p99 SLO.
+\textbf{The trade-off:} batching adds queueing delay to every request in exchange for much higher throughput. Under light load the delay is pure cost. Under heavy load, batching \emph{reduces} tail latency because queues drain faster. Tune using measured load: sweep the queue delay and batch size with a load generator (Triton's \texttt{perf\_analyzer}) and choose the setting that maximizes throughput while meeting the p99 SLO.
 
 \textbf{Continuous batching for LLMs:} request-level batching wastes capacity because sequences finish at different times. LLM servers batch at the token level: finished sequences leave and new ones join at every decode step. That is why vLLM and TensorRT-LLM achieve much higher throughput than a plain batch window.
 
-\textbf{Pitfalls:} padding waste when inputs vary in length (bucket by length); a batch window longer than the latency budget; one slow request holding up a batch; and autoscaling on CPU when the real signal is queue depth or GPU utilisation.
+\textbf{Pitfalls:} padding waste when inputs vary in length (bucket by length); a batch window longer than the latency budget; one slow request holding up a batch; and autoscaling on CPU when the real signal is queue depth or GPU utilization.
 
 \section{How do you choose an ML pipeline orchestrator, comparing Kubeflow Pipelines, Vertex AI or SageMaker Pipelines, Airflow and Metaflow?}\label{q:26.83}
 
-Choose on \textbf{who writes the pipelines, where compute runs, and what the organisation already operates}, not on feature checklists. Most orchestrators can run a training DAG. They differ in ML-specific features (artifact tracking, caching, GPU steps), developer experience, and operational burden.
+Choose on \textbf{who writes the pipelines, where compute runs, and what the organization already operates}, not on feature checklists. Most orchestrators can run a training DAG. They differ in ML-specific features (artifact tracking, caching, GPU steps), developer experience, and operational burden.
 
 \begin{longtable}[]{@{}Y{0.150}Y{0.187}Y{0.212}Y{0.212}Y{0.240}@{}}
 \toprule
@@ -3539,12 +3362,12 @@ Choose on \textbf{who writes the pipelines, where compute runs, and what the org
 \endhead
 \bottomrule
 \endlastfoot
-Model & Containerised steps on Kubernetes, defined with the KFP Python SDK & Managed services. Vertex runs KFP-format pipelines serverlessly; SageMaker has its own SDK & General-purpose scheduler of tasks defined in Python DAGs & Python flows of steps, created at Netflix; runs locally, on AWS Batch or Kubernetes, and deploys to Step Functions or Argo \\
+Model & Containerized steps on Kubernetes, defined with the KFP Python SDK & Managed services. Vertex runs KFP-format pipelines serverlessly; SageMaker has its own SDK & General-purpose scheduler of tasks defined in Python DAGs & Python flows of steps, created at Netflix; runs locally, on AWS Batch or Kubernetes, and deploys to Step Functions or Argo \\
 ML features & Artifact lineage, step caching, metadata store, per-step GPUs & Native integration with each cloud's training, registry, endpoints, experiments and model monitoring & Few built in; relies on operators and external tracking & Artifact versioning of every step variable, \texttt{@resources} for GPUs, resume from a failed step, cards \\
 Ops burden & High: you run Kubernetes and Kubeflow & Low: fully managed, pay per run & Medium; low with managed Airflow (MWAA, Cloud Composer, Astronomer) & Low to medium \\
 Developer experience & Container-centric; slower local loop & Good inside the cloud console; tied to the cloud & Familiar to data engineers; DAGs are less natural for experimentation & Excellent for data scientists; local and cloud runs use the same code \\
 Lock-in & Portable across Kubernetes clusters & High & Low & Low \\
-Best fit & Platform teams standardised on Kubernetes, multi-cloud or on-premises & Teams committed to GCP or AWS who want the least operations & Organisations already running Airflow for data pipelines; batch scoring & Data-science-led teams who want fast iteration on many models \\
+Best fit & Platform teams standardized on Kubernetes, multi-cloud or on-premises & Teams committed to GCP or AWS who want the least operations & Organizations already running Airflow for data pipelines; batch scoring & Data-science-led teams who want fast iteration on many models \\
 \end{longtable}
 
 
@@ -3552,14 +3375,14 @@ Best fit & Platform teams standardised on Kubernetes, multi-cloud or on-premises
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Who are the authors?} Data scientists favour Metaflow or managed SDKs. Data engineers already know Airflow or Dagster.
+\item \textbf{Who are the authors?} Data scientists favor Metaflow or managed SDKs. Data engineers already know Airflow or Dagster.
 \item \textbf{Where is compute and data?} If everything is in one cloud and the team is small, the managed service saves months. Hybrid or on-premises GPUs push towards KFP or Metaflow on Kubernetes.
 \item \textbf{Do we need ML lineage and caching?} KFP, Vertex, SageMaker and Metaflow record artifacts per step. With Airflow you add MLflow or W\&B.
 \item \textbf{Event triggers and scale:} hundreds of models retrained daily, dynamic fan-out per country or customer, and triggering on data arrival.
 \item \textbf{Who will be on call?} An open-source Kubernetes stack without a platform team becomes a liability.
 \end{enumerate}
 
-\textbf{Common architecture:} Airflow or Dagster stays the \emph{data} orchestrator (ingestion, dbt, feature tables) and triggers an ML pipeline (Vertex, SageMaker, KFP or Metaflow) when inputs are ready. This keeps scheduling in one place and lets ML steps use specialised features. Avoid running heavy training inside Airflow workers; Airflow should launch the work elsewhere and wait.
+\textbf{Common architecture:} Airflow or Dagster stays the \emph{data} orchestrator (ingestion, dbt, feature tables) and triggers an ML pipeline (Vertex, SageMaker, KFP or Metaflow) when inputs are ready. This keeps scheduling in one place and lets ML steps use specialized features. Avoid running heavy training inside Airflow workers; Airflow should launch the work elsewhere and wait.
 
 \textbf{Other options worth naming:} Dagster (asset-centric, strong lineage, popular for combined data and ML), Prefect, Flyte (strongly typed, Kubernetes-native, used at Lyft and Spotify), ZenML (an abstraction layer over several orchestrators), and Databricks Workflows when the lakehouse is the platform.
 
@@ -3604,11 +3427,11 @@ ds.map_batches(Scorer, batch_size=2048, num_gpus=1, concurrency=8) \
 \textbf{Throughput and cost levers:}
 
 \begin{itemize}
-\item Load the model once per worker, never per row. Use large batches and vectorised inference.
+\item Load the model once per worker, never per row. Use large batches and vectorized inference.
 \item Right-size partitions so that work is spread evenly; deal with skewed keys.
 \item Use spot or preemptible instances with \textbf{idempotent, checkpointed} work units, so a lost node only reruns its shard.
 \item Score only changed entities (incremental scoring) when features change slowly.
-\item Use a lighter export (ONNX, TensorRT, quantised) for the batch path if quality holds.
+\item Use a lighter export (ONNX, TensorRT, quantized) for the batch path if quality holds.
 \item Prune columns and push filters into the reader.
 \end{itemize}
 
@@ -3641,7 +3464,7 @@ Debt & What it looks like & Prevention \\
 \textbf{Correction cascades} & Model B is trained to patch model A's output for a new domain, then C patches B; improving A breaks B and C & Add features or train a combined model instead of stacking corrections; document model dependencies \\
 \textbf{Undeclared consumers} & Other teams quietly read a model's scores or a feature table; changes break them or create hidden feedback & Access control on prediction and feature outputs; registered consumers and data contracts; lineage tooling \\
 \textbf{Unstable data dependencies} & Inputs come from another system whose semantics change (a new upstream model version, a recoded category) & Versioned, contract-bound inputs; freeze copies of upstream signals; data validation on every run \\
-\textbf{Underutilised data dependencies} & Legacy, bundled or epsilon features that barely help but add risk and cost & Leave-one-feature-out evaluations; regular feature pruning; a cost for each feature \\
+\textbf{Underutilized data dependencies} & Legacy, bundled or epsilon features that barely help but add risk and cost & Leave-one-feature-out evaluations; regular feature pruning; a cost for each feature \\
 \textbf{Feedback loops} & The model influences its own future training data (recommendations, credit approvals, pricing); also hidden loops through two systems that affect each other & Exploration or holdout traffic; log propensities; counterfactual evaluation; watch for interacting systems \\
 \textbf{Glue code} & 95\% of the code adapts data to and from generic ML packages & Wrap libraries in clean, shared APIs; use standard pipeline components \\
 \textbf{Pipeline jungles} & Data preparation grown incrementally into a tangle of scrapes, joins and intermediate files & Design feature pipelines holistically; feature store or a declarative transformation layer; end-to-end tests \\
@@ -3673,8 +3496,8 @@ Vectors from different embedding models live in \textbf{incompatible spaces}: a 
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Evaluate offline first.} Build a sample index with the new model and measure recall@k, nDCG and end-to-end answer quality on your own labelled queries, not on public benchmark scores. Check per segment: languages, document types, long-tail queries. Also measure the effect on latency, dimensions and storage.
-\item \textbf{Create a new index or collection} sized and tuned for the new model (dimension, distance metric, HNSW parameters, quantisation). Version its name, such as \texttt{docs\_v3\_bge\_m3}.
+\item \textbf{Evaluate offline first.} Build a sample index with the new model and measure recall@k, nDCG and end-to-end answer quality on your own labeled queries, not on public benchmark scores. Check per segment: languages, document types, long-tail queries. Also measure the effect on latency, dimensions and storage.
+\item \textbf{Create a new index or collection} sized and tuned for the new model (dimension, distance metric, HNSW parameters, quantization). Version its name, such as \texttt{docs\_v3\_bge\_m3}.
 \item \textbf{Dual write:} from now on, every document insert, update and delete goes to both indexes, embedded with the respective model. Without dual writes, the new index is stale by the time the backfill finishes.
 \item \textbf{Backfill:} re-embed the existing corpus into the new index with a batch job that is idempotent, checkpointed and throttled so it does not starve production. Track progress by document ID and version. For a provider API, batch endpoints are cheaper. For self-hosted models, GPU batch jobs.
 \item \textbf{Verify completeness:} document counts and ID sets match, spot-check that metadata and access-control fields came across, and that deletes during the backfill were applied.
@@ -3715,7 +3538,7 @@ A \textbf{data flywheel} is a loop in which production usage generates signals, 
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Capture everything, with consent and privacy controls.} Log traces with inputs, retrieved context, prompts, tool calls, outputs, model and prompt versions, latency and cost (Langfuse, LangSmith, Arize Phoenix, OpenTelemetry-based tracing). Redact PII and honour retention and opt-out rules; enterprise customers often forbid training on their data.
+\item \textbf{Capture everything, with consent and privacy controls.} Log traces with inputs, retrieved context, prompts, tool calls, outputs, model and prompt versions, latency and cost (Langfuse, LangSmith, Arize Phoenix, OpenTelemetry-based tracing). Redact PII and honor retention and opt-out rules; enterprise customers often forbid training on their data.
 \item \textbf{Collect feedback signals.}
 
   \begin{itemize}
@@ -3743,7 +3566,7 @@ A \textbf{data flywheel} is a loop in which production usage generates signals, 
 
 \begin{itemize}
 \item \textbf{Biased feedback:} thumbs come mostly from unhappy or highly engaged users; correct for this with sampling, not raw counts.
-\item \textbf{Feedback loops and reward hacking:} optimising for thumbs up can produce flattering or overly long answers. Keep human-validated quality metrics as guardrails.
+\item \textbf{Feedback loops and reward hacking:} optimizing for thumbs up can produce flattering or overly long answers. Keep human-validated quality metrics as guardrails.
 \item \textbf{Judge drift:} periodically re-check the LLM judge against human labels.
 \item \textbf{Data leakage between training and evaluation:} keep evaluation cases out of fine-tuning data, or the scores become meaningless.
 \item \textbf{Privacy and licensing:} training on user content needs a lawful basis and contractual permission. Keep a lineage record of which data trained which model.
@@ -3755,12 +3578,12 @@ A \textbf{data flywheel} is a loop in which production usage generates signals, 
 \index{sglang@SGLang}
 \index{vllm@vLLM}
 
-They target different jobs. \textbf{Ollama} is a local model runner: one install, \texttt{ollama run}, and a model is working on a laptop. \textbf{vLLM} and \textbf{SGLang} are data-center serving engines built to maximise throughput on GPUs under many concurrent users. The real question is rarely "which is best" but "single developer or production fleet?"
+They target different jobs. \textbf{Ollama} is a local model runner: one install, \texttt{ollama run}, and a model is working on a laptop. \textbf{vLLM} and \textbf{SGLang} are data-center serving engines built to maximize throughput on GPUs under many concurrent users. The real question is rarely "which is best" but "single developer or production fleet?"
 
 \textbf{Architecture:}
 
 \begin{itemize}
-\item \textbf{Ollama:} a Go server around the GGML/llama.cpp family of runtimes, with its own engine for newer and multimodal models, and an MLX-based runner on Apple Silicon since 2026. Models are pulled from a registry as quantized GGUF files and configured with a \texttt{Modelfile}. It optimises for low memory footprint and zero configuration rather than batch throughput.
+\item \textbf{Ollama:} a Go server around the GGML/llama.cpp family of runtimes, with its own engine for newer and multimodal models, and an MLX-based runner on Apple Silicon since 2026. Models are pulled from a registry as quantized GGUF files and configured with a \texttt{Modelfile}. It optimizes for low memory footprint and zero configuration rather than batch throughput.
 \item \textbf{vLLM:} \textbf{PagedAttention} stores the KV cache in fixed-size blocks, like virtual memory pages, so memory fragmentation is near zero and many more sequences fit. \textbf{Continuous batching} adds and removes requests at every decode step. Automatic prefix caching, chunked prefill and speculative decoding are built in.
 \item \textbf{SGLang:} also continuous batching and paged memory, but the KV cache is indexed in a \textbf{radix tree} (RadixAttention), so any shared prefix (system prompt, few-shot examples, multi-turn history, agent loops) is reused automatically. A low-overhead scheduler and fast grammar-constrained decoding make it strong for structured outputs and multi-call LLM programs.
 \end{itemize}
@@ -3805,7 +3628,7 @@ resp = client.chat.completions.create(
 
 \begin{itemize}
 \item \textbf{Ollama:} local development, prototyping, offline or privacy-sensitive desktop use, demos, edge boxes, Apple Silicon, or a small internal tool with a handful of users.
-\item \textbf{vLLM:} the default for production self-hosting on GPUs: a wide model catalogue, many concurrent users, mature Kubernetes integrations and the broadest hardware support.
+\item \textbf{vLLM:} the default for production self-hosting on GPUs: a wide model catalog, many concurrent users, mature Kubernetes integrations and the broadest hardware support.
 \item \textbf{SGLang:} production workloads dominated by shared prefixes, agentic multi-call pipelines, heavy structured-output use, or very large MoE models where disaggregated prefill/decode and expert parallelism pay off.
 \end{itemize}
 
