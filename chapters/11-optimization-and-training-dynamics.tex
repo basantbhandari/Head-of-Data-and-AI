@@ -65,6 +65,8 @@ Good      → converges efficiently
 Too large → may overshoot/diverge
 \end{minted}
 
+The gradient itself is defined in \qref{1.66}, and how it is computed through a network in \qref{13.4}. For the batch, stochastic and mini-batch variants, see \qref{8.10}.
+
 \section{What are vanishing and exploding gradients, and what causes them?}\label{q:11.2}
 \index{vanishing gradient}
 \index{exploding gradient}
@@ -93,7 +95,7 @@ The gradient becomes extremely small.
 
 \begin{itemize}
 \item Deep networks
-\item Sigmoid/tanh saturation
+\item Sigmoid/tanh saturation (see \qref{13.67})
 \item Poor initialization
 \item Repeated multiplication by small derivatives
 \end{itemize}
@@ -127,8 +129,8 @@ The gradient becomes extremely large.
 
 \begin{itemize}
 \item ReLU/GELU activations
-\item Xavier/He initialization
-\item Residual connections
+\item Xavier/He initialization (see \qref{13.85})
+\item Residual connections (see \qref{13.71})
 \item Normalization
 \item LSTM/GRU for long sequences
 \end{itemize}
@@ -168,9 +170,11 @@ The gradient becomes extremely large.
 \item \textbf{Adaptive optimizers}: Adam, RMSProp --- automatically adjust LR per parameter
 \item \textbf{LR range test}: gradually increase LR, plot loss vs LR, pick value just before loss diverges (used in fast.ai/cyclical LR)
 \item Monitor training/validation loss curves to detect instability (too high) or slow progress (too low)
-\item \textbf{Interaction with batch size:} larger batches usually tolerate, and need, a larger learning rate (see the batch size question in this chapter)
+\item \textbf{Interaction with batch size:} larger batches usually tolerate, and need, a larger learning rate (see the batch size question in this chapter, \qref{11.34})
 \item \textbf{Schedules:} a high learning rate early gives fast progress; a lower one later gives stable convergence
 \end{itemize}
+
+For typical learning rates when fine-tuning pretrained models, see \qref{22.15}.
 
 \section{How do you approach hyperparameter tuning?}\label{q:11.4}
 \index{hyperparameter tuning}
@@ -191,10 +195,10 @@ The gradient becomes extremely large.
 \textbf{Good practice:}
 
 \begin{itemize}
-\item Tune with \textbf{cross-validation or a fixed validation set}, never the test set.
+\item Tune with \textbf{cross-validation or a fixed validation set}, never the test set (see \qref{12.14}).
 \item Use log-uniform ranges for learning rates and regularization strengths.
 \item Tune the most influential parameters first (learning rate, depth, regularization).
-\item Track every trial (MLflow/W\&B) and fix seeds; report variance across seeds.
+\item Track every trial (MLflow/W\&B) and fix seeds; report variance across seeds (see \qref{26.74}).
 \end{itemize}
 
 \begin{minted}{python}
@@ -245,13 +249,15 @@ Tools & GridSearchCV & RandomizedSearchCV & Optuna, Hyperopt, scikit-optimize \\
 \item \textbf{Bayesian Optimization}: balances exploration/exploitation, converges to good solutions with fewer trials --- ideal for costly model training (e.g., deep learning, LLM fine-tuning)
 \end{itemize}
 
+Bayesian optimization is explained in \qref{11.7}; for applying these searches to XGBoost, see \qref{9.9}.
+
 \section{Explain TPE hyperparameter optimization.}\label{q:11.6}
 \index{tpe treestructured parzen estimator@TPE (tree-structured Parzen estimator)}
 
 \textbf{TPE (Tree-structured Parzen Estimator)}
 
 \begin{itemize}
-\item A Bayesian optimization algorithm for hyperparameter tuning (used by default in Optuna, Hyperopt)
+\item A Bayesian optimization algorithm (see \qref{11.7}) for hyperparameter tuning (used by default in Optuna, Hyperopt)
 \item Sequential Model-Based Optimization (SMBO) approach --- builds probabilistic models to guide search
 \end{itemize}
 
@@ -292,7 +298,7 @@ Tools & GridSearchCV & RandomizedSearchCV & Optuna, Hyperopt, scikit-optimize \\
 
 \begin{itemize}
 \item Sequential, sample-efficient strategy for optimizing expensive black-box functions (e.g., hyperparameter tuning, where each evaluation = full model training)
-\item Balances \textbf{exploration} (trying uncertain regions) and \textbf{exploitation} (refining known good regions)
+\item Balances \textbf{exploration} (trying uncertain regions) and \textbf{exploitation} (refining known good regions) (see \qref{8.26})
 \end{itemize}
 
 \textbf{How it works}
@@ -331,6 +337,8 @@ Tools & GridSearchCV & RandomizedSearchCV & Optuna, Hyperopt, scikit-optimize \\
 \item Sequential by nature --- harder to parallelize (though batch variants exist)
 \item Choice of surrogate model/kernel can affect performance
 \end{itemize}
+
+For TPE, the density-based alternative to a Gaussian process surrogate, see \qref{11.6}.
 
 \section{Explain Adam Optimizer.}\label{q:11.8}
 \index{adam@Adam}
@@ -384,8 +392,10 @@ Tools & GridSearchCV & RandomizedSearchCV & Optuna, Hyperopt, scikit-optimize \\
 
 \begin{itemize}
 \item Can generalize worse than SGD with momentum in some cases (sharper minima)
-\item Extra memory overhead (stores \(m\) and \(v\) per parameter)
+\item Extra memory overhead (stores \(m\) and \(v\) per parameter; see \qref{22.32})
 \end{itemize}
+
+For the decoupled weight decay variant used in practice, see \qref{11.18}.
 
 \section{Explain the RMSprop Optimizer.}\label{q:11.9}
 \index{rmsprop@RMSprop}
@@ -394,7 +404,7 @@ Tools & GridSearchCV & RandomizedSearchCV & Optuna, Hyperopt, scikit-optimize \\
 
 \begin{itemize}
 \item Adaptive learning rate optimizer that adjusts learning rate per parameter based on recent gradient magnitudes
-\item Designed to fix Adagrad's problem of learning rate shrinking too aggressively over time
+\item Designed to fix Adagrad's problem of learning rate shrinking too aggressively over time (see \qref{11.10})
 \end{itemize}
 
 \textbf{How it works}
@@ -436,7 +446,7 @@ Tools & GridSearchCV & RandomizedSearchCV & Optuna, Hyperopt, scikit-optimize \\
 
 \begin{itemize}
 \item Still requires tuning learning rate
-\item Adam (which builds on RMSprop + Momentum) generally preferred in most modern applications
+\item Adam (which builds on RMSprop + Momentum) generally preferred in most modern applications (see \qref{11.8})
 \end{itemize}
 
 \section{What is Adagrad Optimizer?}\label{q:11.10}
@@ -482,7 +492,7 @@ Tools & GridSearchCV & RandomizedSearchCV & Optuna, Hyperopt, scikit-optimize \\
 
 \begin{itemize}
 \item \textbf{Learning rate shrinks monotonically} --- since \(G_t\) only grows, learning rate can become too small, causing training to stall prematurely
-\item This limitation led to the development of \textbf{RMSprop} and \textbf{Adam}, which use moving averages instead of cumulative sums
+\item This limitation led to the development of \textbf{RMSprop} and \textbf{Adam}, which use moving averages instead of cumulative sums (see \qref{11.9} and \qref{11.8})
 \end{itemize}
 
 \section{What strategies would you use to optimize the training time for a deep learning model?}\label{q:11.11}
@@ -496,8 +506,8 @@ Tools & GridSearchCV & RandomizedSearchCV & Optuna, Hyperopt, scikit-optimize \\
 \textbf{Compute efficiency:}
 
 \begin{itemize}
-\item \textbf{Mixed precision} (bf16/fp16 with AMP): often a 2--3× speedup and half the memory.
-\item \texttt{torch.compile}, fused kernels and FlashAttention for transformers.
+\item \textbf{Mixed precision} (bf16/fp16 with AMP): often a 2--3× speedup and half the memory (see \qref{13.86}).
+\item \texttt{torch.compile}, fused kernels and FlashAttention for transformers (see \qref{27.30}).
 \item Larger batch sizes to fill the GPU, with LR scaling and warmup (LARS/LAMB for very large batches). Use gradient accumulation if memory is tight.
 \item Gradient checkpointing to trade compute for memory, allowing larger batches or models.
 \item Channels-last memory format for CNNs, and tensor-core-friendly dimensions (multiples of 8).
@@ -512,7 +522,7 @@ Tools & GridSearchCV & RandomizedSearchCV & Optuna, Hyperopt, scikit-optimize \\
 \item Data curation: deduplicate and drop low-value samples.
 \end{itemize}
 
-\textbf{Scale out:} DDP for data parallelism; FSDP/DeepSpeed ZeRO when the model doesn't fit; fast interconnects (NVLink, InfiniBand).
+\textbf{Scale out:} DDP for data parallelism; FSDP/DeepSpeed ZeRO when the model doesn't fit (see \qref{27.20}); fast interconnects (NVLink, InfiniBand).
 
 \textbf{Experiment efficiency:} tune hyperparameters on a subset or smaller model, use early-stopping search (ASHA/Hyperband via Ray Tune or Optuna), and use spot instances with checkpointing to cut cost.
 
@@ -572,6 +582,8 @@ Local minima & Can get stuck & Noise can sometimes help escape local minima \\
 \item \textbf{SGD:} Look at \textbf{one data point → calculate gradient → update model → repeat}.
 \end{itemize}
 
+For mini-batch gradient descent, the variant used in practice, see \qref{8.10} and \qref{11.15}.
+
 \section{Explain the difference between the Loss functions and Cost functions.}\label{q:11.13}
 \index{loss function}
 \index{cost function}
@@ -617,12 +629,14 @@ Measures individual prediction error & Measures overall model performance \\
 
 \textbf{Cost = overall/average error across the dataset}
 
+The broader distinction, including the objective function, is in \qref{8.18}; for the standard classification loss, see \qref{8.12}.
+
 \section{Difference between convex and non-convex cost functions; what does it mean when a cost function is non-convex?}\label{q:11.14}
 \index{convex optimization}
 \index{nonconvex cost functions@non-convex cost functions}
 \index{cost function}
 
-\textbf{Convex cost function:} any line segment between two points on its graph lies on or above the graph --- formally \(f(\lambda a + (1-\lambda) b) \le \lambda f(a) + (1-\lambda) f(b)\). It has a single basin, so \textbf{every local minimum is the global minimum} and gradient descent with a suitable learning rate converges to it. Examples: MSE for linear regression, log loss for logistic regression, the hinge loss for linear SVMs (the regularized versions too).
+\textbf{Convex cost function:} any line segment between two points on its graph lies on or above the graph --- formally \(f(\lambda a + (1-\lambda) b) \le \lambda f(a) + (1-\lambda) f(b)\). It has a single basin, so \textbf{every local minimum is the global minimum} (see \qref{1.76}) and gradient descent with a suitable learning rate converges to it. Examples: MSE for linear regression, log loss for logistic regression, the hinge loss for linear SVMs (the regularized versions too).
 
 \textbf{Non-convex cost function:} the surface has multiple valleys, plateaus and \textbf{saddle points}. Implications:
 
@@ -635,7 +649,7 @@ Measures individual prediction error & Measures overall model performance \\
 \textbf{Why we still succeed with non-convex problems}
 
 \begin{itemize}
-\item In high-dimensional neural nets, most critical points are saddles rather than bad local minima, and many local minima have similar, near-optimal loss.
+\item In high-dimensional neural nets, most critical points are saddles rather than bad local minima (see \qref{11.25}), and many local minima have similar, near-optimal loss.
 \item Practical tools: SGD noise, momentum/Adam, good initialization (He/Xavier), learning-rate schedules, multiple random restarts (k-means++), and batch normalization/residual connections that smooth the landscape.
 \end{itemize}
 
@@ -646,13 +660,13 @@ Measures individual prediction error & Measures overall model performance \\
 \index{stochastic gradient descent sgd@stochastic gradient descent (SGD)}
 \index{minibatch gradient descent@mini-batch gradient descent}
 
-(This refers to the classic comparison of \textbf{Batch GD, Stochastic GD and Mini-batch GD}, as in \emph{Hands-On ML}.)
+(This refers to the classic comparison of \textbf{Batch GD, Stochastic GD and Mini-batch GD}, as in \emph{Hands-On ML}; see \qref{8.10}.)
 
 \textbf{Reaches the vicinity of the optimum fastest: Stochastic GD}, closely followed by \textbf{Mini-batch GD}. SGD updates after \emph{every} example, so it makes \(n\) updates per epoch versus one for batch GD. On large datasets it gets close to the minimum after a fraction of an epoch. Mini-batch GD is similar per update and in wall-clock time is often the fastest in practice, thanks to vectorized GPU computation.
 
 \textbf{Actually converges: Batch GD.} With a suitable fixed learning rate on a convex problem (e.g. linear regression's MSE), it follows the true gradient and settles exactly at the minimum. SGD and mini-batch GD use noisy gradient estimates, so with a constant learning rate they \textbf{keep bouncing around} the minimum. Mini-batch bounces less than SGD.
 
-\textbf{However:} SGD and mini-batch GD \emph{will} converge if you use a \textbf{learning-rate schedule} that decays over time (e.g. \(\eta_t \propto 1/t\), satisfying \(\sum \eta_t = \infty\), \(\sum \eta_t^2 \lt \infty\)), or progressively increase the batch size.
+\textbf{However:} SGD and mini-batch GD \emph{will} converge if you use a \textbf{learning-rate schedule} (see \qref{11.20}) that decays over time (e.g. \(\eta_t \propto 1/t\), satisfying \(\sum \eta_t = \infty\), \(\sum \eta_t^2 \lt \infty\)), or progressively increase the batch size.
 
 \textbf{Tradeoffs:}
 \textbar{} \textbar{} Batch GD \textbar{} Mini-batch GD \textbar{} SGD \textbar{}
@@ -701,7 +715,7 @@ That noise can actually help optimization:
 \item \textbf{Avoids sharp/local minima:} Noise can push the model away from solutions that fit training data too specifically.
 \item \textbf{Acts like implicit regularization:} The randomness discourages overly complex solutions.
 \item \textbf{Explores more solutions:} Instead of following one perfectly precise gradient path, SGD takes slightly noisy steps.
-\item \textbf{Often favors flatter minima:} Flatter solutions tend to be less sensitive to small parameter changes and often generalize better.
+\item \textbf{Often favors flatter minima:} Flatter solutions tend to be less sensitive to small parameter changes and often generalize better (see \qref{11.27}).
 \end{itemize}
 
 \subsection*{Full-batch vs SGD}
@@ -716,7 +730,7 @@ Noisy gradient → more exploration → implicit regularization
 
 \subsection*{Important nuance}
 
-SGD \textbf{does not always generalize better}. Its advantage depends on the architecture, learning rate, batch size, optimizer, training duration, and dataset.
+SGD \textbf{does not always generalize better}. Its advantage depends on the architecture, learning rate, batch size, optimizer, training duration, and dataset. For the broader explanations of why SGD generalizes, see \qref{11.32}.
 
 \section{Compare SGD, Momentum, Adam, AdamW, and Adagrad.}\label{q:11.17}
 \index{adamw@AdamW}
@@ -765,7 +779,7 @@ v_t = \beta v_{t-1} + g_t
 
 \textbf{Intuition:} Like a ball gaining velocity while moving downhill.
 
-It reduces oscillations and can accelerate movement in consistent directions.
+It reduces oscillations and can accelerate movement in consistent directions (see \qref{11.33}).
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
@@ -819,7 +833,7 @@ Instead of mixing L2 regularization directly into Adam's gradient, weight decay 
 \theta \leftarrow \theta - \eta \cdot \text{AdamUpdate} - \eta \lambda \theta
 \]
 
-This makes weight decay behave more predictably and is widely used for modern deep-learning models.
+This makes weight decay behave more predictably and is widely used for modern deep-learning models (see \qref{11.18} and \qref{11.37}).
 
 \subsection*{Easy interview summary}
 
@@ -861,6 +875,8 @@ With \textbf{AdamW}, weight decay is applied \textbf{separately}:
 Because in Adam, the adaptive scaling means the effective strength of L2 regularization can vary across parameters.
 
 AdamW \textbf{decouples weight decay from the adaptive gradient update}, making \(\lambda\) behave more directly as a weight-decay hyperparameter.
+
+For L2 regularization itself, see \qref{13.12}; for which parameters to decay and typical values, see \qref{11.37}.
 
 \section{How does gradient clipping solve exploding gradients?}\label{q:11.19}
 \index{gradient clipping@gradient clipping}
@@ -925,6 +941,8 @@ With clipping:
 
 the update remains bounded.
 
+For spotting exploding gradients, see \qref{13.39}; for loss spikes in large-scale pretraining, where clipping is standard, see \qref{17.144}.
+
 \section{What is a learning-rate scheduler, and why is it important?}\label{q:11.20}
 \index{learningrate scheduler@learning-rate scheduler}
 \index{learning rate}
@@ -962,6 +980,8 @@ where \(\eta_t\) changes over time.
 Early training:   LR = 0.001 → move quickly
 Later training:   LR = 0.0001 → make fine adjustments
 \end{minted}
+
+The main schedules are compared in \qref{11.21}.
 
 \section{Compare cosine decay, step decay, warmup, and one-cycle learning rates.}\label{q:11.21}
 \index{learningrate schedules@learning-rate schedules}
@@ -1033,7 +1053,7 @@ LR
   warmup
 \end{minted}
 
-Commonly used with \textbf{Transformers}, because a large LR at the beginning can cause unstable training.
+Commonly used with \textbf{Transformers}, because a large LR at the beginning can cause unstable training (see \qref{17.144}).
 
 Often combined with cosine decay:
 
@@ -1109,7 +1129,7 @@ Instead of moving toward the minimum, the optimizer can \textbf{overshoot it rep
 \item \textbf{Overshooting}Updates jump across the minimum.
 \item \textbf{Oscillation}Parameters bounce between opposite sides of the minimum.
 \item \textbf{Divergence}Updates become increasingly large and loss can explode.
-\item \textbf{Numerical instability}Very large updates can produce \texttt{NaN} or \texttt{Inf}.
+\item \textbf{Numerical instability}Very large updates can produce \texttt{NaN} or \texttt{Inf} (see \qref{13.78}).
 \end{enumerate}
 
 \subsection*{Simple intuition}
@@ -1119,6 +1139,8 @@ Instead of moving toward the minimum, the optimizer can \textbf{overshoot it rep
 \item \textbf{Good LR:} converges efficiently
 \item \textbf{LR too large:} overshoots or diverges
 \end{itemize}
+
+How curvature sets the largest stable step size is covered in \qref{11.33}.
 
 \section{What happens when the learning rate is extremely small?}\label{q:11.23}
 \index{learning rate}
@@ -1147,6 +1169,8 @@ Too small:  ──→──→──→──→──→  very slow
 Good:       ─────→────→────→  efficient
 Too large:  ←────→────←────→  unstable
 \end{minted}
+
+How a too-small learning rate shows up in training curves is described in \qref{11.41}.
 
 \section{What is the difference between a local minimum, saddle point, and global minimum?}\label{q:11.24}
 \index{local minimum}
@@ -1227,6 +1251,8 @@ So it is a \textbf{saddle point}.
 \textbf{Saddle point:} down in one direction, up in another.
 \end{quote}
 
+Critical points are classified by the eigenvalues of the Hessian (see \qref{1.66}); \qref{11.25} explains why saddles dominate in high dimensions.
+
 \section{Why are saddle points particularly relevant in high-dimensional neural networks?}\label{q:11.25}
 \index{neural networks@neural networks}
 
@@ -1252,7 +1278,7 @@ But unlike a local minimum, the curvature differs across directions:
 \lambda_j < 0 \quad \text{in other directions}
 \]
 
-where \(\lambda\) are eigenvalues of the Hessian.
+where \(\lambda\) are eigenvalues of the Hessian (see \qref{1.30} and \qref{1.66}).
 
 \subsection*{Why high dimensions make this important}
 
@@ -1310,7 +1336,7 @@ Loss                      Loss
 └───────                  └──────────────
 \end{minted}
 
-Mathematically, sharpness is related to the \textbf{curvature} of the loss, often measured using the Hessian:
+Mathematically, sharpness is related to the \textbf{curvature} of the loss, often measured using the Hessian (see \qref{1.66}):
 
 \[
 H = \nabla^2 L(\theta)
@@ -1332,7 +1358,7 @@ A commonly discussed observation is:
 \textbf{Flatter solutions often show better robustness to small parameter perturbations and can correlate with better generalization.}
 \end{quote}
 
-However, \textbf{sharpness is parameterization-dependent}, so it should not be interpreted as a universal measure of generalization by itself.
+However, \textbf{sharpness is parameterization-dependent}, so it should not be interpreted as a universal measure of generalization by itself. Why flatness may relate to generalization is discussed in \qref{11.27}.
 
 \section{Why can flatter minima sometimes generalize better?}\label{q:11.27}
 \index{flat minima}
@@ -1375,6 +1401,8 @@ The second behavior can be more robust to unseen data.
 \subsection*{Important caveat}
 
 The statement \textbf{"flatter = better generalization" is not universally true}. Sharpness depends on parameterization and scaling of the model, so modern research treats it as a useful optimization/generalization concept rather than a standalone guarantee.
+
+SGD noise and batch size as sources of a bias toward flat minima are covered in \qref{11.16} and \qref{11.28}.
 
 \section{What is the relationship between batch size and generalization?}\label{q:11.28}
 \index{batch size}
@@ -1421,18 +1449,18 @@ Large & Low & More stable updates, potentially worse generalization \\
 
 Small batches introduce useful randomness into optimization, which can help the model avoid settling into solutions that fit the training data too specifically.
 
-However, \textbf{batch size does not universally determine generalization}. Learning rate, optimizer, training duration, weight decay, architecture, and the learning-rate schedule also matter.
+However, \textbf{batch size does not universally determine generalization}. Learning rate, optimizer, training duration, weight decay, architecture, and the learning-rate schedule also matter. How to choose batch size and learning rate together is covered in \qref{11.34}.
 
 \section{Why does overparameterization not necessarily cause worse generalization?}\label{q:11.29}
 \index{overparameterization}
 \index{double descent}
 
-Classical theory (VC dimension, bias-variance) says more parameters than data points should overfit. Modern deep nets with far more parameters than examples still generalize well, because \textbf{parameter count is a poor measure of effective capacity}:
+Classical theory (VC dimension, bias-variance; see \qref{8.4} and \qref{8.6}) says more parameters than data points should overfit. Modern deep nets with far more parameters than examples still generalize well, because \textbf{parameter count is a poor measure of effective capacity}:
 
 \begin{itemize}
 \item \textbf{Implicit regularization:} among the infinitely many solutions that fit the training data, gradient descent tends to find "simple" ones (low norm, low complexity, flat minima).
 \item \textbf{Interpolation can be benign:} in high dimensions, a model can fit noisy labels with tiny, spread-out components that barely affect predictions on new inputs ("benign overfitting").
-\item \textbf{Double descent:} test error rises near the interpolation threshold (\(\text{number of parameters} \approx \text{number of samples}\)) and then \emph{falls again} as the model grows, because larger models can pick smoother interpolating solutions.
+\item \textbf{Double descent:} test error rises near the interpolation threshold (\(\text{number of parameters} \approx \text{number of samples}\)) and then \emph{falls again} as the model grows, because larger models can pick smoother interpolating solutions (see \qref{11.30}).
 \item \textbf{Architectural inductive biases:} convolutions, attention, weight sharing and normalization constrain the hypothesis space to functions that suit the data.
 \item \textbf{Explicit regularization and training tricks:} weight decay, data augmentation, dropout, early stopping.
 \item \textbf{Optimization benefits:} overparameterized loss landscapes have more connected, flatter minima, which makes good solutions easier to reach.
@@ -1447,7 +1475,7 @@ Classical theory (VC dimension, bias-variance) says more parameters than data po
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item \textbf{Classical regime:} as capacity grows, test error first falls and then rises (the usual bias-variance U).
+\item \textbf{Classical regime:} as capacity grows, test error first falls and then rises (the usual bias-variance U; see \qref{8.6}).
 \item \textbf{Interpolation threshold:} around the point where the model can just barely fit the training set exactly (\(\text{number of parameters} \approx \text{number of samples}\)), test error \textbf{peaks} --- the model is forced into a single, highly contorted solution that fits the noise.
 \item \textbf{Modern (overparameterized) regime:} past the threshold, test error \textbf{decreases again}, often below the classical optimum, because many interpolating solutions exist and the optimizer picks a smooth, low-norm one.
 \end{enumerate}
@@ -1470,7 +1498,7 @@ test error
 \item \textbf{Sample-wise:} adding data can temporarily \emph{hurt} a model near its threshold.
 \end{itemize}
 
-\textbf{Why it matters:} the peak is strongest with label noise and little regularization; proper weight decay or early stopping can flatten it. Practically, it justifies "go bigger and regularize" rather than shrinking models to avoid overfitting, and warns that small changes in data size can produce surprising regressions near the threshold.
+\textbf{Why it matters:} the peak is strongest with label noise and little regularization; proper weight decay or early stopping (see \qref{13.77}) can flatten it. Practically, it justifies "go bigger and regularize" rather than shrinking models to avoid overfitting, and warns that small changes in data size can produce surprising regressions near the threshold.
 
 \section{What is the implicit bias of gradient descent?}\label{q:11.31}
 \index{implicit bias gradient descent@implicit bias (gradient descent)}
@@ -1481,7 +1509,7 @@ When many parameter settings achieve zero (or equal) training loss, \textbf{grad
 
 \begin{itemize}
 \item \textbf{Linear regression (underdetermined), started from zero:} GD converges to the \textbf{minimum-L2-norm} solution that interpolates the data.
-\item \textbf{Logistic regression on separable data:} the weights diverge in norm, but their direction converges to the \textbf{max-margin (hard-margin SVM)} solution.
+\item \textbf{Logistic regression on separable data:} the weights diverge in norm, but their direction converges to the \textbf{max-margin (hard-margin SVM)} solution (see \qref{9.15}).
 \item \textbf{Matrix factorization / deep linear nets:} GD tends toward \textbf{low-rank} solutions (a nuclear-norm-like bias).
 \item \textbf{Deep nets:} SGD noise and step size bias toward \textbf{flatter minima}; there is also a "simplicity bias" toward learning low-frequency, simple functions first.
 \end{itemize}
@@ -1489,13 +1517,13 @@ When many parameter settings achieve zero (or equal) training loss, \textbf{grad
 \textbf{What controls it}
 
 \begin{itemize}
-\item Initialization scale (small init → rich, feature-learning regime; large init → kernel/"lazy" regime).
+\item Initialization scale (see \qref{13.85}; small init → rich, feature-learning regime; large init → kernel/"lazy" regime).
 \item Learning rate and batch size (larger LR/smaller batch → flatter minima).
 \item Optimizer choice (Adam has a different implicit bias than SGD; it sometimes generalizes worse on vision tasks).
 \item Architecture and parameterization.
 \end{itemize}
 
-\textbf{Why it matters:} it is a key explanation for why overparameterized networks generalize --- the training algorithm itself acts as a regularizer. Practically, hyperparameters like LR, batch size, warmup and init are not just speed knobs; they change \emph{which} solution you end up with.
+\textbf{Why it matters:} it is a key explanation for why overparameterized networks generalize --- the training algorithm itself acts as a regularizer. Practically, hyperparameters like LR, batch size, warmup and init are not just speed knobs; they change \emph{which} solution you end up with. See \qref{11.29} for how this explains generalization in overparameterized models.
 
 \section{Why can SGD find solutions that generalize despite having enormous parameter counts?}\label{q:11.32}
 \index{stochastic gradient descent sgd@stochastic gradient descent (SGD)}
@@ -1504,14 +1532,14 @@ Huge networks can memorize random labels (Zhang et al., 2017), yet on real data 
 
 \begin{itemize}
 \item \textbf{Implicit regularization of SGD:} gradient noise from mini-batches acts like a regularizer, steering the optimizer away from sharp minima toward \textbf{flat minima}, which are more robust to small parameter and data perturbations.
-\item \textbf{Simplicity bias:} networks trained with SGD learn simple, low-frequency patterns first and fit noise later --- which is why early stopping works.
+\item \textbf{Simplicity bias:} networks trained with SGD learn simple, low-frequency patterns first and fit noise later --- which is why early stopping works (see \qref{13.77}).
 \item \textbf{Structure in real data:} natural data lies on low-dimensional manifolds with shared patterns; fitting the signal is "easier" than memorizing noise, so SGD reaches it first.
 \item \textbf{Effective capacity is far below parameter count:} weight sharing, normalization and architectural priors (convolution, attention) restrict the functions that are actually reachable.
 \item \textbf{Benign overparameterization:} wide nets have many global minima, many of them low-norm and smooth; SGD from small random init lands near those.
 \item \textbf{Explicit help:} weight decay, augmentation, dropout and learning-rate schedules reinforce the bias.
 \end{itemize}
 
-\textbf{Evidence and practice:} the ratio of LR to batch size correlates with generalization; very large batches can generalize worse unless you scale LR and add warmup. Tools such as SAM (Sharpness-Aware Minimization) explicitly seek flat minima.
+\textbf{Evidence and practice:} the ratio of LR to batch size correlates with generalization; very large batches can generalize worse unless you scale LR and add warmup. Tools such as SAM (Sharpness-Aware Minimization) explicitly seek flat minima (see \qref{11.27}).
 
 \textbf{Caveat:} these are partial explanations; theory still does not fully account for deep-learning generalization.
 
@@ -1549,15 +1577,15 @@ Stochastic gradient descent & \(O(1/\sqrt{k})\) convex; \(O(1/k)\) strongly conv
 
 \begin{itemize}
 \item With a large \(\kappa\), the loss surface is a long, narrow valley. A step size small enough to be stable in the steep direction (\(\eta \lt 2/L\)) makes progress painfully slow along the flat direction, and the path zig-zags across the valley.
-\item This is exactly what happens with \textbf{unscaled features} in linear models: a feature measured in thousands creates a steep direction, another in fractions a flat one.
+\item This is exactly what happens with \textbf{unscaled features} in linear models (see \qref{10.5}): a feature measured in thousands creates a steep direction, another in fractions a flat one.
 \end{itemize}
 
 \textbf{Remedies, all of which reduce the effective condition number}
 
 \begin{itemize}
-\item \textbf{Feature scaling and normalization} (standardization; batch and layer normalization in networks).
+\item \textbf{Feature scaling and normalization} (standardization; batch and layer normalization in networks, see \qref{13.68}).
 \item \textbf{Momentum} (heavy ball, Nesterov), which accelerates along consistent directions and damps oscillation.
-\item \textbf{Preconditioning:} adaptive optimizers (Adam, RMSprop, Adagrad) rescale each coordinate by an estimate of its gradient scale, a cheap diagonal approximation of second-order information; full second-order methods do this exactly (see the second-order methods question).
+\item \textbf{Preconditioning:} adaptive optimizers (Adam, RMSprop, Adagrad) rescale each coordinate by an estimate of its gradient scale, a cheap diagonal approximation of second-order information; full second-order methods do this exactly (see the second-order methods question, \qref{11.35}).
 \end{itemize}
 
 Deep networks are non-convex, so these rates do not apply directly, but the intuition (curvature, conditioning, noise) explains most practical behavior, including why warmup, normalization and adaptive methods help.
@@ -1606,10 +1634,12 @@ Batch size and learning rate are coupled: changing one usually requires changing
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
-\item Pick the largest batch that fits in memory and gives good hardware utilization (use gradient accumulation if you need more).
+\item Pick the largest batch that fits in memory and gives good hardware utilization (use gradient accumulation if you need more; see \qref{11.39}).
 \item Tune the learning rate at that batch size with a short sweep on a log scale.
 \item When changing batch size later, rescale the learning rate as a starting point, keep or extend warmup, and re-verify with a short sweep.
 \end{enumerate}
+
+For transferring tuned hyperparameters across model sizes, see \qref{17.145}.
 
 \section{What are second-order optimization methods, and why are they rarely used for deep learning?}\label{q:11.35}
 \index{secondorder optimization@second-order optimization}
@@ -1627,7 +1657,7 @@ First-order methods use only the gradient. \textbf{Second-order methods} also us
 \item On non-convex losses, Newton's method can move towards saddle points or maxima, because negative curvature flips the step direction.
 \end{itemize}
 
-\textbf{Practical approximations}
+\textbf{Practical approximations} (the general methods are covered in \qref{1.81})
 
 \begin{longtable}[]{@{}Y{0.227}Y{0.377}Y{0.397}@{}}
 \toprule
@@ -1654,7 +1684,7 @@ Diagonal approximations (Adam, Adagrad, RMSprop) & Per-parameter scaling from gr
 \item Adam with good normalization, initialization and learning rate schedules already works well, and the engineering ecosystem is built around it.
 \end{itemize}
 
-That said, structured preconditioners (Shampoo and its successors) are an active area, and matrix-aware optimizers are increasingly used in large-scale training.
+That said, structured preconditioners (Shampoo and its successors) are an active area, and matrix-aware optimizers are increasingly used in large-scale training (see \qref{11.36}). For the natural-gradient idea in reinforcement learning, see \qref{16.24}.
 
 \section{What newer optimizers have appeared beyond AdamW, and how should you evaluate claims about them?}\label{q:11.36}
 \index{adamw@AdamW}
@@ -1687,7 +1717,7 @@ Schedule-free optimizers & Replace the learning rate schedule with a form of ite
 \item \textbf{Consider stability and hyperparameter sensitivity:} an optimizer that wins only with narrow settings is costly in practice.
 \end{itemize}
 
-\textbf{Practical advice:} use AdamW with a well-tuned schedule as the default; try an alternative when memory is the bottleneck (Adafactor, Lion) or when training cost is large enough that a few percent matters, and validate on your own workload.
+\textbf{Practical advice:} use AdamW with a well-tuned schedule as the default; try an alternative when memory is the bottleneck (Adafactor, Lion) or when training cost is large enough that a few percent matters, and validate on your own workload. For the second-order background behind Shampoo, SOAP and Sophia, see \qref{11.35}.
 
 \section{How should weight decay be applied in practice?}\label{q:11.37}
 \index{weight decay}
@@ -1706,7 +1736,7 @@ Weight decay shrinks weights towards zero each step. It looks simple, but severa
 
 \begin{itemize}
 \item \textbf{Decay:} weight matrices of linear and convolution layers.
-\item \textbf{Usually exclude:} biases, normalization gains and offsets (LayerNorm, BatchNorm, RMSNorm), and often embeddings. Decaying normalization gains pushes them towards zero, which works against their purpose.
+\item \textbf{Usually exclude:} biases, normalization gains and offsets (LayerNorm, BatchNorm, RMSNorm; see \qref{17.41}), and often embeddings. Decaying normalization gains pushes them towards zero, which works against their purpose.
 \end{itemize}
 
 \begin{minted}{python}
@@ -1723,13 +1753,13 @@ optimizer = torch.optim.AdamW(
 \textbf{Interaction with normalization}
 
 \begin{itemize}
-\item When a layer is followed by batch or layer normalization, its output is unchanged if the weights are scaled. Weight decay then does not regularize the function directly; it keeps the weight norm small, which \textbf{increases the effective learning rate} (the effective step size grows as the weight norm shrinks). Weight decay and learning rate therefore interact strongly in normalized networks.
+\item When a layer is followed by batch or layer normalization (see \qref{13.68}), its output is unchanged if the weights are scaled. Weight decay then does not regularize the function directly; it keeps the weight norm small, which \textbf{increases the effective learning rate} (the effective step size grows as the weight norm shrinks). Weight decay and learning rate therefore interact strongly in normalized networks.
 \end{itemize}
 
 \textbf{Typical values}
 
 \begin{itemize}
-\item AdamW for transformers: 0.01 to 0.1. Fine-tuning: often smaller (0 to 0.01), because the goal is to stay close to the pretrained weights.
+\item AdamW for transformers: 0.01 to 0.1. Fine-tuning: often smaller (0 to 0.01), because the goal is to stay close to the pretrained weights (see \qref{22.15}).
 \item In AdamW, the effective decay per step is \(\eta \lambda\), so changing the learning rate or schedule also changes the regularization strength. Retune weight decay when the learning rate changes significantly.
 \end{itemize}
 
@@ -1745,7 +1775,7 @@ Several techniques improve a model by \textbf{averaging weights} rather than cho
 \begin{itemize}
 \item Maintain a shadow copy: \(\theta_{\text{EMA}} \leftarrow \beta \thinspace \theta_{\text{EMA}} + (1 - \beta) \thinspace \theta\) after each step, with \(\beta\) typically 0.999 to 0.9999.
 \item Evaluate and deploy the EMA weights, while training continues on the raw weights.
-\item Widely used in diffusion models, object detectors and self-supervised learning (the "teacher" network in methods such as BYOL and DINO is an EMA of the student).
+\item Widely used in diffusion models, object detectors and self-supervised learning (the "teacher" network in methods such as BYOL and DINO is an EMA of the student; see \qref{15.41}).
 \item Costs one extra copy of the parameters.
 \end{itemize}
 
@@ -1761,12 +1791,12 @@ Several techniques improve a model by \textbf{averaging weights} rather than cho
 \begin{itemize}
 \item Average the weights of \textbf{several models fine-tuned from the same pretrained model} with different hyperparameters.
 \item A "greedy soup" adds models one at a time and keeps each only if validation accuracy improves.
-\item Gives much of the benefit of an ensemble with the inference cost of a single model.
+\item Gives much of the benefit of an ensemble (see \qref{9.6}) with the inference cost of a single model.
 \end{itemize}
 
 \textbf{Why averaging works:} models trained from the same starting point usually lie in the same basin of the loss surface, so the average of their weights is also a good solution, typically nearer the center of the basin. Averaging models trained from \textbf{different random initializations} does not work in general, because their weights are not aligned.
 
-\textbf{Related:} checkpoint averaging of the last few saved checkpoints is common in machine translation and language model training, and weight averaging is the basis of model merging methods for LLMs (see Chapter~\ref{ch:17}).
+\textbf{Related:} checkpoint averaging of the last few saved checkpoints is common in machine translation and language model training, and weight averaging is the basis of model merging methods for LLMs (see Chapter~\ref{ch:17}, especially \qref{17.154}).
 
 \section{How does gradient accumulation work, and what are its pitfalls?}\label{q:11.39}
 \index{gradient accumulation}
@@ -1789,11 +1819,11 @@ for i, batch in enumerate(loader):
 
 \begin{itemize}
 \item \textbf{Loss scaling:} divide each micro-batch loss by the number of accumulation steps, or gradients are \(k\) times too large.
-\item \textbf{Variable-length sequences:} if each micro-batch loss is averaged over its own tokens, accumulating those averages weights short and long micro-batches equally, which differs from a true large batch where every token counts equally. The correct approach is to sum token losses and divide by the total number of tokens across all accumulated micro-batches. This subtle bug affected popular training libraries until it was fixed.
+\item \textbf{Variable-length sequences:} if each micro-batch loss is averaged over its own tokens, accumulating those averages weights short and long micro-batches equally, which differs from a true large batch where every token counts equally. The correct approach is to sum token losses and divide by the total number of tokens across all accumulated micro-batches (see \qref{22.33} for loss masking and packing). This subtle bug affected popular training libraries until it was fixed.
 \item \textbf{BatchNorm:} statistics are computed per micro-batch, not over the effective batch, so accumulation does not reproduce large-batch BatchNorm behavior. Layer normalization does not have this problem.
 \item \textbf{Schedulers and logging:} step the learning rate scheduler and count warmup in optimizer steps, not micro-batches.
 \item \textbf{Gradient clipping:} clip once, after accumulation, on the total gradient.
-\item \textbf{Distributed training:} in data-parallel training, skip the gradient synchronization on intermediate micro-batches (for example with \texttt{no\_sync()} in PyTorch DDP) and synchronize only before the optimizer step, to avoid wasted communication.
+\item \textbf{Distributed training:} in data-parallel training (see \qref{27.3}), skip the gradient synchronization on intermediate micro-batches (for example with \texttt{no\_sync()} in PyTorch DDP) and synchronize only before the optimizer step, to avoid wasted communication.
 \end{itemize}
 
 \textbf{Trade-off:} accumulation saves memory but not time; \(k\) micro-batches take about \(k\) times as long as one. It is the right tool when the desired batch size does not fit, not a way to speed up training.
@@ -1808,7 +1838,7 @@ Business and evaluation metrics (accuracy, F1, precision at a threshold, NDCG, B
 
 \begin{itemize}
 \item Train with a smooth loss that is well aligned with the metric (cross-entropy for accuracy and AUC, squared error for RMSE, pinball loss for quantiles).
-\item Then optimize the \textbf{decision layer} separately: choose the classification threshold that maximizes F1 or expected profit on validation data, or apply cost-sensitive decision rules. This is often the simplest and most effective approach.
+\item Then optimize the \textbf{decision layer} separately: choose the classification threshold that maximizes F1 or expected profit on validation data (see \qref{12.21}), or apply cost-sensitive decision rules. This is often the simplest and most effective approach.
 \end{itemize}
 
 \textbf{2. Weight the loss by business cost}
@@ -1832,7 +1862,7 @@ Business and evaluation metrics (accuracy, F1, precision at a threshold, NDCG, B
 \textbf{5. Reinforcement learning}
 
 \begin{itemize}
-\item Treat the model as a policy and the metric as a reward. REINFORCE-style methods optimize sequence metrics such as BLEU or task success (self-critical sequence training for captioning; RL with verifiable rewards for LLM reasoning). Higher variance and more complex to train.
+\item Treat the model as a policy and the metric as a reward. REINFORCE-style methods (see \qref{16.29}) optimize sequence metrics such as BLEU or task success (self-critical sequence training for captioning; RL with verifiable rewards for LLM reasoning). Higher variance and more complex to train.
 \end{itemize}
 
 \textbf{6. Black-box optimization for a few parameters}
@@ -1841,13 +1871,13 @@ Business and evaluation metrics (accuracy, F1, precision at a threshold, NDCG, B
 \item When only a handful of parameters matter (thresholds, blending weights, business rules), use grid search, Bayesian optimization or evolutionary methods directly on the metric.
 \end{itemize}
 
-\textbf{Caution:} optimizing directly for a narrow metric can exploit its weaknesses (Goodhart's law). Keep guardrail metrics, and check that improvements on the proxy translate into real outcomes through online tests.
+\textbf{Caution:} optimizing directly for a narrow metric can exploit its weaknesses (Goodhart's law). Keep guardrail metrics, and check that improvements on the proxy translate into real outcomes through online tests (see \qref{12.39}).
 
 \section{How do you read training curves to diagnose problems in model training?}\label{q:11.41}
 \index{training curves}
 \index{learning curves}
 
-Training curves (loss and metrics over steps, for training and validation) are the main diagnostic tool. Reading them well saves days of guesswork. NaN and divergence debugging is covered in Chapter~\ref{ch:13}; this question is about the broader shapes.
+Training curves (loss and metrics over steps, for training and validation) are the main diagnostic tool. Reading them well saves days of guesswork. NaN and divergence debugging is covered in Chapter~\ref{ch:13} (see \qref{13.78}); this question is about the broader shapes.
 
 \begin{longtable}[]{@{}Y{0.278}Y{0.398}Y{0.324}@{}}
 \toprule
@@ -1878,3 +1908,5 @@ Plateau then sudden drop & Learning rate schedule step; the model "discovering" 
 \end{itemize}
 
 \textbf{Good habits:} log at fine granularity, compare runs on the same chart, fix random seeds to separate real effects from noise, and run several seeds before trusting small differences.
+
+For using learning curves to decide between more data and more capacity, see \qref{8.60}; for fine-tuning runs specifically, see \qref{22.41}.
