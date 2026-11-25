@@ -41,6 +41,9 @@ Undercurrents: security, data management and governance, DataOps, orchestration,
 \textbf{A senior answer adds the business lens:} good data engineering shortens the time from question to trusted answer, reduces incidents where leaders see wrong numbers, and makes the cost per insight visible. A useful one-line definition for interviews: "Data engineering builds and runs the systems that turn raw data into reliable data products, with quality, security and cost treated as engineering requirements."
 
 \section{Explain the difference between a Data Warehouse, a Data Lake and a Data Lakehouse.}\label{q:4.2}
+\index{data warehouse}
+\index{data lake}
+\index{data lakehouse}
 
 A \textbf{data warehouse} stores cleaned, structured data in managed tables optimized for SQL analytics, with schema enforced on write. A \textbf{data lake} stores raw data of any format as files in cheap object storage, with schema applied on read. A \textbf{lakehouse} keeps the lake's open files and cheap storage but adds a transactional table format and catalog on top, so the same data supports warehouse-style SQL, BI, data science and ML without a second copy.
 
@@ -136,6 +139,7 @@ MongoDB (majority write concern) & CP & Configurable & Read and write concerns m
 \textbf{Interview tip:} avoid "pick two of three". Say: "Partitions happen, so the question is what the system does during one, and what latency it pays for consistency the rest of the time", then tie it to the business invariant at stake.
 
 \section{Describe the "Medallion Architecture."}\label{q:4.4}
+\index{medallion architecture}
 
 The medallion architecture organizes lakehouse data into layers of increasing quality and business readiness: \textbf{bronze} (raw, as ingested), \textbf{silver} (cleaned, conformed, deduplicated) and \textbf{gold} (business-level models and aggregates for consumption). Its value is not the names but the contract each layer gives: replayability in bronze, trustworthy entities in silver, and fit-for-purpose data products in gold.
 
@@ -194,6 +198,7 @@ silver_batch = (bronze
 \textbf{Relation to other models:} it maps naturally onto classic staging, integration and presentation layers (see \qref{7.10}), onto dbt's staging, intermediate and marts folders, and onto data products in a data mesh (see \qref{4.18}).
 
 \section{What is "Data Lineage" and why is it critical?}\label{q:4.5}
+\index{data lineage}
 
 Data lineage records where data comes from, how it is transformed and where it goes: which source tables, jobs and columns feed a given dashboard field, model feature or file. It is critical because without it you cannot answer three questions quickly: \textbf{what breaks if I change this} (impact analysis), \textbf{why is this number wrong} (root cause), and \textbf{where does this personal data live} (compliance).
 
@@ -354,6 +359,7 @@ Run the step twice for the same interval in CI or staging and assert that row co
 \textbf{Senior point:} make idempotency a code review rule and a platform default (templates that only offer overwrite or merge writes), because the failure mode is silent: duplicated revenue that nobody notices for weeks.
 
 \section{What is the difference between Structured, Semi-Structured, and Unstructured data?}\label{q:4.8}
+\index{structured semistructured and unstructured data@structured, semi-structured and unstructured data}
 
 The difference is how much of the schema is fixed and known in advance. \textbf{Structured} data fits a fixed schema of typed columns. \textbf{Semi-structured} data carries its own structure in tags or keys (JSON, XML, Avro), but the fields can vary between records and nest. \textbf{Unstructured} data (text, PDFs, images, audio, video) has no data model that a query engine can use directly; meaning must be extracted first.
 
@@ -403,6 +409,7 @@ silver = raw.select(
 \end{itemize}
 
 \section{What is a "Single Point of Failure" (SPOF) in a data system?}\label{q:4.9}
+\index{single point of failure}
 
 A single point of failure is any component whose failure stops the whole system or a critical function, because nothing takes over. In data platforms SPOFs are rarely only servers: they are also a single orchestrator scheduler, one Kafka broker for a topic with replication factor 1, a shared service account, one region, one engineer who understands a pipeline, or one upstream file drop that everything depends on.
 
@@ -446,6 +453,8 @@ People & One engineer who knows the pipeline & Documentation, runbooks, on-call 
 \textbf{Senior framing:} removing every SPOF is expensive. Tie the investment to the data product's tier and its recovery time and recovery point objectives (RTO and RPO). A tier-1 regulatory feed deserves multi-AZ, HA and on-call; an internal exploratory dataset can tolerate a day of downtime.
 
 \section{What is the "Small File Problem" in distributed storage, and how does compaction fix it?}\label{q:4.10}
+\index{small file problem}
+\index{compaction}
 
 The small file problem is the performance and cost penalty of storing a dataset as very many small files (kilobytes to a few MB) instead of fewer large ones (roughly 128 MB to 1 GB). Every file carries fixed costs: metadata entries, open and list calls, a task to schedule, footer reads. With millions of small files, those fixed costs dominate the useful work. \textbf{Compaction} is the maintenance process that rewrites small files into larger, well-organized ones.
 
@@ -509,6 +518,8 @@ spark.sql("CALL lake.system.rewrite_position_delete_files('silver.events')")
 \textbf{Kafka log compaction is a different thing:} it keeps the latest record per key in a topic (see \qref{6.41}). The shared name causes confusion in interviews, so say which one you mean.
 
 \section{Why is Parquet preferred over CSV for data engineering?}\label{q:4.11}
+\index{apache parquet@Apache Parquet}
+\index{csv@CSV}
 
 Parquet is a binary, columnar, compressed, self-describing format with embedded statistics. Analytical queries usually read a few columns from many rows, and Parquet lets an engine read only those columns, decode them efficiently, and skip whole blocks whose statistics rule them out. CSV is row-oriented text with no types, no schema, no statistics and poor compression, so every query must read and parse every byte.
 
@@ -571,6 +582,8 @@ print(meta.num_row_groups, meta.row_group(0).column(2).statistics)
 \textbf{Related formats:} ORC is similar and strong in the Hive ecosystem; Avro is row-oriented and suited to streaming and messages (see \qref{4.12}); Arrow is the in-memory columnar format that engines use to exchange data without serialization.
 
 \section{What is the difference between Avro and Parquet?}\label{q:4.12}
+\index{apache avro@Apache Avro}
+\index{apache parquet@Apache Parquet}
 
 Avro is a \textbf{row-oriented} binary format with a schema stored alongside the data, designed for writing and exchanging whole records and for evolving schemas safely. Parquet is a \textbf{column-oriented} format designed for analytical reads of a few columns across many rows. They are complementary: Avro is typical on the wire (Kafka messages, CDC events, landing files), Parquet at rest in the lake or lakehouse.
 
@@ -612,6 +625,8 @@ The reader supplies its own schema; Avro resolves differences with the writer's 
 \textbf{A common pipeline:} services publish Avro to Kafka with a registry; a streaming job lands the records in a bronze Delta or Iceberg table (Parquet files); silver and gold stay in Parquet-based tables. Converting at the boundary from row format to columnar format is a normal, healthy pattern.
 
 \section{Explain "Object Storage" (S3) vs. "Block Storage" (EBS).}\label{q:4.13}
+\index{object storage}
+\index{block storage}
 
 Block storage presents a raw disk (fixed-size blocks) attached to one machine, with a file system on top, giving low-latency random reads and writes and in-place updates. Object storage stores whole immutable objects (bytes plus metadata) in a flat namespace accessed over an HTTP API, scaling to effectively unlimited capacity and very high durability at low cost, but with higher per-request latency and no in-place updates. File storage (EFS, Azure Files, NFS) sits between them, offering a shared POSIX file system.
 
@@ -704,6 +719,8 @@ Cloud services & Metadata, optimizer, transaction management, access control, re
 \textbf{Interview angle:} explain that separation of storage and compute is now common (BigQuery, Databricks SQL, Redshift RA3 all have it in some form). What made Snowflake distinctive was making it fully managed: no tuning knobs like indexes, distribution keys or vacuuming, plus instant elasticity and data sharing.
 
 \section{What is a "Partition Key" in S3 or HDFS, and how do you choose one?}\label{q:4.15}
+\index{partition keys}
+\index{partitioning}
 
 A partition key is a column whose values determine the directory (or table partition) each row is stored in, for example \texttt{s3:\allowbreak{}/\allowbreak{}/\allowbreak{}lake/\allowbreak{}events/\allowbreak{}event\_\allowbreak{}date=\allowbreak{}2026-\allowbreak{}11-\allowbreak{}17/}. When a query filters on that column, the engine reads only the matching partitions and skips the rest without opening any files (partition pruning). Choosing the key well is one of the highest-impact physical design decisions on a lake; choosing it badly creates the small file problem.
 
@@ -755,6 +772,7 @@ Skewed key (one country holds 80 percent of data) & Uneven partition sizes and s
 \textbf{Rule of thumb:} do not partition tables under about 1 TB at all unless retention or overwrite patterns require it; rely on file statistics and clustering. For larger tables, partition by date (day or month depending on volume), then cluster.
 
 \section{What are managed and serverless services in the context of data pipelines, and how do you choose?}\label{q:4.16}
+\index{managed and serverless services}
 
 They are points on a spectrum of how much infrastructure you operate. With a \textbf{managed service} (Amazon RDS, MSK, Cloud Composer, EMR) the provider runs the software, patching, backups and failover, but you still choose and pay for capacity (instance sizes, node counts). With \textbf{serverless} (Lambda, BigQuery, Athena, Snowflake serverless features, Databricks serverless, AWS Glue, Cloud Run) you provision no capacity at all: the service scales automatically, often to zero, and you pay per use (per query, per byte scanned, per second of compute).
 
@@ -921,6 +939,7 @@ Start with two or three high-value domains, define what a data product must have
 \textbf{Interview point:} data mesh and lakehouse are not alternatives. The mesh is about ownership and operating model; a lakehouse or warehouse is often the shared platform that the domains build their products on.
 
 \section{What is Infrastructure as Code (IaC), and how do you apply it to a data platform?}\label{q:4.19}
+\index{infrastructure as code iac@infrastructure as code (IaC)}
 
 Infrastructure as Code means defining cloud resources (storage buckets, networks, warehouses, clusters, IAM roles, catalogs, schedules) in version-controlled code and applying it through an automated pipeline, instead of clicking in consoles. The result is reproducible environments, reviewable changes, an audit trail, and the ability to rebuild the platform after a disaster or in a new region.
 
@@ -1024,6 +1043,7 @@ Automatic & S3 Intelligent-Tiering & Unknown or changing patterns & Small monito
 \textbf{Senior approach:} classify datasets by access pattern using storage access logs or query history, agree retention with legal and the business, automate with lifecycle rules defined in IaC, and report savings. Storage is often a smaller line item than compute, so do not let tiering work crowd out compute optimization (see \qref{4.39}).
 
 \section{Explain the difference between "Vertical" and "Horizontal" Scaling.}\label{q:4.21}
+\index{vertical and horizontal scaling}
 
 Vertical scaling (scaling up) gives one machine more resources: more CPU, memory, faster disks. Horizontal scaling (scaling out) adds more machines and spreads the work across them. Vertical is simpler but hits a ceiling and remains a single point of failure; horizontal scales much further and adds resilience, but requires the workload to be partitioned and brings distributed-systems problems such as shuffles, coordination and consistency.
 
@@ -1059,6 +1079,7 @@ Data examples & Bigger PostgreSQL instance, larger Snowflake warehouse size, big
 \textbf{Practical approach:} scale vertically until cost, limits or availability make it unreasonable, design data and keys so that horizontal scaling is possible later (good partition keys, no global ordering assumptions), and use autoscaling for horizontally scaled components with limits so a runaway job cannot scale costs without bound.
 
 \section{What is a "VPC" and why do data engineers care?}\label{q:4.22}
+\index{virtual private cloud vpc@virtual private cloud (VPC)}
 
 A Virtual Private Cloud is a logically isolated private network inside a cloud provider, with your own IP ranges, subnets, route tables, firewall rules and gateways. Data engineers care because every pipeline moves data between networks: source databases, SaaS tools, warehouses, Spark clusters and object storage. Network design decides whether that traffic is private, whether it works at all, and how much it costs.
 
@@ -1219,6 +1240,8 @@ def pseudonymise(value: str, key: bytes) -> str:
 \textbf{Senior point:} make the safe path the default. Platform templates that tag, pseudonymize and mask automatically protect far more data than training people to remember the rules.
 
 \section{What is "Data Quality Profiling", and how do you build data quality into pipelines?}\label{q:4.25}
+\index{data quality}
+\index{data profiling}
 
 Data profiling is the systematic analysis of a dataset's actual content and structure: column types, null rates, distinct counts, value distributions, ranges, patterns and relationships between columns. It is how you discover what the data really looks like before trusting it, and it provides the baselines from which quality rules and anomaly checks are derived.
 
@@ -1279,6 +1302,7 @@ assert (orders["amount"] >= 0).all(), "negative amounts"
 \textbf{Pitfalls:} profiling once and never again; rules with thresholds nobody understands; hundreds of low-value checks producing alert fatigue; and checking only the final tables, when catching bad data at ingestion is far cheaper. For ML-specific feature validation see \qref{10.38}.
 
 \section{What is "dbt" and why is it so popular?}\label{q:4.26}
+\index{dbt}
 
 dbt (data build tool) is a transformation framework that lets people write data models as \texttt{SELECT} statements (plus Python models on some platforms) and turns them into tables and views inside the warehouse or lakehouse. It handles dependency ordering, materialization, testing, documentation and lineage. Its popularity comes from bringing software engineering practices to SQL-based analytics work, which created the analytics engineering role.
 
@@ -1317,6 +1341,7 @@ dbt (data build tool) is a transformation framework that lets people write data 
 \textbf{What a senior candidate adds:} dbt is a tool for a practice. The value comes from conventions: a layered project structure (staging, intermediate, marts), naming, required tests for keys, contracts on public models, ownership metadata, and CI that blocks breaking changes.
 
 \section{Explain the concept of "Data Contracts."}\label{q:4.27}
+\index{data contracts}
 
 A data contract is an explicit, versioned agreement between a data producer and its consumers that specifies \textbf{what the data looks like and what can be relied on}: schema, semantics, quality guarantees, freshness and availability SLAs, ownership, and how changes will be made. Its purpose is to stop upstream changes (a renamed column, a new meaning for a status code) from silently breaking downstream dashboards, pipelines and models.
 
@@ -1385,6 +1410,7 @@ Specifications such as the Open Data Contract Standard (ODCS) describe contracts
 \textbf{Pitfalls:} contracts written as documents that nothing enforces; contracts imposed on producers without their buy-in; over-specifying so every harmless change needs a negotiation; and ignoring semantics, which cause more incidents than schema changes.
 
 \section{What is the difference between "Data Observability" and "Monitoring"?}\label{q:4.28}
+\index{data observability}
 
 Monitoring checks \textbf{known failure modes} against predefined thresholds: did the job succeed, is CPU high, did the task exceed its timeout. Data observability is the broader ability to understand the health of the \textbf{data itself} and of the system end to end, including failures nobody predicted: a table that loaded on time but with half the usual rows, a column whose distribution shifted, a silent schema change upstream. Monitoring tells you that something is broken; observability helps you find what, where and why.
 
@@ -1445,6 +1471,7 @@ Real systems account for weekly seasonality and trends, and use metadata (table 
 \end{itemize}
 
 \section{How do you implement "Unit Testing" for a data transformation?}\label{q:4.29}
+\index{unit testing data transformations}
 
 Structure transformations as \textbf{pure functions} (DataFrame in, DataFrame out, no reads or writes inside), then test them with pytest on small, hand-built inputs that cover normal cases and edge cases, asserting on the exact expected output. Unit tests check that the logic is right; data tests on real data (see \qref{4.25}) check that the data is right. You need both.
 
@@ -1509,6 +1536,8 @@ Nulls in keys and values, duplicates and ties, empty input, late or out-of-order
 \textbf{Practical tips:} keep fixtures tiny and readable; a session-scoped Spark fixture keeps tests fast; consider DuckDB or Polars for logic that does not need Spark; run tests in CI on every pull request; and do not mock so much that the test only checks the mocks.
 
 \section{How do you handle "Schema Drift" and schema evolution automatically?}\label{q:4.30}
+\index{schema drift}
+\index{schema evolution}
 
 Schema drift is an unplanned change in the structure of incoming data: new columns, removed columns, renamed fields, changed types, or different nesting. Schema evolution is the managed ability of formats and tables to change schema over time without breaking readers. The aim is to \textbf{absorb safe changes automatically, stop or quarantine breaking ones, and tell the right people}, rather than either failing every pipeline on any change or silently corrupting tables.
 
@@ -1579,6 +1608,8 @@ if missing:
 \end{itemize}
 
 \section{Where do you see the future of Data Engineering?}\label{q:4.31}
+\index{future of data engineering}
+\index{data engineering}
 
 Data engineering is moving from building pipelines by hand towards \textbf{operating governed data platforms that serve analytics, ML and AI agents}, with much of the routine pipeline code generated or automated. The durable skills are data modeling, platform architecture, quality and governance, cost management, and understanding the business; the tool layer will keep changing.
 
@@ -1602,6 +1633,9 @@ Data engineering is moving from building pipelines by hand towards \textbf{opera
 Pick two or three trends and connect them to concrete actions: "I would standardize on Iceberg with a REST catalog to keep engine choice open, invest in a semantic layer and contracts so AI assistants can query certified data, and set up cost observability before AI workloads scale." Avoid hype; show that you separate durable shifts from vendor marketing.
 
 \section{What are open table formats (Apache Iceberg, Delta Lake, Apache Hudi), and what problems do they solve on top of Parquet files in object storage?}\label{q:4.32}
+\index{open table formats}
+\index{apache iceberg@Apache Iceberg}
+\index{delta lake@Delta Lake}
 
 An open table format is a metadata layer that turns a pile of Parquet files in S3, ADLS or GCS into a real table. It records which files make up the table at each point in time, the schema, partitioning and file statistics. That brings atomic commits, row-level updates, schema evolution and fast planning to object storage, while the data stays in open files that any engine can read.
 
@@ -1646,6 +1680,9 @@ Hidden or evolving partitioning & Iceberg derives partitions from transforms lik
 A typical example: a nightly CDC \texttt{MERGE} into a 5 TB customer table used to be a full partition rewrite with a "do not query between 2 and 4 am" warning. On Iceberg or Delta it becomes a transactional \texttt{MERGE} that touches only the affected files, and readers never see a half-applied state.
 
 \section{How do snapshots, time travel and optimistic concurrency work in Iceberg or Delta Lake?}\label{q:4.33}
+\index{time travel}
+\index{snapshots table formats@snapshots (table formats)}
+\index{optimistic concurrency}
 
 Both formats treat a table as a sequence of immutable versions. Each commit writes new data files plus new metadata describing the full set of live files, then publishes that version atomically. Readers query whichever version is current, or an older one for time travel. Writers never lock the table. They assume no conflict, then check for one at commit time and retry if needed.
 
@@ -1700,6 +1737,8 @@ Time travel works only while the old files still exist. Delta \texttt{VACUUM} an
 \end{itemize}
 
 \section{What is the difference between copy-on-write and merge-on-read tables, and when would you pick each?}\label{q:4.34}
+\index{copyonwrite@copy-on-write}
+\index{mergeonread@merge-on-read}
 
 They are two strategies for applying updates and deletes to immutable files. \textbf{Copy-on-write (CoW)} rewrites every data file that contains a changed row at write time, so reads stay simple and fast. \textbf{Merge-on-read (MoR)} writes only the change, as delete files, deletion vectors or row-based log files, and reconciles it with the base files at query time until compaction folds it in.
 
@@ -1755,6 +1794,9 @@ ALTER TABLE silver.orders SET TBLPROPERTIES (
 \end{itemize}
 
 \section{Compare Apache Iceberg, Delta Lake and Apache Hudi. How would you choose between them?}\label{q:4.35}
+\index{apache iceberg@Apache Iceberg}
+\index{delta lake@Delta Lake}
+\index{apache hudi@Apache Hudi}
 
 All three give you ACID tables on object storage, and their core features have largely converged: row-level deletes, time travel, schema evolution, and deletion vectors with a shared encoding in Iceberg v3 and Delta. In 2026 the choice depends less on features and more on \textbf{which engines and catalog you standardize on}, and \textbf{what your write pattern looks like}.
 
@@ -1848,6 +1890,9 @@ Keep an audit log of each request with timestamps for every system it was applie
 \textbf{Common mistakes:} stopping at \texttt{DELETE} without purge or vacuum, forgetting CDC streams that re-insert the deleted customer the next day (keep a suppression list), and leaving the data in exports sent to third parties.
 
 \section{How do you implement fine-grained access control (row-level security, column masking, tag-based policies) on a data platform?}\label{q:4.37}
+\index{finegrained access control@fine-grained access control}
+\index{rowlevel security@row-level security}
+\index{column masking}
 
 Fine-grained access control means deciding access at the level of rows and columns, not just whole tables. A sales rep in Germany sees only German customers, an analyst sees \texttt{email} masked, and a privacy officer sees everything. At scale the only maintainable way to do this is \textbf{attribute-based access control (ABAC)}: classify data with tags, define a few central policies against those tags and user attributes, and let the platform enforce them in every engine.
 
@@ -1899,6 +1944,7 @@ Databricks Unity Catalog does the same with row filters and column masks (SQL UD
 \end{itemize}
 
 \section{What is a semantic (metrics) layer and why do organizations adopt one?}\label{q:4.38}
+\index{semantic layer}
 
 A semantic layer is a governed definition of business concepts (entities, dimensions, measures and metrics such as "net revenue" or "active customer") that sits between the warehouse and every consumer. Tools ask for "net revenue by region, last quarter" and the layer generates the correct SQL. The goal is \textbf{one definition, computed the same way everywhere}: dashboards, notebooks, spreadsheets, reverse ETL and increasingly AI agents.
 
@@ -1969,6 +2015,8 @@ An industry effort to make definitions portable between tools (the Open Semantic
 \end{itemize}
 
 \section{How do you control and optimize cost on a cloud data platform (warehouse and lakehouse FinOps)?}\label{q:4.39}
+\index{cloud cost optimization}
+\index{finops@FinOps}
 
 Cloud data cost is driven mostly by \textbf{compute} (warehouses, clusters, serverless queries), then storage and data movement. You control it with three loops: \textbf{visibility} (who spends what, and on which workload), \textbf{guardrails} (limits that stop runaway spend), and \textbf{optimization} (making each workload cheaper). Treat cost as an engineering metric with owners, like latency.
 
@@ -2017,6 +2065,8 @@ Committed-use discounts or capacity contracts once usage is stable. Re-benchmark
 \textbf{Pitfalls:} chasing small storage savings while compute dominates, optimizing without unit metrics (so growth looks like waste), and guardrails so strict they break production. Pair hard limits on dev with alert-first limits on prod.
 
 \section{How would you design a real-time clickstream analytics pipeline for a large e-commerce site?}\label{q:4.40}
+\index{clickstream analytics}
+\index{realtime pipelines@real-time pipelines}
 
 A good answer goes \textbf{requirements → ingestion → processing → storage → serving → late data → scaling → monitoring}. The standard design: SDKs send events to a collector, the collector writes to Kafka, Flink (or Spark Structured Streaming) enriches and aggregates the stream, a real-time OLAP store serves fresh metrics, and an Iceberg or Delta lakehouse holds the full history for batch analytics and ML.
 
@@ -2092,6 +2142,8 @@ Low-latency features & Redis or online feature store & Personalization and recom
 \textbf{Trade-offs to mention:} Kappa (one streaming codebase plus replay) versus Lambda (streaming for speed, batch for correctness). Paying for a real-time OLAP store only for genuinely live use cases. And stating explicitly that sub-second personalization and 10-second dashboards are different SLOs with different paths.
 
 \section{How would you design a data platform for a mid-size company from scratch, and what would you build vs buy?}\label{q:4.41}
+\index{data platform design}
+\index{build versus buy}
 
 For a mid-size company (say 200 to 2,000 employees, a data team of 5 to 20, terabytes rather than petabytes), the right platform is mostly \textbf{bought and assembled}, with engineering time spent on data modeling, quality and business value. Build only what differentiates the business or what no product does well. Start with use cases and constraints, not tools.
 
@@ -2157,6 +2209,8 @@ ML & Platform ML tools, MLflow, a feature store only if needed & Buy or adopt; b
 \textbf{Common mistakes:} building a Kubernetes-plus-Spark platform when a managed warehouse would do; buying ten tools before having one trusted metric; skipping governance until an audit forces it; and having no owner for each dataset. A senior candidate frames success in business terms: time to answer a new question, trust in the numbers, and cost per insight, not in the number of tools deployed.
 
 \section{How would you design an enterprise ontology, and how do data platforms and AI agents use it?}\label{q:4.42}
+\index{ontology}
+\index{enterprise ontology}
 
 An \textbf{ontology} is a formal model of a domain: its entity types, their attributes, the relationships between them and the rules that constrain them (see \qref{8.50} for the definition and 20.13 for its role in retrieval). An \textbf{enterprise ontology} applies this to the business itself (customers, accounts, products, orders, suppliers, assets) so that every system, analyst and AI application shares one meaning for each concept.
 
@@ -2293,6 +2347,8 @@ Watch-outs & Credit spend on idle or oversized warehouses; serverless features b
 \textbf{Senior framing:} many large organizations end up with two platforms (for example Databricks for engineering and ML, Snowflake or BigQuery for BI). That can be reasonable if both read the same open tables through one catalog; it is expensive if data is copied between them. The decision is reversible only if storage is open, which is why the format and catalog choice matters as much as the engine (see \qref{4.35}).
 
 \section{How would you migrate a legacy on-premises data warehouse or Hadoop platform to the cloud?}\label{q:4.44}
+\index{data warehouse migration}
+\index{cloud migration}
 
 Treat it as a business program, not a lift of tables. Inventory what exists and what is actually used, choose a target architecture, migrate in \textbf{waves by business domain or data product} with old and new systems running in parallel, prove equivalence with automated reconciliation, move consumers deliberately, and only then decommission. Most failed migrations underestimate the hidden logic (stored procedures, ETL tool mappings, reports with embedded SQL) and the effort of validating that numbers match.
 

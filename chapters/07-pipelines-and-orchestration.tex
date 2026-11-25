@@ -88,6 +88,8 @@ ETL transforms data on a separate engine before loading only the result, while E
 \end{interviewanswer}
 
 \section{What is Apache Airflow, what problems does it solve, and how do you design a workflow (DAG) in it?}\label{q:7.2}
+\index{apache airflow@Apache Airflow}
+\index{dags airflow@DAGs (Airflow)}
 
 Apache Airflow is an open-source platform for authoring, scheduling and monitoring batch workflows as code. Started at Airbnb in 2014 and now an Apache project, it represents each workflow as a \textbf{DAG} (directed acyclic graph) of tasks written in Python: "directed" because dependencies have a direction, "acyclic" because no task can depend on itself, directly or indirectly. Airflow is an \textbf{orchestrator}: it decides what runs when, in which order, with which retries, and records what happened. The heavy data processing should happen in the systems it calls (Spark, the warehouse, dbt).
 
@@ -177,6 +179,7 @@ Alternatives such as Dagster (asset-first, see \qref{7.20}), Prefect, and platfo
 \textbf{What interviewers look for:} understanding that Airflow orchestrates rather than processes, that tasks must be idempotent and parameterized by the data interval, and awareness of the production concerns covered in \qref{7.17} to \qref{7.20}.
 
 \section{How do you handle pipeline failures in production?}\label{q:7.3}
+\index{pipeline failure handling}
 
 Design for failure in four layers: \textbf{prevent} what you can (tests, contracts, idempotent steps), \textbf{contain} the blast radius when something fails (retries, quarantine, quality gates that stop bad data before it is published), \textbf{detect} quickly (alerts on failures, freshness and data anomalies, routed to owners), and \textbf{recover and learn} (runbooks, safe reruns and backfills, blameless postmortems). The aim is that a failure produces late data, never wrong data.
 
@@ -245,6 +248,8 @@ default_args = {
 \textbf{Pitfalls:} retrying non-idempotent tasks (retries become duplicates), retrying deterministic failures for hours, alert channels so noisy that people mute them, and treating "the DAG is green" as "the data is correct".
 
 \section{What are Airflow "Hooks" and "Operators"?}\label{q:7.4}
+\index{airflow hooks@Airflow hooks}
+\index{airflow operators@Airflow operators}
 
 An \textbf{operator} is a template for one task: it defines what the task does when it executes (run a SQL statement, submit a Spark job, copy a file, call Python). A \textbf{hook} is a reusable client for an external system: it reads credentials from an Airflow \textbf{connection} and exposes methods to talk to that system (\texttt{PostgresHook.\allowbreak{}get\_\allowbreak{}records}, \texttt{S3Hook.load\_file}). Operators usually use hooks internally. Both are distributed in \textbf{provider packages} (\texttt{apache-\allowbreak{}airflow-\allowbreak{}providers-\allowbreak{}amazon}, \texttt{-google}, \texttt{-databricks}, \texttt{-snowflake}), which are versioned separately from Airflow core.
 
@@ -305,6 +310,7 @@ class ExportCrmAccountsOperator(BaseOperator):
 \end{itemize}
 
 \section{What is "Backfilling" in Airflow, and how do you run backfills safely?}\label{q:7.5}
+\index{backfilling}
 
 Backfilling means running a pipeline for past data intervals: to populate history for a new pipeline, to reprocess after a bug fix or a logic change, or to recover after an outage. In Airflow a backfill creates DAG runs for each logical date in a range; because well-designed tasks read only their run's data interval and write idempotently, each run reprocesses exactly its slice.
 
@@ -353,6 +359,7 @@ Running 1,000 daily DAG runs for three years of history is slow and creates sche
 \textbf{Pitfalls:} backfilling with new code that silently changes historical numbers without anyone agreeing to the restatement; forgetting that a changed \texttt{start\_date} or schedule creates unexpected runs; and backfills competing with production for the same warehouse.
 
 \section{How do you pass data between Airflow tasks?}\label{q:7.6}
+\index{xcom airflow@XCom (Airflow)}
 
 Pass \textbf{metadata} through XCom (cross-communication): file paths, table names, partition identifiers, row counts, job IDs. Pass the \textbf{data itself} through external storage: the upstream task writes to object storage or a table, and the downstream task reads from the location it receives. Airflow's metadata database is not designed to hold datasets.
 
@@ -401,6 +408,7 @@ You can configure an XCom backend that stores values in S3, GCS or Azure Blob st
 \textbf{Pitfalls:} returning a DataFrame from a TaskFlow task by accident (it gets serialized into XCom), writing intermediate files to the worker's local disk (the next task may run elsewhere), and non-deterministic paths that break reruns. Derive paths from the data interval, not from the current time.
 
 \section{What is "Functional Data Engineering", and why do functional programming ideas matter in pipelines?}\label{q:7.7}
+\index{functional data engineering}
 
 Functional programming favors \textbf{pure functions} (output depends only on inputs, no side effects) and \textbf{immutable data}. Applied to data engineering, the idea (popularized by Maxime Beauchemin as "functional data engineering") is to treat each pipeline task like a pure function: it reads immutable inputs for a defined period and \textbf{deterministically overwrites} an output partition, so any run can be repeated, reproduced or backfilled safely. The same ideas explain why Spark and similar engines are built the way they are.
 
@@ -462,6 +470,9 @@ def run(spark, ds: str) -> None:                               # I/O only here
 \textbf{Interview angle:} the value is not functional programming syntax (\texttt{map}, \texttt{lambda}), which is covered in Chapter~\ref{ch:02}, but the discipline: deterministic tasks, immutable inputs, partition overwrites, and side effects only at clearly defined edges.
 
 \section{How do you choose between pandas, Polars, DuckDB and Spark for a pipeline step, and how do you process data larger than memory in Python?}\label{q:7.8}
+\index{polars@Polars}
+\index{duckdb@DuckDB}
+\index{outofcore processing@out-of-core processing}
 
 Choose the simplest engine that comfortably handles the data volume and the team can operate. pandas is ideal for small data and the ecosystem around it; Polars and DuckDB are fast, multi-threaded, single-node engines that handle tens to hundreds of GB efficiently, including out-of-core processing; Spark is for data that genuinely needs a cluster or for platforms already standardized on it. Most pipeline steps are smaller than people assume.
 
@@ -740,6 +751,7 @@ In Airflow, deadline alerts (Airflow 3.1+, replacing the old SLA miss feature) o
 \textbf{Pitfalls:} SLAs promised without measuring current performance; one SLA for everything; ignoring upstream dependencies; and measuring job success instead of data availability.
 
 \section{How do you build reliable data pipelines for ML training and inference, and what makes data "clean and reliable" in this context?}\label{q:7.13}
+\index{ml data pipelines@ML data pipelines}
 
 ML pipelines need everything a normal analytics pipeline needs (idempotency, quality checks, monitoring) plus three ML-specific guarantees: \textbf{point-in-time correctness} (training features use only information available at prediction time), \textbf{training-serving consistency} (the same feature logic produces the same values offline and online), and \textbf{reproducibility} (every model can be traced to the exact data snapshot and code that trained it). "Clean and reliable" data is data that is valid, complete, unbiased by leakage, consistent between training and serving, and versioned.
 
@@ -803,6 +815,7 @@ training = pd.merge_asof(labels, features,
 \textbf{Senior framing:} treat features and training sets as data products with owners, contracts and SLOs; most ML incidents in production are data incidents.
 
 \section{How do you design an idempotent incremental load?}\label{q:7.14}
+\index{idempotent incremental load}
 
 An incremental load processes only new or changed data rather than the whole source. It is idempotent if running it once, twice or ten times for the same window leaves the target in the same state. To get there, three choices have to fit together: how you pick the rows (the window), how you write them (overwrite or merge), and how far back you reach to catch corrections (the reprocessing window).
 
@@ -858,6 +871,7 @@ Real data arrives late and gets corrected, so each run should rebuild a trailing
 \textbf{Checklist:} deterministic inputs (the data interval, not \texttt{now()}), atomic writes, dedup before merge, the watermark committed after the data, and a tested rerun that produces identical row counts and checksums.
 
 \section{How do you handle late-arriving facts and late-arriving dimensions?}\label{q:7.15}
+\index{latearriving data@late-arriving data}
 
 The two problems run in opposite directions. A \textbf{late-arriving fact} is an event that shows up after the period it belongs to has already been processed. A \textbf{late-arriving dimension} (also called an early-arriving fact) is a fact that arrives before the dimension row it references.
 
@@ -911,6 +925,7 @@ Natural keys in facts & Store the natural key and resolve it at query time. & Co
 \end{itemize}
 
 \section{What is the Write-Audit-Publish pattern and how do you implement it?}\label{q:7.16}
+\index{writeauditpublish pattern@Write-Audit-Publish pattern}
 
 Write-Audit-Publish (WAP) is a pattern in which a pipeline writes new data somewhere consumers cannot see it, runs quality checks against it, and only then makes it visible in a single atomic step. Bad data never reaches dashboards or models, because a failed audit simply stops the publish. It is the data equivalent of running CI before you merge.
 
@@ -961,6 +976,7 @@ CALL catalog.system.fast_forward('db.orders', 'main', 'audit_20260315');
 \end{itemize}
 
 \section{What are Airflow executors, and how do you choose one?}\label{q:7.17}
+\index{airflow executors@Airflow executors}
 
 The executor is the part of Airflow that decides where and how queued task instances actually run. The scheduler decides when a task should run; the executor launches it. The executor sets the deployment's isolation, scaling behavior and operating cost. In Airflow 3, tasks talk to the API server through the Task Execution Interface instead of connecting to the metadata database directly, which makes remote and edge execution much cleaner.
 
@@ -1009,6 +1025,8 @@ A typical setup sends many short SQL-triggering tasks to Celery for low latency,
 \textbf{A senior point:} most production Airflow tasks should be thin. They trigger work in Spark, a warehouse or dbt and wait. In that case the executor matters less than the waiting pattern, which is why deferrable operators (\qref{7.18}) often save more money than tuning the executor. Also watch the controls that apply to every executor: \texttt{parallelism}, \texttt{max\_\allowbreak{}active\_\allowbreak{}tasks\_\allowbreak{}per\_\allowbreak{}dag}, pools, and worker concurrency.
 
 \section{What is the difference between sensors and deferrable operators in Airflow?}\label{q:7.18}
+\index{airflow sensors@Airflow sensors}
+\index{deferrable operators}
 
 A sensor is a task that waits for a condition (a file lands, a partition exists, an upstream job finishes) by checking it repeatedly. A deferrable operator hands that waiting to an asynchronous \textbf{trigger} running in the separate \textbf{triggerer} process, and while it waits it holds no worker slot at all. They are not competing concepts: most modern sensors and long-running operators can run in deferrable mode.
 
@@ -1064,6 +1082,7 @@ wait = S3KeySensor(
 \end{minted}
 
 \section{What are the most important Airflow best practices for production DAGs?}\label{q:7.19}
+\index{airflow best practices@Airflow best practices}
 
 Treat a DAG file as configuration that is parsed constantly and a task as a transaction that will be retried. Most production Airflow incidents trace back to breaking one of those two assumptions.
 
@@ -1147,6 +1166,8 @@ def orders_daily(): ...
 \end{minted}
 
 \section{Compare task-based orchestration (Airflow) with asset-based orchestration (Dagster, Airflow assets).}\label{q:7.20}
+\index{assetbased orchestration@asset-based orchestration}
+\index{dagster@Dagster}
 
 Task-based orchestration models a pipeline as \textbf{steps to run}: "run extract, then transform, then load". Asset-based orchestration models it as \textbf{data products that should exist and be up to date}: "the \texttt{daily\_revenue} table depends on \texttt{orders} and \texttt{fx\_rates}". The orchestrator works out what to run from the graph of assets. Both can produce the same jobs. The difference is what the system understands and can therefore reason about.
 
@@ -1187,6 +1208,8 @@ Fit & Heterogeneous operational workflows: API calls, ML jobs, infrastructure ta
 \textbf{The senior point:} asset-based orchestration pushes teams to think in terms of data contracts and SLAs per data product, and that habit matters more than the tool. The cost is that it fits poorly with work that has no meaningful output asset, and moving a large task-based codebase over is a real investment.
 
 \section{How do dbt incremental models and snapshots work, and what are their pitfalls?}\label{q:7.21}
+\index{dbt incremental models}
+\index{dbt snapshots}
 
 An \textbf{incremental model} builds the full table on its first run (or with \texttt{-\/-full-refresh}). On later runs it processes only new rows, filtered by an \texttt{is\_incremental()} block, and folds them into the existing table using an \textbf{incremental strategy}. A \textbf{snapshot} records how the rows of a mutable source change over time, producing an SCD Type 2 table with \texttt{dbt\_valid\_from} and \texttt{dbt\_valid\_to}. Use incremental models for performance. Use snapshots to capture history that the source does not keep.
 

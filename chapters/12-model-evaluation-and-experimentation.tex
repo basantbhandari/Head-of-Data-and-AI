@@ -4,6 +4,8 @@
 \chaptertoc
 
 \section{How is A/B testing used to evaluate machine learning models?}\label{q:12.1}
+\index{ab testing@A/B testing}
+\index{online evaluation}
 
 An A/B test randomly splits live traffic between the current model (control) and a candidate (treatment) and compares business outcomes. It is the only reliable way to learn whether a better offline metric actually changes user or business behavior, because offline evaluation on logged data cannot capture feedback loops, latency effects or how users react to new predictions.
 
@@ -50,6 +52,9 @@ Step & What happens \\
 \textbf{Pitfalls interviewers look for:} declaring victory on a "positive trend" that is not significant, choosing the primary metric after seeing the results, and running a test too short to see delayed outcomes such as churn or chargebacks.
 
 \section{What are precision, recall, specificity, F1 score and accuracy?}\label{q:12.2}
+\index{precision and recall}
+\index{f1 score@F1 score}
+\index{specificity}
 
 All five are computed from the four cells of the confusion matrix (see \qref{12.3}), and each answers a different question about a binary classifier at a fixed threshold.
 
@@ -205,6 +210,7 @@ ConfusionMatrixDisplay(cm, display_labels=class_names).plot()
 \textbf{Production angle:} compute the matrix per segment (region, device, customer tier) as well as globally; aggregate matrices often hide a segment where the model fails (see \qref{12.37}).
 
 \section{What are the common evaluation metrics for classification, and when would you prefer each?}\label{q:12.4}
+\index{classification metrics}
 
 Classification metrics fall into three families: threshold-based metrics that judge hard decisions, ranking metrics that judge how well scores separate the classes, and probability metrics that judge whether the scores can be trusted as probabilities. A senior answer picks from each family deliberately.
 
@@ -257,6 +263,8 @@ Metric & Prefer it when & Main idea \\
 \textbf{Production angle:} choose the metric that maps to business cost, then choose the operating threshold on a validation set (for example, maximize recall subject to precision of at least 95 percent). Report one ranking metric for model selection, the threshold metrics at the operating point, and calibration if scores are consumed as probabilities. Track all of them per segment, not only globally.
 
 \section{When would you use accuracy vs other metrics?}\label{q:12.5}
+\index{accuracy}
+\index{classification metrics}
 
 \subsubsection*{Accuracy vs. Other Metrics}
 
@@ -303,6 +311,8 @@ Metric & Prefer it when & Main idea \\
 \textbf{Rule of thumb:} balanced data + equal error cost → accuracy; imbalanced data or unequal error cost → precision/recall/F1 depending on which error type matters more.
 
 \section{When would you use log loss vs accuracy?}\label{q:12.6}
+\index{log loss}
+\index{accuracy}
 
 \subsubsection*{Log Loss vs. Accuracy}
 
@@ -333,6 +343,8 @@ Metric & Prefer it when & Main idea \\
 \textbf{Rule of thumb:} accuracy for simple correctness checks; log loss when probability quality/calibration matters (e.g., risk models, ranking systems, model comparison during training).
 
 \section{What metrics would you use for a multi-class classification problem?}\label{q:12.7}
+\index{multiclass classification metrics@multi-class classification metrics}
+\index{macro and micro averaging}
 
 \subsubsection*{Metrics for Multi-Class Classification}
 
@@ -369,6 +381,7 @@ Metric & Prefer it when & Main idea \\
 \end{itemize}
 
 \section{How do you handle class imbalance, in both the evaluation and the model?}\label{q:12.8}
+\index{class imbalance}
 
 Imbalance is first an evaluation problem and only second a modeling problem: with the right metric and threshold, many "imbalance" issues disappear. Fix the measurement, then the decision threshold, and only then change the data or the loss.
 
@@ -461,6 +474,9 @@ partial = roc_auc_score(y_true, y_score, max_fpr=0.01)  # standardized partial A
 \textbf{Production angle:} report ROC-AUC for model comparison, but choose the threshold and monitor with business-aligned metrics (precision and recall at the operating point, cost per decision) plus calibration plots.
 
 \section{What are the common regression metrics, and how do MAE, MSE and RMSE differ?}\label{q:12.10}
+\index{regression metrics}
+\index{mean absolute error mae@mean absolute error (MAE)}
+\index{root mean squared error rmse@root mean squared error (RMSE)}
 
 Regression metrics differ mainly in how they weight large errors and whether they are scale-free. Pick the one whose penalty matches the real cost of being wrong, and always report it next to a naive baseline.
 
@@ -505,6 +521,7 @@ Metric & Formula (idea) & Notes \\
 \textbf{Practical guidance:} report a baseline (predict the mean, the last value or the seasonal naive forecast) alongside every metric so the number has context, and look at residual plots by segment. Forecasting metrics such as MASE and backtesting are covered in \qref{32.30}.
 
 \section{How do you choose the right evaluation metric for a given problem?}\label{q:12.11}
+\index{evaluation metric selection}
 
 Start from what a wrong prediction costs in the real use case, then pick an offline metric that is a faithful proxy for that cost, and confirm the link online. The metric is a product decision as much as a technical one, so agree it with stakeholders before modeling.
 
@@ -578,6 +595,8 @@ Role & Example & Why \\
 \textbf{Pitfalls:} optimizing a metric nobody downstream cares about, changing the metric after seeing results, and using one aggregate number that hides a failing segment. \textbf{Rule of thumb:} one primary metric, a few guardrails, all agreed in writing before the first experiment.
 
 \section{How do you compare two models and decide whether one is really better?}\label{q:12.12}
+\index{model comparison}
+\index{statistical significance testing}
 
 Compare them on the same data with the same protocol, measure the uncertainty of the difference, and weigh the gain against cost, latency and risk. A 0.3 point improvement on one test split is usually noise, and senior interviewers want to hear how you would tell.
 
@@ -650,6 +669,7 @@ If the data has groups (users, sessions, documents), resample whole groups, not 
 \end{itemize}
 
 \section{What is cross-validation, what types are there, and why does it matter?}\label{q:12.13}
+\index{cross-validation}
 
 Cross-validation estimates how well a model generalizes by repeatedly splitting the data into training and validation parts, training on one and scoring on the other, and averaging. It gives a more reliable estimate than a single holdout split, uses scarce data efficiently, and is the standard tool for model selection and hyperparameter tuning.
 
@@ -731,6 +751,8 @@ print(scores.mean(), scores.std())
 \textbf{Cost:} \(k\) times the training cost. For large deep learning models a single well-designed holdout (or a time-based one) is usually used instead.
 
 \section{How do you tune hyperparameters without overfitting the validation set?}\label{q:12.14}
+\index{hyperparameter tuning}
+\index{nested crossvalidation@nested cross-validation}
 
 Every time you look at a validation score and make a decision, the validation set leaks a little into the model. With hundreds of tuning trials the best validation score becomes an optimistic estimate, so you need a protocol that keeps one estimate honest. The search methods themselves (grid, random, Bayesian, Hyperband) are covered in \qref{11.4} and \qref{11.5}; this answer is about evaluating them correctly.
 
@@ -772,6 +794,7 @@ nested_scores = cross_val_score(search, X, y, cv=outer, scoring="average_precisi
 \textbf{What interviewers look for:} the distinction between tuning data and estimation data, awareness that more trials means more optimism, and a concrete habit (nested CV, a locked test set, a one-standard-error rule). Chapter~\ref{ch:11} covers how to run the search efficiently (see \qref{11.4} to \qref{11.7}).
 
 \section{How do you evaluate unsupervised learning models?}\label{q:12.15}
+\index{unsupervised learning evaluation}
 
 Without labels there is no single correct answer, so evaluate an unsupervised model against the purpose it serves: structure metrics tell you whether the output is internally coherent, but downstream usefulness and stability tell you whether it is worth having.
 
@@ -815,6 +838,8 @@ Lens & What it checks & Examples \\
 \textbf{Pitfall:} optimizing silhouette or reconstruction error for its own sake. A clustering with a high silhouette score that marketing cannot act on has failed.
 
 \section{How do you evaluate a clustering algorithm?}\label{q:12.16}
+\index{clustering evaluation}
+\index{silhouette score}
 
 Clustering has no single accuracy, because there is usually no ground truth. Combine internal metrics (structure), external metrics (where some labels exist), stability, and above all a downstream or expert check of whether the clusters are useful.
 
@@ -870,6 +895,7 @@ adjusted_rand_score(y_true, labels)  # external, or between two runs for stabili
 \end{minted}
 
 \section{How do you evaluate a recommendation system?}\label{q:12.17}
+\index{recommender system evaluation}
 
 Evaluate a recommender at three levels: offline ranking metrics on historical data, beyond-accuracy properties of the lists, and online business impact. Offline metrics are a filter; the online test is the decision.
 
@@ -998,6 +1024,7 @@ Chapter~\ref{ch:24} covers this in more depth, including judge calibration and b
 \end{itemize}
 
 \section{Describe your approach to debugging an underperforming ML model.}\label{q:12.19}
+\index{debugging machine learning models}
 
 Work systematically, from the cheapest and most likely causes to the most expensive.
 
@@ -1022,6 +1049,8 @@ Work systematically, from the cheapest and most likely causes to the most expens
 Document each hypothesis and its result. Fix the largest error bucket first.
 
 \section{How is a logistic regression model evaluated?}\label{q:12.20}
+\index{logistic regression}
+\index{classification metrics}
 
 Evaluate logistic regression on three fronts: how well it discriminates (classification and ranking metrics), how good its probabilities are (calibration and log loss, which is its natural strength), and whether the fitted model itself is sound (coefficients, fit statistics and assumptions). The third part is what distinguishes logistic regression from a black-box classifier.
 
@@ -1070,6 +1099,8 @@ print(roc_auc_score(y_test, p), log_loss(y_test, p), brier_score_loss(y_test, p)
 \textbf{Practical guidance:} in regulated settings (credit, insurance) the coefficient review, calibration by risk band and stability over time often matter more than a small gain in AUC.
 
 \section{How do you choose a classifier's decision threshold, and how do you weigh false positives against false negatives?}\label{q:12.21}
+\index{decision threshold}
+\index{false positives and false negatives}
 
 The threshold turns a score into a decision, so it should be set by the cost of each kind of mistake and by operational limits, not left at 0.5. Whether a false positive or a false negative is "better" has no general answer: it depends on what each one costs in the specific application.
 
@@ -1164,6 +1195,8 @@ trustworthiness(X, X_emb, n_neighbors=10)
 \end{minted}
 
 \section{What cross-validation technique would you use on time-series data, and why does standard k-fold fail?}\label{q:12.23}
+\index{timeseries crossvalidation@time-series cross-validation}
+\index{cross-validation}
 
 Standard k-fold assumes rows are independent and order does not matter. Time series break both assumptions: random folds let the model train on the future and predict the past (leakage), and autocorrelation means neighboring rows in train and validation are near-copies, so scores are inflated. Use schemes that preserve time order.
 
@@ -1215,6 +1248,8 @@ for tr, te in tscv.split(X):
 \textbf{Where else this matters:} any data with a time element, such as churn, fraud and credit, should be validated out of time, even if it is not formally a time series.
 
 \section{Which among these is more important: model accuracy or model performance?}\label{q:12.24}
+\index{accuracy}
+\index{model evaluation}
 
 It depends on how you define the terms, and that is the point of the question.
 
@@ -1235,6 +1270,8 @@ It depends on how you define the terms, and that is the point of the question.
 \textbf{How I'd frame it in practice:} agree on the success metric with stakeholders up front (e.g. "recall \ensuremath{\geq} 90\% at \ensuremath{\leq} 5\% FPR, p95 latency \textless{} 100 ms"), select models on that, and validate with an A/B test on the business KPI.
 
 \section{Difference between R2 and adjusted R2? Why do you prefer adjusted R2?}\label{q:12.25}
+\index{rsquared@R-squared}
+\index{adjusted rsquared@adjusted R-squared}
 
 \textbf{\(R^2\)} measures the fraction of the target's variance explained by the model:
 
@@ -1262,6 +1299,9 @@ It only increases if a new feature improves the fit more than would be expected 
 \textbf{Caveats:} both are in-sample measures for linear models. For real model selection, held-out metrics (cross-validated RMSE/MAE) or AIC/BIC are more reliable, and neither \(R^2\) tells you whether the model is unbiased or whether residual assumptions hold. With \(n \gg p\) the two are nearly identical.
 
 \section{When should you use PR-AUC over ROC-AUC?}\label{q:12.26}
+\index{prauc@PR-AUC}
+\index{roc curve@ROC curve}
+\index{auc@AUC}
 
 Use \textbf{PR-AUC (average precision)} when the \textbf{positive class is rare} and you care mainly about how well the model finds positives, not about the negatives.
 
@@ -1291,6 +1331,7 @@ Use \textbf{PR-AUC (average precision)} when the \textbf{positive class is rare}
 \end{itemize}
 
 \section{How do you run a good ablation study?}\label{q:12.27}
+\index{ablation study}
 
 An \textbf{ablation study} removes or changes one component at a time to measure its causal contribution to the result.
 
@@ -1328,6 +1369,8 @@ Full (hybrid + rerank + query rewrite) & 82.1 ± 0.6 & 0.91 & 1.8 s \\
 \textbf{Pitfalls:} confounding changes (a new data version alongside the ablation), comparing to a weak baseline, cherry-picking seeds, and ablating only on easy benchmarks. Ablations drive \textbf{simplification decisions} as much as paper claims.
 
 \section{What is stratified cross-validation, and when should you not use it?}\label{q:12.28}
+\index{stratified crossvalidation@stratified cross-validation}
+\index{cross-validation}
 
 \subsection*{Stratified Cross-Validation}
 
@@ -1374,6 +1417,8 @@ Customer A → Validation
 Use \textbf{GroupKFold} or \textbf{StratifiedGroupKFold} when both grouping and class balance matter.
 
 \section{Training accuracy is 99\%, validation accuracy is 60\%. How do you debug it?}\label{q:12.29}
+\index{overfitting}
+\index{debugging machine learning models}
 
 A 99\% vs 60\% gap is classic \textbf{overfitting}, but I first rule out data problems before adding regularization.
 
@@ -1411,6 +1456,8 @@ A 99\% vs 60\% gap is classic \textbf{overfitting}, but I first rule out data pr
 Fix one thing at a time and track experiments so the cause is clear.
 
 \section{Training and validation accuracy are both 50\%. What could be wrong?}\label{q:12.30}
+\index{underfitting}
+\index{debugging machine learning models}
 
 Both at 50\% (for a binary balanced task) means the model is performing at \textbf{chance} --- it's learning nothing. Underfitting is possible, but this usually signals a bug.
 
@@ -1446,6 +1493,8 @@ Both at 50\% (for a binary balanced task) means the model is performing at \text
 \end{enumerate}
 
 \section{Your model performs well offline but poorly in production. Why?}\label{q:12.31}
+\index{trainingserving skew@training-serving skew}
+\index{offlineonline gap@offline-online gap}
 
 Good offline, bad in production almost always means \textbf{the production data or setup differs from the offline evaluation}.
 
@@ -1474,6 +1523,8 @@ Good offline, bad in production almost always means \textbf{the production data 
 \textbf{Prevention:} feature store, point-in-time joins, shadow deployments before launch, monitoring and canary rollouts.
 
 \section{Your model's accuracy decreases after adding more training data. Explain possible reasons.}\label{q:12.32}
+\index{learning curves}
+\index{label noise}
 
 Normally more data helps, so a drop is a signal to inspect the new data and the evaluation:
 
@@ -1491,6 +1542,8 @@ Normally more data helps, so a drop is a signal to inspect the new data and the 
 \textbf{How to diagnose:} evaluate on a fixed, unchanged test set; train on old vs new data separately and compare; check label agreement on a sample of new data; compare distributions; check learning curves. Then clean or reweight the new data, or train with domain indicators.
 
 \section{A feature has extremely high importance. How do you determine whether it is legitimate or leakage?}\label{q:12.33}
+\index{data leakage}
+\index{feature importance}
 
 An extremely important feature is either a genuine strong signal or --- very often --- \textbf{target leakage}. I check:
 
@@ -1511,6 +1564,8 @@ An extremely important feature is either a genuine strong signal or --- very oft
 If legitimate, keep it but monitor it closely and consider robustness (the model shouldn't fail entirely if that feature breaks).
 
 \section{Your validation score varies significantly between folds. What does that indicate?}\label{q:12.34}
+\index{cross-validation}
+\index{variance of validation scores}
 
 High variance across folds means your performance estimate is \textbf{unstable} --- the score depends heavily on \emph{which} rows land in validation. Typical causes:
 
@@ -1536,6 +1591,8 @@ High variance across folds means your performance estimate is \textbf{unstable} 
 \textbf{Production angle:} large fold variance is a warning that production performance will also swing as the input mix changes --- treat it as a robustness problem, not just an evaluation nuisance.
 
 \section{Your model predicts only the majority class. How do you fix it?}\label{q:12.35}
+\index{class imbalance}
+\index{majority class baseline}
 
 Predicting only the majority class is the classic symptom of \textbf{severe class imbalance} combined with an objective (or metric) that rewards it: with 99\% negatives, "always negative" gives 99\% accuracy and a low unweighted loss.
 
@@ -1568,6 +1625,7 @@ probs = clf.predict_proba(X_val)[:, 1]
 \textbf{Production angle:} pick the threshold from the business cost of FP vs FN, and recalibrate as the base rate drifts.
 
 \section{What is probability calibration, how do you measure it, and how do you fix a miscalibrated model?}\label{q:12.36}
+\index{probability calibration}
 
 A model is \textbf{calibrated} when its scores mean what they say: of all cases scored 0.8, about 80 percent are positive. Discrimination (AUC) and calibration are separate properties, and a model can rank perfectly while being badly calibrated. Calibration matters whenever a probability feeds a decision: expected-cost thresholds, pricing, credit limits, risk bands, or combining scores from several models.
 
@@ -1633,6 +1691,8 @@ print(brier_score_loss(y_test, p))
 \end{itemize}
 
 \section{How do you evaluate a model across slices and check that it is fair across groups?}\label{q:12.37}
+\index{fairness evaluation}
+\index{slicebased evaluation@slice-based evaluation}
 
 An aggregate metric is an average over very different populations, and averages hide failures. Slice-based evaluation breaks performance down by meaningful segments, and fairness evaluation is the special case where the segments are groups that must not be treated unjustly. Both should be part of every model review, not a one-off audit.
 
@@ -1703,6 +1763,7 @@ print(report)
 \textbf{Production guidance:} define the critical slices and acceptable gaps before training, add them as release gates in the evaluation pipeline, and keep monitoring them after launch because drift often hits one segment first (see \qref{24.24}).
 
 \section{How do you evaluate whether a model will hold up under distribution shift?}\label{q:12.38}
+\index{distribution shift}
 
 A random test split drawn from the same data as training measures in-distribution performance, which is usually the best case. Production data drifts, so a senior evaluation deliberately builds test sets that resemble the future and the edges of the input space, and reports how much performance degrades.
 
@@ -1754,6 +1815,8 @@ Test set & How & What it tells you \\
 \textbf{What interviewers look for:} the recognition that a random split overstates production performance, a concrete out-of-time or out-of-domain protocol, and a plan for what happens when the evaluation shows the model is fragile.
 
 \section{Your offline metric improved, but the A/B test showed no gain. Why, and what do you do?}\label{q:12.39}
+\index{ab testing@A/B testing}
+\index{offline evaluation}
 
 This is common: in many organizations a large share of offline wins do not move the online metric. It usually means the offline metric is an imperfect proxy for what users and the business respond to, or that the online test cannot see the effect. Diagnose which before running more experiments.
 
@@ -1791,6 +1854,8 @@ This is common: in many organizations a large share of offline wins do not move 
 \textbf{Leadership angle:} treat this as a signal about the evaluation system, not a failed model. A team that keeps shipping offline wins that never show up online is optimizing the wrong target, and fixing the offline metric is often the highest-leverage work available.
 
 \section{How do you evaluate a model in production when labels are delayed, scarce or affected by the model's own decisions?}\label{q:12.40}
+\index{delayed labels}
+\index{model monitoring}
 
 Many production models never see clean, timely labels: chargebacks arrive weeks later, loan defaults take months, and a fraud model that blocks a transaction prevents you from ever learning whether it was fraud. Evaluation then combines early proxies, mature labels, deliberate label collection and counterfactual corrections.
 
@@ -1838,6 +1903,8 @@ def weighted_precision(sample_df):
 \textbf{What interviewers look for:} awareness that the training labels are themselves shaped by past models, a concrete plan for unbiased label collection, and the discipline to compare cohorts only after their labels have matured.
 
 \section{How do you build a trustworthy test set, and how large does it need to be?}\label{q:12.41}
+\index{test set}
+\index{sample size}
 
 A test set is only useful if it represents the decisions the model will make, has correct labels, and is large enough that differences you care about are bigger than the noise. Most "model improvements" that vanish in production come from test sets that fail one of those three conditions.
 
