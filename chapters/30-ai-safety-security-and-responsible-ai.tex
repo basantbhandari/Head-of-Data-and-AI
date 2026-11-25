@@ -41,15 +41,18 @@
 
 For RAG systems:
 
-\begin{minted}{text}
-Wrong retrieval → Model receives bad/missing evidence
-                 ↓
-              Bad answer
-
-Correct retrieval → Model ignores/contradicts evidence
-                   ↓
-              Generation hallucination
-\end{minted}
+\begin{diagram}
+\node[box] (w) {Wrong retrieval};
+\node[box, right=of w] (wm) {Model receives\\bad/missing evidence};
+\node[box, hl, below=of wm] (wa) {Bad answer};
+\node[box, right=20mm of wm] (c) {Correct retrieval};
+\node[box, right=of c] (cm) {Model ignores/\\contradicts evidence};
+\node[box, hl, below=of cm] (ca) {Generation hallucination};
+\draw[flow] (w) -- (wm);
+\draw[flow] (wm) -- (wa);
+\draw[flow] (c) -- (cm);
+\draw[flow] (cm) -- (ca);
+\end{diagram}
 
 So I would evaluate \textbf{retrieval quality and generation quality separately}.
 
@@ -104,17 +107,26 @@ The user did not explicitly provide the attack; the application encountered it t
 
 \subsubsection*{Key Difference}
 
-\begin{minted}{text}
-Direct:
-User → Malicious instruction → LLM
-
-Indirect:
-User → Application → External content
-                         ↓
-                  Malicious instruction
-                         ↓
-                        LLM
-\end{minted}
+\begin{diagram}
+\node[io] (du) {User};
+\node[box, hl, right=of du] (dm) {Malicious instruction};
+\node[box, right=of dm] (dl) {LLM};
+\draw[flow] (du) -- (dm);
+\draw[flow] (dm) -- (dl);
+\node[io, below=16mm of du] (iu) {User};
+\node[box, right=of iu] (ia) {Application};
+\node[store, right=of ia] (ie) {External content};
+\node[box, hl, below=of ie] (im) {Malicious instruction};
+\node[box, below=of im] (il) {LLM};
+\draw[flow] (iu) -- (ia);
+\draw[flow] (ia) -- (ie);
+\draw[flow] (ie) -- (im);
+\draw[flow] (im) -- (il);
+\node[group, fit=(du)(dm)(dl)(dl.north east)] (gd) {};
+\node[grouplabel, anchor=south west] at (gd.north west) {Direct};
+\node[group, fit=(iu)(ia)(ie)(im)(il)] (gi) {};
+\node[grouplabel, anchor=south west] at (gi.north west) {Indirect};
+\end{diagram}
 
 \subsubsection*{Mitigation}
 
@@ -172,17 +184,17 @@ Common techniques include:
 
 If an AI assistant is instructed to help manage company data, alignment means it should:
 
-\begin{minted}{text}
-Follow legitimate instructions
-        ↓
-Respect permissions and policies
-        ↓
-Protect sensitive information
-        ↓
-Be honest about uncertainty
-        ↓
-Avoid harmful or unauthorized actions
-\end{minted}
+\begin{diagram}
+\node[box, minimum width=62mm] (a) {Follow legitimate instructions};
+\node[box, minimum width=62mm, below=5mm of a] (b) {Respect permissions and policies};
+\node[box, minimum width=62mm, below=5mm of b] (c) {Protect sensitive information};
+\node[box, minimum width=62mm, below=5mm of c] (d) {Be honest about uncertainty};
+\node[box, minimum width=62mm, below=5mm of d] (e) {Avoid harmful or unauthorized actions};
+\draw[flow] (a) -- (b);
+\draw[flow] (b) -- (c);
+\draw[flow] (c) -- (d);
+\draw[flow] (d) -- (e);
+\end{diagram}
 
 \section{How do you detect and mitigate bias in AI systems?}\label{q:30.4}
 \index{bias in ai systems@bias in AI systems}
@@ -349,11 +361,13 @@ Aspect & Interpretability & Explainability \\
 
 A \textbf{decision tree}:
 
-\begin{minted}{text}
-Income > $50K?
-    ├── Yes → Approve
-    └── No  → Reject
-\end{minted}
+\begin{diagram}
+\node[box, hl] (q) {Income > \$50K?};
+\node[io, below left=10mm and 4mm of q] (y) {Approve};
+\node[io, below right=10mm and 4mm of q] (n) {Reject};
+\draw[flow] (q) -- node[note, above left] {Yes} (y);
+\draw[flow] (q) -- node[note, above right] {No} (n);
+\end{diagram}
 
 This is \textbf{interpretable} because its decision logic is directly understandable.
 
@@ -398,19 +412,23 @@ User trust comes from making the AI \textbf{reliable, transparent, predictable, 
 
 For an AI customer-support chatbot:
 
-\begin{minted}{text}
-User Question
-      ↓
-AI Response
-      ↓
-Source / Evidence
-      ↓
-Confidence / Uncertainty
-      ↓
-User Can Correct or Escalate
-      ↓
-Feedback → Evaluation → Improvement
-\end{minted}
+\begin{diagram}
+\node[io] (q) {User question};
+\node[box, hl, below=5mm of q] (r) {AI response};
+\node[box, below=5mm of r] (s) {Source / evidence};
+\node[box, below=5mm of s] (c) {Confidence / uncertainty};
+\node[box, below=5mm of c] (u) {User can correct or escalate};
+\node[box, below=5mm of u] (f) {Feedback};
+\node[box, right=of f] (e) {Evaluation};
+\node[box, right=of e] (i) {Improvement};
+\draw[flow] (q) -- (r);
+\draw[flow] (r) -- (s);
+\draw[flow] (s) -- (c);
+\draw[flow] (c) -- (u);
+\draw[flow] (u) -- (f);
+\draw[flow] (f) -- (e);
+\draw[flow] (e) -- (i);
+\end{diagram}
 
 \section{What are adversarial attacks on AI systems, and how do you defend against them?}\label{q:30.9}
 \index{adversarial machine learning}
@@ -452,25 +470,18 @@ Feedback → Evaluation → Improvement
 
 \subsubsection*{Defense in Depth}
 
-\begin{minted}{text}
-Untrusted Input
-      ↓
-Authentication / Authorization
-      ↓
-Input Validation
-      ↓
-Safety / Injection Detection
-      ↓
-LLM
-      ↓
-Output Validation
-      ↓
-Tool Authorization
-      ↓
-Response / Action
-      ↓
-Monitoring + Audit
-\end{minted}
+\begin{diagram}
+\node[io] (a) {Untrusted input};
+\node[box, minimum width=55mm, below=4mm of a] (b) {Authentication / authorization};
+\node[box, minimum width=55mm, below=4mm of b] (c) {Input validation};
+\node[box, minimum width=55mm, below=4mm of c] (d) {Safety / injection detection};
+\node[box, hl, minimum width=55mm, below=4mm of d] (e) {LLM};
+\node[box, minimum width=55mm, below=4mm of e] (f) {Output validation};
+\node[box, minimum width=55mm, below=4mm of f] (g) {Tool authorization};
+\node[io, below=4mm of g] (h) {Response / action};
+\node[box, minimum width=55mm, below=4mm of h] (i) {Monitoring + audit};
+\foreach \x/\y in {a/b,b/c,c/d,d/e,e/f,f/g,g/h,h/i} \draw[flow] (\x) -- (\y);
+\end{diagram}
 
 \section{What is data poisoning, and how can it affect AI models?}\label{q:30.10}
 \index{data poisoning}

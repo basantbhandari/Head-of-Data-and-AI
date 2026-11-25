@@ -45,20 +45,17 @@ A typical RAG pipeline looks like this:
   \end{itemize}
 \end{enumerate}
 
-\begin{minted}{text}
-User Question
-      │
-      ▼
-Retriever (Search/Vector Database)
-      │
-Relevant Documents
-      │
-      ▼
-LLM + Retrieved Context
-      │
-      ▼
-Accurate, Context-Aware Response
-\end{minted}
+\begin{diagram}
+\node[io] (q) {User question};
+\node[box, right=of q] (r) {Retriever\\[-1pt]{\scriptsize search or vector database}};
+\node[store, below=of r] (kb) {Documents};
+\node[box, hl, right=of r] (llm) {LLM + retrieved\\context};
+\node[io, right=of llm] (a) {Grounded\\answer};
+\draw[flow] (q) -- (r);
+\draw[flow] (kb) -- node[note, right] {relevant chunks} (r);
+\draw[flow] (r) -- (llm);
+\draw[flow] (llm) -- (a);
+\end{diagram}
 
 \subsection*{Why RAG Is Important}
 
@@ -164,20 +161,37 @@ Many production AI systems use \textbf{both}:
 
 A basic RAG system has two pipelines that share one index: an \textbf{offline ingestion pipeline} that turns documents into searchable chunks, and an \textbf{online query pipeline} that retrieves the most relevant chunks for a question, puts them in the prompt and asks the LLM to answer from them. In one line: \textbf{retrieve relevant knowledge, augment the prompt, generate a grounded answer.}
 
-\begin{minted}{text}
-                     INGESTION (offline, continuous)
-
-Sources ──> Loader / Parser ──> Cleaning + metadata ──> Chunker ──> Embedding model ──> Vector index
-(PDF, wiki,                                                                      (+ keyword index)
- tickets, DB)                                                                          │
-                                                                                       │
-                     QUERY (online, per request)                                       │
-                                                                                       ▼
-User query ──> Query embedding ──> Top-K retrieval ──> (optional rerank) ──> Context builder
-                                                                                       │
-                                                                                       ▼
-                                                              LLM ──> Answer + citations
-\end{minted}
+\begin{diagram}
+\node[io] (src) {Sources\\[-1pt]{\scriptsize PDF, wiki, tickets, DB}};
+\node[box, right=7mm of src] (load) {Loader /\\parser};
+\node[box, right=7mm of load] (clean) {Cleaning +\\metadata};
+\node[box, right=7mm of clean] (chunk) {Chunker};
+\node[box, right=7mm of chunk] (emb) {Embedding\\model};
+\node[store, below=8mm of emb] (vi) {Vector index\\[-1pt]{\scriptsize + keyword index}};
+\node[group, fit=(src)(emb)(vi)] (ing) {};
+\node[grouplabel, anchor=south west] at (ing.north west) {Ingestion (offline, continuous)};
+\node[box, below=16mm of vi] (cb) {Context\\builder};
+\node[box, left=7mm of cb] (rr) {Rerank\\[-1pt]{\scriptsize optional}};
+\node[box, left=7mm of rr] (topk) {Top-K\\retrieval};
+\node[box, left=7mm of topk] (qe) {Query\\embedding};
+\node[io, left=7mm of qe] (uq) {User query};
+\node[box, hl, below=of cb] (llm) {LLM};
+\node[io, left=of llm] (ans) {Answer +\\citations};
+\node[group, fit=(uq)(cb)(llm)(ans)] (qg) {};
+\node[grouplabel, anchor=south west] at (qg.north west) {Query (online, per request)};
+\draw[flow] (src) -- (load);
+\draw[flow] (load) -- (clean);
+\draw[flow] (clean) -- (chunk);
+\draw[flow] (chunk) -- (emb);
+\draw[flow] (emb) -- (vi);
+\draw[flow] (vi) -- (cb);
+\draw[flow] (uq) -- (qe);
+\draw[flow] (qe) -- (topk);
+\draw[flow] (topk) -- (rr);
+\draw[flow] (rr) -- (cb);
+\draw[flow] (cb) -- (llm);
+\draw[flow] (llm) -- (ans);
+\end{diagram}
 
 \textbf{Components and what each is responsible for}
 
@@ -411,19 +425,19 @@ I would evaluate an embedding model based on \textbf{retrieval quality, domain f
 
 \subsection*{Practical Selection Process}
 
-\begin{minted}{text}
-Candidate Models
-       ↓
-Benchmark on Your Dataset
-       ↓
-Measure Recall@K / MRR / nDCG
-       ↓
-Check Latency + Cost
-       ↓
-Test Multilingual / Domain Performance
-       ↓
-Choose Best Quality-Cost Trade-off
-\end{minted}
+\begin{diagram}
+\node[io] (c) {Candidate models};
+\node[box, below=of c] (b) {Benchmark on your dataset};
+\node[box, below=of b] (m) {Measure Recall@K / MRR / nDCG};
+\node[box, below=of m] (l) {Check latency + cost};
+\node[box, below=of l] (t) {Test multilingual / domain performance};
+\node[io, hl, below=of t] (ch) {Choose best quality-cost trade-off};
+\draw[flow] (c) -- (b);
+\draw[flow] (b) -- (m);
+\draw[flow] (m) -- (l);
+\draw[flow] (l) -- (t);
+\draw[flow] (t) -- (ch);
+\end{diagram}
 
 \subsection*{Important Interview Point}
 
@@ -437,17 +451,33 @@ For a production RAG system, \textbf{retrieval quality on your actual data is us
 
 \textbf{Agentic RAG} puts an LLM-driven controller in charge of retrieval: instead of one fixed "retrieve top-K then answer" step, the agent decides \textbf{whether} to retrieve, \textbf{which source or tool} to use, \textbf{what query} to send, and \textbf{whether the evidence is sufficient} before answering. It beats single-shot retrieval when the question cannot be answered from one search, and loses when it can, because every extra step costs latency, tokens and predictability.
 
-\begin{minted}{text}
-Single-shot RAG:   query ──> retrieve top-K ──> LLM ──> answer
-
-Agentic RAG:
-user query ──> plan ──> choose source/tool ──> retrieve ──> read and assess
-                 ▲                                              │
-                 └──── refine query / next sub-question ◄── not enough evidence
-                                                                │ enough
-                                                                ▼
-                                                     synthesize answer with citations
-\end{minted}
+\begin{diagram}
+\node[io] (sq) {Query};
+\node[box, right=of sq] (sr) {Retrieve top-K};
+\node[box, hl, right=of sr] (sl) {LLM};
+\node[io, right=of sl] (sa) {Answer};
+\node[group, fit=(sq)(sa)] (g1) {};
+\node[grouplabel, anchor=south west] at (g1.north west) {Single-shot RAG};
+\node[io, below=34mm of sq.south west, anchor=north west] (uq) {User query};
+\node[box, right=7mm of uq] (pl) {Plan};
+\node[box, right=7mm of pl] (ch) {Choose\\source/tool};
+\node[box, right=7mm of ch] (re) {Retrieve};
+\node[box, hl, right=7mm of re] (as) {Read and\\assess};
+\node[box, above=10mm of re] (rf) {Refine query /\\next sub-question};
+\node[io, below=12mm of as] (sy) {Synthesize answer\\with citations};
+\node[group, fit=(uq)(rf)(as)(sy)] (g2) {};
+\node[grouplabel, anchor=south west] at (g2.north west) {Agentic RAG};
+\draw[flow] (sq) -- (sr);
+\draw[flow] (sr) -- (sl);
+\draw[flow] (sl) -- (sa);
+\draw[flow] (uq) -- (pl);
+\draw[flow] (pl) -- (ch);
+\draw[flow] (ch) -- (re);
+\draw[flow] (re) -- (as);
+\draw[flow] (as.north) |- node[note, right, pos=.25] {not enough\\evidence} (rf.east);
+\draw[flow] (rf.west) -| (pl.north);
+\draw[flow] (as) -- node[note, right] {enough} (sy);
+\end{diagram}
 
 \textbf{Building blocks}
 
@@ -570,15 +600,17 @@ fused = rrf([dense_ids, bm25_ids])
 
 \textbf{Reranking} is a second stage: a fast first-stage retriever (dense, BM25 or hybrid) fetches a broad candidate set, then a slower, more accurate model re-scores each (query, passage) pair and only the best few go to the LLM. You need it even with a good retriever because first-stage retrievers are built for \textbf{recall at scale}, not \textbf{precision at the top}, and the LLM only sees the top few chunks.
 
-\begin{minted}{text}
-Query ──> hybrid retrieval (top 50-200, fast, high recall)
-                │
-                ▼
-        Cross-encoder reranker (scores each query-passage pair)
-                │
-                ▼
-        Top 3-8 chunks (high precision) ──> LLM
-\end{minted}
+\begin{diagram}
+\node[io] (q) {Query};
+\node[box, right=of q] (h) {Hybrid retrieval\\[-1pt]{\scriptsize top 50--200, fast, high recall}};
+\node[box, hl, below=of h] (r) {Cross-encoder reranker\\[-1pt]{\scriptsize scores each query-passage pair}};
+\node[box, below=of r] (t) {Top 3--8 chunks\\[-1pt]{\scriptsize high precision}};
+\node[box, right=of t] (llm) {LLM};
+\draw[flow] (q) -- (h);
+\draw[flow] (h) -- (r);
+\draw[flow] (r) -- (t);
+\draw[flow] (t) -- (llm);
+\end{diagram}
 
 \textbf{Bi-encoder vs cross-encoder}
 
@@ -665,13 +697,27 @@ A \textbf{multi-hop} question needs facts that live in different places, where f
 \item \textbf{Synthesize} the final answer from the collected evidence, citing each hop.
 \end{enumerate}
 
-\begin{minted}{text}
-Question ──> decompose ──> Q1 ──> retrieve ──> fact A (bridge entity)
-                                                  │
-                           Q2(A) ──> retrieve ──> fact B
-                                                  │
-                           validate chain ──> answer citing A and B
-\end{minted}
+\begin{diagram}
+\node[io] (q) {Question};
+\node[box, right=7mm of q] (d) {Decompose};
+\node[box, right=7mm of d] (q1) {Q1};
+\node[box, right=7mm of q1] (r1) {Retrieve};
+\node[box, hl, right=7mm of r1] (fa) {Fact A\\[-1pt]{\scriptsize bridge entity}};
+\node[box, below=12mm of q1] (q2) {Q2(A)};
+\node[box, right=7mm of q2] (r2) {Retrieve};
+\node[box, hl, right=7mm of r2] (fb) {Fact B};
+\node[box, below=12mm of q2] (v) {Validate chain};
+\node[io, right=7mm of v] (a) {Answer citing A and B};
+\draw[flow] (q) -- (d);
+\draw[flow] (d) -- (q1);
+\draw[flow] (q1) -- (r1);
+\draw[flow] (r1) -- (fa);
+\draw[flow] (fa.south) -- ++(0,-4mm) -| (q2.north);
+\draw[flow] (q2) -- (r2);
+\draw[flow] (r2) -- (fb);
+\draw[flow] (fb.south) -- ++(0,-4mm) -| (v.north);
+\draw[flow] (v) -- (a);
+\end{diagram}
 
 \textbf{Alternatives and complements}
 
@@ -809,26 +855,29 @@ Faithful, relevant, still wrong & Corpus is wrong or stale & Data quality, fresh
 
 Unlike standard RAG, which usually retrieves for every query:
 
-\begin{minted}{text}
-Query → Retrieve → Generate
-\end{minted}
+\begin{diagram}
+\node[io] (q) {Query};
+\node[box, right=of q] (r) {Retrieve};
+\node[box, hl, right=of r] (g) {Generate};
+\draw[flow] (q) -- (r);
+\draw[flow] (r) -- (g);
+\end{diagram}
 
 Self-RAG makes retrieval \textbf{adaptive}:
 
-\begin{minted}{text}
-Query
-  ↓
-Model decides: "Do I need retrieval?"
-  ↓
- ┌───────────┴───────────┐
- No                      Yes
- ↓                        ↓
-Generate              Retrieve
-                           ↓
-                    Evaluate Evidence
-                           ↓
-                    Generate / Revise
-\end{minted}
+\begin{diagram}
+\node[io] (q) {Query};
+\node[box, hl, below=of q] (m) {Model decides:\\[-1pt]{\scriptsize ``Do I need retrieval?''}};
+\node[box] (g1) at ([xshift=-30mm, yshift=-14mm]m.south) {Generate};
+\node[box] (r) at ([xshift=30mm, yshift=-14mm]m.south) {Retrieve};
+\node[box, below=of r] (e) {Evaluate evidence};
+\node[box, below=of e] (g2) {Generate / revise};
+\draw[flow] (q) -- (m);
+\draw[flow] (m.west) -| node[note, above, pos=.3] {no} (g1.north);
+\draw[flow] (m.east) -| node[note, above, pos=.3] {yes} (r.north);
+\draw[flow] (r) -- (e);
+\draw[flow] (e) -- (g2);
+\end{diagram}
 
 \subsection*{How Does It Decide When to Retrieve?}
 
@@ -844,27 +893,27 @@ The model is trained to produce special \textbf{reflection signals/tokens} that 
 
 For example:
 
-\begin{minted}{text}
-Question: "What is the capital of France?"
-        ↓
-Model: No retrieval needed
-        ↓
-Answer: Paris
-\end{minted}
+\begin{diagram}
+\node[io] (q) {Question\\[-1pt]{\scriptsize ``What is the capital of France?''}};
+\node[box, below=of q] (m) {Model\\[-1pt]{\scriptsize no retrieval needed}};
+\node[io, below=of m] (a) {Answer: Paris};
+\draw[flow] (q) -- (m);
+\draw[flow] (m) -- (a);
+\end{diagram}
 
 But:
 
-\begin{minted}{text}
-Question: "What was Apple's revenue in the latest quarter?"
-        ↓
-Model: Retrieve
-        ↓
-Search current information
-        ↓
-Evaluate retrieved evidence
-        ↓
-Generate grounded answer
-\end{minted}
+\begin{diagram}
+\node[io] (q) {Question\\[-1pt]{\scriptsize ``What was Apple's revenue in the latest quarter?''}};
+\node[box, below=of q] (m) {Model: retrieve};
+\node[box, below=of m] (s) {Search current information};
+\node[box, below=of s] (e) {Evaluate retrieved evidence};
+\node[io, below=of e] (g) {Generate grounded answer};
+\draw[flow] (q) -- (m);
+\draw[flow] (m) -- (s);
+\draw[flow] (s) -- (e);
+\draw[flow] (e) -- (g);
+\end{diagram}
 
 \subsection*{Why Self-RAG Is Useful}
 
@@ -919,16 +968,37 @@ Cost & Low & High extraction, storage and maintenance cost \\
 
 \textbf{How GraphRAG works (the Microsoft GraphRAG pattern)}
 
-\begin{minted}{text}
-Indexing:
-documents ──> chunks ──> LLM extracts entities + relationships + claims
-          ──> knowledge graph ──> community detection (Leiden, hierarchical)
-          ──> LLM writes a summary for each community
-
-Querying:
-  Local search:  query ──> match entities ──> expand neighbors + linked chunks ──> LLM
-  Global search: query ──> map over community summaries ──> reduce to one answer
-\end{minted}
+\begin{diagram}
+\node[io] (doc) {Documents};
+\node[box, right=of doc] (ch) {Chunks};
+\node[box, hl, right=of ch] (ex) {LLM extracts entities +\\relationships + claims};
+\node[store, below=14mm of doc] (kg) {Knowledge\\graph};
+\node[box, right=of kg] (cd) {Community detection\\[-1pt]{\scriptsize Leiden, hierarchical}};
+\node[box, right=of cd] (sum) {LLM writes a summary\\for each community};
+\node[group, fit=(doc)(ex)(kg)(sum)] (gi) {};
+\node[grouplabel, anchor=south west] at (gi.north west) {Indexing};
+\draw[flow] (doc) -- (ch);
+\draw[flow] (ch) -- (ex);
+\draw[flow] (ex.south) -- ++(0,-5mm) -| (kg.north);
+\draw[flow] (kg) -- (cd);
+\draw[flow] (cd) -- (sum);
+\node[note, anchor=north west] (ll) at ([yshift=-14mm]kg.south west) {Local search};
+\node[io, below=1mm of ll.south west, anchor=north west] (lq) {Query};
+\node[box, right=7mm of lq] (me) {Match entities};
+\node[box, right=7mm of me] (en) {Expand neighbors +\\linked chunks};
+\node[box, hl, right=7mm of en] (ll2) {LLM};
+\node[note, anchor=north west] (gl) at ([yshift=-5mm]lq.south west) {Global search};
+\node[io, below=1mm of gl.south west, anchor=north west] (gq) {Query};
+\node[box, right=7mm of gq] (map) {Map over community summaries};
+\node[box, right=7mm of map] (red) {Reduce to one answer};
+\node[group, fit=(ll)(ll2)(gq)(red)] (gq2) {};
+\node[grouplabel, anchor=south west] at (gq2.north west) {Querying};
+\draw[flow] (lq) -- (me);
+\draw[flow] (me) -- (en);
+\draw[flow] (en) -- (ll2);
+\draw[flow] (gq) -- (map);
+\draw[flow] (map) -- (red);
+\end{diagram}
 
 \begin{itemize}
 \item \textbf{Local search} answers entity-centred questions by pulling an entity's neighbourhood and the text it came from.
@@ -984,41 +1054,41 @@ For tables in PDFs, Excel, or documents:
 \item For numerical or exact queries, use \textbf{structured filtering/calculation} rather than relying only on embeddings.
 \end{itemize}
 
-\begin{minted}{text}
-Table
- ↓
-Table Extraction
- ↓
-Structured Representation
- ↓
-Metadata + Embeddings
- ↓
-Vector / Hybrid Search
- ↓
-Relevant Table
- ↓
-LLM
-\end{minted}
+\begin{diagram}
+\node[io] (t) {Table};
+\node[box, right=of t] (te) {Table\\extraction};
+\node[box, right=of te] (sr) {Structured\\representation};
+\node[box, right=of sr] (me) {Metadata +\\embeddings};
+\node[box, below=14mm of t] (vs) {Vector / hybrid\\search};
+\node[box, right=of vs] (rt) {Relevant\\table};
+\node[box, hl, right=of rt] (llm) {LLM};
+\draw[flow] (t) -- (te);
+\draw[flow] (te) -- (sr);
+\draw[flow] (sr) -- (me);
+\draw[flow] (me.south) -- ++(0,-5mm) -| (vs.north);
+\draw[flow] (vs) -- (rt);
+\draw[flow] (rt) -- (llm);
+\end{diagram}
 
 \subsection*{2. SQL Databases}
 
 For databases, I generally use \textbf{Text-to-SQL} rather than embedding every database row.
 
-\begin{minted}{text}
-User Question
-      ↓
-LLM
-      ↓
-SQL Generation
-      ↓
-SQL Database
-      ↓
-Query Results
-      ↓
-LLM
-      ↓
-Final Answer
-\end{minted}
+\begin{diagram}
+\node[io] (q) {User question};
+\node[box, hl, right=of q] (l1) {LLM};
+\node[box, right=of l1] (sg) {SQL generation};
+\node[store, right=of sg] (db) {SQL\\database};
+\node[box, below=16mm of q] (qr) {Query results};
+\node[box, hl, right=of qr] (l2) {LLM};
+\node[io, right=of l2] (a) {Final answer};
+\draw[flow] (q) -- (l1);
+\draw[flow] (l1) -- (sg);
+\draw[flow] (sg) -- (db);
+\draw[flow] (db.south) -- ++(0,-4mm) -| (qr.north);
+\draw[flow] (qr) -- (l2);
+\draw[flow] (l2) -- (a);
+\end{diagram}
 
 For example:
 
@@ -1032,21 +1102,26 @@ The system generates an appropriate SQL query, executes it, and gives the result
 
 Many production systems need both approaches:
 
-\begin{minted}{text}
-                 User Query
-                     ↓
-                  Router
-                 ↙      ↘
-          Vector Search   SQL
-              ↓            ↓
-        Documents      Structured Data
-                 ↘      ↙
-                 Context
-                    ↓
-                   LLM
-                    ↓
-              Final Answer
-\end{minted}
+\begin{diagram}
+\node[io] (q) {User query};
+\node[box, below=of q] (r) {Router};
+\node[box, below left=10mm and 4mm of r.south, anchor=north east] (vs) {Vector search};
+\node[box, below right=10mm and 4mm of r.south, anchor=north west] (sql) {SQL};
+\node[store, below=of vs] (docs) {Documents};
+\node[store] (sd) at (sql |- docs) {Structured\\data};
+\node[box, anchor=north] (c) at ([yshift=-8mm]r |- docs.south) {Context};
+\node[box, hl, below=of c] (llm) {LLM};
+\node[io, below=of llm] (a) {Final answer};
+\draw[flow] (q) -- (r);
+\draw[flow] (r.west) -| (vs.north);
+\draw[flow] (r.east) -| (sql.north);
+\draw[flow] (vs) -- (docs);
+\draw[flow] (sql) -- (sd);
+\draw[flow] (docs.south) |- (c.west);
+\draw[flow] (sd.south) |- (c.east);
+\draw[flow] (c) -- (llm);
+\draw[flow] (llm) -- (a);
+\end{diagram}
 
 For example:
 
@@ -1115,15 +1190,20 @@ Trace every request end to end (query, rewritten query, candidates with scores, 
 \item \textbf{Given that prompt, is the answer wrong?} Then it is generation.
 \end{enumerate}
 
-\begin{minted}{text}
-Wrong answer
-   │
-   ├─ gold chunk not in corpus / parsed badly ──────────> ingestion
-   ├─ gold chunk not in first-stage candidates ─────────> retrieval recall
-   ├─ in candidates, cut by rerank / top-K ─────────────> ranking
-   ├─ in top-K, missing or buried in final prompt ──────> context construction
-   └─ in final prompt, answer still wrong ──────────────> generation
-\end{minted}
+\begin{diagram}
+\node[io, hl] (w) {Wrong answer};
+\foreach \i/\c/\s in {
+  1/{Gold chunk not in corpus / parsed badly}/Ingestion,
+  2/{Gold chunk not in first-stage candidates}/Retrieval recall,
+  3/{In candidates, cut by rerank / top-K}/Ranking,
+  4/{In top-K, missing or buried in final prompt}/Context construction,
+  5/{In final prompt, answer still wrong}/Generation} {
+  \node[anchor=west] (c\i) at ([xshift=6mm, yshift=-\i*9mm]w.south west) {\c};
+  \node[box, anchor=west, minimum width=36mm] (s\i) at ([xshift=82mm, yshift=-\i*9mm]w.south west) {\s};
+  \draw[flow, -] ([xshift=3mm]w.south west) |- (c\i.west);
+  \draw[flow] (c\i.east) -- (s\i.west);
+}
+\end{diagram}
 
 \textbf{The oracle-context test} separates retrieval from generation cleanly: run the generator with the \textbf{gold} chunks instead of the retrieved ones. If accuracy is high with gold context and low with retrieved context, fix retrieval; if it is low even with gold context, fix generation.
 
@@ -1171,15 +1251,27 @@ Treat freshness as a \textbf{data pipeline and lifecycle problem}, not an LLM pr
 
 \textbf{2. Update incrementally and idempotently}
 
-\begin{minted}{text}
-source change ──> queue ──> parse ──> chunk ──> hash compare ──> embed changed chunks
-                                                      │
-                                                      ▼
-                     upsert new chunks (doc_id, version, chunk_id) ──> delete stale chunks
-                                                      │
-                                                      ▼
-                                       mark version active ──> invalidate caches
-\end{minted}
+\begin{diagram}
+\node[io] (sc) {Source change};
+\node[box, right=of sc] (q) {Queue};
+\node[box, right=of q] (p) {Parse};
+\node[box, right=of p] (ch) {Chunk};
+\node[box, below=14mm of sc] (hc) {Hash compare};
+\node[box, right=7mm of hc] (em) {Embed changed\\chunks};
+\node[box, hl, right=7mm of em] (up) {Upsert new chunks\\[-1pt]{\scriptsize doc\_id, version, chunk\_id}};
+\node[box, right=7mm of up] (del) {Delete stale\\chunks};
+\node[box, below=14mm of hc] (mv) {Mark version active};
+\node[box, right=of mv] (ic) {Invalidate caches};
+\draw[flow] (sc) -- (q);
+\draw[flow] (q) -- (p);
+\draw[flow] (p) -- (ch);
+\draw[flow] (ch.south) -- ++(0,-5mm) -| (hc.north);
+\draw[flow] (hc) -- (em);
+\draw[flow] (em) -- (up);
+\draw[flow] (up) -- (del);
+\draw[flow] (del.south) -- ++(0,-5mm) -| (mv.north);
+\draw[flow] (mv) -- (ic);
+\end{diagram}
 
 \begin{itemize}
 \item Use deterministic chunk IDs (\texttt{doc\_id} + version + position) so retries do not create duplicates.
@@ -1298,27 +1390,27 @@ plus the ingestion cost (parsing, embedding, contextualization) amortized over t
 
 Instead of searching the entire knowledge base:
 
-\begin{minted}{text}
-User Query
-    ↓
-Vector Search across everything
-    ↓
-Many results
-\end{minted}
+\begin{diagram}
+\node[io] (q) {User query};
+\node[box, right=of q] (v) {Vector search\\across everything};
+\node[io, right=of v] (r) {Many results};
+\draw[flow] (q) -- (v);
+\draw[flow] (v) -- (r);
+\end{diagram}
 
 you first narrow the search space:
 
-\begin{minted}{text}
-User Query
-    ↓
-Metadata Filter
-    ↓
-Relevant subset
-    ↓
-Vector / Hybrid Search
-    ↓
-Top-K Results
-\end{minted}
+\begin{diagram}
+\node[io] (q) {User query};
+\node[box, hl, right=of q] (f) {Metadata\\filter};
+\node[box, right=of f] (s) {Relevant\\subset};
+\node[box, right=of s] (v) {Vector / hybrid\\search};
+\node[io, right=of v] (r) {Top-K\\results};
+\draw[flow] (q) -- (f);
+\draw[flow] (f) -- (s);
+\draw[flow] (s) -- (v);
+\draw[flow] (v) -- (r);
+\end{diagram}
 
 \subsection*{Example}
 
@@ -1423,9 +1515,19 @@ RAG adds knowledge at query time by retrieving documents into the prompt, so it 
 
 \textbf{Query transformation} rewrites the user's question into one or more queries that the retriever can match better. User questions are short, conversational and use different words from the documents; transformations bridge that gap. They cost an extra LLM call on the critical path, so use them where evaluation shows a recall gain.
 
-\begin{minted}{text}
-user question ──> transform (LLM) ──> one or more search queries ──> retrieve ──> fuse / rerank ──> LLM
-\end{minted}
+\begin{diagram}
+\node[io] (q) {User question};
+\node[box, hl, right=of q] (t) {Transform\\[-1pt]{\scriptsize LLM}};
+\node[box, right=of t] (sq) {One or more\\search queries};
+\node[box, below=14mm of q] (r) {Retrieve};
+\node[box, right=of r] (f) {Fuse / rerank};
+\node[box, right=of f] (llm) {LLM};
+\draw[flow] (q) -- (t);
+\draw[flow] (t) -- (sq);
+\draw[flow] (sq.south) -- ++(0,-5mm) -| (r.north);
+\draw[flow] (r) -- (f);
+\draw[flow] (f) -- (llm);
+\end{diagram}
 
 \textbf{1. Query rewriting and expansion}
 
@@ -1530,10 +1632,21 @@ The application maps source IDs back to documents, pages and URLs and renders th
 \item \textbf{Permissions:} the user can open every cited document.
 \end{itemize}
 
-\begin{minted}{text}
-retrieve ──> label chunks [S1..Sn] ──> LLM ──> claims + source IDs
-         ──> check IDs exist ──> check each claim is entailed ──> render answer with links
-\end{minted}
+\begin{diagram}
+\node[box] (r) {Retrieve};
+\node[box, right=of r] (l) {Label chunks\\[-1pt]{\scriptsize [S1..Sn]}};
+\node[box, right=of l] (llm) {LLM};
+\node[box, right=of llm] (cl) {Claims +\\source IDs};
+\node[box, below=14mm of r] (ci) {Check IDs exist};
+\node[box, hl, right=of ci] (ce) {Check each claim\\is entailed};
+\node[io, right=of ce] (ra) {Render answer\\with links};
+\draw[flow] (r) -- (l);
+\draw[flow] (l) -- (llm);
+\draw[flow] (llm) -- (cl);
+\draw[flow] (cl.south) -- ++(0,-5mm) -| (ci.north);
+\draw[flow] (ci) -- (ce);
+\draw[flow] (ce) -- (ra);
+\end{diagram}
 
 \textbf{Granularity choices}
 
@@ -1625,21 +1738,21 @@ Use:
 
 For example:
 
-\begin{minted}{text}
-Millions of documents
-        ↓
-Metadata / permission filtering
-        ↓
-Candidate retrieval
-        ↓
-Top 50–100 documents
-        ↓
-Reranking
-        ↓
-Top 5–10 chunks
-        ↓
-LLM
-\end{minted}
+\begin{diagram}
+\node[store] (m) {Millions of documents};
+\node[box, below=of m] (f) {Metadata / permission filtering};
+\node[box, below=of f] (c) {Candidate retrieval};
+\node[box, below=of c] (t1) {Top 50--100 documents};
+\node[box, hl, below=of t1] (rr) {Reranking};
+\node[box, below=of rr] (t2) {Top 5--10 chunks};
+\node[box, below=of t2] (llm) {LLM};
+\draw[flow] (m) -- (f);
+\draw[flow] (f) -- (c);
+\draw[flow] (c) -- (t1);
+\draw[flow] (t1) -- (rr);
+\draw[flow] (rr) -- (t2);
+\draw[flow] (t2) -- (llm);
+\end{diagram}
 
 \subsection*{6. Optimize latency}
 
@@ -1657,23 +1770,23 @@ LLM
 
 Keep original documents in cheap object storage such as S3 and store only the information needed for retrieval in the search system:
 
-\begin{minted}{text}
-Object Storage
-   ↓
-Documents
-   ↓
-Distributed Processing
-   ↓
-Chunks + Embeddings + Metadata
-   ↓
-Distributed Vector / Hybrid Index
-   ↓
-Retriever
-   ↓
-Reranker
-   ↓
-LLM
-\end{minted}
+\begin{diagram}
+\node[store] (os) {Object\\storage};
+\node[box, right=of os] (d) {Documents};
+\node[box, hl, right=of d] (dp) {Distributed\\processing};
+\node[box, right=of dp] (ce) {Chunks + embeddings\\+ metadata};
+\node[store, below=16mm of os] (ix) {Distributed vector /\\hybrid index};
+\node[box, right=of ix] (r) {Retriever};
+\node[box, right=of r] (rr) {Reranker};
+\node[box, right=of rr] (llm) {LLM};
+\draw[flow] (os) -- (d);
+\draw[flow] (d) -- (dp);
+\draw[flow] (dp) -- (ce);
+\draw[flow] (ce.south) -- ++(0,-5mm) -| (ix.north);
+\draw[flow] (ix) -- (r);
+\draw[flow] (r) -- (rr);
+\draw[flow] (rr) -- (llm);
+\end{diagram}
 
 \subsection*{8. Handle updates efficiently}
 
@@ -1704,20 +1817,20 @@ Unchanged document → skip
 
 \subsection*{Example}
 
-\begin{minted}{text}
-Document
-   │
-   ├── Parent: "Company Leave Policy"
-   │       │
-   │       ├── Child: Annual leave rules
-   │       ├── Child: Sick leave rules
-   │       └── Child: Parental leave rules
-   │
-   └── Parent: "Employee Benefits"
-           │
-           ├── Child: Health insurance
-           └── Child: Retirement benefits
-\end{minted}
+\begin{diagram}
+\node[io] (d) {Document};
+\node[box, hl, below left=10mm and 6mm of d.south, anchor=north east] (p1) {Parent: ``Company leave policy''};
+\node[box, hl, below right=10mm and 6mm of d.south, anchor=north west] (p2) {Parent: ``Employee benefits''};
+\node[box, anchor=north west] (c1) at ([xshift=6mm, yshift=-6mm]p1.south west) {Child: annual leave rules};
+\node[box, below=3mm of c1.south west, anchor=north west] (c2) {Child: sick leave rules};
+\node[box, below=3mm of c2.south west, anchor=north west] (c3) {Child: parental leave rules};
+\node[box, anchor=north west] (c4) at ([xshift=6mm, yshift=-6mm]p2.south west) {Child: health insurance};
+\node[box, below=3mm of c4.south west, anchor=north west] (c5) {Child: retirement benefits};
+\draw[flow] (d.south) -- ++(0,-4mm) -| (p1.north);
+\draw[flow] (d.south) -- ++(0,-4mm) -| (p2.north);
+\foreach \c in {c1,c2,c3} \draw[flow] ([xshift=3mm]p1.south west) |- (\c.west);
+\foreach \c in {c4,c5} \draw[flow] ([xshift=3mm]p2.south west) |- (\c.west);
+\end{diagram}
 
 If the user asks:
 
@@ -1781,11 +1894,19 @@ Answering when it should not & Explicit \texttt{answerable} field; abstain when 
 \item Unsupported claims are removed, regenerated with feedback, or the answer is replaced with an abstention or "here are the most relevant documents".
 \end{itemize}
 
-\begin{minted}{text}
-retrieve ──> rerank ──> grounded prompt ──> LLM ──> claim-level verification
-                                                       │ unsupported
-                                                       └──> regenerate or abstain
-\end{minted}
+\begin{diagram}
+\node[box] (r) {Retrieve};
+\node[box, right=of r] (rr) {Rerank};
+\node[box, right=of rr] (gp) {Grounded\\prompt};
+\node[box, right=of gp] (llm) {LLM};
+\node[box, hl, right=of llm] (v) {Claim-level\\verification};
+\node[box, below=12mm of v] (rg) {Regenerate\\or abstain};
+\draw[flow] (r) -- (rr);
+\draw[flow] (rr) -- (gp);
+\draw[flow] (gp) -- (llm);
+\draw[flow] (llm) -- (v);
+\draw[flow] (v) -- node[note, right] {unsupported} (rg);
+\end{diagram}
 
 \textbf{Step 5: measure}
 
@@ -1871,12 +1992,25 @@ The rule is simple: \textbf{a user must never be able to retrieve a chunk they c
 
 \textbf{2. Enforce at query time}
 
-\begin{minted}{text}
-request ──> authenticate ──> resolve tenant + groups (IdP) ──> build filter
-        ──> dense + keyword retrieval WITH filter ──> rerank ──> LLM ──> answer
-                                         │
-                                  audit log: user, query, chunk IDs returned
-\end{minted}
+\begin{diagram}
+\node[io] (rq) {Request};
+\node[box, right=of rq] (au) {Authenticate};
+\node[box, right=of au] (rt) {Resolve tenant + groups\\[-1pt]{\scriptsize IdP}};
+\node[box, right=of rt] (bf) {Build filter};
+\node[box, hl, below=16mm of rq.south west, anchor=north west] (dk) {Dense + keyword retrieval\\\textbf{with} filter};
+\node[box, right=of dk] (rr) {Rerank};
+\node[box, right=of rr] (llm) {LLM};
+\node[io, right=of llm] (a) {Answer};
+\node[box, below=8mm of dk] (al) {Audit log\\[-1pt]{\scriptsize user, query, chunk IDs returned}};
+\draw[flow] (rq) -- (au);
+\draw[flow] (au) -- (rt);
+\draw[flow] (rt) -- (bf);
+\draw[flow] (bf.south) -- ++(0,-6mm) -| (dk.north);
+\draw[flow] (dk) -- (rr);
+\draw[flow] (rr) -- (llm);
+\draw[flow] (llm) -- (a);
+\draw[aux] (dk) -- (al);
+\end{diagram}
 
 \begin{itemize}
 \item \textbf{Pre-filtering} (filter applied inside the ANN search) is the correct default. \textbf{Post-filtering} (search, then drop unauthorized hits) is safe but can leave too few results, because most of the top K may be filtered out (see \qref{19.31}).
@@ -1948,14 +2082,25 @@ Enforce the tenant filter in a retrieval service or data-access layer, not in ea
 
 Real enterprise corpora are PDFs with multi-column layouts, scanned contracts, slide decks, spreadsheets and diagrams. Treating them all as "extract text and chunk" is the largest single source of bad answers in many RAG systems. Build a \textbf{document-type-aware ingestion pipeline} that preserves structure, and keep a link back to the original so a vision-capable model can look at it when text is not enough.
 
-\begin{minted}{text}
-file ──> detect type (digital PDF / scanned / Office / image / spreadsheet)
-     ──> layout analysis (reading order, headings, columns, headers/footers)
-     ──> extract:   text blocks │ tables │ figures │ OCR for image-only pages
-     ──> represent: Markdown sections │ table as Markdown/HTML + summary │ figure caption
-     ──> chunk by structure + attach metadata (doc, page, section, bbox, type)
-     ──> embed / index ──> retrieve ──> LLM (or VLM with the page image)
-\end{minted}
+\begin{diagram}
+\node[io] (f) {File};
+\node[box, right=of f] (dt) {Detect type\\[-1pt]{\scriptsize digital PDF / scanned / Office /}\\[-1pt]{\scriptsize image / spreadsheet}};
+\node[box, right=of dt] (la) {Layout analysis\\[-1pt]{\scriptsize reading order, headings,}\\[-1pt]{\scriptsize columns, headers/footers}};
+\node[box, below=14mm of f.south west, anchor=north west] (ex) {Extract\\[-1pt]{\scriptsize text blocks | tables | figures |}\\[-1pt]{\scriptsize OCR for image-only pages}};
+\node[box, right=of ex] (rp) {Represent\\[-1pt]{\scriptsize Markdown sections | table as}\\[-1pt]{\scriptsize Markdown/HTML + summary |}\\[-1pt]{\scriptsize figure caption}};
+\node[box, right=of rp] (ch) {Chunk by structure\\+ attach metadata\\[-1pt]{\scriptsize doc, page, section, bbox, type}};
+\node[box, below=14mm of ex.south west, anchor=north west] (ei) {Embed / index};
+\node[box, right=of ei] (rt) {Retrieve};
+\node[box, hl, right=of rt] (llm) {LLM\\[-1pt]{\scriptsize or VLM with the page image}};
+\draw[flow] (f) -- (dt);
+\draw[flow] (dt) -- (la);
+\draw[flow] (la.south) -- ++(0,-4mm) -| (ex.north);
+\draw[flow] (ex) -- (rp);
+\draw[flow] (rp) -- (ch);
+\draw[flow] (ch.south) -- ++(0,-4mm) -| (ei.north);
+\draw[flow] (ei) -- (rt);
+\draw[flow] (rt) -- (llm);
+\end{diagram}
 
 \textbf{Digital PDFs}
 
@@ -2061,13 +2206,25 @@ Build your own on a search engine or vector database & Full control & Transparen
 
 \textbf{A pragmatic architecture}
 
-\begin{minted}{text}
-your code: ingestion jobs │ retrieval service │ prompt templates │ eval suite │ tracing
-             │                    │
- framework or library where useful (parsers, connectors, rerankers)
-             │                    │
- infrastructure: object store │ search/vector DB │ model APIs or self-hosted models
-\end{minted}
+\begin{diagram}
+\node[box] (ij) {Ingestion jobs};
+\node[box, right=4mm of ij] (rs) {Retrieval service};
+\node[box, right=4mm of rs] (pt) {Prompt templates};
+\node[box, right=4mm of pt] (es) {Eval suite};
+\node[box, right=4mm of es] (tr) {Tracing};
+\node[group, fit=(ij)(tr)] (g1) {};
+\node[grouplabel, anchor=south west] at (g1.north west) {Your code};
+\node[box, below=14mm of pt] (fw) {Framework or library where useful\\[-1pt]{\scriptsize parsers, connectors, rerankers}};
+\node[store, below=14mm of fw] (vdb) {Search/vector DB};
+\node[store, left=of vdb] (os) {Object store};
+\node[box, right=of vdb] (ma) {Model APIs or\\self-hosted models};
+\node[group, fit=(os)(ma)] (g3) {};
+\node[grouplabel, anchor=south west] at (g3.north west) {Infrastructure};
+\draw[flow, -] ([xshift=15mm]fw.north west) -- ([xshift=15mm]fw.north west |- g1.south);
+\draw[flow, -] ([xshift=-15mm]fw.north east) -- ([xshift=-15mm]fw.north east |- g1.south);
+\draw[flow, -] ([xshift=15mm]fw.south west) -- ([xshift=15mm]fw.south west |- g3.north);
+\draw[flow, -] ([xshift=-15mm]fw.south east) -- ([xshift=-15mm]fw.south east |- g3.north);
+\end{diagram}
 
 Keep a thin internal interface (for example \texttt{retrieve(\allowbreak{}query,\allowbreak{} user) -\allowbreak{}\textgreater{} list[Chunk]}) so the framework or service behind it can be swapped.
 
@@ -2080,26 +2237,65 @@ Keep a thin internal interface (for example \texttt{retrieve(\allowbreak{}query,
 
 A production RAG system is a \textbf{search system plus a generation layer plus the operational machinery around them}: continuous ingestion with permissions and versions, hybrid retrieval with reranking, a grounded and cited generation step, guardrails, and evaluation and observability throughout. The basic pipeline in 20.2 is the core; this is what surrounds it in production. For the full interview-style system design, see \qref{29.3} and \qref{29.49}.
 
-\begin{minted}{text}
-                         INGESTION (event-driven + scheduled)
-sources ──> connectors ──> parse (layout, OCR, tables) ──> clean + metadata + ACLs
-        ──> structure-aware chunking (+ contextual headers) ──> embed ──┬──> vector index
-                                                                       └──> keyword (BM25) index
-        versioning │ dedup │ deletion handling │ parse-quality checks
-
-                         QUERY PATH
-user ──> auth (tenant, groups) ──> input guardrails
-     ──> query understanding: rewrite with chat history, extract filters, route
-     ──> hybrid retrieval (dense + BM25, permission + metadata filters, top 50-100 each)
-     ──> fusion (RRF) ──> cross-encoder rerank ──> top 3-8 ──> dedup / MMR
-     ──> context builder (token budget, ordering, source IDs, versions)
-     ──> LLM (grounded prompt, structured output with citations)
-     ──> citation + faithfulness check ──> output guardrails ──> streamed answer
-
-                         CROSS-CUTTING
-tracing of every stage │ golden-set regression in CI │ online faithfulness sampling
-user feedback │ cost and latency dashboards │ audit log of documents used
-\end{minted}
+\begin{diagram}
+\node[io] (so) {Sources};
+\node[box, right=of so] (co) {Connectors};
+\node[box, right=of co] (pa) {Parse\\[-1pt]{\scriptsize layout, OCR, tables}};
+\node[box, right=of pa] (cl) {Clean + metadata\\+ ACLs};
+\node[box, hl, below=20mm of so.south west, anchor=north west] (sc) {Structure-aware chunking\\[-1pt]{\scriptsize + contextual headers}};
+\node[box, right=of sc] (em) {Embed};
+\node[store, anchor=south west] (vi) at ([xshift=14mm, yshift=2mm]em.east) {Vector\\index};
+\node[store, anchor=north west] (ki) at ([xshift=14mm, yshift=-2mm]em.east) {Keyword\\(BM25) index};
+\node[note, below=3mm of sc.south west, anchor=north west] (ingn) {versioning | dedup | deletion handling | parse-quality checks};
+\node[group, fit=(so)(cl)(sc)(vi)(ki)(ingn)] (gi) {};
+\node[grouplabel, anchor=south west] at (gi.north west) {Ingestion (event-driven + scheduled)};
+\draw[flow] (so) -- (co);
+\draw[flow] (co) -- (pa);
+\draw[flow] (pa) -- (cl);
+\draw[flow] (cl.south) -- ++(0,-5mm) -| (sc.north);
+\draw[flow] (sc) -- (em);
+\draw[flow] (em.east) -- ++(6mm,0) |- (vi.west);
+\draw[flow] (em.east) -- ++(6mm,0) |- (ki.west);
+%
+\node[io, below=22mm of ingn.south west, anchor=north west] (us) {User};
+\node[box, right=of us] (au) {Auth\\[-1pt]{\scriptsize tenant, groups}};
+\node[box, right=of au] (ig) {Input guardrails};
+\node[box, right=of ig] (qu) {Query understanding\\[-1pt]{\scriptsize rewrite with chat history,}\\[-1pt]{\scriptsize extract filters, route}};
+\node[box, hl, below=12mm of us.south west, anchor=north west] (hr) {Hybrid retrieval\\[-1pt]{\scriptsize dense + BM25, permission +}\\[-1pt]{\scriptsize metadata filters, top 50--100 each}};
+\node[box, right=of hr] (fu) {Fusion\\[-1pt]{\scriptsize RRF}};
+\node[box, right=of fu] (ce) {Cross-encoder\\rerank};
+\node[box, right=of ce] (t3) {Top 3--8};
+\node[box, right=of t3] (dd) {Dedup /\\MMR};
+\node[box, below=12mm of hr.south west, anchor=north west] (cb) {Context builder\\[-1pt]{\scriptsize token budget, ordering,}\\[-1pt]{\scriptsize source IDs, versions}};
+\node[box, hl, right=of cb] (llm) {LLM\\[-1pt]{\scriptsize grounded prompt, structured}\\[-1pt]{\scriptsize output with citations}};
+\node[box, right=of llm] (cf) {Citation +\\faithfulness check};
+\node[box, below=12mm of cb.south west, anchor=north west] (og) {Output guardrails};
+\node[io, right=of og] (sa) {Streamed answer};
+\node[group, fit=(us)(qu)(dd)(cf)(og)] (gq) {};
+\node[grouplabel, anchor=south west] at (gq.north west) {Query path};
+\draw[flow] (us) -- (au);
+\draw[flow] (au) -- (ig);
+\draw[flow] (ig) -- (qu);
+\draw[flow] (qu.south) -- ++(0,-5mm) -| (hr.north);
+\draw[flow] (hr) -- (fu);
+\draw[flow] (fu) -- (ce);
+\draw[flow] (ce) -- (t3);
+\draw[flow] (t3) -- (dd);
+\draw[flow] (dd.south) -- ++(0,-5mm) -| (cb.north);
+\draw[flow] (cb) -- (llm);
+\draw[flow] (llm) -- (cf);
+\draw[flow] (cf.south) -- ++(0,-5mm) -| (og.north);
+\draw[flow] (og) -- (sa);
+%
+\node[box, below=14mm of og.south west, anchor=north west] (x1) {Tracing of every stage};
+\node[box, right=4mm of x1] (x2) {Golden-set regression in CI};
+\node[box, right=4mm of x2] (x3) {Online faithfulness sampling};
+\node[box, below=3mm of x1.south west, anchor=north west] (x4) {User feedback};
+\node[box, right=4mm of x4] (x5) {Cost and latency dashboards};
+\node[box, right=4mm of x5] (x6) {Audit log of documents used};
+\node[group, fit=(x1)(x3)(x4)(x6)] (gx) {};
+\node[grouplabel, anchor=south west] at (gx.north west) {Cross-cutting};
+\end{diagram}
 
 \textbf{Stage by stage}
 
@@ -2476,13 +2672,19 @@ def contextualise(doc_text: str, chunks: list[str], llm) -> list[str]:
 
 In a conversation, the user's latest message is often not a searchable query: "What about contractors?" or "And how does that compare with last year?" only make sense with the history. Embedding that message directly retrieves nothing useful. The standard solution is a \textbf{query-condensing step} that rewrites the latest turn into a \textbf{standalone question} using the history, then retrieves with that, while the generator still sees the relevant conversation.
 
-\begin{minted}{text}
-history + latest message ──> condense (small LLM) ──> standalone query + filters
-                                                           │
-                                         retrieve (hybrid + rerank) ──> chunks
-                                                           │
-       generator prompt = system + short history summary + chunks + latest message
-\end{minted}
+\begin{diagram}
+\node[io] (h) {History +\\latest message};
+\node[box, right=of h] (c) {Condense\\[-1pt]{\scriptsize small LLM}};
+\node[box, right=of c] (s) {Standalone query\\+ filters};
+\node[box, below=10mm of s] (r) {Retrieve\\[-1pt]{\scriptsize hybrid + rerank}};
+\node[box, left=of r] (ch) {Chunks};
+\node[box, hl, below=10mm of r.south east, anchor=north east] (g) {Generator prompt\\[-1pt]{\scriptsize system + short history summary + chunks + latest message}};
+\draw[flow] (h) -- (c);
+\draw[flow] (c) -- (s);
+\draw[flow] (s) -- (r);
+\draw[flow] (r) -- (ch);
+\draw[flow] (ch) -- (ch |- g.north);
+\end{diagram}
 
 \textbf{1. Condense the question}
 
@@ -2672,17 +2874,25 @@ Pooling avoids building the set around one retriever's blind spots, though unjud
 
 Launch is when you start learning what users actually ask. A RAG system improves through a \textbf{closed loop}: trace every request, detect failures from several signals, classify them by root cause, fix the biggest bucket, and add the failures to the regression set so they stay fixed. Without this loop, quality drifts as documents, users and models change.
 
-\begin{minted}{text}
-production traffic ──> traces (query, rewrite, candidates, scores, prompt, answer, citations)
-        │
-        ├──> signals: feedback, abstentions, low reranker scores, online judge scores
-        ▼
-  failure sample ──> root-cause labeling (ingestion / retrieval / context / generation / content gap)
-        ▼
-  prioritized fixes ──> offline evaluation on golden + regression set ──> staged rollout
-        ▼
-  new failures added to the regression set
-\end{minted}
+\begin{diagram}
+\node[io] (pt) {Production\\traffic};
+\node[box, right=10mm of pt] (tr) {Traces\\[-1pt]{\scriptsize query, rewrite, candidates, scores, prompt, answer, citations}};
+\node[box, below=6mm of tr.south west, anchor=north west] (sg) {Signals\\[-1pt]{\scriptsize feedback, abstentions, low reranker scores, online judge scores}};
+\node[box, below=26mm of pt] (fs) {Failure\\sample};
+\node[box, hl, right=10mm of fs] (rc) {Root-cause labeling\\[-1pt]{\scriptsize ingestion / retrieval / context / generation / content gap}};
+\node[box, below=10mm of fs] (pf) {Prioritized\\fixes};
+\node[box, right=10mm of pf] (oe) {Offline evaluation\\[-1pt]{\scriptsize on golden + regression set}};
+\node[box, right=of oe] (sr) {Staged rollout};
+\node[box, below=10mm of pf.south west, anchor=north west] (nf) {New failures added to the regression set};
+\draw[flow] (pt) -- (tr);
+\draw[flow] (pt) -- (fs);
+\draw[flow] (pt |- sg.west) -- (sg.west);
+\draw[flow] (fs) -- (rc);
+\draw[flow] (fs) -- (pf);
+\draw[flow] (pf) -- (oe);
+\draw[flow] (oe) -- (sr);
+\draw[flow] (pf.south) -- (pf.south |- nf.north);
+\end{diagram}
 
 \textbf{What to log for every request}
 
@@ -2745,19 +2955,32 @@ Query topic mix shifting & New use cases the system was not designed for \\
 
 Enterprise questions span wikis, ticketing systems, CRM records, databases, file shares and code. Putting everything in one vector index is simple but loses structure, permissions and freshness; querying every source for every question is slow and noisy. The usual design is a \textbf{router plus federated retrieval}: decide which sources (and which retrieval method) suit the question, query them in parallel, normalize and fuse the results, then rerank.
 
-\begin{minted}{text}
-query ──> router (rules + classifier or LLM with source descriptions)
-             │
-   ┌─────────┼──────────────┬──────────────────┬───────────────┐
-   ▼         ▼              ▼                  ▼               ▼
- docs      tickets      SQL warehouse      CRM API        code search
- (hybrid)  (hybrid +    (text-to-SQL,      (structured    (symbol and
-           date filter)  see 29.50)        lookup)        keyword)
-   └─────────┴──────────────┴──────────────────┴───────────────┘
-                         │ normalize to common result schema
-                         ▼
-               fuse (RRF) ──> cross-encoder rerank ──> LLM with source labels
-\end{minted}
+\begin{diagram}
+\node[io] (q) {Query};
+\node[box, hl, right=of q] (rt) {Router\\[-1pt]{\scriptsize rules + classifier or LLM with source descriptions}};
+\node[box, below=14mm of rt] (sql) {SQL warehouse\\[-1pt]{\scriptsize text-to-SQL, see \qref{29.50}}};
+\node[box, left=5mm of sql] (tk) {Tickets\\[-1pt]{\scriptsize hybrid + date filter}};
+\node[box, left=5mm of tk] (dc) {Docs\\[-1pt]{\scriptsize hybrid}};
+\node[box, right=5mm of sql] (crm) {CRM API\\[-1pt]{\scriptsize structured lookup}};
+\node[box, right=5mm of crm] (cs) {Code search\\[-1pt]{\scriptsize symbol and keyword}};
+\node[box, below=18mm of sql] (rr) {Cross-encoder\\rerank};
+\node[box, left=of rr] (fu) {Fuse (RRF)};
+\node[box, hl, right=of rr] (llm) {LLM with\\source labels};
+\draw[flow] (q) -- (rt);
+\coordinate (top) at ([yshift=6mm]sql.north);
+\coordinate (bot) at ([yshift=-5mm]sql.south);
+\draw[flow, -] (rt.south) -- (top);
+\draw[flow, -] (dc.north |- top) -- (cs.north |- top);
+\draw[flow, -] (dc.south |- bot) -- (cs.south |- bot);
+\foreach \s in {dc,tk,sql,crm,cs} {
+  \draw[flow] (\s.north |- top) -- (\s.north);
+  \draw[flow, -] (\s.south) -- (\s.south |- bot);
+}
+\draw[flow] (fu.north |- bot) -- (fu.north);
+\node[note, anchor=north west] at ([yshift=-6mm]crm.south west) {normalize to common result schema};
+\draw[flow] (fu) -- (rr);
+\draw[flow] (rr) -- (llm);
+\end{diagram}
 
 \textbf{Two main architectures}
 

@@ -1202,11 +1202,19 @@ Standard k-fold assumes rows are independent and order does not matter. Time ser
 
 \textbf{The failure}
 
-\begin{minted}{text}
-Data:        2021 -> 2022 -> 2023 -> 2024 -> 2025
-Random fold: train on 2021, 2022, 2024, 2025   validate on 2023
-             -> the model has seen what happened after 2023
-\end{minted}
+\begin{diagram}
+\node[note, anchor=east] at (-4mm,0) {Data};
+\node[note, anchor=east] at (-4mm,-11mm) {Random fold};
+\foreach \y [count=\i] in {2021,2022,2023,2024,2025} {
+  \node[io, minimum width=19mm] (y\i) at ({(\i-1)*25mm+9.5mm},0) {\y};
+}
+\foreach \i in {1,2,4,5} {
+  \node[box, minimum width=19mm] (r\i) at ({(\i-1)*25mm+9.5mm},-11mm) {train};
+}
+\node[box, hl, minimum width=19mm] (r3) at (59.5mm,-11mm) {validate};
+\foreach \i/\j in {1/2,2/3,3/4,4/5} { \draw[flow] (y\i) -- (y\j); }
+\node[note, below=2mm of r3] {the model has seen what happened after 2023};
+\end{diagram}
 
 \textbf{Order-preserving schemes}
 
@@ -1214,12 +1222,18 @@ Random fold: train on 2021, 2022, 2024, 2025   validate on 2023
 \item \textbf{Expanding window (forward chaining, rolling origin):} train on everything up to a cut-off, test on the next horizon, move the cut-off forward. This is scikit-learn's \texttt{TimeSeriesSplit} and mimics periodic retraining.
 \end{itemize}
 
-\begin{minted}{text}
-Fold 1: train 2021            | validate 2022
-Fold 2: train 2021-2022       | validate 2023
-Fold 3: train 2021-2023       | validate 2024
-Fold 4: train 2021-2024       | validate 2025
-\end{minted}
+\begin{diagram}
+\foreach \y [count=\i] in {2021,2022,2023,2024,2025} {
+  \node[note] at ({(\i-1)*22mm+9.5mm},0) {\y};
+}
+\foreach \f in {1,2,3,4} {
+  \node[note, anchor=east] at (-4mm,{-\f*10mm}) {Fold \f};
+  \foreach \i in {1,...,\f} {
+    \node[box, minimum width=19mm] at ({(\i-1)*22mm+9.5mm},{-\f*10mm}) {train};
+  }
+  \node[box, hl, minimum width=19mm] at ({\f*22mm+9.5mm},{-\f*10mm}) {validate};
+}
+\end{diagram}
 
 \begin{itemize}
 \item \textbf{Sliding (rolling) window:} fixed-length training window that moves forward; better when old data is stale or the process is non-stationary.

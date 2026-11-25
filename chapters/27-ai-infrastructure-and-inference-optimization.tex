@@ -233,9 +233,19 @@ When a model (plus its KV cache) does not fit on one GPU, or one GPU is too slow
 
 \textbf{Pipeline parallelism}
 
-\begin{minted}{text}
-Input -> [GPU 1: layers 1-20] -> [GPU 2: layers 21-40] -> [GPU 3: layers 41-60] -> [GPU 4: layers 61-80] -> Output
-\end{minted}
+\begin{diagram}
+\node[io] (in) {Input};
+\node[box, right=6mm of in] (g1) {GPU 1\\[-1pt]{\scriptsize layers 1--20}};
+\node[box, right=6mm of g1] (g2) {GPU 2\\[-1pt]{\scriptsize layers 21--40}};
+\node[box, right=6mm of g2] (g3) {GPU 3\\[-1pt]{\scriptsize layers 41--60}};
+\node[box, right=6mm of g3] (g4) {GPU 4\\[-1pt]{\scriptsize layers 61--80}};
+\node[io, right=6mm of g4] (out) {Output};
+\draw[flow] (in) -- (g1);
+\draw[flow] (g1) -- (g2);
+\draw[flow] (g2) -- (g3);
+\draw[flow] (g3) -- (g4);
+\draw[flow] (g4) -- (out);
+\end{diagram}
 
 \begin{itemize}
 \item Only activations at stage boundaries are sent, so it tolerates slower links and works across nodes.
@@ -310,13 +320,30 @@ Batching processes many requests in one forward pass so the GPU reads the weight
 \item New requests' prefill is mixed with ongoing decodes; \textbf{chunked prefill} splits long prompts into pieces so they do not stall everyone else's next token.
 \end{itemize}
 
-\begin{minted}{text}
-Static:      A ================            Continuous:  A ================
-             B =======.........                         B =======
-             C ================                         C ================
-             D waits ..........  D ======                D        ========
-                                                        E           =======
-\end{minted}
+\begin{diagram}
+\begin{scope}[x=4.5mm, y=6mm]
+\tikzset{bar/.style={draw=accent, fill=accent!20, thick, minimum height=3.5mm}}
+% static batching
+\node[grouplabel, anchor=west] at (-2.5,0.9) {Static};
+\foreach \r/\n in {0/A,1/B,2/C,3/D} \node[anchor=east, font=\sffamily\small] at (-0.2,-\r) {\n};
+\draw[bar] (0,0.25) rectangle (16,-0.25);
+\draw[bar] (0,-0.75) rectangle (7,-1.25);
+\draw[thick, dotted, black!45] (7,-1) -- (16,-1);
+\draw[bar] (0,-1.75) rectangle (16,-2.25);
+\draw[thick, dotted, black!45] (0,-3) -- node[note, above=-1pt] {waits} (16,-3);
+\draw[bar] (16.5,-2.75) rectangle (22.5,-3.25);
+% continuous batching
+\begin{scope}[yshift=-36mm]
+\node[grouplabel, anchor=west] at (-2.5,0.9) {Continuous};
+\foreach \r/\n in {0/A,1/B,2/C,3/D,4/E} \node[anchor=east, font=\sffamily\small] at (-0.2,-\r) {\n};
+\draw[bar] (0,0.25) rectangle (16,-0.25);
+\draw[bar] (0,-0.75) rectangle (7,-1.25);
+\draw[bar] (0,-1.75) rectangle (16,-2.25);
+\draw[bar] (9,-2.75) rectangle (17,-3.25);
+\draw[bar] (12,-3.75) rectangle (19,-4.25);
+\end{scope}
+\end{scope}
+\end{diagram}
 
 \textbf{What makes continuous batching work}
 
@@ -489,11 +516,31 @@ The vLLM paper measured only about 20 to 40 percent of KV memory holding real to
 
 \textbf{How it works}
 
-\begin{minted}{text}
-Sequence A logical blocks:  [A0][A1][A2]          Physical GPU memory
-Sequence B logical blocks:  [B0][B1]              [A1][free][B0][A0][shared prefix][B1][A2]...
-Block table (per sequence): logical block -> physical block id
-\end{minted}
+\begin{diagram}
+\tikzset{blk/.style={box, minimum width=9mm, inner sep=2pt}}
+\node[blk, fill=white] (p1) at (0,0) {A1};
+\node[blk, fill=white, right=0mm of p1] (pf) {\textcolor{black!50}{free}};
+\node[blk, fill=white, right=0mm of pf] (pb0) {B0};
+\node[blk, fill=white, right=0mm of pb0] (pa0) {A0};
+\node[blk, fill=white, right=0mm of pa0] (ps) {shared prefix};
+\node[blk, fill=white, right=0mm of ps] (pb1) {B1};
+\node[blk, fill=white, right=0mm of pb1] (pa2) {A2};
+\node[right=1mm of pa2] (dots) {\dots};
+\node[grouplabel, anchor=north west] at ([yshift=-1mm]p1.south west) {Physical GPU memory};
+\node[blk] (a0) at (-14mm,28mm) {A0};
+\node[blk, right=0mm of a0] (a1) {A1};
+\node[blk, right=0mm of a1] (a2) {A2};
+\node[grouplabel, anchor=south west] at ([yshift=1mm]a0.north west) {Sequence A logical blocks};
+\node[blk] (b0) at (68mm,28mm) {B0};
+\node[blk, right=0mm of b0] (b1) {B1};
+\node[grouplabel, anchor=south west] at ([yshift=1mm]b0.north west) {Sequence B logical blocks};
+\draw[flow] (a0.south) -- (pa0.north);
+\draw[flow] (a1.south) -- (p1.north);
+\draw[flow] (a2.south) -- (pa2.north);
+\draw[flow] (b0.south) -- (pb0.north);
+\draw[flow] (b1.south) -- (pb1.north);
+\node[note, anchor=north] at ([yshift=-7mm]ps.south) {Block table (per sequence): logical block $\to$ physical block id};
+\end{diagram}
 
 \begin{itemize}
 \item Blocks (for example 16 tokens each) are allocated \textbf{on demand} as tokens are generated; waste is limited to the last partly filled block of each sequence, typically under 4 percent.
@@ -567,25 +614,25 @@ Paged KV caches are now standard in vLLM, SGLang, TensorRT-LLM and TGI, so the i
 
 \subsubsection*{Example}
 
-\begin{minted}{text}
-Original model
-      ↓
-FP16 weights
-      ↓
-Quantization
-      ↓
-GGUF
- ┌──────────────────┐
- │ Metadata         │
- │ Tokenizer        │
- │ Quantized tensors│
- │ Model config     │
- └──────────────────┘
-      ↓
-llama.cpp / Ollama
-      ↓
-CPU / GPU inference
-\end{minted}
+\begin{diagram}
+\tikzset{part/.style={box, fill=white, minimum width=26mm, font=\sffamily\scriptsize, minimum height=5mm, inner sep=2pt}}
+\node[io] (orig) {Original model};
+\node[box, right=of orig] (fp) {FP16 weights};
+\node[box, right=of fp] (q) {Quantization};
+\node[part, right=14mm of q, yshift=6mm] (m1) {Metadata};
+\node[part, below=1.5mm of m1] (m2) {Tokenizer};
+\node[part, below=1.5mm of m2] (m3) {Quantized tensors};
+\node[part, below=1.5mm of m3] (m4) {Model config};
+\node[grouplabel, anchor=south west] (gl) at ([yshift=1mm]m1.north west) {GGUF};
+\node[group, fit=(gl)(m1)(m4)] (gguf) {};
+\node[box, below=12mm of gguf] (ll) {llama.cpp / Ollama};
+\node[io, left=of ll] (inf) {CPU / GPU inference};
+\draw[flow] (orig) -- (fp);
+\draw[flow] (fp) -- (q);
+\draw[flow] (q) -- (q -| gguf.west);
+\draw[flow] (gguf) -- (ll);
+\draw[flow] (ll) -- (inf);
+\end{diagram}
 
 \subsubsection*{GGUF vs Quantization}
 
@@ -790,24 +837,25 @@ Memory for a 70B model: about 140 GB in BF16, 70 GB in FP8 or INT8, and 35 to 40
 
 \subsubsection*{Example architecture}
 
-\begin{minted}{text}
-Users
-  ↓
-Load Balancer
-  ↓
-AI API
-  ↓
-Queue / Scheduler
-  ↓
-GPU Inference Workers
-  ├── Model A
-  ├── Model B
-  └── Model C
-       ↑
-  Autoscaler
-       ↑
-GPU utilization + queue depth + latency
-\end{minted}
+\begin{diagram}
+\node[io] (u) {Users};
+\node[box, right=of u] (lb) {Load balancer};
+\node[box, right=of lb] (api) {AI API};
+\node[box, right=of api] (q) {Queue / scheduler};
+\node[box, below=14mm of q] (mb) {Model B};
+\node[box, left=4mm of mb] (ma) {Model A};
+\node[box, right=4mm of mb] (mc) {Model C};
+\node[grouplabel, anchor=south west] (gl) at ([yshift=1mm]ma.north west) {GPU inference workers};
+\node[group, fit=(gl)(ma)(mc)] (w) {};
+\node[box, hl, below=12mm of w] (as) {Autoscaler};
+\node[box, left=of as] (m) {GPU utilization + queue depth + latency};
+\draw[flow] (u) -- (lb);
+\draw[flow] (lb) -- (api);
+\draw[flow] (api) -- (q);
+\draw[flow] (q) -- (q |- w.north);
+\draw[flow] (as) -- (w);
+\draw[flow] (m) -- (as);
+\end{diagram}
 
 \textbf{Key idea:} AI autoscaling should be \textbf{workload-aware}, not based only on CPU utilization. For GPU/LLM workloads, combine \textbf{queue depth, concurrency, GPU utilization, TTFT, p95/p99 latency, and token throughput} to scale intelligently while controlling cost.
 
@@ -1022,21 +1070,27 @@ GPU utilization + queue depth + latency
 
 \subsubsection*{Example}
 
-\begin{minted}{text}
-Clients
-   ↓
-API Gateway
-   ↓
-Priority Scheduler
-   ├── P0 Critical
-   ├── P1 Interactive
-   └── P2 Batch
-          ↓
-     GPU Worker Pool
-     ├── GPU 1
-     ├── GPU 2
-     └── GPU 3
-\end{minted}
+\begin{diagram}
+\node[io] (c) {Clients};
+\node[box, right=of c] (gw) {API gateway};
+\node[box, hl, right=of gw] (ps) {Priority scheduler};
+\node[box, below=10mm of ps] (p1) {P1 interactive};
+\node[box, left=4mm of p1] (p0) {P0 critical};
+\node[box, right=4mm of p1] (p2) {P2 batch};
+\node[box, below=16mm of p1] (g2) {GPU 2};
+\node[box, left=4mm of g2] (g1) {GPU 1};
+\node[box, right=4mm of g2] (g3) {GPU 3};
+\node[grouplabel, anchor=south west] (gl) at ([yshift=1mm]g1.north west) {GPU worker pool};
+\node[group, fit=(gl)(g1)(g3)] (pool) {};
+\draw[flow] (c) -- (gw);
+\draw[flow] (gw) -- (ps);
+\draw[flow] (ps) -- (p1);
+\draw[flow] (ps.south west) ++(3mm,0) -- (p0.north);
+\draw[flow] (ps.south east) ++(-3mm,0) -- (p2.north);
+\draw[flow] (p0) -- (p0 |- pool.north);
+\draw[flow] (p1) -- (p1 |- pool.north);
+\draw[flow] (p2) -- (p2 |- pool.north);
+\end{diagram}
 
 \textbf{Key idea:} Build a \textbf{priority-aware, GPU-aware scheduler} with queues, admission control, aging, backpressure, and continuous batching to maximize throughput while protecting latency and critical workloads.
 
@@ -1673,13 +1727,21 @@ API front door & Azure API Management & Auth, rate limiting, token quotas, load 
 
 \textbf{Typical enterprise RAG architecture on Azure}
 
-\begin{minted}{text}
-Users -> Front Door / API Management (auth, quotas)
-      -> App on AKS or Container Apps (managed identity)
-           -> Azure AI Search (private endpoint)  <- indexer from Blob / SharePoint
-           -> Azure OpenAI deployment (private endpoint, PTU or standard)
-      -> Application Insights + Log Analytics (traces, tokens, cost)
-\end{minted}
+\begin{diagram}
+\node[io] (u) {Users};
+\node[box, right=7mm of u] (fd) {Front Door / API Management\\[-1pt]{\scriptsize auth, quotas}};
+\node[box, hl, below=10mm of fd] (app) {App on AKS or Container Apps\\[-1pt]{\scriptsize managed identity}};
+\node[store, right=12mm of app, yshift=8mm] (srch) {Azure AI Search\\[-1pt]{\scriptsize private endpoint}};
+\node[box, right=12mm of app, yshift=-10mm] (aoai) {Azure OpenAI deployment\\[-1pt]{\scriptsize private endpoint, PTU or standard}};
+\node[store, above=8mm of srch] (blob) {Blob / SharePoint};
+\node[box, below=10mm of app] (ai) {Application Insights + Log Analytics\\[-1pt]{\scriptsize traces, tokens, cost}};
+\draw[flow] (u) -- (fd);
+\draw[flow] (fd) -- (app);
+\draw[flow] (app.east) -- ++(4mm,0) |- (srch.west);
+\draw[flow] (app.east) -- ++(4mm,0) |- (aoai.west);
+\draw[flow] (blob) -- node[note, right] {indexer} (srch);
+\draw[flow] (app) -- (ai);
+\end{diagram}
 
 \textbf{Pitfalls:} hitting regional quota limits at launch, forgetting that some models or features are not available in every region, leaving public network access on, and not attributing token spend to teams.
 
@@ -1998,18 +2060,22 @@ Llama-3-70B (80 layers, 8 KV heads, \(d_{\text{head}} = 128\), FP16): \(2 \times
 
 Design it as layers with clear jobs: a \textbf{gateway} that controls access and cost, a \textbf{router} that picks a model and replica, an \textbf{inference engine} that keeps GPUs busy, a \textbf{GPU platform} that scales and heals, and \textbf{observability and evaluation} across all of them. For a full system-design walk-through (multi-tenant inference platform) see \qref{29.9}; this answer gives the architecture and the key decisions.
 
-\begin{minted}{text}
-Clients
-  -> API gateway: auth, tenant quotas, rate and token limits, request validation, PII filters
-  -> Router: model selection (size, cost, capability), prefix/cache-aware replica choice, fallbacks
-  -> Inference engine pools (vLLM / SGLang / TensorRT-LLM)
-       continuous batching, paged KV cache, prefix caching, FP8, speculative decoding
-       optional: separate prefill and decode pools
-  -> GPU platform: Kubernetes GPU node pools, autoscaling on queue depth and KV usage,
-       weight cache, health checks, multi-region capacity
-  -> Side systems: response/semantic cache, guardrails, async batch queue, usage metering
-  -> Observability: TTFT, ITL, tokens/s, queue time, KV usage, errors, cost per tenant, quality evals
-\end{minted}
+\begin{diagram}
+\tikzset{layer/.style={box, minimum width=140mm}}
+\node[io] (c) {Clients};
+\node[layer, below=5mm of c] (gw) {API gateway\\[-1pt]{\scriptsize auth, tenant quotas, rate and token limits, request validation, PII filters}};
+\node[layer, below=5mm of gw] (r) {Router\\[-1pt]{\scriptsize model selection (size, cost, capability), prefix/cache-aware replica choice, fallbacks}};
+\node[layer, hl, below=5mm of r] (eng) {Inference engine pools (vLLM / SGLang / TensorRT-LLM)\\[-1pt]{\scriptsize continuous batching, paged KV cache, prefix caching, FP8, speculative decoding}\\[-1pt]{\scriptsize optional: separate prefill and decode pools}};
+\node[layer, below=5mm of eng] (gpu) {GPU platform\\[-1pt]{\scriptsize Kubernetes GPU node pools, autoscaling on queue depth and KV usage,}\\[-1pt]{\scriptsize weight cache, health checks, multi-region capacity}};
+\node[layer, below=5mm of gpu] (side) {Side systems\\[-1pt]{\scriptsize response/semantic cache, guardrails, async batch queue, usage metering}};
+\node[layer, below=5mm of side] (obs) {Observability\\[-1pt]{\scriptsize TTFT, ITL, tokens/s, queue time, KV usage, errors, cost per tenant, quality evals}};
+\draw[flow] (c) -- (gw);
+\draw[flow] (gw) -- (r);
+\draw[flow] (r) -- (eng);
+\draw[flow] (eng) -- (gpu);
+\draw[flow] (gpu) -- (side);
+\draw[flow] (side) -- (obs);
+\end{diagram}
 
 \textbf{Key decisions}
 
@@ -2096,14 +2162,18 @@ With continuous batching, new requests' prefills share GPU steps with existing r
 
 \textbf{How it works}
 
-\begin{minted}{text}
-Request -> Router
-            |-> Prefill pool (compute-optimized, larger TP for fast TTFT)
-            |        builds KV cache for the prompt
-            |        KV blocks transferred over NVLink / RDMA (NIXL, UCX, Mooncake transfer engine)
-            '-> Decode pool (memory-optimized, large batches, KV-cache capacity)
-                     streams tokens to the client
-\end{minted}
+\begin{diagram}
+\node[io] (req) {Request};
+\node[box, right=of req] (r) {Router};
+\node[box, hl, right=14mm of r, yshift=11mm] (pre) {Prefill pool\\[-1pt]{\scriptsize compute-optimized, larger TP for fast TTFT}\\[-1pt]{\scriptsize builds KV cache for the prompt}};
+\node[box, hl, below=16mm of pre] (dec) {Decode pool\\[-1pt]{\scriptsize memory-optimized, large batches, KV-cache capacity}};
+\node[io, below=9mm of dec] (cl) {Client};
+\draw[flow] (req) -- (r);
+\draw[flow] (r) |- (pre);
+\draw[flow] (r) |- (dec);
+\draw[flow] (pre) -- node[note, right, align=left] {KV blocks transferred over NVLink / RDMA\\(NIXL, UCX, Mooncake transfer engine)} (dec);
+\draw[flow] (dec) -- node[note, right] {streams tokens} (cl);
+\end{diagram}
 
 \begin{itemize}
 \item A router or orchestrator chooses a prefill worker and a decode worker per request, ideally using KV-cache locality (a replica that already holds the prefix).

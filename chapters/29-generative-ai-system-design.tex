@@ -46,12 +46,32 @@ Step & Time & What to cover \\
 
 \textbf{Requirements and scale.} A general chat assistant with roughly 100M DAU, streaming responses (time to first token under 1s), multi-turn context, safety, and many model sizes.
 
-\begin{minted}{text}
-Data → Pretrain → SFT → Preference tuning (RLHF/DPO) → Eval gates → Registry
-                                                                 ↓
-Client → API gateway (auth, rate limit) → Orchestrator (context, tools, safety)
-       → Router (model tier) → Inference fleet (vLLM/TensorRT-LLM) → stream back
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[box] (data) {Data};
+\node[box, right=of data] (pt) {Pretrain};
+\node[box, right=of pt] (sft) {SFT};
+\node[box, right=of sft] (pref) {Preference tuning\\[-1pt]{\scriptsize RLHF/DPO}};
+\node[box, right=of pref] (eval) {Eval gates};
+\node[store, right=of eval] (reg) {Registry};
+\node[io, below=16mm of data] (cl) {Client};
+\node[box, right=of cl] (gw) {API gateway\\[-1pt]{\scriptsize auth, rate limit}};
+\node[box, hl, right=of gw] (orch) {Orchestrator\\[-1pt]{\scriptsize context, tools, safety}};
+\node[box, right=of orch] (rt) {Router\\[-1pt]{\scriptsize model tier}};
+\node[box, hl, right=of rt] (inf) {Inference fleet\\[-1pt]{\scriptsize vLLM/TensorRT-LLM}};
+\end{scope}
+\draw[flow] (data) -- (pt);
+\draw[flow] (pt) -- (sft);
+\draw[flow] (sft) -- (pref);
+\draw[flow] (pref) -- (eval);
+\draw[flow] (eval) -- (reg);
+\draw[flow] (reg.south) -- ++(0,-5mm) -| (inf.north);
+\draw[flow] (cl) -- (gw);
+\draw[flow] (gw) -- (orch);
+\draw[flow] (orch) -- (rt);
+\draw[flow] (rt) -- (inf);
+\draw[aux] (inf.south) -- ++(0,-5mm) -| node[note, above, pos=.25] {stream back} (cl.south);
+\end{diagram}
 
 \subsection*{Training}
 
@@ -86,10 +106,34 @@ Client → API gateway (auth, rate limit) → Orchestrator (context, tools, safe
 
 \textbf{Requirements.} Users upload PDFs, docs and wikis (from thousands up to millions of documents) and ask questions. Answers must be grounded, cite their sources, and respect per-user permissions.
 
-\begin{minted}{text}
-Ingest: connectors → parse (OCR/layout) → chunk → embed → vector DB + BM25 index (+ ACL metadata)
-Query:  question → rewrite → hybrid retrieve (dense + BM25) → ACL filter → rerank → LLM w/ citations
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 5mm]
+\node[box] (con) {Connectors};
+\node[box, right=of con] (parse) {Parse\\[-1pt]{\scriptsize OCR/layout}};
+\node[box, right=of parse] (chunk) {Chunk};
+\node[box, right=of chunk] (emb) {Embed};
+\node[store, right=of emb] (idx) {Vector DB +\\BM25 index\\[-1pt]{\scriptsize + ACL metadata}};
+\node[io, below=18mm of con] (q) {Question};
+\node[box, right=of q] (rw) {Rewrite};
+\node[box, hl, right=of rw] (hr) {Hybrid retrieve\\[-1pt]{\scriptsize dense + BM25}};
+\node[box, right=of hr] (acl) {ACL filter};
+\node[box, right=of acl] (rr) {Rerank};
+\node[box, hl, right=of rr] (llm) {LLM w/ citations};
+\end{scope}
+\draw[flow] (con) -- (parse);
+\draw[flow] (parse) -- (chunk);
+\draw[flow] (chunk) -- (emb);
+\draw[flow] (emb) -- (idx);
+\draw[flow] (q) -- (rw);
+\draw[flow] (rw) -- (hr);
+\draw[flow] (hr) -- (acl);
+\draw[flow] (acl) -- (rr);
+\draw[flow] (rr) -- (llm);
+\node[group, fit=(con)(idx)] (gi) {};
+\node[grouplabel, anchor=south west] at (gi.north west) {Ingest};
+\node[group, fit=(q)(llm)] (gq) {};
+\node[grouplabel, anchor=south west] at (gq.north west) {Query};
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -135,11 +179,26 @@ Query:  question → rewrite → hybrid retrieve (dense + BM25) → ACL filter �
 \item \textbf{Procedural memory:} learned workflows or tool preferences.
 \end{enumerate}
 
-\begin{minted}{text}
-Turn → LLM response
-     ↘ async memory writer: extract candidate facts → dedupe/merge/contradict-check → store
-Next turn → memory retriever (profile + top-k episodic) → inject into prompt
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (t) {Turn};
+\node[box, hl, right=of t] (r) {LLM response};
+\node[box, below right=10mm and 0mm of t] (ex) {Extract\\candidate facts};
+\node[box, right=of ex] (dd) {Dedupe/merge/\\contradict-check};
+\node[store, right=of dd] (st) {Store};
+\node[io, below=30mm of t] (nt) {Next turn};
+\node[box, right=of nt] (mr) {Memory retriever\\[-1pt]{\scriptsize profile + top-k episodic}};
+\node[box, right=of mr] (inj) {Inject into prompt};
+\end{scope}
+\draw[flow] (t) -- (r);
+\node[group, fit=(ex)(dd)(st)] (gw) {};
+\node[grouplabel, anchor=south west] at (gw.north west) {Async memory writer};
+\draw[aux] (t.south) |- (gw.west);
+\draw[flow] (ex) -- (dd);
+\draw[flow] (dd) -- (st);
+\draw[flow] (nt) -- (mr);
+\draw[flow] (mr) -- (inj);
+\end{diagram}
 
 \subsection*{Design decisions}
 
@@ -165,12 +224,34 @@ Next turn → memory retriever (profile + top-k episodic) → inject into prompt
 
 \textbf{Goal.} Given a question, the agent autonomously searches the web and internal sources for minutes, reads dozens of sources, and writes a cited report.
 
-\begin{minted}{text}
-Planner (decompose into sub-questions) → parallel Researcher agents
-   each: search → fetch → extract → note (with source URL)
-→ Reflection: gaps? contradictions? → more searches (bounded loop)
-→ Writer: outline → sections → citation check → final report
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[box, hl] (pl) {Planner\\[-1pt]{\scriptsize decompose into sub-questions}};
+\node[box, below=16mm of pl, xshift=-30mm] (fe) {Fetch};
+\node[box, left=of fe] (se) {Search};
+\node[box, right=of fe] (ex) {Extract};
+\node[box, right=of ex] (no) {Note\\[-1pt]{\scriptsize with source URL}};
+\node[group, fit=(se)(no)] (gr) {};
+\node[grouplabel, anchor=south west] at (gr.north west) {Parallel researcher agents (each)};
+\node[box, below=10mm of gr.south -| pl] (rf) {Reflection\\[-1pt]{\scriptsize gaps? contradictions?}};
+\node[box, below=14mm of rf, xshift=-30mm] (sec) {Sections};
+\node[box, left=of sec] (ou) {Outline};
+\node[box, right=of sec] (cc) {Citation check};
+\node[io, right=of cc] (fr) {Final report};
+\node[group, fit=(ou)(fr)] (gw) {};
+\node[grouplabel, anchor=south west] at (gw.north west) {Writer};
+\end{scope}
+\draw[flow] (pl) -- (pl |- gr.north);
+\draw[flow] (se) -- (fe);
+\draw[flow] (fe) -- (ex);
+\draw[flow] (ex) -- (no);
+\draw[flow] (gr.south -| rf) -- (rf);
+\draw[aux] (rf.east) -| node[note, right, pos=.75] {more searches\\(bounded loop)} ([xshift=6mm]gr.south east) -- ([xshift=6mm]gr.east) -- (gr.east);
+\draw[flow] (rf) -- (rf |- gw.north);
+\draw[flow] (ou) -- (sec);
+\draw[flow] (sec) -- (cc);
+\draw[flow] (cc) -- (fr);
+\end{diagram}
 
 \subsection*{Components}
 
@@ -206,14 +287,20 @@ Planner (decompose into sub-questions) → parallel Researcher agents
 
 \textbf{Requirements.} Handle chat and email tickets for millions of customers, resolve 50--70\% automatically, escalate cleanly to humans, and take actions such as refunds and order lookups safely.
 
-\begin{minted}{text}
-Customer → Triage/Router agent (intent, language, sentiment, risk)
-   ├─ FAQ/Knowledge agent (RAG over help center)
-   ├─ Orders agent (tools: order API, shipping API)
-   ├─ Billing agent (tools: refund API w/ limits)
-   └─ Human handoff (summary + context to Zendesk)
-Supervisor enforces policy, budgets, and final response QA
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 5mm]
+\node[io] (c) {Customer};
+\node[box, hl, right=of c] (tr) {Triage/router agent\\[-1pt]{\scriptsize intent, language, sentiment, risk}};
+\node[box, below=12mm of tr, xshift=-22mm] (ord) {Orders agent\\[-1pt]{\scriptsize tools: order API,}\\[-2pt]{\scriptsize shipping API}};
+\node[box, left=of ord] (faq) {FAQ/knowledge agent\\[-1pt]{\scriptsize RAG over help center}};
+\node[box, right=of ord] (bil) {Billing agent\\[-1pt]{\scriptsize tools: refund API}\\[-2pt]{\scriptsize w/ limits}};
+\node[box, right=of bil] (hh) {Human handoff\\[-1pt]{\scriptsize summary + context}\\[-2pt]{\scriptsize to Zendesk}};
+\end{scope}
+\draw[flow] (c) -- (tr);
+\foreach \n in {faq, ord, bil, hh} \draw[flow] (tr.south) -- (\n.north);
+\node[group, fit=(tr)(faq)(hh)] (sv) {};
+\node[grouplabel, anchor=north west] at (sv.south west) {Supervisor enforces policy, budgets, and final response QA};
+\end{diagram}
 
 \subsection*{Design choices}
 
@@ -242,11 +329,18 @@ Supervisor enforces policy, budgets, and final response QA
 
 \subsection*{Architecture}
 
-\begin{minted}{text}
-On-device: small LLM (1–4B, 4-bit quantized) + NPU runtime (Core ML / ONNX / ExecuTorch / llama.cpp)
-           + local vector index over personal data + intent/tool router
-Cloud (optional): larger model via private compute for hard queries, with user consent
-\end{minted}
+\begin{diagram}
+\node[box, hl] (llm) {Small LLM\\[-1pt]{\scriptsize 1--4B, 4-bit quantized}};
+\node[box, right=of llm] (npu) {NPU runtime\\[-1pt]{\scriptsize Core ML / ONNX / ExecuTorch / llama.cpp}};
+\node[store, below=of llm] (vi) {Local vector index\\[-1pt]{\scriptsize over personal data}};
+\node[box, below=of npu] (ir) {Intent/tool router};
+\node[group, fit=(llm)(npu)(vi)(ir)] (od) {};
+\node[grouplabel, anchor=south west] at (od.north west) {On-device};
+\node[box, right=32mm of od.east] (cl) {Larger model\\[-1pt]{\scriptsize via private compute}};
+\node[group, fit=(cl)] (gc) {};
+\node[grouplabel, anchor=south west] at (gc.north west) {Cloud (optional)};
+\draw[aux] (od.east) -- node[note, above] {hard queries,} node[note, below] {with user consent} (gc.west);
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -281,11 +375,41 @@ Cloud (optional): larger model via private compute for hard queries, with user c
 
 \textbf{Requirements.} Search a catalog of billions of images and videos with text, image or video queries in under 200 ms at p95.
 
-\begin{minted}{text}
-Ingest: media → (images) CLIP-style encoder; (video) shot detection → keyframes + ASR transcript + captions
-       → embeddings + metadata → ANN index (sharded) + inverted index
-Query:  text/image → shared embedding space → ANN top-K → hybrid merge with keyword → reranker → results
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (m) {Media};
+\node[box, above right=0mm and 10mm of m] (clip) {CLIP-style encoder};
+\node[box, below right=0mm and 10mm of m] (shot) {Shot detection};
+\node[box, right=of shot] (kf) {Keyframes + ASR\\transcript + captions};
+\node[box, hl] (emb) at ($(kf.east |- m)+(17mm,0)$) {Embeddings\\+ metadata};
+\node[store, above right=1mm and 9mm of emb] (ann) {ANN index\\[-1pt]{\scriptsize sharded}};
+\node[store, below right=1mm and 9mm of emb] (inv) {Inverted index};
+\end{scope}
+\draw[flow] (m) |- node[note, above, pos=.75] {images} (clip);
+\draw[flow] (m) |- node[note, below, pos=.75] {video} (shot);
+\draw[flow] (shot) -- (kf);
+\draw[flow] (clip) -| (emb);
+\draw[flow] (kf) -| (emb);
+\draw[flow] (emb) -- (ann);
+\draw[flow] (emb) -- (inv);
+\node[group, fit=(m)(clip)(kf)(ann)(inv)] (gi) {};
+\node[grouplabel, anchor=south west] at (gi.north west) {Ingest};
+\begin{scope}[node distance=7mm and 5mm]
+\node[io, below=16mm of gi.south west, anchor=north west, xshift=6mm] (q) {Text/image};
+\node[box, right=of q] (se) {Shared\\embedding space};
+\node[box, right=of se] (ak) {ANN top-K};
+\node[box, right=of ak] (hm) {Hybrid merge\\with keyword};
+\node[box, right=of hm] (rr) {Reranker};
+\node[io, right=of rr] (res) {Results};
+\end{scope}
+\draw[flow] (q) -- (se);
+\draw[flow] (se) -- (ak);
+\draw[flow] (ak) -- (hm);
+\draw[flow] (hm) -- (rr);
+\draw[flow] (rr) -- (res);
+\node[group, fit=(q)(res)(se)(hm)] (gq) {};
+\node[grouplabel, anchor=south west] at (gq.north west) {Query};
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -312,13 +436,24 @@ Query:  text/image → shared embedding space → ANN top-K → hybrid merge wit
 
 \textbf{Requirements.} An internal platform serving many open models (7B--70B+, LoRA fine-tunes) to many teams through an OpenAI-compatible API, with SLOs on TTFT and throughput, multi-tenancy, and cost efficiency.
 
-\begin{minted}{text}
-Clients → Gateway (auth, quotas, token-bucket rate limits, routing)
-        → Scheduler/Router (model, LoRA, prefix-cache affinity, load)
-        → GPU node pools running vLLM (continuous batching, PagedAttention)
-        ← streaming SSE
-Control plane: model registry, deployment (K8s + GPU operator), autoscaler, metrics
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (c) {Clients};
+\node[box, right=of c] (gw) {Gateway\\[-1pt]{\scriptsize auth, quotas, token-bucket}\\[-2pt]{\scriptsize rate limits, routing}};
+\node[box, right=of gw] (sch) {Scheduler/router\\[-1pt]{\scriptsize model, LoRA, prefix-cache}\\[-2pt]{\scriptsize affinity, load}};
+\node[box, hl, right=of sch] (gpu) {GPU node pools running vLLM\\[-1pt]{\scriptsize continuous batching,}\\[-2pt]{\scriptsize PagedAttention}};
+\end{scope}
+\draw[flow] (c) -- (gw);
+\draw[flow] (gw) -- (sch);
+\draw[flow] (sch) -- (gpu);
+\draw[aux] (gpu.south) -- ++(0,-5mm) -| node[note, above, pos=.25] {streaming SSE} (c.south);
+\node[box, below=20mm of c.south west, anchor=north west, xshift=12mm] (reg) {Model registry};
+\node[box, right=of reg] (dep) {Deployment\\[-1pt]{\scriptsize K8s + GPU operator}};
+\node[box, right=of dep] (as) {Autoscaler};
+\node[box, right=of as] (met) {Metrics};
+\node[group, fit=(reg)(met)(dep)] (cp) {};
+\node[grouplabel, anchor=south west] at (cp.north west) {Control plane};
+\end{diagram}
 
 \subsection*{Key techniques}
 
@@ -355,15 +490,21 @@ Control plane: model registry, deployment (K8s + GPU operator), autoscaler, metr
 
 \subsection*{Components}
 
-\begin{minted}{text}
-Dataset registry (versioned golden sets, production samples, adversarial sets)
-→ Eval runner (parallel, cached model calls, reproducible configs)
-→ Scorers: exact/regex, programmatic (unit tests for code), embedding sim,
-           LLM-as-judge (rubric, pairwise), human review queue
-→ Results store + dashboards (per-slice metrics, diffs vs baseline)
-→ CI integration: block PR/deploy on regression
-Online: tracing (OpenTelemetry), sampling of prod traffic, user feedback, A/B tests
-\end{minted}
+\begin{diagram}
+\tikzset{st/.style={box, text width=82mm}}
+\node[st] (dr) {Dataset registry\\[-1pt]{\scriptsize versioned golden sets, production samples, adversarial sets}};
+\node[st, below=5mm of dr] (er) {Eval runner\\[-1pt]{\scriptsize parallel, cached model calls, reproducible configs}};
+\node[st, hl, below=5mm of er] (sc) {Scorers\\[-1pt]{\scriptsize exact/regex, programmatic (unit tests for code), embedding sim,}\\[-2pt]{\scriptsize LLM-as-judge (rubric, pairwise), human review queue}};
+\node[st, below=5mm of sc] (rs) {Results store + dashboards\\[-1pt]{\scriptsize per-slice metrics, diffs vs baseline}};
+\node[st, below=5mm of rs] (ci) {CI integration\\[-1pt]{\scriptsize block PR/deploy on regression}};
+\draw[flow] (dr) -- (er);
+\draw[flow] (er) -- (sc);
+\draw[flow] (sc) -- (rs);
+\draw[flow] (rs) -- (ci);
+\node[box, text width=38mm, right=12mm of sc] (on) {Tracing (OpenTelemetry)\\[1pt]Sampling of prod traffic\\[1pt]User feedback\\[1pt]A/B tests};
+\node[group, fit=(on)] (go) {};
+\node[grouplabel, anchor=south west] at (go.north west) {Online};
+\end{diagram}
 
 \subsection*{Design points}
 
@@ -392,11 +533,23 @@ Online: tracing (OpenTelemetry), sampling of prod traffic, user feedback, A/B te
 
 \textbf{Requirements.} Millions of generations per day, about 10 s per job, variations and upscales, a community gallery, and safety.
 
-\begin{minted}{text}
-Client → API (auth, credits) → Prompt safety filter → Job queue (priority tiers)
-      → GPU workers (diffusion model, e.g. latent diffusion/DiT) → output safety classifier
-      → object storage + CDN → notify client (websocket)
-\end{minted}
+\begin{diagram}
+\node[io] (c) {Client};
+\node[box, right=of c] (api) {API\\[-1pt]{\scriptsize auth, credits}};
+\node[box, right=of api] (ps) {Prompt safety filter};
+\node[box, right=of ps] (jq) {Job queue\\[-1pt]{\scriptsize priority tiers}};
+\node[box, hl, below=14mm of c, xshift=10mm] (gpu) {GPU workers\\[-1pt]{\scriptsize diffusion model, e.g.}\\[-2pt]{\scriptsize latent diffusion/DiT}};
+\node[box, right=of gpu] (os) {Output safety\\classifier};
+\node[store, right=of os] (st) {Object storage\\+ CDN};
+\node[io, right=of st] (nc) {Notify client\\[-1pt]{\scriptsize websocket}};
+\draw[flow] (c) -- (api);
+\draw[flow] (api) -- (ps);
+\draw[flow] (ps) -- (jq);
+\draw[flow] (jq.south) |- ($(gpu.north)+(0,4mm)$) -- (gpu.north);
+\draw[flow] (gpu) -- (os);
+\draw[flow] (os) -- (st);
+\draw[flow] (st) -- (nc);
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -425,13 +578,25 @@ Client → API (auth, credits) → Prompt safety filter → Job queue (priority 
 
 \subsection*{Pipeline}
 
-\begin{minted}{text}
-Prompt → LLM: lyrics generation/structuring (verse/chorus tags) + style tags
-       → Music model: audio tokens via neural codec (EnCodec/DAC) generated by
-         autoregressive transformer or diffusion conditioned on text/lyrics/style
-       → Codec decoder → vocoder/upsampling → mastering → stem separation (optional)
-       → storage + CDN streaming
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (p) {Prompt};
+\node[box, right=of p] (llm) {LLM\\[-1pt]{\scriptsize lyrics generation/structuring}\\[-2pt]{\scriptsize (verse/chorus tags) + style tags}};
+\node[box, hl, right=of llm] (mm) {Music model\\[-1pt]{\scriptsize audio tokens via neural codec (EnCodec/DAC)}\\[-2pt]{\scriptsize generated by autoregressive transformer or}\\[-2pt]{\scriptsize diffusion conditioned on text/lyrics/style}};
+\node[box, below=16mm of p, xshift=4mm] (cd) {Codec\\decoder};
+\node[box, right=of cd] (vc) {Vocoder/\\upsampling};
+\node[box, right=of vc] (ma) {Mastering};
+\node[box, right=of ma] (ss) {Stem separation\\[-1pt]{\scriptsize optional}};
+\node[store, right=of ss] (st) {Storage + CDN\\streaming};
+\end{scope}
+\draw[flow] (p) -- (llm);
+\draw[flow] (llm) -- (mm);
+\draw[flow] (mm.south) |- ($(cd.north)+(0,5mm)$) -- (cd.north);
+\draw[flow] (cd) -- (vc);
+\draw[flow] (vc) -- (ma);
+\draw[aux] (ma) -- (ss);
+\draw[aux] (ss) -- (st);
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -464,12 +629,27 @@ Prompt → LLM: lyrics generation/structuring (verse/chorus tags) + style tags
 
 \textbf{Requirements.} Text or image prompt in, 5--20 s video at 720p--1080p out. It is very compute heavy (minutes of GPU time per clip), so the system is async with queues and credits.
 
-\begin{minted}{text}
-Prompt → safety + prompt rewrite (LLM expands to detailed caption)
-→ Scheduler (priority, cost estimate, quota) → multi-GPU job
-→ Diffusion transformer over spacetime latent patches (video VAE compresses frames)
-→ decode → super-resolution / frame interpolation → output safety → watermark/C2PA → CDN
-\end{minted}
+\begin{diagram}
+\node[io] (p) {Prompt};
+\node[box, right=of p] (sr) {Safety + prompt rewrite\\[-1pt]{\scriptsize LLM expands to detailed caption}};
+\node[box, right=of sr] (sch) {Scheduler\\[-1pt]{\scriptsize priority, cost estimate, quota}};
+\node[box, below=14mm of p, xshift=6mm] (mg) {Multi-GPU job};
+\node[box, hl, right=of mg] (dt) {Diffusion transformer\\[-1pt]{\scriptsize over spacetime latent patches}\\[-2pt]{\scriptsize (video VAE compresses frames)}};
+\node[box, right=of dt] (dec) {Decode};
+\node[box, below=14mm of mg, xshift=6mm] (sup) {Super-resolution /\\frame interpolation};
+\node[box, right=of sup] (os) {Output safety};
+\node[box, right=of os] (wm) {Watermark/C2PA};
+\node[io, right=of wm] (cdn) {CDN};
+\draw[flow] (p) -- (sr);
+\draw[flow] (sr) -- (sch);
+\draw[flow] (sch.south) |- ($(mg.north)+(0,4mm)$) -- (mg.north);
+\draw[flow] (mg) -- (dt);
+\draw[flow] (dt) -- (dec);
+\draw[flow] (dec.south) |- ($(sup.north)+(0,4mm)$) -- (sup.north);
+\draw[flow] (sup) -- (os);
+\draw[flow] (os) -- (wm);
+\draw[flow] (wm) -- (cdn);
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -503,14 +683,35 @@ Prompt → safety + prompt rewrite (LLM expands to detailed caption)
 
 \textbf{Goal:} given a task ("fix this failing test", "add an endpoint", an issue description), the agent reads a real repository, plans, edits code, runs tests and opens a pull request for human review, in the style of Claude Code, Devin or SWE-agent. See also \qref{21.51} for how coding agents work in general.
 
-\begin{minted}{text}
-Task ─► agent loop (LLM): plan ─► call tool ─► observe ─► repeat until tests pass or budget ends
-Tools: repo navigation (ls, ripgrep, symbol index via tree-sitter or LSP, optional embeddings)
-       read and edit files (search-and-replace or patch edits), shell in a sandbox (tests, linters,
-       type checks, build), git, docs or web lookup, issue tracker
-State: plan or todo list, scratchpad, context manager (summarize or clear old tool outputs)
-Output: patch + test results ─► pull request with description ─► human review ─► CI ─► merge
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (t) {Task};
+\node[box, right=12mm of t] (pl) {Plan};
+\node[box, hl, right=of pl] (ct) {Call tool};
+\node[box, right=of ct] (ob) {Observe};
+\end{scope}
+\draw[flow] (pl) -- (ct);
+\draw[flow] (ct) -- (ob);
+\draw[aux] (ob.north) -- ++(0,4mm) -| node[note, above, pos=.25] {repeat until tests pass or budget ends} (pl.north);
+\node[box, text width=76mm, below=9mm of pl.south west, anchor=north west, xshift=-4mm] (tools) {Tools\\[-1pt]{\scriptsize repo navigation (ls, ripgrep, symbol index via tree-sitter or LSP,}\\[-2pt]{\scriptsize optional embeddings); read and edit files (search-and-replace}\\[-2pt]{\scriptsize or patch edits); shell in a sandbox (tests, linters, type checks,}\\[-2pt]{\scriptsize build); git; docs or web lookup; issue tracker}};
+\node[box, text width=36mm, right=of tools] (state) {State\\[-1pt]{\scriptsize plan or todo list, scratchpad,}\\[-2pt]{\scriptsize context manager (summarize}\\[-2pt]{\scriptsize or clear old tool outputs)}};
+\coordinate (top) at ($(pl.north)+(0,7mm)$);
+\node[group, fit=(pl)(ob)(tools)(state)(top)] (al) {};
+\node[grouplabel, anchor=south west] at (al.north west) {Agent loop (LLM)};
+\draw[flow] (t) -- (t -| al.west);
+\begin{scope}[node distance=7mm and 6mm]
+\node[box, below=10mm of al.south west, anchor=north west] (pt) {Patch +\\test results};
+\node[box, right=of pt] (pr) {Pull request\\with description};
+\node[box, right=of pr] (hr) {Human review};
+\node[box, right=of hr] (ci) {CI};
+\node[io, right=of ci] (mg) {Merge};
+\end{scope}
+\node[grouplabel, anchor=south west] at ($(pt.north west)+(0,1mm)$) {Output};
+\draw[flow] (pt) -- (pr);
+\draw[flow] (pr) -- (hr);
+\draw[flow] (hr) -- (ci);
+\draw[flow] (ci) -- (mg);
+\end{diagram}
 
 \textbf{Key design points}
 
@@ -551,11 +752,23 @@ Output: patch + test results ─► pull request with description ─► human r
 
 \subsection*{Code review}
 
-\begin{minted}{text}
-PR webhook → diff + related files + repo conventions → static analyzers (lint, SAST)
-→ LLM reviewer (per-file + cross-file pass) → dedupe/rank comments by confidence
-→ post inline comments; developers thumbs-up/thumbs-down → feedback dataset
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (pr) {PR webhook};
+\node[box, right=of pr] (df) {Diff + related files\\+ repo conventions};
+\node[box, right=of df] (sa) {Static analyzers\\[-1pt]{\scriptsize lint, SAST}};
+\node[box, hl, right=of sa] (lr) {LLM reviewer\\[-1pt]{\scriptsize per-file + cross-file pass}};
+\node[box, below=14mm of df] (dr) {Dedupe/rank comments\\by confidence};
+\node[box, right=of dr] (pc) {Post inline\\comments};
+\node[store, right=22mm of pc] (fd) {Feedback\\dataset};
+\end{scope}
+\draw[flow] (pr) -- (df);
+\draw[flow] (df) -- (sa);
+\draw[flow] (sa) -- (lr);
+\draw[flow] (lr.south) |- ($(dr.north)+(0,4mm)$) -- (dr.north);
+\draw[flow] (dr) -- (pc);
+\draw[flow] (pc) -- node[note, above] {developers} node[note, below] {thumbs-up/down} (fd);
+\end{diagram}
 
 \begin{itemize}
 \item \textbf{Precision over recall:} noisy reviewers get ignored. Filter low-confidence or style nits and combine LLM output with deterministic tools.
@@ -577,12 +790,33 @@ PR webhook → diff + related files + repo conventions → static analyzers (lin
 
 \textbf{Requirements.} A social platform with millions of text, image and video posts per day. Policies cover hate, harassment, CSAM, spam, self-harm and more. Decisions must be fast (pre-publish for high-risk content), accurate, appealable and auditable.
 
-\begin{minted}{text}
-Content → hash matching (PhotoDNA/PDQ for known CSAM/terror) → fast classifiers (per policy, multimodal)
-        → risk score → auto-action (high confidence) | human review queue (uncertain) | allow
-        → LLM policy reasoner for borderline cases (policy text in prompt)
-Appeals → human review → labels → retraining
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (c) {Content};
+\node[box, right=of c] (hm) {Hash matching\\[-1pt]{\scriptsize PhotoDNA/PDQ for known CSAM/terror}};
+\node[box, right=of hm] (fc) {Fast classifiers\\[-1pt]{\scriptsize per policy, multimodal}};
+\node[box, hl, right=of fc] (rs) {Risk score};
+\node[box, below=12mm of c, xshift=8mm] (aa) {Auto-action\\[-1pt]{\scriptsize high confidence}};
+\node[box, right=of aa] (hr) {Human review queue\\[-1pt]{\scriptsize uncertain}};
+\node[io, right=of hr] (al) {Allow};
+\node[box, right=of al] (lp) {LLM policy reasoner\\[-1pt]{\scriptsize borderline cases}\\[-2pt]{\scriptsize (policy text in prompt)}};
+\end{scope}
+\draw[flow] (c) -- (hm);
+\draw[flow] (hm) -- (fc);
+\draw[flow] (fc) -- (rs);
+\coordinate (j) at ($(rs.south)+(0,-4mm)$);
+\draw[thick, draw=accent!80!black] (rs.south) -- (j);
+\foreach \n in {aa, hr, al, lp} \draw[flow] (j) -| (\n.north);
+\begin{scope}[node distance=7mm and 6mm]
+\node[io, below=12mm of aa.south west, anchor=north west] (ap) {Appeals};
+\node[box, right=of ap] (hr2) {Human review};
+\node[box, right=of hr2] (lb) {Labels};
+\node[box, right=of lb] (rt) {Retraining};
+\end{scope}
+\draw[flow] (ap) -- (hr2);
+\draw[flow] (hr2) -- (lb);
+\draw[flow] (lb) -- (rt);
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -611,13 +845,32 @@ Appeals → human review → labels → retraining
 
 \textbf{Requirements.} Feed or product recommendations for 100M users, about 100 ms end to end, reacting to in-session behavior within seconds.
 
-\begin{minted}{text}
-Events (clicks, views) → Kafka → stream processing (Flink) → real-time features (online store: Redis)
-                                                     ↘ offline lake → training
-Request → Candidate generation (two-tower ANN, item-to-item, trending, followed)  ~1000s
-        → Ranking (GBDT/DNN, multi-task: click, dwell, purchase) ~100s
-        → Re-ranking (diversity, freshness, business rules, dedupe) → top 20
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (ev) {Events\\[-1pt]{\scriptsize clicks, views}};
+\node[box, right=of ev] (k) {Kafka};
+\node[box, right=of k] (fl) {Stream processing\\[-1pt]{\scriptsize Flink}};
+\node[store, aspect=0.1, right=of fl] (rf) {Real-time features\\[-1pt]{\scriptsize online store: Redis}};
+\node[store, below right=6mm and 4mm of fl] (ol) {Offline lake};
+\node[box, right=of ol] (tr) {Training};
+\end{scope}
+\draw[flow] (ev) -- (k);
+\draw[flow] (k) -- (fl);
+\draw[flow] (fl) -- (rf);
+\draw[flow] (fl.south) |- (ol.west);
+\draw[flow] (ol) -- (tr);
+\begin{scope}[node distance=7mm and 6mm]
+\node[io, below=26mm of ev] (rq) {Request};
+\node[box, right=of rq] (cg) {Candidate generation\\[-1pt]{\scriptsize two-tower ANN, item-to-item,}\\[-2pt]{\scriptsize trending, followed}\\[-1pt]{\scriptsize $\sim$1000s}};
+\node[box, hl, right=of cg] (rk) {Ranking\\[-1pt]{\scriptsize GBDT/DNN, multi-task:}\\[-2pt]{\scriptsize click, dwell, purchase}\\[-1pt]{\scriptsize $\sim$100s}};
+\node[box, right=of rk] (rr) {Re-ranking\\[-1pt]{\scriptsize diversity, freshness,}\\[-2pt]{\scriptsize business rules, dedupe}};
+\node[io, right=of rr] (t20) {Top 20};
+\end{scope}
+\draw[flow] (rq) -- (cg);
+\draw[flow] (cg) -- (rk);
+\draw[flow] (rk) -- (rr);
+\draw[flow] (rr) -- (t20);
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -643,12 +896,30 @@ Request → Candidate generation (two-tower ANN, item-to-item, trending, followe
 
 \textbf{Features.} Triage and prioritize, summarize threads, draft replies in the user's tone, extract action items and meetings, and search the inbox with natural language.
 
-\begin{minted}{text}
-Mail provider (Gmail/Graph API, webhooks) → ingestion → per-user encrypted store + vector index
-→ classifiers (priority, category, spam/phishing) → UI labels
-User action (summarize/draft) → context builder (thread + relevant past emails + calendar + style profile)
-→ LLM → draft (never auto-send by default) → user edits → feedback
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (mp) {Mail provider\\[-1pt]{\scriptsize Gmail/Graph API, webhooks}};
+\node[box, right=of mp] (in) {Ingestion};
+\node[store, aspect=0.1, right=of in] (st) {Per-user encrypted store\\+ vector index};
+\node[box, right=of st] (cl) {Classifiers\\[-1pt]{\scriptsize priority, category,}\\[-2pt]{\scriptsize spam/phishing}};
+\node[io, below=of cl] (ui) {UI labels};
+\node[io, below=27mm of mp] (ua) {User action\\[-1pt]{\scriptsize summarize/draft}};
+\node[box, right=of ua] (cb) {Context builder\\[-1pt]{\scriptsize thread + relevant past emails}\\[-2pt]{\scriptsize + calendar + style profile}};
+\node[box, hl, right=of cb] (llm) {LLM};
+\node[box, right=of llm] (dr) {Draft\\[-1pt]{\scriptsize never auto-send by default}};
+\node[io, below=of dr] (ue) {User edits};
+\node[box, left=of ue] (fb) {Feedback};
+\end{scope}
+\draw[flow] (mp) -- (in);
+\draw[flow] (in) -- (st);
+\draw[flow] (st) -- (cl);
+\draw[flow] (cl) -- (ui);
+\draw[flow] (ua) -- (cb);
+\draw[flow] (cb) -- (llm);
+\draw[flow] (llm) -- (dr);
+\draw[flow] (dr) -- (ue);
+\draw[flow] (ue) -- (fb);
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -679,14 +950,22 @@ User action (summarize/draft) → context builder (thread + relevant past emails
 
 \textbf{Framing.} This is clinical decision \emph{support} for clinicians, not autonomous diagnosis. It is regulated (possibly FDA SaMD or EU MDR), safety-critical, and handles PHI (HIPAA/GDPR).
 
-\begin{minted}{text}
-EHR (FHIR API): history, labs, meds, notes, imaging → de-identification where possible
-→ structured feature extraction (NLP on notes) + imaging models
-→ Differential diagnosis engine: LLM grounded via RAG on guidelines/literature (UpToDate, PubMed)
-  + validated specialist models (e.g., radiology classifier)
-→ Output: ranked differentials with evidence + citations + uncertainty + suggested tests
-→ Clinician reviews, accepts/rejects → feedback, audit log
-\end{minted}
+\begin{diagram}
+\tikzset{st/.style={box, text width=96mm}}
+\node[store, aspect=0.1] (ehr) {EHR (FHIR API)\\[-1pt]{\scriptsize history, labs, meds, notes, imaging}};
+\node[st, below=5mm of ehr] (di) {De-identification where possible};
+\node[st, below=5mm of di] (fe) {Structured feature extraction (NLP on notes) + imaging models};
+\node[st, hl, below=5mm of fe] (dd) {Differential diagnosis engine\\[-1pt]{\scriptsize LLM grounded via RAG on guidelines/literature (UpToDate, PubMed)}\\[-2pt]{\scriptsize + validated specialist models (e.g., radiology classifier)}};
+\node[st, below=5mm of dd] (out) {Output\\[-1pt]{\scriptsize ranked differentials with evidence + citations + uncertainty + suggested tests}};
+\node[io, below=9mm of out] (cr) {Clinician reviews, accepts/rejects};
+\node[store, right=of cr] (fb) {Feedback,\\audit log};
+\draw[flow] (ehr) -- (di);
+\draw[flow] (di) -- (fe);
+\draw[flow] (fe) -- (dd);
+\draw[flow] (dd) -- (out);
+\draw[flow] (out) -- (cr);
+\draw[flow] (cr) -- (fb);
+\end{diagram}
 
 \subsection*{Design principles}
 
@@ -716,13 +995,35 @@ EHR (FHIR API): history, labs, meds, notes, imaging → de-identification where 
 
 \textbf{Key point.} LLMs should not replace low-latency tabular fraud models (GBDTs on transaction features are better and run in under 50 ms). LLMs add value around them.
 
-\begin{minted}{text}
-Transaction → real-time features (velocity, device, geo, graph) → GBDT/DNN risk score (<50ms)
-   → rules engine → approve / decline / step-up auth / review
-Review queue → LLM investigator copilot: summarizes case, pulls related accounts/graph,
-   explains signals, drafts SAR narrative → analyst decides
-Unstructured signals → LLM extraction: chat/email scams, merchant descriptions, documents (KYC forgery cues)
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (tx) {Transaction};
+\node[box, right=of tx] (rf) {Real-time features\\[-1pt]{\scriptsize velocity, device, geo, graph}};
+\node[box, hl, right=of rf] (rs) {GBDT/DNN risk score\\[-1pt]{\scriptsize <50ms}};
+\node[box, right=of rs] (re) {Rules engine};
+\node[io, below=12mm of re] (rv) {Review};
+\node[io, left=of rv] (su) {Step-up auth};
+\node[io, left=of su] (de) {Decline};
+\node[io, left=of de] (ap) {Approve};
+\node[box, below=10mm of rv] (rq) {Review queue};
+\node[box, hl, left=of rq] (cp) {LLM investigator copilot\\[-1pt]{\scriptsize summarizes case, pulls related accounts/graph,}\\[-2pt]{\scriptsize explains signals, drafts SAR narrative}};
+\node[io, left=of cp] (an) {Analyst decides};
+\end{scope}
+\draw[flow] (tx) -- (rf);
+\draw[flow] (rf) -- (rs);
+\draw[flow] (rs) -- (re);
+\coordinate (j) at ($(re.south)+(0,-5mm)$);
+\draw[thick, draw=accent!80!black] (re.south) -- (j);
+\foreach \n in {ap, de, su, rv} \draw[flow] (j) -| (\n.north);
+\draw[flow] (rv) -- (rq);
+\draw[flow] (rq) -- (cp);
+\draw[flow] (cp) -- (an);
+\begin{scope}[node distance=7mm and 6mm]
+\node[io, below=10mm of an.south west, anchor=north west] (us) {Unstructured signals};
+\node[box, right=of us] (lx) {LLM extraction\\[-1pt]{\scriptsize chat/email scams, merchant descriptions,}\\[-2pt]{\scriptsize documents (KYC forgery cues)}};
+\end{scope}
+\draw[flow] (us) -- (lx);
+\end{diagram}
 
 \subsection*{Where LLMs help}
 
@@ -751,14 +1052,36 @@ Unstructured signals → LLM extraction: chat/email scams, merchant descriptions
 
 \textbf{Goal.} Extract structured fields (invoices, contracts, forms) from PDFs, scans and emails at scale into a typed schema with high accuracy.
 
-\begin{minted}{text}
-Sources (email, S3, upload) → queue → classify doc type → parse
-  (native PDF text | OCR + layout model for scans, tables) → chunk/page selection
-→ LLM/VLM extraction with JSON schema (structured outputs / function calling)
-→ validation (types, regex, cross-field rules e.g. sum(line items)=total, master data lookup)
-→ confidence scoring → auto-accept | human-in-the-loop review UI → corrections → eval/fine-tune set
-→ warehouse/ERP
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (src) {Sources\\[-1pt]{\scriptsize email, S3, upload}};
+\node[box, right=of src] (q) {Queue};
+\node[box, right=of q] (cl) {Classify doc type};
+\node[box, right=of cl] (pa) {Parse\\[-1pt]{\scriptsize native PDF text, or OCR +}\\[-2pt]{\scriptsize layout model for scans, tables}};
+\node[box, below=14mm of src, xshift=8mm] (ch) {Chunk/page\\selection};
+\node[box, hl, right=of ch] (ex) {LLM/VLM extraction with JSON schema\\[-1pt]{\scriptsize structured outputs / function calling}};
+\node[box, right=of ex] (va) {Validation\\[-1pt]{\scriptsize types, regex, cross-field rules e.g.}\\[-2pt]{\scriptsize sum(line items)=total, master data lookup}};
+\node[box, below=16mm of ch] (cs) {Confidence\\scoring};
+\node[io, right=10mm of cs] (aa) {Auto-accept};
+\node[box, below=of cs.south west, anchor=north west] (hr) {Human-in-the-loop\\review UI};
+\node[box, right=of hr] (co) {Corrections};
+\node[store, right=14mm of co] (wh) {Warehouse/ERP};
+\node[store, below=of co] (ev) {Eval/fine-tune\\set};
+\end{scope}
+\draw[flow] (src) -- (q);
+\draw[flow] (q) -- (cl);
+\draw[flow] (cl) -- (pa);
+\draw[flow] (pa.south) |- ($(ch.north)+(0,4mm)$) -- (ch.north);
+\draw[flow] (ch) -- (ex);
+\draw[flow] (ex) -- (va);
+\draw[flow] (va.south) |- ($(cs.north)+(0,5mm)$) -- (cs.north);
+\draw[flow] (cs) -- (aa);
+\draw[flow] (cs.south -| hr) -- (hr);
+\draw[flow] (hr) -- (co);
+\draw[flow] (co) -- (ev);
+\draw[flow] (aa) -| (wh.north);
+\draw[flow] (co) -- (wh);
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -784,13 +1107,28 @@ Sources (email, S3, upload) → queue → classify doc type → parse
 
 \textbf{Goal.} An AI tutor that adapts to each learner's level, explains concepts, generates practice, and tracks mastery.
 
-\begin{minted}{text}
-Learner model (knowledge state per skill: Bayesian Knowledge Tracing / IRT / DKT)
-Content: curriculum graph (skills + prerequisites) + vetted content index (RAG)
-Session: Tutor LLM (Socratic prompting, grounded in curriculum) ↔ learner
-→ exercise generator (LLM + validation/auto-grader) → answer evaluation
-→ update mastery → next-best-activity policy (spaced repetition, difficulty targeting ~70–85% success)
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[store] (lm) {Learner model\\[-1pt]{\scriptsize knowledge state per skill:}\\[-2pt]{\scriptsize BKT / IRT / DKT}};
+\node[store, right=14mm of lm] (cg) {Curriculum graph\\[-1pt]{\scriptsize skills + prerequisites}};
+\node[store, right=of cg] (ci) {Vetted content\\index (RAG)};
+\node[group, fit=(cg)(ci)] (gc) {};
+\node[grouplabel, anchor=south west] at (gc.north west) {Content};
+\node[box, hl, below=14mm of cg] (tu) {Tutor LLM\\[-1pt]{\scriptsize Socratic prompting, grounded in curriculum}};
+\node[io, left=12mm of tu] (le) {Learner};
+\node[group, fit=(le)(tu)] (gs) {};
+\node[grouplabel, anchor=south west] at (gs.north west) {Session};
+\node[box, below=14mm of le.south west, anchor=north west] (eg) {Exercise generator\\[-1pt]{\scriptsize LLM + validation/auto-grader}};
+\node[box, right=of eg] (ae) {Answer\\evaluation};
+\node[box, right=of ae] (um) {Update\\mastery};
+\node[box, right=of um] (nb) {Next-best-activity policy\\[-1pt]{\scriptsize spaced repetition, difficulty}\\[-2pt]{\scriptsize targeting $\sim$70--85\% success}};
+\end{scope}
+\draw[<->, thick, draw=accent!80!black] (le) -- (tu);
+\draw[flow] (gs.south -| eg) -- (eg);
+\draw[flow] (eg) -- (ae);
+\draw[flow] (ae) -- (um);
+\draw[flow] (um) -- (nb);
+\end{diagram}
 
 \subsection*{Key design points}
 
@@ -816,13 +1154,28 @@ Session: Tutor LLM (Socratic prompting, grounded in curriculum) ↔ learner
 
 \textbf{Examples.} Python 2→3, Java 8→17, framework upgrades (AngularJS→React), or moving a monolith's SQL dialect from Oracle to Postgres, across thousands of repos or millions of lines.
 
-\begin{minted}{text}
-Inventory & analysis (dependency graph, AST, call graph) → plan: order by dependency leaves first
-→ for each unit: deterministic codemods first (OpenRewrite, jscodeshift, libcst)
-  → LLM agent for remaining cases (context: file + deps + migration guide + examples)
-→ build + tests + static checks in sandbox → agent iterates on failures
-→ diff review (auto-approve low-risk patterns, human review others) → PR batches → rollout
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[box] (inv) {Inventory \& analysis\\[-1pt]{\scriptsize dependency graph, AST, call graph}};
+\node[box, right=of inv] (pl) {Plan\\[-1pt]{\scriptsize order by dependency, leaves first}};
+\node[box, below=14mm of inv.south west, anchor=north west, xshift=4mm] (cm) {Deterministic codemods first\\[-1pt]{\scriptsize OpenRewrite, jscodeshift, libcst}};
+\node[box, hl, right=of cm] (ag) {LLM agent for remaining cases\\[-1pt]{\scriptsize context: file + deps + migration guide + examples}};
+\node[group, fit=(cm)(ag)] (fu) {};
+\node[grouplabel, anchor=south west] at (fu.north west) {For each unit};
+\node[box, below=10mm of ag] (bt) {Build + tests + static checks\\in sandbox};
+\node[box, below=12mm of bt.south -| cm.west, anchor=north west] (dr) {Diff review\\[-1pt]{\scriptsize auto-approve low-risk patterns,}\\[-2pt]{\scriptsize human review others}};
+\node[box, right=of dr] (pb) {PR batches};
+\node[io, right=of pb] (ro) {Rollout};
+\end{scope}
+\draw[flow] (inv) -- (pl);
+\draw[flow] (pl.south) |- ($(cm.north)+(0,10mm)$) -- (cm.north);
+\draw[flow] (cm) -- (ag);
+\draw[flow] ([xshift=-6mm]ag.south) -- ([xshift=-6mm]ag.south |- bt.north);
+\draw[aux] ([xshift=6mm]ag.south |- bt.north) -- node[note, right] {agent iterates\\on failures} ([xshift=6mm]ag.south);
+\draw[flow] (bt.south) |- ($(dr.north)+(0,4mm)$) -- (dr.north);
+\draw[flow] (dr) -- (pb);
+\draw[flow] (pb) -- (ro);
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -846,12 +1199,29 @@ Inventory & analysis (dependency graph, AST, call graph) → plan: order by depe
 
 \textbf{Use cases.} Contract review (clause extraction, deviation from playbook, risk flags), due diligence over thousands of documents, and e-discovery relevance and privilege review.
 
-\begin{minted}{text}
-Ingest (DMS, data rooms) → OCR/layout → clause segmentation → clause classifier/embedding
-→ Playbook comparison: LLM checks each clause vs firm's standard positions (RAG over playbooks/precedents)
-→ outputs: extracted terms (parties, dates, liability caps, governing law), risk flags w/ citations,
-  suggested redlines → lawyer review UI (accept/reject) → feedback loop
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (in) {Ingest\\[-1pt]{\scriptsize DMS, data rooms}};
+\node[box, right=of in] (ocr) {OCR/layout};
+\node[box, right=of ocr] (cs) {Clause\\segmentation};
+\node[box, right=of cs] (cc) {Clause classifier/\\embedding};
+\node[box, hl, below=10mm of ocr.south west, anchor=north west] (pc) {Playbook comparison\\[-1pt]{\scriptsize LLM checks each clause vs firm's standard positions}\\[-2pt]{\scriptsize (RAG over playbooks/precedents)}};
+\node[box, below=12mm of pc.south west, anchor=north west, xshift=-14mm] (et) {Extracted terms\\[-1pt]{\scriptsize parties, dates, liability caps,}\\[-2pt]{\scriptsize governing law}};
+\node[box, right=of et] (rf) {Risk flags\\w/ citations};
+\node[box, right=of rf] (sr) {Suggested\\redlines};
+\node[group, fit=(et)(sr)] (go) {};
+\node[grouplabel, anchor=south west] at (go.north west) {Outputs};
+\node[box, right=10mm of go] (lr) {Lawyer review UI\\[-1pt]{\scriptsize accept/reject}};
+\node[box, below=of lr] (fl) {Feedback loop};
+\end{scope}
+\draw[flow] (in) -- (ocr);
+\draw[flow] (ocr) -- (cs);
+\draw[flow] (cs) -- (cc);
+\draw[flow] (cc.south) |- (pc.east);
+\draw[flow] (pc.south) -- (pc.south |- go.north);
+\draw[flow] (go) -- (lr);
+\draw[flow] (lr) -- (fl);
+\end{diagram}
 
 \subsection*{Key design points}
 
@@ -873,13 +1243,28 @@ See also \qref{29.4}.
 
 \textbf{Focus.} A multi-user product (consumer chatbot or enterprise assistant) where conversations persist and later sessions benefit from earlier ones.
 
-\begin{minted}{text}
-Client → Session service (session_id, user_id, tenant_id) → Conversation store (Postgres/DynamoDB: messages)
-→ Context assembler: system prompt + user profile memory + retrieved past-session snippets
-                     + rolling summary of current session + recent turns (token budget)
-→ LLM → response stream
-Async: session-end job → summarize session, extract durable facts → memory store (vector + KV)
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (cl) {Client};
+\node[box, right=of cl] (ss) {Session service\\[-1pt]{\scriptsize session\_id, user\_id, tenant\_id}};
+\node[store, aspect=0.1, right=of ss] (cs) {Conversation store\\[-1pt]{\scriptsize Postgres/DynamoDB: messages}};
+\node[box, hl, text width=84mm, below=12mm of cl.south west, anchor=north west] (ca) {Context assembler\\[-1pt]{\scriptsize system prompt + user profile memory + retrieved past-session}\\[-2pt]{\scriptsize snippets + rolling summary of current session + recent turns}\\[-2pt]{\scriptsize (token budget)}};
+\node[box, right=of ca] (llm) {LLM};
+\node[io, right=of llm] (rs) {Response stream};
+\node[box, below=14mm of ca.south west, anchor=north west] (se) {Session-end job};
+\node[box, right=of se] (su) {Summarize session,\\extract durable facts};
+\node[store, right=of su] (ms) {Memory store\\[-1pt]{\scriptsize vector + KV}};
+\node[group, fit=(se)(su)(ms)] (ga) {};
+\node[grouplabel, anchor=south west] at (ga.north west) {Async};
+\end{scope}
+\draw[flow] (cl) -- (ss);
+\draw[flow] (ss) -- (cs);
+\draw[flow] (cs.south) |- ($(ca.north)+(0,4mm)$) -- (ca.north);
+\draw[flow] (ca) -- (llm);
+\draw[flow] (llm) -- (rs);
+\draw[flow] (se) -- (su);
+\draw[flow] (su) -- (ms);
+\end{diagram}
 
 \subsection*{Design points}
 
@@ -1060,14 +1445,26 @@ Define degradation tiers ahead of time, from full to minimal functionality, and 
 
 \textbf{Requirements.} 10M+ SKUs, natural-language queries ("waterproof hiking boots under \$150 for wide feet"), latency under 200 ms, and the goal of maximizing conversion.
 
-\begin{minted}{text}
-Query → query understanding (spell-correct, NER: brand/size/price, category classifier,
-        LLM rewrite for long-tail — cached) → structured filters + rewritten text
-→ Retrieval: BM25 (Elasticsearch/OpenSearch) + dense two-tower embeddings (ANN) → merge (~1000)
-→ Ranking: learning-to-rank (LambdaMART/DNN) with features: relevance, CTR, conversion, price,
-           inventory, personalization, freshness → top 50
-→ Business re-rank (sponsored, diversity, out-of-stock demotion) → results + facets
-\end{minted}
+\begin{diagram}
+\tikzset{st/.style={box, text width=100mm}}
+\node[io] (q) {Query};
+\node[st, below=5mm of q] (qu) {Query understanding\\[-1pt]{\scriptsize spell-correct, NER: brand/size/price, category classifier, LLM rewrite for long-tail (cached)}};
+\node[box, below=12mm of qu, xshift=-30mm] (bm) {BM25\\[-1pt]{\scriptsize Elasticsearch/OpenSearch}};
+\node[box, right=of bm] (de) {Dense two-tower\\embeddings (ANN)};
+\node[box, right=of de] (mg) {Merge\\[-1pt]{\scriptsize $\sim$1000}};
+\node[group, fit=(bm)(mg)] (gr) {};
+\node[grouplabel, anchor=south west] at (gr.north west) {Retrieval};
+\node[st, hl, below=12mm of gr.south -| qu] (rk) {Ranking: learning-to-rank (LambdaMART/DNN)\\[-1pt]{\scriptsize features: relevance, CTR, conversion, price, inventory, personalization, freshness}};
+\node[st, below=9mm of rk] (br) {Business re-rank\\[-1pt]{\scriptsize sponsored, diversity, out-of-stock demotion}};
+\node[io, below=5mm of br] (res) {Results + facets};
+\draw[flow] (q) -- (qu);
+\draw[flow] (qu) -- node[note, right] {structured filters + rewritten text} (qu |- gr.north);
+\draw[flow] (bm) -- (de);
+\draw[flow] (de) -- (mg);
+\draw[flow] (gr.south -| rk) -- (rk);
+\draw[flow] (rk) -- node[note, right] {top 50} (br);
+\draw[flow] (br) -- (res);
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -1092,16 +1489,21 @@ Query → query understanding (spell-correct, NER: brand/size/price, category cl
 
 \textbf{Goal.} A single control point for every team's LLM usage: one API, many providers and models, with governance, cost control and observability.
 
-\begin{minted}{text}
-Apps/SDKs → AI Gateway (OpenAI-compatible API)
-  ├─ AuthN/Z (SSO, API keys per team/app, RBAC per model)
-  ├─ Policy: allowed models per data classification, PII redaction/DLP, prompt-injection & content guardrails
-  ├─ Rate limits & budgets (token buckets per team; hard/soft caps)
-  ├─ Routing: model aliases ("default-chat" → provider X), load balancing, fallbacks, circuit breakers
-  ├─ Caching: exact + semantic, prompt-cache aware
-  └─ Logging/metering → cost attribution, traces, eval sampling
-→ Providers (OpenAI, Anthropic, Bedrock, Vertex, Azure) + self-hosted vLLM fleet
-\end{minted}
+\begin{diagram}
+\tikzset{gw/.style={box, text width=66mm}}
+\node[io] (apps) {Apps/SDKs};
+\node[gw, below=14mm of apps, xshift=-36mm] (au) {AuthN/Z\\[-1pt]{\scriptsize SSO, API keys per team/app, RBAC per model}};
+\node[gw, right=6mm of au] (po) {Policy\\[-1pt]{\scriptsize allowed models per data classification,}\\[-2pt]{\scriptsize PII redaction/DLP, prompt-injection}\\[-2pt]{\scriptsize \& content guardrails}};
+\node[gw, below=5mm of au] (rl) {Rate limits \& budgets\\[-1pt]{\scriptsize token buckets per team; hard/soft caps}};
+\node[gw, below=5mm of po] (ro) {Routing\\[-1pt]{\scriptsize model aliases (``default-chat'' $\rightarrow$ provider X),}\\[-2pt]{\scriptsize load balancing, fallbacks, circuit breakers}};
+\node[gw, below=5mm of rl] (ca) {Caching\\[-1pt]{\scriptsize exact + semantic, prompt-cache aware}};
+\node[gw, below=5mm of ro] (lo) {Logging/metering\\[-1pt]{\scriptsize $\rightarrow$ cost attribution, traces, eval sampling}};
+\node[group, fit=(au)(po)(ca)(lo)] (gw) {};
+\node[grouplabel, anchor=south west] at (gw.north west) {AI gateway (OpenAI-compatible API)};
+\node[box, hl, below=10mm of gw.south] (pr) {Providers (OpenAI, Anthropic, Bedrock, Vertex, Azure)\\+ self-hosted vLLM fleet};
+\draw[flow] (apps) -- (apps |- gw.north);
+\draw[flow] (gw.south) -- (pr);
+\end{diagram}
 
 \subsection*{Design points}
 
@@ -1197,13 +1599,38 @@ Conflicts come from stale versions, different scopes (regional policies), differ
 
 \textbf{Requirements.} Thousands of businesses each upload their knowledge (docs, website, FAQs), configure persona and tools, and embed the bot on their site or WhatsApp. Tenant isolation is critical.
 
-\begin{minted}{text}
-Tenant admin portal → config store (persona, prompts, allowed tools, branding, model tier)
-Ingestion workers → per-tenant crawl/parse/chunk/embed → vector DB (namespace/partition per tenant)
-Runtime: widget/API → gateway (tenant auth, rate limits, quotas) → orchestrator
-  → load tenant config → RAG (tenant-scoped filter) → shared LLM pool → guardrails → response
-Analytics: per-tenant conversations, deflection, unanswered questions → content gap reports
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (tp) {Tenant admin portal};
+\node[store, aspect=0.1, right=of tp] (cs) {Config store\\[-1pt]{\scriptsize persona, prompts, allowed tools,}\\[-2pt]{\scriptsize branding, model tier}};
+\node[box, below=16mm of tp] (iw) {Ingestion workers};
+\node[box, right=of iw] (pt) {Per-tenant crawl/\\parse/chunk/embed};
+\node[store, aspect=0.1, right=of pt] (vd) {Vector DB\\[-1pt]{\scriptsize namespace/partition per tenant}};
+\node[io, below=16mm of iw] (wa) {Widget/API};
+\node[box, right=of wa] (gw) {Gateway\\[-1pt]{\scriptsize tenant auth, rate limits, quotas}};
+\node[box, hl, right=of gw] (or) {Orchestrator};
+\node[box, right=of or] (lt) {Load tenant\\config};
+\node[box, below=12mm of wa, xshift=8mm] (rag) {RAG\\[-1pt]{\scriptsize tenant-scoped filter}};
+\node[box, hl, right=of rag] (llm) {Shared LLM pool};
+\node[box, right=of llm] (gr) {Guardrails};
+\node[io, right=of gr] (re) {Response};
+\node[group, fit=(wa)(lt)(rag)(re)] (rt) {};
+\node[grouplabel, anchor=south west] at (rt.north west) {Runtime};
+\node[box, below=10mm of rt.south west, anchor=north west] (an) {Analytics\\[-1pt]{\scriptsize per-tenant conversations, deflection, unanswered questions}};
+\node[box, right=of an] (cg) {Content gap reports};
+\end{scope}
+\draw[flow] (tp) -- (cs);
+\draw[flow] (iw) -- (pt);
+\draw[flow] (pt) -- (vd);
+\draw[flow] (wa) -- (gw);
+\draw[flow] (gw) -- (or);
+\draw[flow] (or) -- (lt);
+\draw[flow] (lt.south) |- ($(rag.north)+(0,4mm)$) -- (rag.north);
+\draw[flow] (rag) -- (llm);
+\draw[flow] (llm) -- (gr);
+\draw[flow] (gr) -- (re);
+\draw[flow] (an) -- (cg);
+\end{diagram}
 
 \subsection*{Key design points}
 
@@ -1230,14 +1657,35 @@ Analytics: per-tenant conversations, deflection, unanswered questions → conten
 
 \textbf{Requirements.} Thousands of meetings per day (30--60 min each) from Zoom, Meet and Teams. Deliver a summary, decisions, action items with owners, and searchable transcripts within minutes of the meeting ending.
 
-\begin{minted}{text}
-Meeting bot / platform API → audio stream → object storage
-→ queue → ASR (Whisper-class, GPU batch) + speaker diarization (pyannote) + speaker identification (calendar attendees)
-→ transcript store (with timestamps)
-→ Summarization: chunk by topic/time → map (LLM per chunk) → reduce (meeting-level summary,
-  decisions, action items as structured JSON) → validation
-→ deliver (email/Slack/CRM sync) + index for search (RAG over all meetings)
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (mb) {Meeting bot /\\platform API};
+\node[box, right=of mb] (as) {Audio stream};
+\node[store, right=of as] (os) {Object storage};
+\node[box, right=of os] (q) {Queue};
+\node[box, hl, below=12mm of mb.south west, anchor=north west] (asr) {ASR (Whisper-class, GPU batch)\\[-1pt]{\scriptsize + speaker diarization (pyannote)}\\[-2pt]{\scriptsize + speaker identification (calendar attendees)}};
+\node[store, right=of asr] (ts) {Transcript store\\[-1pt]{\scriptsize with timestamps}};
+\node[box, below=14mm of asr.south west, anchor=north west] (ck) {Chunk by\\topic/time};
+\node[box, right=of ck] (mp) {Map\\[-1pt]{\scriptsize LLM per chunk}};
+\node[box, hl, right=of mp] (rd) {Reduce\\[-1pt]{\scriptsize meeting-level summary, decisions,}\\[-2pt]{\scriptsize action items as structured JSON}};
+\node[box, right=of rd] (va) {Validation};
+\node[group, fit=(ck)(rd)(va)] (gs) {};
+\node[grouplabel, anchor=south east] at (gs.north east) {Summarization};
+\node[io, below=10mm of gs.south west, anchor=north west, xshift=20mm] (dl) {Deliver\\[-1pt]{\scriptsize email/Slack/CRM sync}};
+\node[store, right=14mm of dl] (ix) {Index for search\\[-1pt]{\scriptsize RAG over all meetings}};
+\end{scope}
+\draw[flow] (mb) -- (as);
+\draw[flow] (as) -- (os);
+\draw[flow] (os) -- (q);
+\draw[flow] (q.south) |- ($(asr.north)+(0,4mm)$) -- (asr.north);
+\draw[flow] (asr) -- (ts);
+\draw[flow] (ts.south) |- ($(gs.north west)+(10mm,4mm)$) -- ($(gs.north west)+(10mm,0)$);
+\draw[flow] (ck) -- (mp);
+\draw[flow] (mp) -- (rd);
+\draw[flow] (rd) -- (va);
+\draw[flow] (gs.south -| dl) -- (dl);
+\draw[flow] (gs.south -| ix) -- (ix);
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -1269,13 +1717,25 @@ Meeting bot / platform API → audio stream → object storage
 
 \textbf{Goal.} Decide \emph{whether}, \emph{when}, \emph{how} and \emph{which} notifications to send each user, maximizing long-term value (engagement, retention) while minimizing fatigue and opt-outs.
 
-\begin{minted}{text}
-Event producers → candidate notifications (Kafka)
-→ Enrichment: user features (activity, timezone, past opens), content features (urgency, type)
-→ Scoring model: P(open), P(valuable action), P(disable/unsubscribe) → utility = value − fatigue cost
-→ Policy: per-user budget/day, dedupe & bundling (digest), quiet hours, send-time optimization
-→ Channel selection (push / email / in-app / SMS) → delivery → feedback events
-\end{minted}
+\begin{diagram}
+\tikzset{st/.style={box, text width=104mm}}
+\node[io] (ep) {Event producers};
+\node[store, aspect=0.1, right=of ep] (cn) {Candidate notifications\\[-1pt]{\scriptsize Kafka}};
+\coordinate (mid) at ($(ep)!.5!(cn)$);
+\node[st, anchor=north] (en) at ($(mid |- cn.south)+(0,-8mm)$) {Enrichment\\[-1pt]{\scriptsize user features (activity, timezone, past opens), content features (urgency, type)}};
+\node[st, hl, below=5mm of en] (sm) {Scoring model\\[-1pt]{\scriptsize P(open), P(valuable action), P(disable/unsubscribe) $\rightarrow$ utility = value $-$ fatigue cost}};
+\node[st, below=5mm of sm] (po) {Policy\\[-1pt]{\scriptsize per-user budget/day, dedupe \& bundling (digest), quiet hours, send-time optimization}};
+\node[box, below=9mm of po.south west, anchor=north west] (ch) {Channel selection\\[-1pt]{\scriptsize push / email / in-app / SMS}};
+\node[box, right=of ch] (dv) {Delivery};
+\node[io, right=of dv] (fe) {Feedback events};
+\draw[flow] (ep) -- (cn);
+\draw[flow] (cn.south) -- (cn.south |- en.north);
+\draw[flow] (en) -- (sm);
+\draw[flow] (sm) -- (po);
+\draw[flow] (po.south -| ch) -- (ch);
+\draw[flow] (ch) -- (dv);
+\draw[flow] (dv) -- (fe);
+\end{diagram}
 
 \subsection*{Key design points}
 
@@ -1300,15 +1760,25 @@ Event producers → candidate notifications (Kafka)
 
 \textbf{Requirements.} Millions of time series (CPU, latency, error rates, costs), logs and traces across thousands of services. Detect incidents early, reduce alert noise, and help with root cause.
 
-\begin{minted}{text}
-Telemetry (Prometheus/OTel, logs, traces, cost data) → stream (Kafka) → feature/rollup service
-→ Detection layer:
-   - per-metric: seasonal baselines (STL / Prophet-like), robust z-score, EWMA; ML (isolation forest, autoencoders) for multivariate
-   - logs: template mining (Drain) → rare/new pattern detection; embeddings for clustering
-→ Correlation: group anomalies by time + service dependency graph (topology) → single incident
-→ LLM copilot: summarize incident, correlate deploys/config changes, suggest likely root cause & runbook
-→ Alerting (PagerDuty/Slack) + feedback (true/false positive)
-\end{minted}
+\begin{diagram}
+\tikzset{st/.style={box, text width=110mm}}
+\node[io] (te) {Telemetry\\[-1pt]{\scriptsize Prometheus/OTel, logs, traces, cost data}};
+\node[box, right=of te] (sk) {Stream\\[-1pt]{\scriptsize Kafka}};
+\node[box, right=of sk] (fr) {Feature/rollup\\service};
+\node[box, text width=66mm, below=14mm of te.south west, anchor=north west] (pm) {Per-metric\\[-1pt]{\scriptsize seasonal baselines (STL / Prophet-like), robust z-score,}\\[-2pt]{\scriptsize EWMA; ML (isolation forest, autoencoders) for multivariate}};
+\node[box, text width=46mm, right=6mm of pm] (lg) {Logs\\[-1pt]{\scriptsize template mining (Drain) $\rightarrow$ rare/new}\\[-2pt]{\scriptsize pattern detection; embeddings}\\[-2pt]{\scriptsize for clustering}};
+\node[group, fit=(pm)(lg)] (dl) {};
+\node[grouplabel, anchor=south west] at (dl.north west) {Detection layer};
+\node[st, below=9mm of dl] (co) {Correlation\\[-1pt]{\scriptsize group anomalies by time + service dependency graph (topology) $\rightarrow$ single incident}};
+\node[st, hl, below=5mm of co] (cp) {LLM copilot\\[-1pt]{\scriptsize summarize incident, correlate deploys/config changes, suggest likely root cause \& runbook}};
+\node[st, below=5mm of cp] (al) {Alerting (PagerDuty/Slack) + feedback (true/false positive)};
+\draw[flow] (te) -- (sk);
+\draw[flow] (sk) -- (fr);
+\draw[flow] (fr.south) -- (fr.south |- dl.north);
+\draw[flow] (dl) -- (co);
+\draw[flow] (co) -- (cp);
+\draw[flow] (cp) -- (al);
+\end{diagram}
 
 \subsection*{Key choices}
 
@@ -1332,14 +1802,29 @@ Telemetry (Prometheus/OTel, logs, traces, cost data) → stream (Kafka) → feat
 
 \textbf{Documents.} Loan applications, KYC IDs, bank statements, tax forms, trade confirmations. Regulated (SOX, GDPR, model risk management under SR 11-7), auditable, with high accuracy requirements.
 
-\begin{minted}{text}
-Secure intake (portal, email, SFTP) → malware scan → classification
-→ OCR/layout + VLM/LLM extraction to schema (structured outputs) per doc type
-→ validation: checksums, cross-document consistency (income on payslip vs statement),
-  master-data/KYC checks, fraud signals (tampering detection, font/metadata anomalies)
-→ confidence routing: STP | human review (maker-checker) → downstream core systems
-→ immutable audit log (input hash, model version, outputs, reviewer actions)
-\end{minted}
+\begin{diagram}
+\tikzset{st/.style={box, text width=110mm}}
+\node[io] (si) {Secure intake\\[-1pt]{\scriptsize portal, email, SFTP}};
+\node[box, right=of si] (ms) {Malware scan};
+\node[box, right=of ms] (cl) {Classification};
+\node[st, hl, below=7mm of ms] (ex) {OCR/layout + VLM/LLM extraction to schema\\[-1pt]{\scriptsize structured outputs, per doc type}};
+\node[st, below=5mm of ex] (va) {Validation\\[-1pt]{\scriptsize checksums, cross-document consistency (income on payslip vs statement), master-data/KYC}\\[-2pt]{\scriptsize checks, fraud signals (tampering detection, font/metadata anomalies)}};
+\node[box, below=14mm of va.south west, anchor=north west] (cr) {Confidence routing};
+\node[box, right=14mm of cr, yshift=8mm] (stp) {STP};
+\node[box, right=14mm of cr, yshift=-8mm] (hr) {Human review\\[-1pt]{\scriptsize maker-checker}};
+\node[box, right=24mm of cr -| hr.east] (dc) {Downstream\\core systems};
+\node[store, right=of dc] (au) {Immutable audit log\\[-1pt]{\scriptsize input hash, model version,}\\[-2pt]{\scriptsize outputs, reviewer actions}};
+\draw[flow] (si) -- (ms);
+\draw[flow] (ms) -- (cl);
+\draw[flow] (cl.south) -- (cl.south |- ex.north);
+\draw[flow] (ex) -- (va);
+\draw[flow] (va.south -| cr) -- (cr);
+\draw[flow] (cr.east) -- ++(5mm,0) |- (stp.west);
+\draw[flow] (cr.east) -- ++(5mm,0) |- (hr.west);
+\draw[flow] (stp.east) -| ($(dc.west)+(-6mm,0)$) -- (dc.west);
+\draw[flow] (hr.east) -| ($(dc.west)+(-6mm,0)$) -- (dc.west);
+\draw[flow] (dc) -- (au);
+\end{diagram}
 
 \subsection*{Key design points}
 
@@ -1365,14 +1850,22 @@ Secure intake (portal, email, SFTP) → malware scan → classification
 
 \textbf{Use case.} E-commerce, ride-hailing or travel. Set prices per product, segment and time to maximize revenue or margin subject to business constraints.
 
-\begin{minted}{text}
-Data: sales history, inventory, competitor prices (scraped), demand signals (traffic, seasonality, events)
-→ Demand model: estimate demand as function of price & features (elasticity) — GBDT/causal ML/Bayesian
-→ Optimizer: maximize expected profit s.t. constraints (min margin, max change/day, price parity,
-  MAP rules, fairness) — LP/MIP or per-item search
-→ Experimentation: bandits / randomized price tests for elasticity estimation
-→ Guardrails & approval → publish to pricing service (low-latency cache) → monitor
-\end{minted}
+\begin{diagram}
+\tikzset{st/.style={box, text width=110mm}}
+\node[st] (da) {Data\\[-1pt]{\scriptsize sales history, inventory, competitor prices (scraped), demand signals (traffic, seasonality, events)}};
+\node[st, below=5mm of da] (dm) {Demand model\\[-1pt]{\scriptsize estimate demand as function of price \& features (elasticity) --- GBDT/causal ML/Bayesian}};
+\node[st, hl, below=5mm of dm] (op) {Optimizer\\[-1pt]{\scriptsize maximize expected profit s.t. constraints (min margin, max change/day,}\\[-2pt]{\scriptsize price parity, MAP rules, fairness) --- LP/MIP or per-item search}};
+\node[st, below=5mm of op] (ex) {Experimentation\\[-1pt]{\scriptsize bandits / randomized price tests for elasticity estimation}};
+\node[box, below=9mm of ex.south west, anchor=north west] (ga) {Guardrails \& approval};
+\node[box, right=of ga] (pu) {Publish to pricing service\\[-1pt]{\scriptsize low-latency cache}};
+\node[box, right=of pu] (mo) {Monitor};
+\draw[flow] (da) -- (dm);
+\draw[flow] (dm) -- (op);
+\draw[flow] (op) -- (ex);
+\draw[flow] (ex.south -| ga) -- (ga);
+\draw[flow] (ga) -- (pu);
+\draw[flow] (pu) -- (mo);
+\end{diagram}
 
 \subsection*{Key design points}
 
@@ -1397,13 +1890,28 @@ Data: sales history, inventory, competitor prices (scraped), demand signals (tra
 
 \textbf{Requirements.} About 100K resumes per week (about 15K/day, bursty) across many job postings. Rank and shortlist candidates for recruiters, fairly, explainably and legally. This is a high-risk use case under the EU AI Act and NYC Local Law 144.
 
-\begin{minted}{text}
-ATS → resume intake → parse (PDF/DOCX → text; LLM extraction to schema: skills, experience, education)
-→ PII/protected-attribute masking (name, photo, age, gender cues) before scoring
-→ Job requirements structured (LLM from JD, recruiter-confirmed must-haves)
-→ Matching: embedding similarity (retrieval) + rubric scoring per requirement (LLM with evidence quotes)
-→ Rank + explanation ("meets 4/5 must-haves: ...") → recruiter review → decisions → feedback
-\end{minted}
+\begin{diagram}
+\tikzset{st/.style={box, text width=110mm}}
+\node[io] (ats) {ATS};
+\node[box, right=of ats] (ri) {Resume intake};
+\node[box, right=of ri] (pa) {Parse\\[-1pt]{\scriptsize PDF/DOCX $\rightarrow$ text; LLM extraction to schema:}\\[-2pt]{\scriptsize skills, experience, education}};
+\node[st, below=7mm of ri.south west, anchor=north west, xshift=-26mm] (pm) {PII/protected-attribute masking before scoring\\[-1pt]{\scriptsize name, photo, age, gender cues}};
+\node[st, below=5mm of pm] (jr) {Job requirements structured\\[-1pt]{\scriptsize LLM from JD, recruiter-confirmed must-haves}};
+\node[st, hl, below=5mm of jr] (ma) {Matching\\[-1pt]{\scriptsize embedding similarity (retrieval) + rubric scoring per requirement (LLM with evidence quotes)}};
+\node[box, below=9mm of ma.south west, anchor=north west] (rk) {Rank + explanation\\[-1pt]{\scriptsize ``meets 4/5 must-haves: \dots''}};
+\node[box, right=of rk] (rr) {Recruiter review};
+\node[box, right=of rr] (de) {Decisions};
+\node[box, right=of de] (fb) {Feedback};
+\draw[flow] (ats) -- (ri);
+\draw[flow] (ri) -- (pa);
+\draw[flow] (pa.south) -- (pa.south |- pm.north);
+\draw[flow] (pm) -- (jr);
+\draw[flow] (jr) -- (ma);
+\draw[flow] (ma.south -| rk) -- (rk);
+\draw[flow] (rk) -- (rr);
+\draw[flow] (rr) -- (de);
+\draw[flow] (de) -- (fb);
+\end{diagram}
 
 \subsection*{Key design points}
 
@@ -1431,12 +1939,25 @@ ATS → resume intake → parse (PDF/DOCX → text; LLM extraction to schema: sk
 
 \textbf{Requirements.} Natural spoken conversation (support line or Alexa-like). Under 800 ms voice-to-voice latency, barge-in (interruptions), and tool use.
 
-\begin{minted}{text}
-Mic/phone (WebRTC/SIP) → VAD + endpointing → streaming ASR (partial transcripts)
-→ Dialogue orchestrator: LLM (streaming) with tools/RAG, conversation state
-→ streaming TTS (start speaking on first sentence) → audio out
-Alternative: speech-to-speech native model (realtime APIs) for lower latency & prosody
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (mic) {Mic/phone\\[-1pt]{\scriptsize WebRTC/SIP}};
+\node[box, right=of mic] (vad) {VAD +\\endpointing};
+\node[box, right=of vad] (asr) {Streaming ASR\\[-1pt]{\scriptsize partial transcripts}};
+\node[box, hl, right=of asr] (do) {Dialogue orchestrator\\[-1pt]{\scriptsize LLM (streaming) with tools/RAG,}\\[-2pt]{\scriptsize conversation state}};
+\node[box, below=12mm of do] (tts) {Streaming TTS\\[-1pt]{\scriptsize start speaking on first sentence}};
+\node[io, left=of tts] (ao) {Audio out};
+\node[box, below=10mm of tts.south -| vad.west, anchor=north west] (s2s) {Speech-to-speech native model (realtime APIs)\\[-1pt]{\scriptsize for lower latency \& prosody}};
+\end{scope}
+\node[grouplabel, anchor=south west] at (s2s.north west) {Alternative};
+\draw[flow] (mic) -- (vad);
+\draw[flow] (vad) -- (asr);
+\draw[flow] (asr) -- (do);
+\draw[flow] (do) -- (tts);
+\draw[flow] (tts) -- (ao);
+\draw[aux] (mic.south) |- (s2s.west);
+\draw[aux] (ao.south |- s2s.north) -- (ao.south);
+\end{diagram}
 
 \subsection*{Latency budget (cascade)}
 
@@ -1466,14 +1987,27 @@ VAD and endpointing take about 200 ms, ASR finalization about 100 ms, LLM TTFT a
 
 \textbf{Goal.} A platform where specialized agents (researcher, analyst, coder, reviewer) collaborate on long, complex tasks such as producing a market analysis or implementing a feature.
 
-\begin{minted}{text}
-User task → Orchestrator/Planner → task graph (DAG) with dependencies
-→ Workflow engine (durable: Temporal/queue-based) dispatches steps to agents
-   Agent = LLM + role prompt + scoped tools + memory
-→ Shared state: blackboard/artifact store (documents, code, notes) with versioning
-→ Reviewer/critic agents validate outputs → loops bounded by budgets
-→ Human checkpoints for approvals → final synthesis
-\end{minted}
+\begin{diagram}
+\tikzset{st/.style={box, text width=96mm}}
+\node[io] (ut) {User task};
+\node[box, hl, right=of ut] (op) {Orchestrator/planner};
+\node[box, right=of op] (dag) {Task graph (DAG)\\[-1pt]{\scriptsize with dependencies}};
+\node[st, below=7mm of op] (we) {Workflow engine dispatches steps to agents\\[-1pt]{\scriptsize durable: Temporal/queue-based}};
+\node[st, below=5mm of we] (ag) {Agents\\[-1pt]{\scriptsize agent = LLM + role prompt + scoped tools + memory}};
+\node[store, aspect=0.1, below=5mm of ag] (ss) {Shared state: blackboard/artifact store\\[-1pt]{\scriptsize documents, code, notes; with versioning}};
+\node[st, below=5mm of ss] (rc) {Reviewer/critic agents validate outputs};
+\node[box, below=9mm of rc.south west, anchor=north west] (hc) {Human checkpoints for approvals};
+\node[io, right=of hc] (fs) {Final synthesis};
+\draw[flow] (ut) -- (op);
+\draw[flow] (op) -- (dag);
+\draw[flow] (dag.south) -- (dag.south |- we.north);
+\draw[flow] (we) -- (ag);
+\draw[flow] (ag) -- (ss);
+\draw[flow] (ss) -- (rc);
+\draw[aux] (rc.east) -- ++(6mm,0) |- node[note, right, pos=.25] {loops bounded\\by budgets} (we.east);
+\draw[flow] (rc.south -| hc) -- (hc);
+\draw[flow] (hc) -- (fs);
+\end{diagram}
 
 \subsection*{Key design points}
 
@@ -1500,13 +2034,33 @@ User task → Orchestrator/Planner → task graph (DAG) with dependencies
 
 \textbf{Requirements.} 10K+ concurrent live streams (calls, meetings, broadcasts). Partial transcripts within about 300--500 ms, final segments within about 1--2 s, plus diarization, punctuation and multiple languages.
 
-\begin{minted}{text}
-Clients (WebSocket/gRPC/WebRTC) → edge ingest (regional) → session router (sticky)
-→ streaming ASR workers on GPU: VAD → chunked encoder (streaming Conformer/RNN-T or
-  chunked Whisper-style with overlap) → partial hypotheses + finalized segments
-→ post-processing: punctuation/casing, ITN (numbers), diarization, custom vocabulary boosting
-→ pub/sub (Kafka) → subscribers (UI captions, storage, downstream LLM analytics)
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (cl) {Clients\\[-1pt]{\scriptsize WebSocket/gRPC/WebRTC}};
+\node[box, right=of cl] (ei) {Edge ingest\\[-1pt]{\scriptsize regional}};
+\node[box, right=of ei] (sr) {Session router\\[-1pt]{\scriptsize sticky}};
+\node[box, below=14mm of cl.south west, anchor=north west] (vad) {VAD};
+\node[box, hl, right=of vad] (enc) {Chunked encoder\\[-1pt]{\scriptsize streaming Conformer/RNN-T or}\\[-2pt]{\scriptsize chunked Whisper-style with overlap}};
+\node[box, right=of enc] (ph) {Partial hypotheses\\+ finalized segments};
+\node[group, fit=(vad)(enc)(ph)] (gw) {};
+\node[grouplabel, anchor=south east] at (gw.north east) {Streaming ASR workers on GPU};
+\node[box, text width=100mm, below=8mm of gw.south west, anchor=north west] (pp) {Post-processing\\[-1pt]{\scriptsize punctuation/casing, ITN (numbers), diarization, custom vocabulary boosting}};
+\node[box, below=8mm of pp.south west, anchor=north west] (ps) {Pub/sub (Kafka)};
+\node[io, right=12mm of ps] (s1) {UI captions};
+\node[io, right=of s1] (s2) {Storage};
+\node[io, right=of s2] (s3) {Downstream LLM analytics};
+\node[group, fit=(s1)(s3)] (gs) {};
+\node[grouplabel, anchor=south west] at (gs.north west) {Subscribers};
+\end{scope}
+\draw[flow] (cl) -- (ei);
+\draw[flow] (ei) -- (sr);
+\draw[flow] (sr.south) |- ($(gw.north west)+(8mm,4mm)$) -- ($(gw.north west)+(8mm,0)$);
+\draw[flow] (vad) -- (enc);
+\draw[flow] (enc) -- (ph);
+\draw[flow] (gw.south -| pp) -- (pp);
+\draw[flow] (pp.south -| ps) -- (ps);
+\draw[flow] (ps) -- (gs);
+\end{diagram}
 
 \subsection*{Key design points}
 
@@ -1534,15 +2088,39 @@ Clients (WebSocket/gRPC/WebRTC) → edge ingest (regional) → session router (s
 
 \textbf{Requirements.} 100K+ concurrent live streams plus live chat. Detect violations (nudity, violence, self-harm, hate, dangerous acts) within seconds, because damage happens live.
 
-\begin{minted}{text}
-Stream ingest → sampler: keyframes every 1–2s (adaptive: more for high-risk/high-viewer streams)
-             + audio chunks → streaming ASR → text
-→ Fast classifiers (vision NSFW/violence, audio toxicity, text) on GPU, batched across streams
-→ Risk aggregator: temporal smoothing over window + context (creator history, viewer count, reports)
-→ Actions: auto (blur/mute/end stream) for high-confidence severe; priority human review queue otherwise
-→ Live chat: per-message text classifier + LLM for nuanced cases, rate limits, slow mode
-→ Evidence capture (clip buffer) for appeals & law-enforcement reporting
-\end{minted}
+\begin{diagram}
+\tikzset{st/.style={box, text width=110mm}}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (si) {Stream ingest};
+\node[box, above right=0mm and 12mm of si] (kf) {Keyframes every 1--2s\\[-1pt]{\scriptsize adaptive: more for high-risk/high-viewer streams}};
+\node[box, below right=0mm and 12mm of si] (au) {Audio chunks};
+\node[group, fit=(kf)(au)] (gs) {};
+\node[grouplabel, anchor=south west] at (gs.north west) {Sampler};
+\node[box, right=of au] (asr) {Streaming ASR};
+\node[box, right=of asr] (tx) {Text};
+\end{scope}
+\draw[flow] (si) |- (kf);
+\draw[flow] (si) |- (au);
+\draw[flow] (au) -- (asr);
+\draw[flow] (asr) -- (tx);
+\node[st, hl, below=8mm of gs.south west, anchor=north west, xshift=-14mm] (fc) {Fast classifiers on GPU, batched across streams\\[-1pt]{\scriptsize vision NSFW/violence, audio toxicity, text}};
+\node[st, below=5mm of fc] (ra) {Risk aggregator\\[-1pt]{\scriptsize temporal smoothing over window + context (creator history, viewer count, reports)}};
+\node[box, text width=52mm, below=9mm of ra.south west, anchor=north west] (aa) {Auto action (blur/mute/end stream)\\[-1pt]{\scriptsize for high-confidence severe}};
+\node[box, text width=52mm, below=9mm of ra.south east, anchor=north east] (hr) {Priority human review queue\\[-1pt]{\scriptsize otherwise}};
+\node[group, fit=(aa)(hr)] (ga) {};
+\node[grouplabel, anchor=south west] at (ga.north west) {Actions};
+\node[st, below=8mm of ga] (lc) {Live chat\\[-1pt]{\scriptsize per-message text classifier + LLM for nuanced cases, rate limits, slow mode}};
+\node[st, below=5mm of lc] (ec) {Evidence capture (clip buffer)\\[-1pt]{\scriptsize for appeals \& law-enforcement reporting}};
+\coordinate (mx) at ($(tx.east)+(5mm,0)$);
+\draw[thick, draw=accent!80!black] (kf.east) -| (mx);
+\draw[thick, draw=accent!80!black] (tx.east) -- (mx);
+\draw[flow] (mx) -- (mx |- fc.north);
+\draw[flow] (fc) -- (ra);
+\draw[flow] (ra.south -| aa) -- (aa);
+\draw[flow] (ra.south -| hr) -- (hr);
+\draw[flow] (ga) -- (lc);
+\draw[flow] (lc) -- (ec);
+\end{diagram}
 
 \subsection*{Key design points}
 
@@ -1565,15 +2143,37 @@ Stream ingest → sampler: keyframes every 1–2s (adaptive: more for high-risk/
 
 \textbf{Architecture}
 
-\begin{minted}{text}
-Client ⇄ (WebSocket/SSE streaming) ⇄ API Gateway (auth, rate limit)
-   → Orchestrator ── Input guardrails (PII redaction, injection/jailbreak, moderation)
-        ├─ Context builder: system prompt + user profile + memory + retrieved docs + recent turns
-        ├─ Router: small model for simple intents, frontier model for hard ones
-        ├─ Tools (search, CRM, booking) via function calling / MCP
-        └─ LLM inference (vLLM/hosted API) → Output guardrails → stream to user
-   → Async: memory writer, summarizer, eval/logging pipeline
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (cl) {Client};
+\node[box, right=24mm of cl] (gw) {API gateway\\[-1pt]{\scriptsize auth, rate limit}};
+\node[box, hl, right=of gw] (or) {Orchestrator};
+\node[box, right=of or] (ig) {Input guardrails\\[-1pt]{\scriptsize PII redaction, injection/jailbreak,}\\[-2pt]{\scriptsize moderation}};
+\end{scope}
+\tikzset{ch/.style={box, text width=74mm}}
+\node[ch, below=8mm of or.south west, anchor=north west, xshift=8mm] (cb) {Context builder\\[-1pt]{\scriptsize system prompt + user profile + memory +}\\[-2pt]{\scriptsize retrieved docs + recent turns}};
+\node[ch, below=4mm of cb] (ro) {Router\\[-1pt]{\scriptsize small model for simple intents, frontier model for hard ones}};
+\node[ch, below=4mm of ro] (to) {Tools (search, CRM, booking)\\[-1pt]{\scriptsize via function calling / MCP}};
+\node[box, below=4mm of to.south west, anchor=north west] (li) {LLM inference\\[-1pt]{\scriptsize vLLM/hosted API}};
+\node[box, right=6mm of li] (og) {Output guardrails};
+\node[io, right=6mm of og] (su) {Stream to user};
+\coordinate (trunk) at ($(or.south west)+(4mm,0)$);
+\draw[thick, draw=accent!80!black] (trunk) -- (trunk |- li);
+\foreach \n in {cb, ro, to, li} \draw[flow] (trunk |- \n) -- (\n.west);
+\draw[<->, thick, draw=accent!80!black] (cl) -- node[note, above] {WebSocket/SSE} node[note, below] {streaming} (gw);
+\draw[flow] (gw) -- (or);
+\draw[flow] (or) -- (ig);
+\draw[flow] (li) -- (og);
+\draw[flow] (og) -- (su);
+\begin{scope}[node distance=7mm and 6mm]
+\node[box, below=12mm of li.south west, anchor=north west, xshift=-8mm] (mw) {Memory writer};
+\node[box, right=of mw] (sm) {Summarizer};
+\node[box, right=of sm] (el) {Eval/logging pipeline};
+\end{scope}
+\node[group, fit=(mw)(el)] (ga) {};
+\node[grouplabel, anchor=south east] at (ga.north east) {Async};
+\draw[aux] (trunk |- li) -- (trunk |- ga.north);
+\end{diagram}
 
 \textbf{Memory}
 
@@ -1622,16 +2222,28 @@ Client ⇄ (WebSocket/SSE streaming) ⇄ API Gateway (auth, rate limit)
 
 \textbf{Architecture}
 
-\begin{minted}{text}
-question ─► intent and ambiguity check (clarify if needed)
-  ─► context retrieval: semantic layer (certified metrics, dimensions, joins), table and column docs,
-     sample values, similar past question-to-query pairs, business glossary
-  ─► SQL generation (LLM, constrained to allowed tables)
-  ─► validation: parse, allowlisted tables and columns, row-level security, cost estimate (dry run), limits
-  ─► execute as the user (read-only, with their permissions) ─► results
-  ─► answer: table or chart + plain-language summary + the SQL and the definitions used
-  ─► feedback (correct / wrong) ─► examples store and evaluation set
-\end{minted}
+\begin{diagram}
+\tikzset{st/.style={box, text width=108mm}}
+\node[io] (q) {Question};
+\node[box, right=of q] (ia) {Intent and ambiguity check\\[-1pt]{\scriptsize clarify if needed}};
+\node[st, below=7mm of $(q.south west)!.5!(ia.south east)$] (cr) {Context retrieval\\[-1pt]{\scriptsize semantic layer (certified metrics, dimensions, joins), table and column docs, sample values,}\\[-2pt]{\scriptsize similar past question-to-query pairs, business glossary}};
+\node[st, hl, below=5mm of cr] (sg) {SQL generation\\[-1pt]{\scriptsize LLM, constrained to allowed tables}};
+\node[st, below=5mm of sg] (va) {Validation\\[-1pt]{\scriptsize parse, allowlisted tables and columns, row-level security, cost estimate (dry run), limits}};
+\node[box, below=9mm of va.south west, anchor=north west] (exe) {Execute as the user\\[-1pt]{\scriptsize read-only, with their permissions}};
+\node[box, right=of exe] (res) {Results};
+\node[st, below=9mm of exe.south west, anchor=north west] (an) {Answer\\[-1pt]{\scriptsize table or chart + plain-language summary + the SQL and the definitions used}};
+\node[box, below=9mm of an.south west, anchor=north west] (fb) {Feedback\\[-1pt]{\scriptsize correct / wrong}};
+\node[store, aspect=0.1, right=of fb] (es) {Examples store and evaluation set};
+\draw[flow] (q) -- (ia);
+\draw[flow] (ia.south) -- (ia.south |- cr.north);
+\draw[flow] (cr) -- (sg);
+\draw[flow] (sg) -- (va);
+\draw[flow] (va.south -| exe) -- (exe);
+\draw[flow] (exe) -- (res);
+\draw[flow] (res.south) -- (res.south |- an.north);
+\draw[flow] (an.south -| fb) -- (fb);
+\draw[flow] (fb) -- (es);
+\end{diagram}
 
 \textbf{Key design decisions}
 
@@ -1679,12 +2291,26 @@ def validate_sql(sql: str, dialect="bigquery"):
 
 \textbf{Architecture}
 
-\begin{minted}{text}
-application ─► AI gateway ─► input guardrails ─► LLM / agent ─► output guardrails ─► application
-                               │                                    │
-                               ▼                                    ▼
-                    policy engine (per app and tenant config) ◄── decisions log, metrics, review queue
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 5mm]
+\node[io] (a1) {Application};
+\node[box, right=of a1] (gw) {AI gateway};
+\node[box, right=of gw] (ig) {Input\\guardrails};
+\node[box, hl, right=of ig] (llm) {LLM / agent};
+\node[box, right=of llm] (og) {Output\\guardrails};
+\node[io, right=of og] (a2) {Application};
+\end{scope}
+\draw[flow] (a1) -- (gw);
+\draw[flow] (gw) -- (ig);
+\draw[flow] (ig) -- (llm);
+\draw[flow] (llm) -- (og);
+\draw[flow] (og) -- (a2);
+\node[box, below=14mm of ig] (pe) {Policy engine\\[-1pt]{\scriptsize per app and tenant config}};
+\node[store, below=14mm of og] (dl) {Decisions log, metrics,\\review queue};
+\draw[flow] (ig) -- (pe);
+\draw[flow] (og) -- (dl);
+\draw[flow] (dl) -- (pe);
+\end{diagram}
 
 \textbf{Checks}
 
@@ -1725,13 +2351,31 @@ Output & Content moderation, personal data and secret leakage, system prompt lea
 
 \textbf{Workflow}
 
-\begin{minted}{text}
-dataset upload / connector ─► validation (format, chat template, duplicates, personal data scan, license)
-  ─► dataset versioning ─► job config (base model, method: LoRA / QLoRA / full / DPO, hyperparameters)
-  ─► scheduler ─► GPU training cluster (checkpointing, preemption-safe) ─► artifact registry (adapters, configs)
-  ─► automatic evaluation: task suite + general capability + safety regression vs base model
-  ─► approval gate ─► deployment: multi-LoRA serving on shared base models ─► monitoring and feedback
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (du) {Dataset upload /\\connector};
+\node[box, right=of du] (va) {Validation\\[-1pt]{\scriptsize format, chat template, duplicates,}\\[-2pt]{\scriptsize personal data scan, license}};
+\node[store, right=of va] (dv) {Dataset\\versioning};
+\node[box, below=12mm of du.south west, anchor=north west] (jc) {Job config\\[-1pt]{\scriptsize base model, method: LoRA / QLoRA /}\\[-2pt]{\scriptsize full / DPO, hyperparameters}};
+\node[box, right=of jc] (sc) {Scheduler};
+\node[box, hl, right=of sc] (gp) {GPU training cluster\\[-1pt]{\scriptsize checkpointing, preemption-safe}};
+\node[store, right=of gp] (ar) {Artifact registry\\[-1pt]{\scriptsize adapters, configs}};
+\node[box, below=12mm of jc.south west, anchor=north west] (ae) {Automatic evaluation\\[-1pt]{\scriptsize task suite + general capability +}\\[-2pt]{\scriptsize safety regression vs base model}};
+\node[box, right=of ae] (ag) {Approval gate};
+\node[box, below=12mm of ae.south west, anchor=north west] (de) {Deployment\\[-1pt]{\scriptsize multi-LoRA serving on shared base models}};
+\node[io, right=of de] (mf) {Monitoring and feedback};
+\end{scope}
+\draw[flow] (du) -- (va);
+\draw[flow] (va) -- (dv);
+\draw[flow] (dv.south) |- ($(jc.north)+(0,4mm)$) -- (jc.north);
+\draw[flow] (jc) -- (sc);
+\draw[flow] (sc) -- (gp);
+\draw[flow] (gp) -- (ar);
+\draw[flow] (ar.south) |- ($(ae.north)+(0,4mm)$) -- (ae.north);
+\draw[flow] (ae) -- (ag);
+\draw[flow] (ag.south) |- ($(de.north)+(0,4mm)$) -- (de.north);
+\draw[flow] (de) -- (mf);
+\end{diagram}
 
 \textbf{Key design decisions}
 
@@ -1755,14 +2399,29 @@ dataset upload / connector ─► validation (format, chat template, duplicates,
 
 \textbf{Architecture}
 
-\begin{minted}{text}
-query ─► query understanding (intent, freshness need, rewrite into several search queries)
-  ─► search: web search index or search API (parallel queries) ─► top results
-  ─► fetch and extract page content (cached; respect robots rules and rate limits)
-  ─► chunk and rerank passages against the query ─► select top passages within a token budget
-  ─► answer generation with inline citations (streaming) ─► citation verification
-  ─► answer + sources + suggested follow-ups
-\end{minted}
+\begin{diagram}
+\begin{scope}[node distance=7mm and 6mm]
+\node[io] (q) {Query};
+\node[box, right=of q] (qu) {Query understanding\\[-1pt]{\scriptsize intent, freshness need, rewrite}\\[-2pt]{\scriptsize into several search queries}};
+\node[box, right=of qu] (se) {Search\\[-1pt]{\scriptsize web search index or search API}\\[-2pt]{\scriptsize (parallel queries)}};
+\node[box, right=of se] (tr) {Top results};
+\node[box, below=12mm of q.south west, anchor=north west] (fe) {Fetch and extract page content\\[-1pt]{\scriptsize cached; respect robots rules and rate limits}};
+\node[box, right=of fe] (cr) {Chunk and rerank passages\\against the query};
+\node[box, right=of cr] (sp) {Select top passages\\within a token budget};
+\node[box, hl, below=12mm of fe.south west, anchor=north west] (ag) {Answer generation with inline citations\\[-1pt]{\scriptsize streaming}};
+\node[box, right=of ag] (cv) {Citation verification};
+\node[io, right=of cv] (ans) {Answer + sources +\\suggested follow-ups};
+\end{scope}
+\draw[flow] (q) -- (qu);
+\draw[flow] (qu) -- (se);
+\draw[flow] (se) -- (tr);
+\draw[flow] (tr.south) |- ($(fe.north)+(0,4mm)$) -- (fe.north);
+\draw[flow] (fe) -- (cr);
+\draw[flow] (cr) -- (sp);
+\draw[flow] (sp.south) |- ($(ag.north)+(0,4mm)$) -- (ag.north);
+\draw[flow] (ag) -- (cv);
+\draw[flow] (cv) -- (ans);
+\end{diagram}
 
 \textbf{Key design decisions}
 
@@ -1785,14 +2444,26 @@ query ─► query understanding (intent, freshness need, rewrite into several s
 
 \textbf{Pipeline}
 
-\begin{minted}{text}
-seed data (small real sample, taxonomy of intents and edge cases, documents)
-  ─► generation (strong model, diverse prompts: personas, difficulty levels, styles, edge cases)
-  ─► filtering: schema validation, deduplication (exact and near-duplicate), quality scoring by judge models,
-     verification (execute code, check answers against sources), safety and personal data screening
-  ─► human review of a sample (and of all evaluation data) ─► versioned dataset with provenance
-  ─► training ─► evaluation on REAL held-out data ─► error analysis ─► targeted generation for weak areas
-\end{minted}
+\begin{diagram}
+\tikzset{st/.style={box, text width=110mm}}
+\node[store] (sd) {Seed data\\[-1pt]{\scriptsize small real sample, taxonomy of intents}\\[-2pt]{\scriptsize and edge cases, documents}};
+\node[st, hl, below=5mm of sd] (ge) {Generation\\[-1pt]{\scriptsize strong model, diverse prompts: personas, difficulty levels, styles, edge cases}};
+\node[st, below=5mm of ge] (fi) {Filtering\\[-1pt]{\scriptsize schema validation, deduplication (exact and near-duplicate), quality scoring by judge models,}\\[-2pt]{\scriptsize verification (execute code, check answers against sources), safety and personal data screening}};
+\node[box, below=9mm of fi.south west, anchor=north west] (hr) {Human review of a sample\\[-1pt]{\scriptsize (and of all evaluation data)}};
+\node[store, right=of hr] (vd) {Versioned dataset\\with provenance};
+\node[box, below=12mm of hr.south west, anchor=north west] (tr) {Training};
+\node[box, right=of tr] (ev) {Evaluation on REAL\\held-out data};
+\node[box, right=of ev] (ea) {Error analysis};
+\node[box, right=of ea] (tg) {Targeted generation\\for weak areas};
+\draw[flow] (sd) -- (ge);
+\draw[flow] (ge) -- (fi);
+\draw[flow] (fi.south -| hr) -- (hr);
+\draw[flow] (hr) -- (vd);
+\draw[flow] (vd.south) |- ($(tr.north)+(0,4mm)$) -- (tr.north);
+\draw[flow] (tr) -- (ev);
+\draw[flow] (ev) -- (ea);
+\draw[flow] (ea) -- (tg);
+\end{diagram}
 
 \textbf{Key design decisions}
 

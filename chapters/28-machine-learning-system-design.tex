@@ -50,14 +50,17 @@ Step & Time & What to cover \\
 
 \textbf{Model:}
 
-\begin{minted}{text}
-1B videos ──► Candidate generation (several sources, ~1000s)
-               • two-tower retrieval (user tower vs. video tower, ANN via ScaNN/FAISS)
-               • co-watch / item-item, subscriptions, trending, fresh uploads
-          ──► Light ranker (~500, small DNN/GBDT)
-          ──► Heavy ranker (~50, multi-task DNN: P(click), E[watch time], P(like), P(dismiss))
-          ──► Re-ranking: diversity, freshness, policy filters, dedupe, creator caps
-\end{minted}
+\begin{diagram}
+\node[io] (n1) {1B videos};
+\node[box, hl, below=of n1] (n2) {Candidate generation\\[-1pt]{\scriptsize several sources, \textasciitilde{}1000s}\\[-1pt]{\scriptsize \textbullet\ two-tower retrieval (user tower vs.\ video tower, ANN via ScaNN/FAISS)}\\[-1pt]{\scriptsize \textbullet\ co-watch / item-item, subscriptions, trending, fresh uploads}};
+\node[box, below=of n2] (n3) {Light ranker\\[-1pt]{\scriptsize \textasciitilde{}500, small DNN/GBDT}};
+\node[box, hl, below=of n3] (n4) {Heavy ranker\\[-1pt]{\scriptsize \textasciitilde{}50, multi-task DNN: P(click), E[watch time], P(like), P(dismiss)}};
+\node[box, below=of n4] (n5) {Re-ranking\\[-1pt]{\scriptsize diversity, freshness, policy filters, dedupe, creator caps}};
+\draw[flow] (n1) -- (n2);
+\draw[flow] (n2) -- (n3);
+\draw[flow] (n3) -- (n4);
+\draw[flow] (n4) -- (n5);
+\end{diagram}
 
 The final score is a weighted combination of the task heads. The weights are tuned through A/B tests (see \qref{32.17} for multi-objective ranking).
 
@@ -80,12 +83,25 @@ The final score is a weighted combination of the task heads. The weights are tun
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-query ─► spell-correct / normalize / intent ─►
-   ├─ lexical retrieval (inverted index, BM25 on title/desc/transcript)
-   └─ semantic retrieval (dual encoder: query tower vs. video tower; ANN)
-   ─► merge (~1000) ─► LTR ranker (GBDT or cross-encoder on top-100) ─► personalization + policy filters ─► results
-\end{minted}
+\begin{diagram}
+\node[io] (q) {Query};
+\node[box, below=of q] (u) {Spell-correct / normalize / intent};
+\node[box, below=10mm of u, xshift=-40mm] (lex) {Lexical retrieval\\[-1pt]{\scriptsize inverted index, BM25 on title/desc/transcript}};
+\node[box, below=10mm of u, xshift=40mm] (sem) {Semantic retrieval\\[-1pt]{\scriptsize dual encoder: query tower vs.\ video tower; ANN}};
+\coordinate (c) at (lex.south -| u.south);
+\node[box, below=4mm of c] (m) {Merge\\[-1pt]{\scriptsize \textasciitilde{}1000}};
+\node[box, hl, below=of m] (l) {LTR ranker\\[-1pt]{\scriptsize GBDT or cross-encoder on top-100}};
+\node[box, below=of l] (p) {Personalization + policy filters};
+\node[io, below=of p] (r) {Results};
+\draw[flow] (q) -- (u);
+\draw[flow] (u.west) -| (lex.north);
+\draw[flow] (u.east) -| (sem.north);
+\draw[flow] (lex.south) |- (m.west);
+\draw[flow] (sem.south) |- (m.east);
+\draw[flow] (m) -- (l);
+\draw[flow] (l) -- (p);
+\draw[flow] (p) -- (r);
+\end{diagram}
 
 Video embeddings are built offline when a video is uploaded (the text encoder uses the transcript; vision uses CLIP-style frame embeddings), so text queries can match visual content. See \qref{20.7} for combining lexical and dense retrieval.
 
@@ -107,13 +123,17 @@ Video embeddings are built offline when a video is uploaded (the text encoder us
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-Inventory (friends' posts + recommended pool via two-tower retrieval)
-  ─► filter (seen, blocked, integrity)
-  ─► first-pass ranker (lightweight)
-  ─► main ranker (multi-task DNN / DLRM-style with embedding tables)
-  ─► final pass: diversity (no 3 videos in a row), author caps, ads insertion, freshness
-\end{minted}
+\begin{diagram}
+\node[box] (n1) {Inventory\\[-1pt]{\scriptsize friends' posts + recommended pool via two-tower retrieval}};
+\node[box, below=of n1] (n2) {Filter\\[-1pt]{\scriptsize seen, blocked, integrity}};
+\node[box, below=of n2] (n3) {First-pass ranker\\[-1pt]{\scriptsize lightweight}};
+\node[box, hl, below=of n3] (n4) {Main ranker\\[-1pt]{\scriptsize multi-task DNN / DLRM-style with embedding tables}};
+\node[box, below=of n4] (n5) {Final pass\\[-1pt]{\scriptsize diversity (no 3 videos in a row), author caps, ads insertion, freshness}};
+\draw[flow] (n1) -- (n2);
+\draw[flow] (n2) -- (n3);
+\draw[flow] (n3) -- (n4);
+\draw[flow] (n4) -- (n5);
+\end{diagram}
 
 \textbf{Metrics:} offline per-head AUC, normalized entropy and calibration. Online: meaningful interactions, time spent, DAU/retention, and hide/report rates. Use guardrails on integrity metrics and creator ecosystem health.
 
@@ -134,12 +154,23 @@ Inventory (friends' posts + recommended pool via two-tower retrieval)
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-upload ─► hash matching (PhotoDNA/perceptual hashes for known bad content)
-       ─► fast multimodal classifier (sync, blocks obvious violations)
-       ─► async heavier models + re-scoring as reports/engagement arrive
-       ─► decision engine (thresholds per class/region) ─► remove | demote | human review queue (prioritized by severity × reach)
-\end{minted}
+\begin{diagram}
+\node[io] (n1) {Upload};
+\node[box, below=of n1] (n2) {Hash matching\\[-1pt]{\scriptsize PhotoDNA/perceptual hashes for known bad content}};
+\node[box, hl, below=of n2] (n3) {Fast multimodal classifier\\[-1pt]{\scriptsize sync, blocks obvious violations}};
+\node[box, below=of n3] (n4) {Async heavier models + re-scoring\\[-1pt]{\scriptsize as reports/engagement arrive}};
+\node[box, hl, below=of n4] (n5) {Decision engine\\[-1pt]{\scriptsize thresholds per class/region}};
+\draw[flow] (n1) -- (n2);
+\draw[flow] (n2) -- (n3);
+\draw[flow] (n3) -- (n4);
+\draw[flow] (n4) -- (n5);
+\node[io, below=10mm of n5] (o2) {Demote};
+\node[io, left=of o2] (o1) {Remove};
+\node[io, right=of o2] (o3) {Human review queue\\[-1pt]{\scriptsize prioritized by severity \texttimes{} reach}};
+\draw[flow] (n5) -- (o2);
+\draw[flow] (n5.south west) ++(3mm,0) -- (o1.north);
+\draw[flow] (n5.south east) ++(-3mm,0) -- (o3.north);
+\end{diagram}
 
 Reviewer decisions flow back as training labels (active learning). For the uncertain middle band, and for new policies with few labels, a heavier policy-conditioned classifier or LLM judge (Llama Guard-style, or a vision-language model for images) can score zero-shot or few-shot from the written policy text.
 
@@ -161,10 +192,30 @@ Reviewer decisions flow back as training labels (active learning). For the uncer
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-offline: sessions ─► skip-gram training ─► listing embeddings ─► ANN index per market
-online:  anchor listing ─► ANN top-k (same market, available for dates) ─► GBDT ranker ─► carousel
-\end{minted}
+\begin{diagram}
+\node[io] (a1) {Sessions};
+\node[box, right=of a1] (a2) {Skip-gram\\training};
+\node[box, right=of a2] (a3) {Listing\\embeddings};
+\node[store, right=of a3] (a4) {ANN index\\[-1pt]{\scriptsize per market}};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\draw[flow] (a3) -- (a4);
+\node[io, below=16mm of a1] (b1) {Anchor\\listing};
+\node[box, right=of b1] (b2) {ANN top-k\\[-1pt]{\scriptsize same market, available for dates}};
+\node[box, hl, right=of b2] (b3) {GBDT ranker};
+\node[io, right=of b3] (b4) {Carousel};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (b3) -- (b4);
+\begin{scope}[on background layer]
+\node[group, fit=(a1)(a4)] (g1) {};
+\end{scope}
+\node[grouplabel, anchor=south west] at (g1.north west) {Offline};
+\begin{scope}[on background layer]
+\node[group, fit=(b1)(b4)] (g2) {};
+\end{scope}
+\node[grouplabel, anchor=south west] at (g2.north west) {Online};
+\end{diagram}
 
 \textbf{Cold start:} a new listing with no sessions gets the average embedding of the 3 nearest listings by location, type and price, or a content-based embedding from photos and text (see \qref{32.18}).
 
@@ -231,12 +282,15 @@ hard constraints: dietary/allergen rules, size bounds, price ceiling
 
 \textbf{Model evolution:}
 
-\begin{minted}{text}
-Logistic regression + hashed crosses (baseline, very fast)
- → GBDT leaves as features + LR (Facebook 2014)
- → Factorization Machines / FFM
- → Deep models: Wide & Deep, DeepFM, DCN-v2, DLRM (embedding tables + interaction layers)
-\end{minted}
+\begin{diagram}
+\node[box] (n1) {Logistic regression + hashed crosses\\[-1pt]{\scriptsize baseline, very fast}};
+\node[box, below=of n1] (n2) {GBDT leaves as features + LR\\[-1pt]{\scriptsize Facebook 2014}};
+\node[box, below=of n2] (n3) {Factorization Machines / FFM};
+\node[box, hl, below=of n3] (n4) {Deep models\\[-1pt]{\scriptsize Wide \& Deep, DeepFM, DCN-v2, DLRM (embedding tables + interaction layers)}};
+\draw[flow] (n1) -- (n2);
+\draw[flow] (n2) -- (n3);
+\draw[flow] (n3) -- (n4);
+\end{diagram}
 
 \textbf{Training:} continuous or online learning, because ads and users change hourly. \textbf{Negative downsampling} of non-clicks cuts cost. After downsampling, recalibrate with \(p = \frac{p'}{p' + (1 - p')/w}\), where \(w\) is the sampling rate.
 
@@ -269,10 +323,20 @@ Logistic regression + hashed crosses (baseline, very fast)
 
 \textbf{Serving:}
 
-\begin{minted}{text}
-order request ─► feature fetch (online store: restaurant load, courier supply) ─► model ─► ETA (+ buffer by uncertainty)
-stream events (prep ready, GPS) ─► re-estimate ─► push update to app
-\end{minted}
+\begin{diagram}
+\node[io] (a1) {Order request};
+\node[box, right=of a1] (a2) {Feature fetch\\[-1pt]{\scriptsize online store: restaurant load,}\\[-1pt]{\scriptsize courier supply}};
+\node[box, hl, right=of a2] (a3) {Model};
+\node[io, right=of a3] (a4) {ETA\\[-1pt]{\scriptsize + buffer by uncertainty}};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\draw[flow] (a3) -- (a4);
+\node[io, below=12mm of a1] (b1) {Stream events\\[-1pt]{\scriptsize prep ready, GPS}};
+\node[box, right=of b1] (b2) {Re-estimate};
+\node[io, right=of b2] (b3) {Push update to app};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\end{diagram}
 
 \textbf{Pitfalls:} label noise (couriers mark "picked up" late). Distribution shift during storms and holidays. Feedback loops (shown ETAs change demand). Leakage from features that are only known after the order (see \qref{10.30}).
 
@@ -288,10 +352,34 @@ stream events (prep ready, GPS) ─► re-estimate ─► push update to app
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-offline: images ─► encoder ─► embeddings ─► ANN index (FAISS IVF-PQ / HNSW), sharded
-online:  query image ─► (object detection/crop) ─► encoder ─► ANN top-k ─► re-rank (engagement, freshness, dedupe, safety) ─► results
-\end{minted}
+\begin{diagram}
+\node[io] (a1) {Images};
+\node[box, below=of a1] (a2) {Encoder};
+\node[box, below=of a2] (a3) {Embeddings};
+\node[store, below=of a3] (a4) {ANN index\\[-1pt]{\scriptsize FAISS IVF-PQ / HNSW,}\\[-1pt]{\scriptsize sharded}};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\draw[flow] (a3) -- (a4);
+\node[io, right=45mm of a1] (b1) {Query image};
+\node[box, dashed, below=of b1] (b2) {Object detection/crop\\[-1pt]{\scriptsize optional}};
+\node[box, below=of b2] (b3) {Encoder};
+\node[box, hl, below=of b3] (b4) {ANN top-k};
+\node[box, below=of b4] (b5) {Re-rank\\[-1pt]{\scriptsize engagement, freshness, dedupe, safety}};
+\node[io, below=of b5] (b6) {Results};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (b3) -- (b4);
+\draw[flow] (b4) -- (b5);
+\draw[flow] (b5) -- (b6);
+\begin{scope}[on background layer]
+\node[group, fit=(a1)(a2)(a3)(a4)] (g1) {};
+\end{scope}
+\node[grouplabel, anchor=south west] at (g1.north west) {Offline};
+\begin{scope}[on background layer]
+\node[group, fit=(b1)(b2)(b3)(b4)(b5)(b6)] (g2) {};
+\end{scope}
+\node[grouplabel, anchor=south west] at (g2.north west) {Online};
+\end{diagram}
 
 Product quantization compresses embeddings: 512-dimensional float32 is 2 KB, and PQ brings it to about 64 bytes (see \qref{19.27}).
 
@@ -313,10 +401,28 @@ Product quantization compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-nightly batch: graph processing (Spark/GraphX) ─► 2-hop candidates + features per user (precomputed top-1000)
-online: fetch precomputed candidates ─► refresh real-time features ─► rank ─► filter (blocked, already requested) ─► display
-\end{minted}
+\begin{diagram}
+\node[box] (a1) {Graph processing\\[-1pt]{\scriptsize Spark/GraphX}};
+\node[store, below=of a1] (a2) {2-hop candidates\\[-1pt]{\scriptsize + features per user}\\[-1pt]{\scriptsize precomputed top-1000}};
+\draw[flow] (a1) -- (a2);
+\node[box, right=30mm of a1] (b1) {Fetch precomputed candidates};
+\node[box, below=of b1] (b2) {Refresh real-time features};
+\node[box, hl, below=of b2] (b3) {Rank};
+\node[box, below=of b3] (b4) {Filter\\[-1pt]{\scriptsize blocked, already requested}};
+\node[io, below=of b4] (b5) {Display};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (b3) -- (b4);
+\draw[flow] (b4) -- (b5);
+\begin{scope}[on background layer]
+\node[group, fit=(a1)(a2)] (g1) {};
+\end{scope}
+\node[grouplabel, anchor=south west] at (g1.north west) {Nightly batch};
+\begin{scope}[on background layer]
+\node[group, fit=(b1)(b2)(b3)(b4)(b5)] (g2) {};
+\end{scope}
+\node[grouplabel, anchor=south west] at (g2.north west) {Online};
+\end{diagram}
 
 2-hop expansion for heavy users is very expensive, so cap the fan-out and sample.
 
@@ -378,10 +484,21 @@ online: fetch precomputed candidates ─► refresh real-time features ─► ra
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-txn ─► feature service (real-time aggregates) ─► rules engine + ML score ─► decision policy (thresholds per segment)
-     ─► approve / step-up / decline ─► case management (analyst review) ─► labels back to training
-\end{minted}
+\begin{diagram}
+\node[io] (a1) {Txn};
+\node[box, right=of a1] (a2) {Feature service\\[-1pt]{\scriptsize real-time aggregates}};
+\node[box, hl, right=of a2] (a3) {Rules engine\\+ ML score};
+\node[box, right=of a3] (a4) {Decision policy\\[-1pt]{\scriptsize thresholds per segment}};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\draw[flow] (a3) -- (a4);
+\node[io, below=14mm of a1] (b1) {Approve / step-up / decline};
+\node[box, right=of b1] (b2) {Case management\\[-1pt]{\scriptsize analyst review}};
+\node[box, right=of b2] (b3) {Labels back to training};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (a4.south) -- ++(0,-5mm) -| (b1.north);
+\end{diagram}
 
 \textbf{Metrics:} PR-AUC (not accuracy), recall at a fixed false-positive rate, dollar-weighted fraud caught, and the decline rate of good customers. See \qref{12.26} for why PR-AUC suits rare positives.
 
@@ -484,13 +601,17 @@ clf(["Delivery was late but support fixed it fast"])
 
 \textbf{Multi-stage pipeline:}
 
-\begin{minted}{text}
-query understanding (spell, synonyms, intent, entities)
- ─► retrieval: lexical (BM25) + semantic (dense bi-encoder ANN) ─► ~1000 candidates
- ─► L1 ranker: GBDT LambdaMART on cheap features ─► ~100
- ─► L2 ranker: cross-encoder / deep model ─► top 10–20
- ─► business re-ranking: diversity, freshness, personalization, sponsored, policy
-\end{minted}
+\begin{diagram}
+\node[box] (n1) {Query understanding\\[-1pt]{\scriptsize spell, synonyms, intent, entities}};
+\node[box, below=of n1] (n2) {Retrieval\\[-1pt]{\scriptsize lexical (BM25) + semantic (dense bi-encoder ANN)}};
+\node[box, below=of n2] (n3) {L1 ranker\\[-1pt]{\scriptsize GBDT LambdaMART on cheap features}};
+\node[box, hl, below=of n3] (n4) {L2 ranker\\[-1pt]{\scriptsize cross-encoder / deep model}};
+\node[box, below=of n4] (n5) {Business re-ranking\\[-1pt]{\scriptsize diversity, freshness, personalization, sponsored, policy}};
+\draw[flow] (n1) -- (n2);
+\draw[flow] (n2) -- node[note, right] {\textasciitilde{}1000 candidates} (n3);
+\draw[flow] (n3) -- node[note, right] {\textasciitilde{}100} (n4);
+\draw[flow] (n4) -- node[note, right] {top 10--20} (n5);
+\end{diagram}
 
 \textbf{Labels:} human relevance judgements (graded) give clean but expensive labels. Click logs give scale but are biased by position and presentation. Debias them with click models (cascade, DBN) or inverse propensity scoring estimated from randomization experiments (see \qref{32.19}). Treat long clicks and conversions as stronger signals.
 
@@ -521,11 +642,26 @@ query understanding (spell, synonyms, intent, entities)
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-flow collectors ─► Kafka ─► stream processing (Flink: windowed aggregates) ─► scoring service
-   ─► alert correlation/dedup ─► SIEM / SOC dashboard ─► analyst feedback (true/false positive) ─► retraining & thresholds
-raw data ─► data lake for forensics + offline training
-\end{minted}
+\begin{diagram}
+\node[io] (a1) {Flow collectors};
+\node[box, right=of a1] (a2) {Kafka};
+\node[box, right=of a2] (a3) {Stream processing\\[-1pt]{\scriptsize Flink: windowed aggregates}};
+\node[box, hl, right=of a3] (a4) {Scoring service};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\draw[flow] (a3) -- (a4);
+\node[box, below=14mm of a1] (b1) {Alert correlation/\\dedup};
+\node[box, right=of b1] (b2) {SIEM / SOC\\dashboard};
+\node[box, right=of b2] (b3) {Analyst feedback\\[-1pt]{\scriptsize true/false positive}};
+\node[box, right=of b3] (b4) {Retraining \&\\thresholds};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (b3) -- (b4);
+\draw[flow] (a4.south) -- ++(0,-5mm) -| (b1.north);
+\node[io, below=18mm of b1] (c1) {Raw data};
+\node[store, right=of c1] (c2) {Data lake\\[-1pt]{\scriptsize for forensics + offline training}};
+\draw[flow] (c1) -- (c2);
+\end{diagram}
 
 \textbf{Metrics:} precision of alerts (alert fatigue kills these systems), detection latency, and recall on red-team or injected attacks.
 
@@ -567,9 +703,21 @@ raw data ─► data lake for forensics + offline training
 
 \textbf{Pipeline:}
 
-\begin{minted}{text}
-Ingest (S3/queue) → Parse/OCR → Clean + language detect → Feature/embedding → Classifier → Confidence routing → Store labels + index
-\end{minted}
+\begin{diagram}
+\node[io] (a1) {Ingest\\[-1pt]{\scriptsize S3/queue}};
+\node[box, right=of a1] (a2) {Parse/OCR};
+\node[box, right=of a2] (a3) {Clean + language detect};
+\node[box, right=of a3] (a4) {Feature/embedding};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\draw[flow] (a3) -- (a4);
+\node[box, hl, below=12mm of a1] (b1) {Classifier};
+\node[box, right=of b1] (b2) {Confidence routing};
+\node[store, right=of b2] (b3) {Store labels\\+ index};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (a4.south) -- ++(0,-5mm) -| (b1.north);
+\end{diagram}
 
 \textbf{Modeling choices (cheapest that works):}
 
@@ -599,11 +747,23 @@ Ingest (S3/queue) → Parse/OCR → Clean + language detect → Feature/embeddin
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-Sources → Kafka/Kinesis → Stream processor (Flink/Spark Streaming)
-        → Feature windows → Detector(s) → Alert scoring/dedup → Alerting (PagerDuty/Slack) + dashboards
-        → Raw + scored events to lake for training/backtesting
-\end{minted}
+\begin{diagram}
+\node[io] (a1) {Sources};
+\node[box, right=of a1] (a2) {Kafka/Kinesis};
+\node[box, right=of a2] (a3) {Stream processor\\[-1pt]{\scriptsize Flink/Spark Streaming}};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\node[store, right=28mm of a3] (lake) {Lake\\[-1pt]{\scriptsize for training/backtesting}};
+\draw[flow] (a3) -- node[note, above] {raw + scored events} (lake);
+\node[box, below=14mm of a1] (b1) {Feature windows};
+\node[box, hl, right=of b1] (b2) {Detector(s)};
+\node[box, right=of b2] (b3) {Alert scoring/dedup};
+\node[io, right=of b3] (b4) {Alerting + dashboards\\[-1pt]{\scriptsize PagerDuty/Slack}};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (b3) -- (b4);
+\draw[flow] (a3.south) -- ++(0,-5mm) -| (b1.north);
+\end{diagram}
 
 \textbf{Feature engineering on the stream:} sliding/tumbling windows (see \qref{6.27}) (counts, means, percentiles, rates of change), seasonality-aware baselines (hour-of-day, day-of-week), per-entity state (per device/user/service).
 
@@ -627,9 +787,19 @@ Sources → Kafka/Kinesis → Stream processor (Flink/Spark Streaming)
 
 \textbf{Pipeline:}
 
-\begin{minted}{text}
-Query → Query understanding → Retrieval (lexical + semantic) → Personalized ranking → Re-ranking → Results
-\end{minted}
+\begin{diagram}
+\node[io] (a1) {Query};
+\node[box, right=of a1] (a2) {Query understanding};
+\node[box, right=of a2] (a3) {Retrieval\\[-1pt]{\scriptsize lexical + semantic}};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\node[box, hl, below=12mm of a1] (b1) {Personalized ranking};
+\node[box, right=of b1] (b2) {Re-ranking};
+\node[io, right=of b2] (b3) {Results};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (a3.south) -- ++(0,-5mm) -| (b1.north);
+\end{diagram}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
@@ -659,12 +829,24 @@ Query → Query understanding → Retrieval (lexical + semantic) → Personalize
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-Clients → CDN/edge → API gateway / L7 load balancer (auth, rate limit)
-        → Stateless inference service pods (Kubernetes, HPA/KEDA autoscaling)
-        → Model server (Triton / TorchServe / vLLM for LLMs) on CPU/GPU nodes
-        → Feature store (Redis) + cache · Metrics/tracing · Model registry
-\end{minted}
+\begin{diagram}
+\node[io] (n1) {Clients};
+\node[box, below=of n1] (n2) {CDN/edge};
+\node[box, below=of n2] (n3) {API gateway / L7 load balancer\\[-1pt]{\scriptsize auth, rate limit}};
+\node[box, below=of n3] (n4) {Stateless inference service pods\\[-1pt]{\scriptsize Kubernetes, HPA/KEDA autoscaling}};
+\node[box, hl, below=of n4] (n5) {Model server\\[-1pt]{\scriptsize Triton / TorchServe / vLLM for LLMs}\\[-1pt]{\scriptsize on CPU/GPU nodes}};
+\draw[flow] (n1) -- (n2);
+\draw[flow] (n2) -- (n3);
+\draw[flow] (n3) -- (n4);
+\draw[flow] (n4) -- (n5);
+\node[box, below=18mm of n5] (s2) {Metrics/tracing};
+\node[store, left=of s2] (s1) {Feature store (Redis)\\+ cache};
+\node[store, right=of s2] (s3) {Model registry};
+\begin{scope}[on background layer]
+\node[group, fit=(s1)(s2)(s3)] (g) {};
+\end{scope}
+\draw[flow] (n5) -- (g.north -| n5);
+\end{diagram}
 
 \textbf{Throughput techniques:}
 
@@ -691,16 +873,33 @@ Clients → CDN/edge → API gateway / L7 load balancer (auth, rate limit)
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-feature definitions (code, versioned in git: entity, source, transformation, TTL, owner)
-   ─► registry / catalog (metadata, lineage, owners, docs, usage)
-batch sources (warehouse / lakehouse) ─► batch transforms (Spark / SQL / dbt) ─► offline store (Iceberg / Delta, time-stamped)
-stream sources (Kafka) ─► stream transforms (Flink / Spark Streaming: windowed aggregates) ─┬─► online store (Redis / DynamoDB / Cassandra)
-                                                                                         └─► offline store (same values, logged)
-materialization jobs: offline ─► online for batch features
-training: entity rows + event timestamps ─► point-in-time join ─► training dataset
-serving: model request ─► online store lookup by entity key (+ on-demand features computed at request time)
-\end{minted}
+\begin{diagram}
+\node[box] (fd) {Feature definitions\\[-1pt]{\scriptsize code, versioned in git: entity, source,}\\[-1pt]{\scriptsize transformation, TTL, owner}};
+\node[box, right=of fd] (reg) {Registry / catalog\\[-1pt]{\scriptsize metadata, lineage, owners, docs, usage}};
+\node[io, below=12mm of fd.south west, anchor=north west] (bs) {Batch sources\\[-1pt]{\scriptsize warehouse / lakehouse}};
+\node[box, right=of bs] (bt) {Batch transforms\\[-1pt]{\scriptsize Spark / SQL / dbt}};
+\node[store, right=22mm of bt] (off) {Offline store\\[-1pt]{\scriptsize Iceberg / Delta,}\\[-1pt]{\scriptsize time-stamped}};
+\node[io, below=16mm of bs.south west, anchor=north west] (ss) {Stream sources\\[-1pt]{\scriptsize Kafka}};
+\node[box, right=of ss] (st) {Stream transforms\\[-1pt]{\scriptsize Flink / Spark Streaming:}\\[-1pt]{\scriptsize windowed aggregates}};
+\node[store, below=16mm of off] (on) {Online store\\[-1pt]{\scriptsize Redis / DynamoDB /}\\[-1pt]{\scriptsize Cassandra}};
+\draw[flow] (fd) -- (reg);
+\draw[flow] (bs) -- (bt);
+\draw[flow] (bt) -- (off);
+\draw[flow] (ss) -- (st);
+\draw[flow] (st.east) -- (st.east -| on.west);
+\draw[flow] (st.north east) -- node[note, sloped, above, pos=.4] {same values, logged} (off.south west);
+\draw[flow] (off.east) -- ++(6mm,0) |- node[note, right, pos=.25] {materialization jobs:\\offline $\to$ online\\for batch features} (on.east);
+\node[io, below=22mm of ss.south west, anchor=north west] (tr1) {Entity rows +\\event timestamps};
+\node[box, right=of tr1] (tr2) {Point-in-time join};
+\node[io, right=of tr2] (tr3) {Training dataset};
+\draw[flow] (tr1) -- (tr2);
+\draw[flow] (tr2) -- (tr3);
+\node[io, below=12mm of tr1.south west, anchor=north west] (sv1) {Model request};
+\node[box, right=of sv1] (sv2) {Online store lookup by entity key\\[-1pt]{\scriptsize + on-demand features computed at request time}};
+\draw[flow] (sv1) -- (sv2);
+\node[grouplabel, above=0mm of tr1.north west, anchor=south west] (lt) {Training:};
+\node[grouplabel, above=0mm of sv1.north west, anchor=south west] (ls) {Serving:};
+\end{diagram}
 
 \textbf{Key design decisions}
 
@@ -726,14 +925,20 @@ serving: model request ─► online store lookup by entity key (+ on-demand fea
 
 \textbf{Components:}
 
-\begin{minted}{text}
-experiment config service (UI + API: hypothesis, variants, traffic %, targeting, metrics, owner, duration)
-   ─► assignment service / SDK: variant = hash(user_id, experiment_salt) mod 10,000 buckets  (deterministic, no lookup)
-   ─► exposure logging (only when the user actually encounters the change)
-event pipeline (Kafka ─► lakehouse) ─► metric definitions (semantic layer, versioned)
-   ─► analysis engine (daily batch + near real-time guardrails)
-   ─► results UI: effect, confidence interval, p-value, guardrails, SRM check, segment breakdowns
-\end{minted}
+\begin{diagram}
+\node[box] (a1) {Experiment config service\\[-1pt]{\scriptsize UI + API: hypothesis, variants, traffic \%,}\\[-1pt]{\scriptsize targeting, metrics, owner, duration}};
+\node[box, hl, below=of a1] (a2) {Assignment service / SDK\\[-1pt]{\scriptsize variant = hash(user\_id, experiment\_salt)}\\[-1pt]{\scriptsize mod 10,000 buckets}\\[-1pt]{\scriptsize deterministic, no lookup}};
+\node[box, below=of a2] (a3) {Exposure logging\\[-1pt]{\scriptsize only when the user actually}\\[-1pt]{\scriptsize encounters the change}};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\node[box, right=20mm of a1] (b1) {Event pipeline\\[-1pt]{\scriptsize Kafka $\to$ lakehouse}};
+\node[box, below=of b1] (b2) {Metric definitions\\[-1pt]{\scriptsize semantic layer, versioned}};
+\node[box, hl, below=of b2] (b3) {Analysis engine\\[-1pt]{\scriptsize daily batch + near real-time guardrails}};
+\node[io, below=of b3] (b4) {Results UI\\[-1pt]{\scriptsize effect, confidence interval, p-value, guardrails,}\\[-1pt]{\scriptsize SRM check, segment breakdowns}};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (b3) -- (b4);
+\end{diagram}
 
 \textbf{Statistical design}
 
@@ -783,12 +988,23 @@ event pipeline (Kafka ─► lakehouse) ─► metric definitions (semantic laye
 
 \textbf{Model:}
 
-\begin{minted}{text}
-features ─► demand model (GBDT with monotonic price constraint, or a parametric elasticity model per segment)
-         ─► price optimizer (grid search over candidate prices, or a bandit for exploration)
-         ─► business rules (min/max, max daily change, parity, legal) ─► suggested price
-         ─► host/merchant accept or override ─► outcomes logged ─► retrain
-\end{minted}
+\begin{diagram}
+\node[io] (n1) {Features};
+\node[box, hl, below=of n1] (n2) {Demand model\\[-1pt]{\scriptsize GBDT with monotonic price constraint,}\\[-1pt]{\scriptsize or a parametric elasticity model per segment}};
+\node[box, below=of n2] (n3) {Price optimizer\\[-1pt]{\scriptsize grid search over candidate prices,}\\[-1pt]{\scriptsize or a bandit for exploration}};
+\node[box, below=of n3] (n4) {Business rules\\[-1pt]{\scriptsize min/max, max daily change, parity, legal}};
+\draw[flow] (n1) -- (n2);
+\draw[flow] (n2) -- (n3);
+\draw[flow] (n3) -- (n4);
+\node[io, below=14mm of n4] (b1) {Suggested price};
+\node[box, right=of b1] (b2) {Host/merchant\\accept or override};
+\node[box, right=of b2] (b3) {Outcomes logged};
+\node[box, right=of b3] (b4) {Retrain};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (b3) -- (b4);
+\draw[flow] (n4) -- (b1);
+\end{diagram}
 
 Contextual bandits (for example, Thompson sampling over price levels) balance exploiting the best known price with exploring to learn elasticity (see \qref{16.74}).
 
@@ -808,15 +1024,19 @@ Contextual bandits (for example, Thompson sampling over price levels) balance ex
 
 \textbf{Model:}
 
-\begin{minted}{text}
-history + features ─► global GBDT (LightGBM) with lag, rolling and calendar features, quantile or Tweedie loss
-                   (alternatives: DeepAR / TFT, hierarchical reconciliation)
-                 ─► forecasts per store-SKU-day (P50, P90)
-                 ─► reconciliation across hierarchy (store ─► region ─► total; SKU ─► category)
-                 ─► replenishment policy: order = target stock − on hand − on order,
-                    target = forecast over lead time + safety stock at the chosen service level
-                 ─► orders to suppliers / DCs, with planner overrides
-\end{minted}
+\begin{diagram}
+\node[io] (n1) {History + features};
+\node[box, hl, below=of n1] (n2) {Global GBDT (LightGBM)\\[-1pt]{\scriptsize lag, rolling and calendar features, quantile or Tweedie loss}\\[-1pt]{\scriptsize alternatives: DeepAR / TFT, hierarchical reconciliation}};
+\node[box, below=of n2] (n3) {Forecasts per store-SKU-day\\[-1pt]{\scriptsize P50, P90}};
+\node[box, below=of n3] (n4) {Reconciliation across hierarchy\\[-1pt]{\scriptsize store $\to$ region $\to$ total; SKU $\to$ category}};
+\node[box, below=of n4] (n5) {Replenishment policy\\[-1pt]{\scriptsize order = target stock $-$ on hand $-$ on order,}\\[-1pt]{\scriptsize target = forecast over lead time + safety stock at the chosen service level}};
+\node[io, below=of n5] (n6) {Orders to suppliers / DCs\\[-1pt]{\scriptsize with planner overrides}};
+\draw[flow] (n1) -- (n2);
+\draw[flow] (n2) -- (n3);
+\draw[flow] (n3) -- (n4);
+\draw[flow] (n4) -- (n5);
+\draw[flow] (n5) -- (n6);
+\end{diagram}
 
 \begin{itemize}
 \item A single \textbf{global model} across all series shares patterns and handles sparse series better than millions of local models.
@@ -896,12 +1116,23 @@ Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{w
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-event triggers (likes, new content, reminders) ─► candidate notifications queue
-  ─► dedupe / aggregate ("5 people liked your post") ─► ranking model (multi-task: open, downstream engagement, disable)
-  ─► policy: per-user daily cap, quiet hours, minimum spacing, type quotas, send-time optimization
-  ─► delivery (APNs / FCM) ─► open and disable events ─► training data
-\end{minted}
+\begin{diagram}
+\node[io] (n1) {Event triggers\\[-1pt]{\scriptsize likes, new content, reminders}};
+\node[store, below=5mm of n1] (n2) {Candidate\\notifications queue};
+\node[box, below=5mm of n2] (n3) {Dedupe / aggregate\\[-1pt]{\scriptsize ``5 people liked your post''}};
+\node[box, hl, below=5mm of n3] (n4) {Ranking model\\[-1pt]{\scriptsize multi-task: open, downstream engagement, disable}};
+\node[box, below=5mm of n4] (n5) {Policy\\[-1pt]{\scriptsize per-user daily cap, quiet hours, minimum spacing,}\\[-1pt]{\scriptsize type quotas, send-time optimization}};
+\node[box, below=5mm of n5] (n6) {Delivery\\[-1pt]{\scriptsize APNs / FCM}};
+\node[box, below=5mm of n6] (n7) {Open and disable events};
+\node[io, below=5mm of n7] (n8) {Training data};
+\draw[flow] (n1) -- (n2);
+\draw[flow] (n2) -- (n3);
+\draw[flow] (n3) -- (n4);
+\draw[flow] (n4) -- (n5);
+\draw[flow] (n5) -- (n6);
+\draw[flow] (n6) -- (n7);
+\draw[flow] (n7) -- (n8);
+\end{diagram}
 
 \textbf{Evaluation:} offline AUC per head and calibration; online A/B tests measured over weeks, on daily active users, retention, notification-disable rate and uninstalls, not just open rate. Hold out a group with fewer notifications to measure the true incremental effect.
 
@@ -926,12 +1157,31 @@ event triggers (likes, new content, reminders) ─► candidate notifications qu
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-query logs ─► batch aggregation (daily) ─► trie build ─► distributed in-memory servers (sharded by prefix, replicated)
-trending stream (Kafka ─► Flink counts) ─► fresh suggestions overlay
-request: prefix ─► candidates (trie + fresh + personal) ─► light ranker ─► safety filter ─► top 5–10
-client: debounce keystrokes, cache prefix results locally
-\end{minted}
+\begin{diagram}
+\node[io] (a1) {Query logs};
+\node[box, right=of a1] (a2) {Batch aggregation\\[-1pt]{\scriptsize daily}};
+\node[box, right=of a2] (a3) {Trie build};
+\node[box, right=of a3] (a4) {Distributed in-memory servers\\[-1pt]{\scriptsize sharded by prefix, replicated}};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\draw[flow] (a3) -- (a4);
+\node[io, below=12mm of a1] (b1) {Trending stream\\[-1pt]{\scriptsize Kafka $\to$ Flink counts}};
+\node[box, right=of b1] (b2) {Fresh suggestions overlay};
+\draw[flow] (b1) -- (b2);
+\node[io, below=12mm of b1] (c1) {Prefix};
+\node[box, hl, right=of c1] (c2) {Candidates\\[-1pt]{\scriptsize trie + fresh + personal}};
+\node[box, right=of c2] (c3) {Light ranker};
+\node[box, right=of c3] (c4) {Safety filter};
+\node[io, right=of c4] (c5) {Top 5--10};
+\draw[flow] (c1) -- (c2);
+\draw[flow] (c2) -- (c3);
+\draw[flow] (c3) -- (c4);
+\draw[flow] (c4) -- (c5);
+\node[box, below=12mm of c1.south west, anchor=north west] (d1) {Client\\[-1pt]{\scriptsize debounce keystrokes, cache prefix results locally}};
+\node[grouplabel, above=0mm of a1.north west, anchor=south west] (l1) {Offline:};
+\node[grouplabel, above=0mm of b1.north west, anchor=south west] (l2) {Trending:};
+\node[grouplabel, above=0mm of c1.north west, anchor=south west] (l3) {Request:};
+\end{diagram}
 
 \textbf{Metrics:} suggestion acceptance rate, keystrokes saved, latency p99, search success rate after a suggestion, and the rate of offensive or harmful suggestions (must be near zero).
 
@@ -944,14 +1194,29 @@ client: debounce keystrokes, cache prefix results locally
 
 \textbf{Pipeline:}
 
-\begin{minted}{text}
-sources ─► standardize (names, addresses, phones to E.164, emails lower-cased, dates)
-  ─► blocking (cheap candidate pairs): same email, same phone, same postcode + name prefix, LSH on name embeddings
-  ─► pairwise matching model: P(same entity | record A, record B)
-  ─► clustering (connected components with thresholds, or correlation clustering) ─► entity IDs
-  ─► survivorship rules ─► golden record per entity ─► publish to warehouse / MDM / CRM
-  ─► human review queue for uncertain pairs ─► labels back to the model
-\end{minted}
+\begin{diagram}
+\node[io] (a1) {Sources};
+\node[box, below=5mm of a1] (a2) {Standardize\\[-1pt]{\scriptsize names, addresses, phones to E.164,}\\[-1pt]{\scriptsize emails lower-cased, dates}};
+\node[box, below=5mm of a2] (a3) {Blocking\\[-1pt]{\scriptsize cheap candidate pairs: same email, same phone,}\\[-1pt]{\scriptsize same postcode + name prefix, LSH on name embeddings}};
+\node[box, hl, below=5mm of a3] (a4) {Pairwise matching model\\[-1pt]{\scriptsize P(same entity $|$ record A, record B)}};
+\node[box, below=5mm of a4] (a5) {Clustering\\[-1pt]{\scriptsize connected components with thresholds,}\\[-1pt]{\scriptsize or correlation clustering}};
+\node[io, below=5mm of a5] (a6) {Entity IDs};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\draw[flow] (a3) -- (a4);
+\draw[flow] (a4) -- (a5);
+\draw[flow] (a5) -- (a6);
+\node[box, right=30mm of a6] (b1) {Survivorship rules};
+\node[box, hl, above=8mm of b1] (b2) {Golden record per entity};
+\node[box, above=8mm of b2] (b3) {Publish to warehouse / MDM / CRM};
+\node[box, above=8mm of b3] (b4) {Human review queue\\[-1pt]{\scriptsize for uncertain pairs}};
+\node[box, above=8mm of b4] (b5) {Labels back to the model};
+\draw[flow] (a6) -- (b1);
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (b3) -- (b4);
+\draw[flow] (b4) -- (b5);
+\end{diagram}
 
 \textbf{Blocking} is essential because comparing every pair is impossible (\(n^2\) for \(10^7\) records is \(10^{14}\) pairs). Good blocking keeps recall high while cutting pairs to millions. Measure blocking recall separately. See \qref{14.43} for MinHash and LSH.
 
@@ -980,13 +1245,27 @@ sources ─► standardize (names, addresses, phones to E.164, emails lower-case
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-sensors ─► edge gateway (filtering, downsampling, local alerts) ─► IoT hub / Kafka
-  ─► stream processing (window features) ─► time-series store + lakehouse
-  ─► models (per machine type): anomaly score + failure risk / RUL
-  ─► alerting with explanation ("vibration band 2 up 40% over 7 days")
-  ─► maintenance system (work orders) ─► technician findings ─► labels
-\end{minted}
+\begin{diagram}
+\node[io] (a1) {Sensors};
+\node[box, right=of a1] (a2) {Edge gateway\\[-1pt]{\scriptsize filtering, downsampling, local alerts}};
+\node[box, right=of a2] (a3) {IoT hub / Kafka};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\node[box, below=18mm of a1] (b1) {Stream processing\\[-1pt]{\scriptsize window features}};
+\node[store, right=of b1] (b2) {Time-series store\\+ lakehouse};
+\node[box, hl, right=of b2] (b3) {Models (per machine type)\\[-1pt]{\scriptsize anomaly score + failure risk / RUL}};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\node[box, below=14mm of b1] (c1) {Alerting with explanation\\[-1pt]{\scriptsize ``vibration band 2 up 40\% over 7 days''}};
+\node[box, right=of c1] (c2) {Maintenance system\\[-1pt]{\scriptsize work orders}};
+\node[box, right=of c2] (c3) {Technician findings};
+\node[io, right=of c3] (c4) {Labels};
+\draw[flow] (c1) -- (c2);
+\draw[flow] (c2) -- (c3);
+\draw[flow] (c3) -- (c4);
+\draw[flow] (a3.south) -- ++(0,-6mm) -| (b1.north);
+\draw[flow] (b3.south) -- ++(0,-5mm) -| (c1.north);
+\end{diagram}
 
 \textbf{Evaluation:} time-based splits by machine; precision and recall of alerts at the chosen lead time; lead time distribution (how early did we warn?); and business metrics: unplanned downtime, maintenance cost, and false alarm rate per technician per week.
 
@@ -1000,15 +1279,24 @@ sensors ─► edge gateway (filtering, downsampling, local alerts) ─► IoT h
 
 \textbf{Components:}
 
-\begin{minted}{text}
-data selection ─► (active learning: uncertainty, diversity, error-prone slices; model pre-labels)
-  ─► task design (guidelines with examples and edge cases, label schema)
-  ─► workforce routing (in-house experts / vendor / crowd, by task difficulty and sensitivity)
-  ─► annotation UI (pre-filled suggestions, shortcuts, QA flags)
-  ─► quality control: gold questions, overlap (2–3 annotators on a sample), agreement metrics, adjudication
-  ─► versioned label store (who, when, guideline version) ─► training datasets
-  ─► model errors and production disagreements ─► back to data selection
-\end{minted}
+\begin{diagram}
+\node[box] (n1) {Data selection\\[-1pt]{\scriptsize active learning: uncertainty, diversity, error-prone slices; model pre-labels}};
+\node[box, below=5mm of n1] (n2) {Task design\\[-1pt]{\scriptsize guidelines with examples and edge cases, label schema}};
+\node[box, below=5mm of n2] (n3) {Workforce routing\\[-1pt]{\scriptsize in-house experts / vendor / crowd, by task difficulty and sensitivity}};
+\node[box, below=5mm of n3] (n4) {Annotation UI\\[-1pt]{\scriptsize pre-filled suggestions, shortcuts, QA flags}};
+\node[box, hl, below=5mm of n4] (n5) {Quality control\\[-1pt]{\scriptsize gold questions, overlap (2--3 annotators on a sample),}\\[-1pt]{\scriptsize agreement metrics, adjudication}};
+\node[store, below=5mm of n5] (n6) {Versioned label store\\[-1pt]{\scriptsize who, when, guideline version}};
+\node[box, below=5mm of n6] (n7) {Training datasets};
+\node[box, below=5mm of n7] (n8) {Model errors and production disagreements};
+\draw[flow] (n1) -- (n2);
+\draw[flow] (n2) -- (n3);
+\draw[flow] (n3) -- (n4);
+\draw[flow] (n4) -- (n5);
+\draw[flow] (n5) -- (n6);
+\draw[flow] (n6) -- (n7);
+\draw[flow] (n7) -- (n8);
+\draw[aux] (n8.east) -- ($(n8.east -| n1.east)+(8mm,0)$) |- node[note, right, pos=.25] {back to\\data selection} (n1.east);
+\end{diagram}
 
 \textbf{Quality techniques:}
 
@@ -1046,12 +1334,25 @@ data selection ─► (active learning: uncertainty, diversity, error-prone slic
 
 \textbf{Architecture:}
 
-\begin{minted}{text}
-request ─► context features ─► policy service: score candidates, sample/choose action, record propensity P(a | x)
-        ─► render ─► reward events (click, conversion within window)
-        ─► join (context, action, propensity, reward) ─► update policy (minutes to hours)
-offline: logged data ─► off-policy evaluation (IPS / doubly robust) of candidate policies before launch
-\end{minted}
+\begin{diagram}
+\node[io] (a1) {Request};
+\node[box, right=of a1] (a2) {Context features};
+\node[box, hl, right=of a2] (a3) {Policy service\\[-1pt]{\scriptsize score candidates, sample/choose action,}\\[-1pt]{\scriptsize record propensity P(a $|$ x)}};
+\draw[flow] (a1) -- (a2);
+\draw[flow] (a2) -- (a3);
+\node[box, below=14mm of a1] (b1) {Render};
+\node[box, right=of b1] (b2) {Reward events\\[-1pt]{\scriptsize click, conversion within window}};
+\node[box, right=of b2] (b3) {Join\\[-1pt]{\scriptsize context, action, propensity, reward}};
+\node[box, right=of b3] (b4) {Update policy\\[-1pt]{\scriptsize minutes to hours}};
+\draw[flow] (b1) -- (b2);
+\draw[flow] (b2) -- (b3);
+\draw[flow] (b3) -- (b4);
+\draw[flow] (a3.south) -- ++(0,-5mm) -| (b1.north);
+\node[store, below=14mm of b1] (c1) {Logged data};
+\node[box, right=of c1] (c2) {Off-policy evaluation\\[-1pt]{\scriptsize IPS / doubly robust}\\[-1pt]{\scriptsize of candidate policies before launch}};
+\draw[flow] (c1) -- (c2);
+\node[grouplabel, above=1mm of c1.north west, anchor=south west] (l1) {Offline:};
+\end{diagram}
 
 \textbf{Logging propensities} is critical: with \(P(a \mid x)\) recorded, new policies can be evaluated offline with inverse propensity scoring or doubly robust estimators before any A/B test (see \qref{32.4} and \qref{32.5} for these estimators in causal inference).
 

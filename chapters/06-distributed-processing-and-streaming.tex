@@ -86,27 +86,19 @@ Executor & Many processes on worker nodes & Runs tasks, caches data, serves shuf
 \item When all jobs finish, the Driver stops and the executors are released.
 \end{enumerate}
 
-\begin{minted}{text}
-            +-------------------+
-            |  Driver Program   |
-            |  (SparkSession)   |
-            +---------+---------+
-                      | requests resources
-                      v
-            +-------------------+
-            |  Cluster Manager  |
-            | (YARN / K8s /     |
-            |  Standalone)      |
-            +---------+---------+
-                      | launches executors
-        +-------------+-------------+
-        v             v             v
-  +-----------+ +-----------+ +-----------+
-  | Executor 1| | Executor 2| | Executor 3|
-  |  (tasks)  | |  (tasks)  | |  (tasks)  |
-  +-----------+ +-----------+ +-----------+
-     (tasks are scheduled by the Driver directly)
-\end{minted}
+\begin{diagram}
+\node[box, hl] (d) {Driver program\\[-1pt]{\scriptsize SparkSession, scheduler}};
+\node[box, below=10mm of d] (cm) {Cluster manager\\[-1pt]{\scriptsize YARN, Kubernetes or standalone}};
+\node[box, below=10mm of cm] (e2) {Executor 2\\[-1pt]{\scriptsize tasks}};
+\node[box, left=6mm of e2] (e1) {Executor 1\\[-1pt]{\scriptsize tasks}};
+\node[box, right=6mm of e2] (e3) {Executor 3\\[-1pt]{\scriptsize tasks}};
+\draw[flow] (d) -- node[note, right] {requests resources} (cm);
+\draw[flow] (cm) -- (e2);
+\draw[flow] (cm.south west) ++(4mm,0) -- (e1.north);
+\draw[flow] (cm.south east) ++(-4mm,0) -- (e3.north);
+\draw[aux] (d.west) -| node[note, left, pos=.75] {schedules\\tasks\\directly} (e1.north west);
+\draw[aux] (d.east) -| (e3.north east);
+\end{diagram}
 
 \begin{longtable}[]{@{}Y{0.2}Y{0.8}@{}}
 \toprule
@@ -278,17 +270,21 @@ Spark classifies transformations by the dependency between input (parent) and ou
 
 \textbf{Wide transformations} require a shuffle: network and disk I/O, serialization, and a \textbf{new stage boundary}, because the next stage cannot start until all map output is written. Examples: \texttt{groupByKey()}, \texttt{reduceByKey()}, \texttt{groupBy().agg()}, \texttt{join()} (unless both sides are already partitioned the same way, or one side is broadcast), \texttt{distinct()}, \texttt{orderBy()} and \texttt{repartition()}.
 
-\begin{minted}{text}
-Narrow (each input partition -> one output partition, same stage):
-  Partition 1 --> Partition 1
-  Partition 2 --> Partition 2
-  Partition 3 --> Partition 3
-
-Wide (each output partition needs data from every input partition):
-  Partition 1 --+
-  Partition 2 --+--> Partitions 1, 2, 3 (shuffled by key)
-  Partition 3 --+
-\end{minted}
+\begin{diagram}
+\foreach \i in {1,2,3} {
+  \node[box] (ni\i) at (0,-\i*1.1) {Partition \i};
+  \node[box] (no\i) at (4,-\i*1.1) {Partition \i};
+  \draw[flow] (ni\i) -- (no\i);
+  \node[box] (wi\i) at (8,-\i*1.1) {Partition \i};
+  \node[box] (wo\i) at (12,-\i*1.1) {Partition \i};
+}
+\foreach \i in {1,2,3} \foreach \j in {1,2,3} \draw[flow] ($(wi\i.east)+(0,{(2-\j)*1.5mm})$) -- ($(wo\j.west)+(0,{(2-\i)*1.5mm})$);
+\node[note, below=1mm of wo3] (sk) {shuffled by key};
+\node[grouplabel, anchor=south west, align=left] (nl) at ($(ni1.north west)+(0,3mm)$) {Narrow\\[-1pt]{\mdseries each input partition → one output partition, same stage}};
+\node[group, fit=(nl)(ni1)(no3)] {};
+\node[grouplabel, anchor=south west, align=left] (wl) at ($(wi1.north west)+(0,3mm)$) {Wide\\[-1pt]{\mdseries each output partition needs data from every input partition}};
+\node[group, fit=(wl)(wi1)(wo3)(sk)] {};
+\end{diagram}
 
 \begin{longtable}[]{@{}Y{0.203}Y{0.346}Y{0.451}@{}}
 \toprule
@@ -599,14 +595,21 @@ Catalyst is the query optimizer behind Spark SQL and DataFrames. It turns your c
 
 \textbf{The four phases}
 
-\begin{minted}{text}
-DataFrame / SQL
-   -> Unresolved logical plan   (parsed, names not yet checked)
-   -> Analyzed logical plan     (columns and tables resolved against the catalog)
-   -> Optimized logical plan    (rule-based rewrites)
-   -> Physical plans            (strategies, e.g. which join) -> cost model picks one
-   -> Whole-stage codegen (Tungsten) -> RDD of binary rows
-\end{minted}
+\begin{diagram}
+\node[io] (df) {DataFrame / SQL};
+\node[box, below=5mm of df, minimum width=62mm] (u) {Unresolved logical plan\\[-1pt]{\scriptsize parsed, names not yet checked}};
+\node[box, below=5mm of u, minimum width=62mm] (a) {Analyzed logical plan\\[-1pt]{\scriptsize columns and tables resolved against the catalog}};
+\node[box, below=5mm of a, minimum width=62mm] (o) {Optimized logical plan\\[-1pt]{\scriptsize rule-based rewrites}};
+\node[box, below=5mm of o, minimum width=62mm] (p) {Physical plans\\[-1pt]{\scriptsize strategies, e.g. which join}};
+\node[box, hl, below=9mm of p, minimum width=62mm] (c) {Whole-stage codegen (Tungsten)};
+\node[io, below=5mm of c] (r) {RDD of binary rows};
+\draw[flow] (df) -- (u);
+\draw[flow] (u) -- (a);
+\draw[flow] (a) -- (o);
+\draw[flow] (o) -- (p);
+\draw[flow] (p) -- node[note, right] {cost model picks one} (c);
+\draw[flow] (c) -- (r);
+\end{diagram}
 
 \textbf{Typical rule-based optimizations}
 
@@ -931,11 +934,27 @@ Both are RDD operations that bring together values for the same key, but \texttt
 
 \textbf{What happens in each}
 
-\begin{minted}{text}
-reduceByKey(add):   partition 1: (a,1)(a,1)(b,1) -> (a,2)(b,1) --shuffle--> a: 2+3=5
-                    partition 2: (a,1)(a,1)(a,1) -> (a,3)
-groupByKey():       every (a,1) crosses the network -> a: [1,1,1,1,1] -> sum
-\end{minted}
+\begin{diagram}
+\node[box, minimum width=30mm] (p1) {(a,1)(a,1)(b,1)\\[-1pt]{\scriptsize partition 1}};
+\node[box, below=4mm of p1, minimum width=30mm] (p2) {(a,1)(a,1)(a,1)\\[-1pt]{\scriptsize partition 2}};
+\node[box, right=of p1, minimum width=22mm] (c1) {(a,2)(b,1)};
+\node[box, anchor=west, minimum width=22mm] (c2) at (c1.west |- p2) {(a,3)};
+\node[box, hl] (r) at ($(c1.east)!.5!(c2.east)+(28mm,0)$) {a: 2+3=5};
+\draw[flow] (p1) -- (c1);
+\draw[flow] (p2) -- (c2);
+\draw[flow] (c1.east) -- (r.west);
+\draw[flow] (c2.east) -- (r.west);
+\node[note] at ($(r.west)+(-11mm,0)$) {shuffle};
+\node[grouplabel, anchor=south west] (rl) at ($(p1.north west)+(0,3mm)$) {reduceByKey(add)};
+\node[group, fit=(rl)(p1)(p2)(r)] (rg) {};
+\node[box, below=20mm of p2.south west, anchor=north west, minimum width=30mm] (g1) {every (a,1)\\[-1pt]{\scriptsize crosses the network}};
+\node[box, right=of g1] (g2) {a: [1,1,1,1,1]};
+\node[box, right=of g2] (g3) {sum};
+\draw[flow] (g1) -- (g2);
+\draw[flow] (g2) -- (g3);
+\node[grouplabel, anchor=south west] (gl) at ($(g1.north west)+(0,3mm)$) {groupByKey()};
+\node[group, fit=(gl)(g1)(g3)] {};
+\end{diagram}
 
 \begin{longtable}[]{@{}Y{0.222}Y{0.343}Y{0.435}@{}}
 \toprule
@@ -1081,12 +1100,18 @@ Controller & Manages metadata and leader election. KRaft (Kafka's own Raft quoru
 \end{longtable}
 
 
-\begin{minted}{text}
-Topic orders (3 partitions, key = order_id)
-P0: [0][1][2][3][4][5] ->      consumer group "billing"  committed offset P0=4
-P1: [0][1][2][3] ->            consumer group "lakehouse" committed offset P0=6
-P2: [0][1][2][3][4] ->
-\end{minted}
+\begin{diagram}
+\foreach \p/\n in {0/5,1/3,2/4} {
+  \node[note, anchor=east, font=\sffamily\small] at (-5mm,-\p*9mm) {P\p};
+  \foreach \k in {0,...,\n} \node[box, minimum width=7mm, minimum height=6mm, inner sep=1pt] (c\p-\k) at (\k*7mm,-\p*9mm) {\k};
+  \draw[flow] (c\p-\n.east) -- ++(6mm,0);
+}
+\node[grouplabel, anchor=south west, xshift=-8mm] (tl) at ($(c0-0.north west)+(0,2mm)$) {Topic orders {\mdseries (3 partitions, key = order\_id)}};
+\coordinate (te) at ($(c0-5.east)+(6mm,0)$);
+\node[group, fit=(tl)(c0-5)(c2-0)(te)] (topic) {};
+\node[box, right=14mm of topic.east, anchor=south west] (bill) {Consumer group ``billing''\\[-1pt]{\scriptsize committed offset P0=4}};
+\node[box, below=4mm of bill] (lake) {Consumer group ``lakehouse''\\[-1pt]{\scriptsize committed offset P0=6}};
+\end{diagram}
 
 \textbf{How it achieves high throughput}
 
@@ -1115,12 +1140,24 @@ A consumer group is a set of consumers sharing one \texttt{group.id} that divide
 
 \textbf{How assignment works}
 
-\begin{minted}{text}
-Topic with 6 partitions
-Group "fraud" (3 consumers):  C1 -> P0,P1   C2 -> P2,P3   C3 -> P4,P5
-Group "lake"  (1 consumer):   C1 -> P0..P5          (independent offsets)
-Group "fraud" with 8 consumers: 6 busy, 2 idle (parallelism capped by partitions)
-\end{minted}
+\begin{diagram}
+\foreach \k in {0,...,5} \node[box, minimum width=14mm] (p\k) at (\k*17mm,0) {P\k};
+\node[grouplabel, left=4mm of p0, align=right] (tl) {Topic with\\6 partitions};
+\node[group, fit=(tl)(p0)(p5)] (topic) {};
+\foreach \c/\a/\b in {1/0/1,2/2/3,3/4/5} {
+  \node[box, hl] (f\c) at ($(p\a)!.5!(p\b)+(0,22mm)$) {C\c};
+  \draw[flow] (f\c) -- (p\a);
+  \draw[flow] (f\c) -- (p\b);
+}
+\node[grouplabel, align=right, anchor=east] (fl) at (tl.east |- f1) {Group ``fraud''\\{\mdseries 3 consumers}};
+\node[group, fit=(fl)(f1)(f3)] {};
+\node[box] (l1) at ($(p2)!.5!(p3)+(0,-24mm)$) {C1};
+\foreach \k in {0,...,5} \draw[flow] (l1) -- (p\k);
+\node[grouplabel, align=right, left=4mm of l1] (ll) {Group ``lake''\\{\mdseries 1 consumer}};
+\node[group, fit=(ll)(l1)] (lg) {};
+\node[note, right=3mm of lg] {independent offsets};
+\node[note, below=4mm of lg] {Group ``fraud'' with 8 consumers: 6 busy, 2 idle (parallelism capped by partitions)};
+\end{diagram}
 
 \begin{itemize}
 \item The \textbf{group coordinator} (a broker) tracks membership and offsets. Assignment is computed by an assignor (range, round-robin, cooperative sticky) or, with the new consumer group protocol in Kafka 4.0, by the broker itself.
@@ -1192,9 +1229,17 @@ Exactly-once (effectively) & Replayable source, plus output and progress committ
 
 \textbf{End to end means every hop}
 
-\begin{minted}{text}
-Producer -> Kafka -> Processor (state) -> Sink (lakehouse, DB, Kafka) -> Consumers
-\end{minted}
+\begin{diagram}
+\node[io] (pr) {Producer};
+\node[store, right=of pr] (k) {Kafka};
+\node[box, hl, right=of k] (proc) {Processor\\[-1pt]{\scriptsize state}};
+\node[box, right=of proc] (sink) {Sink\\[-1pt]{\scriptsize lakehouse, DB, Kafka}};
+\node[io, right=of sink] (c) {Consumers};
+\draw[flow] (pr) -- (k);
+\draw[flow] (k) -- (proc);
+\draw[flow] (proc) -- (sink);
+\draw[flow] (sink) -- (c);
+\end{diagram}
 
 Each hop needs its own answer:
 
@@ -1403,15 +1448,22 @@ Global (with triggers) & One window per key, emitted on a custom trigger & n/a &
 \end{longtable}
 
 
-\begin{minted}{text}
-time ->      0    5    10   15   20
-Tumbling 5:  [----)[----)[----)[----)
-Sliding 10/5:[---------)
-                  [---------)
-                       [---------)
-Session gap 3 (one key):  x x  x         x x      (gap > 3 starts a new session)
-                          [------]       [---]
-\end{minted}
+\begin{diagram}
+\def\u{5mm}
+\def\win#1#2#3{\draw[draw=accent, fill=accent!6, thick] ({(#1)*\u},#3) rectangle ({(#2)*\u-.6mm},#3+3.5mm);}
+\draw[flow] (0,0) -- (21.5*\u,0) node[note, right] {time};
+\foreach \t in {0,5,10,15,20} { \draw[black!45] (\t*\u,0) -- ++(0,-1mm); \node[note, below=1mm] at (\t*\u,0) {\t}; }
+\node[anchor=east, font=\sffamily\small] at (-2mm,-10mm) {Tumbling 5};
+\foreach \a in {0,5,10,15} \win{\a}{\a+5}{-11.75mm}
+\node[anchor=east, font=\sffamily\small] at (-2mm,-22mm) {Sliding 10/5};
+\win{0}{10}{-18mm} \win{5}{15}{-23mm} \win{10}{20}{-28mm}
+\node[anchor=east, font=\sffamily\small, align=right] at (-2mm,-38mm) {Session gap 3\\[-1pt]{\scriptsize one key}};
+\foreach \t in {0,2,5,15,17} \node[text=accent, font=\small\bfseries] at (\t*\u+.5mm,-35mm) {×};
+\draw[draw=accent, fill=accent!6, thick] (-.6mm,-41.5mm) rectangle (5*\u+1.6mm,-38.5mm);
+\draw[draw=accent, fill=accent!6, thick] (15*\u-.6mm,-41.5mm) rectangle (17*\u+1.6mm,-38.5mm);
+\node[note, anchor=west] at (19*\u,-38mm) {gap > 3 starts\\a new session};
+\node[note, anchor=west] at (20.5*\u,-17mm) {windows are\\half-open [start, end)};
+\end{diagram}
 
 \textbf{PySpark examples}
 
@@ -1506,11 +1558,21 @@ A schema registry is a service that stores versioned schemas (Avro, Protobuf or 
 
 \textbf{How it works on the wire}
 
-\begin{minted}{text}
-Producer: serialize with schema v3 -> registry returns id 42
-Record bytes: [magic byte 0][schema id 42 (4 bytes)][Avro/Protobuf payload]
-Consumer: reads id 42 -> fetches and caches schema -> deserializes
-\end{minted}
+\begin{diagram}
+\node[box, minimum width=24mm, minimum height=9mm] (m) {magic byte 0};
+\node[box, right=0mm of m, minimum width=26mm, minimum height=9mm] (id) {schema id 42\\[-1pt]{\scriptsize 4 bytes}};
+\node[box, right=0mm of id, minimum width=34mm, minimum height=9mm] (pl) {Avro/Protobuf payload};
+\node[grouplabel, anchor=south west] (rl) at ($(m.north west)+(0,1.5mm)$) {Record bytes};
+\node[group, fit=(rl)(m)(pl)] (rec) {};
+\node[box, left=12mm of rec] (prod) {Producer};
+\node[box, right=12mm of rec] (cons) {Consumer\\[-1pt]{\scriptsize deserializes}};
+\node[store, above=16mm of rec] (reg) {Schema\\registry};
+\draw[flow] (prod) -- (rec);
+\draw[flow] (rec) -- node[note, above] {reads\\id 42} (cons);
+\draw[flow] ([xshift=-3mm]prod.north) |- node[note, above, pos=.75] {serialize with schema v3} ([yshift=2mm]reg.west);
+\draw[aux] ([yshift=-2mm]reg.west) -| node[note, below, pos=.25] {returns id 42} ([xshift=3mm]prod.north);
+\draw[flow] (cons.north) |- node[note, above, pos=.75] {fetches and caches schema} (reg.east);
+\end{diagram}
 
 Schemas are grouped into \textbf{subjects}, usually one per topic value (\texttt{orders-value}) under the default \texttt{TopicNameStrategy}. \texttt{RecordNameStrategy} allows several event types on one topic.
 
@@ -1558,13 +1620,19 @@ Stream-table duality says that a stream and a table are two views of the same da
 
 \textbf{Both directions}
 
-\begin{minted}{text}
-Stream (changelog)                   Table (latest per key)
-(alice, 10)                          alice -> 25
-(bob, 5)            -- aggregate ->  bob   -> 5
-(alice, 25)
-               <-- capture changes --
-\end{minted}
+\begin{diagram}
+\node[box, minimum width=24mm] (s1) {(alice, 10)};
+\node[box, below=2mm of s1, minimum width=24mm] (s2) {(bob, 5)};
+\node[box, below=2mm of s2, minimum width=24mm] (s3) {(alice, 25)};
+\node[grouplabel, anchor=south west] (sl) at ($(s1.north west)+(0,1.5mm)$) {Stream {\mdseries (changelog)}};
+\node[group, fit=(sl)(s1)(s3)] (st) {};
+\node[box, hl, minimum width=24mm] (t1) at ($(s1)+(70mm,-4mm)$) {alice → 25};
+\node[box, hl, below=2mm of t1, minimum width=24mm] (t2) {bob → 5};
+\node[grouplabel, anchor=south west] (tl) at ($(t1.north west)+(0,1.5mm)$) {Table {\mdseries (latest per key)}};
+\node[group, fit=(tl)(t1)(t2)] (tb) {};
+\draw[flow] ([yshift=4mm]st.east) -- node[note, above] {aggregate} ([yshift=4mm]st.east -| tb.west);
+\draw[flow] ([yshift=-4mm]st.east -| tb.west) -- node[note, below] {capture changes} ([yshift=-4mm]st.east);
+\end{diagram}
 
 \begin{itemize}
 \item \textbf{Stream to table:} aggregate or upsert by key. A Kafka Streams \texttt{KTable} or a Flink SQL table over an upsert-kafka source is a materialized view of a changelog.
@@ -1605,12 +1673,20 @@ Apache Flink is a distributed engine for stateful computation over unbounded and
 
 \textbf{Architecture}
 
-\begin{minted}{text}
-Client -> JobManager (scheduling, checkpoint coordination, recovery)
-              |
-     TaskManagers (task slots run operator subtasks; local state per key group)
-Source -> keyBy -> window / process function -> Sink
-\end{minted}
+\begin{diagram}
+\node[io] (cl) {Client};
+\node[box, hl, right=of cl] (jm) {JobManager\\[-1pt]{\scriptsize scheduling, checkpoint coordination, recovery}};
+\node[box, below=8mm of jm] (tm) {TaskManagers\\[-1pt]{\scriptsize task slots run operator subtasks; local state per key group}};
+\draw[flow] (cl) -- (jm);
+\draw[flow] (jm) -- (tm);
+\node[io, below=10mm of tm.south west, anchor=north east, xshift=-6mm] (src) {Source};
+\node[box, right=of src] (kb) {keyBy};
+\node[box, right=of kb] (w) {window / process function};
+\node[io, right=of w] (sk) {Sink};
+\draw[flow] (src) -- (kb);
+\draw[flow] (kb) -- (w);
+\draw[flow] (w) -- (sk);
+\end{diagram}
 
 \begin{itemize}
 \item \textbf{JobManager} turns the program into a dataflow graph, schedules it and coordinates checkpoints.
@@ -1844,17 +1920,20 @@ Since Spark 1.6, execution memory (shuffles, joins, sorts, aggregations) and sto
 
 \textbf{Layout of an executor container}
 
-\begin{minted}{text}
-Container = executor heap + memoryOverhead (+ offHeap.size if enabled)
-
-Executor heap (spark.executor.memory)
-├── Reserved memory: 300 MB (fixed)
-├── User memory: (heap - 300 MB) * (1 - spark.memory.fraction)
-│     UDF objects, user data structures, internal metadata
-└── Unified memory M: (heap - 300 MB) * spark.memory.fraction (0.6)
-      ├── Storage region R: M * spark.memory.storageFraction (0.5), protected from eviction
-      └── Execution: the rest, can borrow all unused storage
-\end{minted}
+\begin{diagram}
+\node[box, text width=100mm, align=left] (res) {Reserved memory: 300 MB {\scriptsize (fixed)}};
+\node[box, below=3mm of res, text width=100mm, align=left] (user) {User memory: (heap $-$ 300 MB) $\times$ (1 $-$ spark.memory.fraction)\\[-1pt]{\scriptsize UDF objects, user data structures, internal metadata}};
+\node[box, hl, below=11mm of user.south west, anchor=north west, minimum width=48mm, align=left] (stor) {Storage region R\\[-1pt]{\scriptsize M $\times$ spark.memory.storageFraction (0.5),}\\[-3pt]{\scriptsize protected from eviction}};
+\node[box, hl, right=4mm of stor, minimum width=48mm, align=left] (exec) {Execution\\[-1pt]{\scriptsize the rest, can borrow}\\[-3pt]{\scriptsize all unused storage}};
+\node[grouplabel, anchor=south west, align=left] (ml) at ($(stor.north west)+(0,1.5mm)$) {Unified memory M: {\mdseries (heap $-$ 300 MB) $\times$ spark.memory.fraction (0.6)}};
+\node[group, fit=(ml)(stor)(exec)] (uni) {};
+\node[grouplabel, anchor=south west] (hl) at ($(res.north west)+(0,2mm)$) {Executor heap {\mdseries (spark.executor.memory)}};
+\node[group, fit=(hl)(res)(user)(uni)] (heap) {};
+\node[box, below=5mm of heap.south west, anchor=north west] (ov) {memoryOverhead};
+\node[box, right=4mm of ov] (off) {offHeap.size\\[-1pt]{\scriptsize if enabled}};
+\node[grouplabel, anchor=south west] (cl) at ($(heap.north west)+(0,2mm)$) {Container {\mdseries = executor heap + memoryOverhead (+ offHeap.size if enabled)}};
+\node[group, fit=(cl)(heap)(ov)(off)] {};
+\end{diagram}
 
 For a 10 GB heap: usable memory is \(10240 - 300 = 9940\) MB, and \(M = 0.6 \times 9940 \approx 5964\) MB, with about 2982 MB of that protected for storage.
 
@@ -2466,11 +2545,23 @@ Built-in Spark SQL functions run inside the JVM as generated code and are always
 
 \textbf{How the execution differs}
 
-\begin{minted}{text}
-Built-in:     JVM executor -> generated code over binary rows (no Python at all)
-Python UDF:   JVM -> pickle row by row -> Python worker -> pickle back -> JVM
-pandas UDF:   JVM -> Arrow record batch (e.g. 10,000 rows) -> pandas Series -> Arrow -> JVM
-\end{minted}
+\begin{diagram}
+\node[box] (b1) {JVM executor};
+\node[box, right=14mm of b1] (b2) {Generated code\\[-1pt]{\scriptsize over binary rows}};
+\node[note, right=3mm of b2] {no Python at all};
+\draw[flow] (b1) -- (b2);
+\node[box, below=10mm of b1] (p1) {JVM};
+\node[box, hl, right=24mm of p1] (p2) {Python worker};
+\node[box, right=20mm of p2] (p3) {JVM};
+\draw[flow] (p1) -- node[note, above] {pickle row by row} (p2);
+\draw[flow] (p2) -- node[note, above] {pickle back} (p3);
+\node[box, below=10mm of p1] (a1) {JVM};
+\node[box, hl, anchor=center] (a2) at (p2 |- a1) {pandas Series};
+\node[box, anchor=center] (a3) at (p3 |- a1) {JVM};
+\draw[flow] (a1) -- node[note, above] {Arrow record batch\\(e.g. 10,000 rows)} (a2);
+\draw[flow] (a2) -- node[note, above] {Arrow} (a3);
+\foreach \n/\t in {b1/Built-in, p1/Python UDF, a1/pandas UDF} \node[grouplabel, anchor=east, left=5mm of \n] {\t};
+\end{diagram}
 
 \textbf{Comparison}
 

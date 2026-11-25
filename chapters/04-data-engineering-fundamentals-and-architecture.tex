@@ -21,14 +21,19 @@ The goal of data engineering is to deliver \textbf{trustworthy, timely, well-mod
 
 \textbf{The data engineering lifecycle}
 
-\begin{minted}{text}
-Generation (apps, SaaS, devices)
-  -> Ingestion (batch, CDC, streaming)
-  -> Storage (lake, warehouse, lakehouse)
-  -> Transformation and modeling (bronze -> silver -> gold, dbt, Spark)
-  -> Serving (BI, semantic layer, ML features, reverse ETL, APIs, RAG)
-Undercurrents: security, data management and governance, DataOps, orchestration, architecture, software engineering
-\end{minted}
+\begin{diagram}
+\node[box, text width=21mm] (gen) {Generation\\[-1pt]{\scriptsize apps, SaaS, devices}};
+\node[box, text width=21mm, right=6mm of gen] (ing) {Ingestion\\[-1pt]{\scriptsize batch, CDC, streaming}};
+\node[store, text width=21mm, right=6mm of ing] (sto) {Storage\\[-1pt]{\scriptsize lake, warehouse, lakehouse}};
+\node[box, hl, text width=23mm, right=6mm of sto] (tra) {Transformation and modeling\\[-1pt]{\scriptsize bronze → silver → gold, dbt, Spark}};
+\node[box, text width=23mm, right=6mm of tra] (ser) {Serving\\[-1pt]{\scriptsize BI, semantic layer, ML features, reverse ETL, APIs, RAG}};
+\draw[flow] (gen) -- (ing);
+\draw[flow] (ing) -- (sto);
+\draw[flow] (sto) -- (tra);
+\draw[flow] (tra) -- (ser);
+\path (gen.west |- ser.south) ++(0,-6mm) coordinate (ul);
+\node[box, anchor=north west, minimum width=0, text width=146mm] at (ul) (und) {Undercurrents\\[-1pt]{\scriptsize security, data management and governance, DataOps, orchestration, architecture, software engineering}};
+\end{diagram}
 
 \textbf{How the role has changed}
 
@@ -158,10 +163,19 @@ Gold & Dimensional models, aggregates, feature tables, data products per use cas
 \end{longtable}
 
 
-\begin{minted}{text}
-Sources -> [Bronze: raw, append-only] -> [Silver: clean entities] -> [Gold: marts, features, metrics]
-                 ^ replay from here when logic changes            -> BI, semantic layer, ML, reverse ETL
-\end{minted}
+\begin{diagram}
+\node[io] (src) {Sources};
+\node[store, right=of src] (b) {Bronze\\[-1pt]{\scriptsize raw, append-only}};
+\node[box, right=of b] (s) {Silver\\[-1pt]{\scriptsize clean entities}};
+\node[box, hl, right=of s] (g) {Gold\\[-1pt]{\scriptsize marts, features, metrics}};
+\node[io, below=of g] (use) {BI, semantic layer, ML, reverse ETL};
+\node[note, below=8mm of b] (rep) {replay from here\\when logic changes};
+\draw[flow] (src) -- (b);
+\draw[flow] (b) -- (s);
+\draw[flow] (s) -- (g);
+\draw[flow] (g) -- (use);
+\draw[aux] (rep) -- (b);
+\end{diagram}
 
 \textbf{A PySpark sketch}
 
@@ -525,16 +539,21 @@ Parquet is a binary, columnar, compressed, self-describing format with embedded 
 
 \textbf{How Parquet is laid out}
 
-\begin{minted}{text}
-File
- ├── Row group 1 (e.g. 128 MB of rows)
- │     ├── Column chunk "user_id"  -> pages (dictionary + data pages)
- │     ├── Column chunk "amount"   -> pages
- │     └── ...
- ├── Row group 2 ...
- └── Footer: schema, row group locations, per-column min/max/null counts,
-             optional Bloom filters and page indexes
-\end{minted}
+\begin{diagram}
+\node[box, minimum width=34mm] (cu) {Column chunk ``user\_id''};
+\node[box, right=of cu] (pu) {Pages\\[-1pt]{\scriptsize dictionary + data pages}};
+\node[box, below=4mm of cu, minimum width=34mm] (ca) {Column chunk ``amount''};
+\node[box, anchor=west] (pa) at (pu.west |- ca) {Pages};
+\node[note, below=1mm of ca] (dots) {\normalsize ...};
+\node[grouplabel, above=3mm of cu.north west, anchor=south west] (rg1l) {Row group 1 {\mdseries (e.g. 128 MB of rows)}};
+\node[group, fit=(rg1l)(cu)(pu)(dots)] (rg1) {};
+\node[box, below=5mm of rg1.south west, anchor=north west] (rg2) {Row group 2 ...};
+\node[box, below=4mm of rg2.south west, anchor=north west, align=left] (ft) {Footer\\[-1pt]{\scriptsize schema, row group locations, per-column min/max/null counts,}\\[-3pt]{\scriptsize optional Bloom filters and page indexes}};
+\node[grouplabel, above=2mm of rg1.north west, anchor=south west] (fl) {File};
+\node[group, fit=(fl)(rg1)(rg2)(ft)] {};
+\draw[flow] (cu) -- (pu);
+\draw[flow] (ca) -- (pa);
+\end{diagram}
 
 \textbf{Why it is faster and cheaper}
 
@@ -778,10 +797,16 @@ They are points on a spectrum of how much infrastructure you operate. With a \te
 
 \textbf{The spectrum}
 
-\begin{minted}{text}
-Self-managed on VMs/Kubernetes -> Managed (you size it) -> Serverless (no capacity planning)
-More control, more ops work    ---------------------->   Less control, less ops work
-\end{minted}
+\begin{diagram}
+\node[box] (sm) {Self-managed\\[-1pt]{\scriptsize on VMs/Kubernetes}};
+\node[box, right=14mm of sm] (m) {Managed\\[-1pt]{\scriptsize you size it}};
+\node[box, hl, right=14mm of m] (sl) {Serverless\\[-1pt]{\scriptsize no capacity planning}};
+\draw[flow] (sm) -- (m);
+\draw[flow] (m) -- (sl);
+\node[note, below=6mm of sm] (l) {More control,\\more ops work};
+\node[note, below=6mm of sl] (r) {Less control,\\less ops work};
+\draw[aux] (l) -- (r);
+\end{diagram}
 
 \textbf{Trade-offs}
 
@@ -1113,12 +1138,21 @@ Reliability & NAT gateway or VPN as single points of failure; IP address exhaust
 
 \textbf{Common data platform pattern}
 
-\begin{minted}{text}
-On-prem DB --(Direct Connect/VPN)--> VPC private subnets
-   Spark / Kubernetes workers ----(S3 gateway endpoint)----> S3 lake
-   Orchestrator ----(PrivateLink)----> Snowflake / Databricks control plane
-   Outbound to SaaS APIs ----(NAT gateway, allow-listed IPs)
-\end{minted}
+\begin{diagram}
+\node[box, minimum width=44mm] (sp) {Spark / Kubernetes workers};
+\node[box, below=5mm of sp, minimum width=44mm] (or) {Orchestrator};
+\node[box, below=5mm of or, minimum width=44mm] (out) {Outbound to SaaS APIs};
+\node[grouplabel, above=2mm of sp.north west, anchor=south west] (vl) {VPC private subnets};
+\node[group, fit=(vl)(sp)(or)(out)] (vpc) {};
+\node[store, above=12mm of vpc.north] (db) {On-prem DB};
+\node[store, right=34mm of sp] (s3) {S3 lake};
+\node[box, right=34mm of or] (cp) {Snowflake / Databricks\\control plane};
+\coordinate (ext) at (cp.east |- out);
+\draw[flow] (db) -- node[note, right] {Direct Connect/VPN} (vpc.north);
+\draw[flow] (sp) -- node[note, above] {S3 gateway endpoint} (s3);
+\draw[flow] (or) -- node[note, above] {PrivateLink} (cp);
+\draw[flow] (out) -- node[note, above] {NAT gateway, allow-listed IPs} (ext);
+\end{diagram}
 
 \textbf{Pitfalls}
 

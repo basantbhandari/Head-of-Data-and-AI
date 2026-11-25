@@ -144,14 +144,17 @@ A decision tree predicts by asking a sequence of yes/no questions about the feat
 \item \textbf{Leaves:} the final prediction for every sample that reaches them.
 \end{itemize}
 
-\begin{minted}{text}
-                income > 50k?
-               /            \
-            yes              no
-         age > 30?         reject
-        /        \
-   approve      review
-\end{minted}
+\begin{diagram}
+\node[box, hl] (inc) {income > 50k?};
+\node[box, below left=10mm and 6mm of inc] (age) {age > 30?};
+\node[io, below right=10mm and 6mm of inc] (rej) {reject};
+\node[io, below left=10mm and 2mm of age] (app) {approve};
+\node[io, below right=10mm and 2mm of age] (rev) {review};
+\draw[flow] (inc) -- node[note, above left] {yes} (age);
+\draw[flow] (inc) -- node[note, above right] {no} (rej);
+\draw[flow] (age) -- (app);
+\draw[flow] (age) -- (rev);
+\end{diagram}
 
 \textbf{Training (CART, the scikit-learn algorithm)}
 
@@ -1290,11 +1293,13 @@ which needs far fewer parameters than the full joint table.
 
 \textbf{Example:}
 
-\begin{minted}{text}
-   Rain      Sprinkler
-      \        /
-       WetGrass
-\end{minted}
+\begin{diagram}
+\node[box] (r) {Rain};
+\node[box, right=16mm of r] (s) {Sprinkler};
+\node[box, hl] (w) at ($(r)!.5!(s)+(0,-15mm)$) {WetGrass};
+\draw[flow] (r) -- (w);
+\draw[flow] (s) -- (w);
+\end{diagram}
 
 Observing wet grass raises the probability of both rain and sprinkler; then learning it rained lowers the probability of the sprinkler ("explaining away"), even though rain and sprinkler are independent a priori.
 
@@ -1494,12 +1499,17 @@ A recommender system ranks items (products, videos, articles, jobs) for a user i
 
 \textbf{Typical production architecture}
 
-\begin{minted}{text}
-millions of items
-   -> candidate generation (ANN over embeddings, item-item CF, popularity)   ~1,000 items
-   -> ranking (gradient boosting or deep model on rich features)             ~100 items
-   -> re-ranking (diversity, freshness, business rules, fairness)            ~10 shown
-\end{minted}
+\begin{diagram}
+\node[io] (all) {Millions of items};
+\node[box, below=7mm of all, minimum width=70mm] (cg) {Candidate generation\\[-1pt]{\scriptsize ANN over embeddings, item-item CF, popularity}};
+\node[box, below=9mm of cg, minimum width=70mm] (rk) {Ranking\\[-1pt]{\scriptsize gradient boosting or deep model on rich features}};
+\node[box, hl, below=9mm of rk, minimum width=70mm] (rr) {Re-ranking\\[-1pt]{\scriptsize diversity, freshness, business rules, fairness}};
+\node[io, below=7mm of rr] (out) {$\sim$10 shown};
+\draw[flow] (all) -- (cg);
+\draw[flow] (cg) -- node[note, right] {$\sim$1,000 items} (rk);
+\draw[flow] (rk) -- node[note, right] {$\sim$100 items} (rr);
+\draw[flow] (rr) -- (out);
+\end{diagram}
 
 \textbf{Evaluation:} offline with recall@k, NDCG and MAP on time-based splits, then online A/B tests on click-through, conversion and retention (see \qref{12.17} and \qref{32.21}).
 

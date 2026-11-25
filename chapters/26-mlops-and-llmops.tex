@@ -581,17 +581,17 @@ Validate the request \textbf{before sending it to the model}.
 \item \textbf{Topic/domain restrictions:} Reject requests outside the application's intended scope.
 \end{itemize}
 
-\begin{minted}{text}
-User Input
-    ↓
-Authentication / Authorization
-    ↓
-Input Validation
-    ↓
-Safety + Injection Detection
-    ↓
-LLM / Agent
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User input};
+\node[box, right=7mm of u] (auth) {Authentication /\\authorization};
+\node[box, right=7mm of auth] (val) {Input\\validation};
+\node[box, right=7mm of val] (saf) {Safety + injection\\detection};
+\node[box, hl, right=7mm of saf] (llm) {LLM / agent};
+\draw[flow] (u) -- (auth);
+\draw[flow] (auth) -- (val);
+\draw[flow] (val) -- (saf);
+\draw[flow] (saf) -- (llm);
+\end{diagram}
 
 \paragraph{2. Output Guardrails}
 
@@ -608,19 +608,19 @@ Validate the model's response \textbf{before returning it to the user or executi
 \item \textbf{Redaction:} Remove sensitive information when appropriate.
 \end{itemize}
 
-\begin{minted}{text}
-LLM Output
-    ↓
-Schema Validation
-    ↓
-Safety / PII Checks
-    ↓
-Grounding / Factuality Checks
-    ↓
-Tool Authorization / Business Rules
-    ↓
-Return or Block / Regenerate
-\end{minted}
+\begin{diagram}
+\node[io] (o) {LLM output};
+\node[box, right=of o] (s) {Schema validation};
+\node[box, right=of s] (p) {Safety / PII checks};
+\node[box, below=10mm of p] (g) {Grounding /\\factuality checks};
+\node[box, left=of g] (t) {Tool authorization /\\business rules};
+\node[io, hl, left=of t] (r) {Return or block /\\regenerate};
+\draw[flow] (o) -- (s);
+\draw[flow] (s) -- (p);
+\draw[flow] (p) -- (g);
+\draw[flow] (g) -- (t);
+\draw[flow] (t) -- (r);
+\end{diagram}
 
 \paragraph{Best Practices}
 
@@ -731,22 +731,21 @@ After generation:
 \item Block, redact, regenerate, or escalate responses that violate policy.
 \end{itemize}
 
-\begin{minted}{text}
-User Input
-    ↓
-Input Safety Filter
-    ↓
-Prompt / LLM
-    ↓
-Output Safety Filter
-    ↓
-Grounding / PII / Schema Checks
-    ↓
- ┌──────────────┐
- │ Safe         │ → Return
- │ Unsafe       │ → Block / Regenerate / Escalate
- └──────────────┘
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User input};
+\node[box, right=of u] (inf) {Input safety filter};
+\node[box, hl, right=of inf] (llm) {Prompt / LLM};
+\node[box, below=10mm of llm] (outf) {Output safety filter};
+\node[box, left=of outf] (chk) {Grounding / PII /\\schema checks};
+\node[io, below left=10mm and 2mm of chk] (ret) {Return};
+\node[io, below right=10mm and 2mm of chk] (blk) {Block / regenerate / escalate};
+\draw[flow] (u) -- (inf);
+\draw[flow] (inf) -- (llm);
+\draw[flow] (llm) -- (outf);
+\draw[flow] (outf) -- (chk);
+\draw[flow] (chk) -- node[note, above left] {safe} (ret);
+\draw[flow] (chk) -- node[note, above right] {unsafe} (blk);
+\end{diagram}
 
 \paragraph{4. Continuous Evaluation}
 
@@ -1002,23 +1001,22 @@ I estimate bottom-up: requests times LLM calls per request times input and outpu
 
 \subsubsection*{Example}
 
-\begin{minted}{text}
-                 Traffic
-                    |
-              Random Assignment
-                /           \
-             A /             \ B
-        Current Model      New Model
-             |                 |
-             +-------+---------+
-                     |
-              Compare Metrics
-                     |
-                Statistical
-                 Evaluation
-                     |
-               Rollout / Rollback
-\end{minted}
+\begin{diagram}
+\node[io] (t) {Traffic};
+\node[box, below=6mm of t] (ra) {Random assignment};
+\node[box, below left=10mm and 2mm of ra] (a) {Current model};
+\node[box, hl, below right=10mm and 2mm of ra] (b) {New model};
+\node[box, below=24mm of ra] (cm) {Compare metrics};
+\node[box, below=6mm of cm] (se) {Statistical evaluation};
+\node[io, below=6mm of se] (ro) {Rollout / rollback};
+\draw[flow] (t) -- (ra);
+\draw[flow] (ra) -- node[note, above left] {A} (a);
+\draw[flow] (ra) -- node[note, above right] {B} (b);
+\draw[flow] (a) -- (cm);
+\draw[flow] (b) -- (cm);
+\draw[flow] (cm) -- (se);
+\draw[flow] (se) -- (ro);
+\end{diagram}
 
 \subsubsection*{Important for LLMs}
 
@@ -1258,19 +1256,19 @@ I use a \textbf{data-minimization and defense-in-depth approach} so sensitive in
 
 Authorization should happen \textbf{before retrieval}, not only after generation:
 
-\begin{minted}{text}
-User
- ↓
-Authentication + Authorization
- ↓
-Authorized Retrieval
- ↓
-LLM
- ↓
-PII / Security Validation
- ↓
-Response
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User};
+\node[box, right=of u] (auth) {Authentication +\\authorization};
+\node[box, right=of auth] (ret) {Authorized\\retrieval};
+\node[box, hl, below=10mm of ret] (llm) {LLM};
+\node[box, left=of llm] (pii) {PII / security\\validation};
+\node[io, left=of pii] (resp) {Response};
+\draw[flow] (u) -- (auth);
+\draw[flow] (auth) -- (ret);
+\draw[flow] (ret) -- (llm);
+\draw[flow] (llm) -- (pii);
+\draw[flow] (pii) -- (resp);
+\end{diagram}
 
 The LLM should \textbf{never be the final access-control mechanism}.
 
@@ -1589,26 +1587,25 @@ For example, a device could handle simple classification, wake-word detection, o
 
 \subsubsection*{Example}
 
-\begin{minted}{text}
-Request
-   ↓
-LLM Gateway
-   ↓
-Primary Model
-   ↓
-429 / Timeout / 5xx?
-   ├── No → Response
-   │
-   └── Yes
-        ↓
-   Retry + Backoff
-        ↓
-   Still failing?
-        ↓
-   Fallback Model
-        ↓
-   Response
-\end{minted}
+\begin{diagram}
+\node[io] (req) {Request};
+\node[box, right=7mm of req] (gw) {LLM gateway};
+\node[box, hl, right=7mm of gw] (pm) {Primary model};
+\node[box, right=7mm of pm] (chk) {429 / timeout / 5xx?};
+\node[io, right=10mm of chk] (r1) {Response};
+\node[box, below=12mm of chk] (rb) {Retry + backoff};
+\node[box, left=of rb] (sf) {Still failing?};
+\node[box, left=of sf] (fb) {Fallback model};
+\node[io, left=of fb] (r2) {Response};
+\draw[flow] (req) -- (gw);
+\draw[flow] (gw) -- (pm);
+\draw[flow] (pm) -- (chk);
+\draw[flow] (chk) -- node[note, above] {no} (r1);
+\draw[flow] (chk) -- node[note, right] {yes} (rb);
+\draw[flow] (rb) -- (sf);
+\draw[flow] (sf) -- (fb);
+\draw[flow] (fb) -- (r2);
+\end{diagram}
 
 \section{How do you implement structured output from LLMs reliably in production?}\label{q:26.30}
 \index{structured output}
@@ -1632,37 +1629,37 @@ Primary Model
 
 \subsubsection*{Production flow}
 
-\begin{minted}{text}
-User Request
-     ↓
-Prompt + Schema
-     ↓
-LLM
-     ↓
-Structured Response
-     ↓
-JSON Parsing
-     ↓
-Schema Validation
-     ↓
-Business Validation
-     ↓
-Application / Tool
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User request};
+\node[box, right=of u] (p) {Prompt + schema};
+\node[box, hl, right=of p] (llm) {LLM};
+\node[box, right=of llm] (sr) {Structured response};
+\node[box, below=12mm of u] (jp) {JSON parsing};
+\node[box, right=of jp] (sv) {Schema validation};
+\node[box, right=of sv] (bv) {Business validation};
+\node[io, right=of bv] (app) {Application / tool};
+\draw[flow] (u) -- (p);
+\draw[flow] (p) -- (llm);
+\draw[flow] (llm) -- (sr);
+\draw[flow] (sr.south) -- ++(0,-4mm) -| (jp.north);
+\draw[flow] (jp) -- (sv);
+\draw[flow] (sv) -- (bv);
+\draw[flow] (bv) -- (app);
+\end{diagram}
 
 If validation fails:
 
-\begin{minted}{text}
-Invalid Output
-     ↓
-Retry / Repair
-     ↓
-Validate Again
-     ↓
-Fallback Model
-     ↓
-Fail Safely
-\end{minted}
+\begin{diagram}
+\node[io] (i) {Invalid output};
+\node[box, right=6mm of i] (r) {Retry / repair};
+\node[box, right=6mm of r] (v) {Validate again};
+\node[box, right=6mm of v] (f) {Fallback model};
+\node[io, right=6mm of f] (s) {Fail safely};
+\draw[flow] (i) -- (r);
+\draw[flow] (r) -- (v);
+\draw[flow] (v) -- (f);
+\draw[flow] (f) -- (s);
+\end{diagram}
 
 \section{How do you handle long contexts efficiently in production (context compression, prefix caching)?}\label{q:26.31}
 \index{context compression}
@@ -1742,17 +1739,23 @@ you use:
 
 \subsubsection*{Example}
 
-\begin{minted}{text}
-User Request
-     ↓
-Semantic Router
-     ↓
- ┌──────────────┬───────────────┬────────────────┐
- ↓              ↓               ↓
-Simple        Coding          Complex Reasoning
- ↓              ↓               ↓
-Small LLM    Code LLM        Large LLM
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User request};
+\node[box, hl, below=6mm of u] (sr) {Semantic router};
+\node[box, below=10mm of sr] (c) {Coding};
+\node[box, left=12mm of c] (s) {Simple};
+\node[box, right=12mm of c] (x) {Complex reasoning};
+\node[box, below=6mm of s] (sl) {Small LLM};
+\node[box, below=6mm of c] (cl) {Code LLM};
+\node[box, below=6mm of x] (ll) {Large LLM};
+\draw[flow] (u) -- (sr);
+\draw[flow] (sr) -- (c);
+\draw[flow] (sr) -| (s);
+\draw[flow] (sr) -| (x);
+\draw[flow] (s) -- (sl);
+\draw[flow] (c) -- (cl);
+\draw[flow] (x) -- (ll);
+\end{diagram}
 
 For example:
 
@@ -1804,19 +1807,25 @@ For example:
 
 \subsubsection*{Production architecture}
 
-\begin{minted}{text}
-                 ┌─→ Fast/Small Model
-                 │
-Requests → Gateway → Primary LLM
-                 │
-                 ├─→ Queue → Autoscaled Workers
-                 │
-                 └─→ Fallback Provider
-
-        Rate Limit + Concurrency Control
-                    ↓
-          Monitoring / Alerting
-\end{minted}
+\begin{diagram}
+\node[io] (r) {Requests};
+\node[box, hl, right=of r] (gw) {Gateway};
+\coordinate (col) at ($(gw.east)+(14mm,0)$);
+\node[box, anchor=west] (fs) at ($(col)+(0,15mm)$) {Fast / small model};
+\node[box, anchor=west] (pl) at ($(col)+(0,5mm)$) {Primary LLM};
+\node[box, anchor=west] (q) at ($(col)+(0,-5mm)$) {Queue};
+\node[box, right=of q] (aw) {Autoscaled workers};
+\node[box, anchor=west] (fp) at ($(col)+(0,-15mm)$) {Fallback provider};
+\draw[flow] (r) -- (gw);
+\draw[flow] (gw.east) -- ++(6mm,0) |- (fs.west);
+\draw[flow] (gw.east) -- ++(6mm,0) |- (pl.west);
+\draw[flow] (gw.east) -- ++(6mm,0) |- (q.west);
+\draw[flow] (gw.east) -- ++(6mm,0) |- (fp.west);
+\draw[flow] (q) -- (aw);
+\node[box, below=24mm of gw] (rl) {Rate limit + concurrency control};
+\node[box, below=6mm of rl] (mon) {Monitoring / alerting};
+\draw[flow] (rl) -- (mon);
+\end{diagram}
 
 \section{Your LLM costs are too high in production. How do you reduce costs without degrading quality?}\label{q:26.35}
 \index{llm inference cost optimization@LLM inference cost optimization}
@@ -1843,22 +1852,27 @@ Requests → Gateway → Primary LLM
 
 \subsubsection*{Production strategy}
 
-\begin{minted}{text}
-Request
-   ↓
-Semantic Router
-   ├── Simple → Small/Cheap Model
-   ├── Moderate → Mid-size Model
-   └── Complex → Large Model
-                 ↓
-        Prompt/Context Optimization
-                 ↓
-           Cache if possible
-                 ↓
-             LLM
-                 ↓
-       Quality + Cost Monitoring
-\end{minted}
+\begin{diagram}
+\node[io] (r) {Request};
+\node[box, hl, right=of r] (sr) {Semantic router};
+\coordinate (col) at ($(sr.east)+(22mm,0)$);
+\node[box, anchor=west] (sm) at ($(col)+(0,10mm)$) {Small / cheap model};
+\node[box, anchor=west] (mid) at (col) {Mid-size model};
+\node[box, anchor=west] (lg) at ($(col)+(0,-10mm)$) {Large model};
+\node[fit=(sm)(lg), inner sep=0pt] (models) {};
+\draw[flow] (r) -- (sr);
+\draw[flow] (sr.east) -- ++(3mm,0) |- node[note, above, pos=.75] {simple} (sm.west);
+\draw[flow] (sr.east) -- node[note, above, pos=.6] {moderate} (mid.west);
+\draw[flow] (sr.east) -- ++(3mm,0) |- node[note, above, pos=.75] {complex} (lg.west);
+\node[box, anchor=north] (c) at ($(models.south)+(-12mm,-10mm)$) {Cache if possible};
+\node[box, left=of c] (po) {Prompt / context\\optimization};
+\node[box, right=of c] (llm) {LLM};
+\node[box, right=of llm] (qm) {Quality + cost\\monitoring};
+\draw[flow] (models.south) -- ++(0,-5mm) -| (po.north);
+\draw[flow] (po) -- (c);
+\draw[flow] (c) -- (llm);
+\draw[flow] (llm) -- (qm);
+\end{diagram}
 
 \section{Your application is hitting LLM provider rate limits during peak hours. How do you handle it?}\label{q:26.36}
 \index{rate limiting}
@@ -1884,24 +1898,19 @@ Semantic Router
 
 \subsubsection*{Production flow}
 
-\begin{minted}{text}
-User Requests
-      ↓
-   LLM Gateway
-      ↓
-Rate Limit + Concurrency Control
-      ↓
-    Queue
-      ↓
- ┌───────────────┐
- │ Primary Model │
- └───────┬───────┘
-         │ 429 / unavailable
-         ↓
- ┌───────────────┐
- │ Fallback Model│
- └───────────────┘
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User requests};
+\node[box, right=of u] (gw) {LLM gateway};
+\node[box, right=of gw] (rl) {Rate limit +\\concurrency control};
+\node[box, right=of rl] (q) {Queue};
+\node[box, hl, below=10mm of q] (pm) {Primary model};
+\node[box, left=24mm of pm] (fm) {Fallback model};
+\draw[flow] (u) -- (gw);
+\draw[flow] (gw) -- (rl);
+\draw[flow] (rl) -- (q);
+\draw[flow] (q) -- (pm);
+\draw[flow] (pm) -- node[note, above] {429 / unavailable} (fm);
+\end{diagram}
 
 \section{Your application depends on one LLM provider. How do you switch providers without downtime?}\label{q:26.37}
 \index{multiprovider llm strategy@multi-provider LLM strategy}
@@ -1927,13 +1936,17 @@ The key is to \textbf{decouple the application from the provider} by introducing
 
 \subsubsection*{Architecture}
 
-\begin{minted}{text}
-                    ┌──→ Provider A
-Application → LLM Gateway ──→ Provider B
-                    └──→ Provider C
-                         ↓
-                  Routing / Fallback
-\end{minted}
+\begin{diagram}
+\node[io] (app) {Application};
+\node[box, hl, right=of app] (gw) {LLM gateway\\[-1pt]{\scriptsize routing / fallback}};
+\node[box, right=14mm of gw] (b) {Provider B};
+\node[box, above=4mm of b] (a) {Provider A};
+\node[box, below=4mm of b] (c) {Provider C};
+\draw[flow] (app) -- (gw);
+\draw[flow] (gw) -- (b);
+\draw[flow] (gw.east) -- ++(5mm,0) |- (a.west);
+\draw[flow] (gw.east) -- ++(5mm,0) |- (c.west);
+\end{diagram}
 
 \section{Your AI system handles 100 requests/sec but crashes at 5000. How do you scale for concurrent requests?}\label{q:26.38}
 \index{concurrency scaling}
@@ -1962,18 +1975,28 @@ If the system handles \textbf{100 RPS but crashes at 5,000 RPS}, I would first i
 
 \subsubsection*{Architecture}
 
-\begin{minted}{text}
-                ┌── API Worker 1 ──┐
-                ├── API Worker 2 ──┤
-Clients → Load Balancer ────────────┤
-                ├── API Worker N ──┘
-                ↓
-           Request Queue
-                ↓
-       Inference / LLM Workers
-          ↓       ↓       ↓
-        GPU 1   GPU 2   GPU N
-\end{minted}
+\begin{diagram}
+\node[io] (c) {Clients};
+\node[box, right=of c] (lb) {Load balancer};
+\node[box, right=14mm of lb] (w2) {API worker 2};
+\node[box, above=3mm of w2] (w1) {API worker 1};
+\node[box, below=3mm of w2] (wn) {API worker N};
+\node[group, fit=(w1)(wn)] (ws) {};
+\node[store, below=8mm of ws] (q) {Request queue};
+\node[box, hl, below=6mm of q] (inf) {Inference / LLM workers};
+\node[box, below=8mm of inf] (g2) {GPU 2};
+\node[box, left=6mm of g2] (g1) {GPU 1};
+\node[box, right=6mm of g2] (gn) {GPU N};
+\draw[flow] (c) -- (lb);
+\draw[flow] (lb) -- (w2);
+\draw[flow] (lb.east) -- ++(5mm,0) |- (w1.west);
+\draw[flow] (lb.east) -- ++(5mm,0) |- (wn.west);
+\draw[flow] (ws) -- (q);
+\draw[flow] (q) -- (inf);
+\draw[flow] (inf) -- (g2);
+\draw[flow] (inf) -| (g1);
+\draw[flow] (inf) -| (gn);
+\end{diagram}
 
 \section{A traffic spike brings down your AI system. How do you handle peak traffic?}\label{q:26.39}
 \index{traffic spikes}
@@ -2002,22 +2025,34 @@ The goal is to \textbf{absorb traffic spikes, protect downstream services, and d
 
 \subsubsection*{Peak-traffic architecture}
 
-\begin{minted}{text}
-                    ┌── API Worker ──┐
-                    ├── API Worker ──┤
-Users → CDN/LB → Gateway ────────────┤
-                    └── API Worker ──┘
-                           ↓
-                Rate Limit + Backpressure
-                           ↓
-                     Request Queue
-                           ↓
-              ┌────────────┼────────────┐
-              ↓            ↓            ↓
-           Model 1      Model 2      Model 3
-              ↓            ↓            ↓
-          Cache / Provider Fallback
-\end{minted}
+\begin{diagram}
+\node[io] (u) {Users};
+\node[box, right=of u] (cdn) {CDN / LB};
+\node[box, right=of cdn] (gw) {Gateway};
+\node[box, right=14mm of gw] (w2) {API worker};
+\node[box, above=3mm of w2] (w1) {API worker};
+\node[box, below=3mm of w2] (w3) {API worker};
+\node[group, fit=(w1)(w3)] (ws) {};
+\node[box, below=8mm of ws] (rl) {Rate limit + backpressure};
+\node[store, below=6mm of rl] (q) {Request queue};
+\node[box, below=8mm of q] (m2) {Model 2};
+\node[box, left=6mm of m2] (m1) {Model 1};
+\node[box, right=6mm of m2] (m3) {Model 3};
+\node[box, below=8mm of m2] (cf) {Cache / provider fallback};
+\draw[flow] (u) -- (cdn);
+\draw[flow] (cdn) -- (gw);
+\draw[flow] (gw) -- (w2);
+\draw[flow] (gw.east) -- ++(5mm,0) |- (w1.west);
+\draw[flow] (gw.east) -- ++(5mm,0) |- (w3.west);
+\draw[flow] (ws) -- (rl);
+\draw[flow] (rl) -- (q);
+\draw[flow] (q) -- (m2);
+\draw[flow] (q) -| (m1);
+\draw[flow] (q) -| (m3);
+\draw[flow] (m2) -- (cf);
+\draw[flow] (m1) |- (cf);
+\draw[flow] (m3) |- (cf);
+\end{diagram}
 
 \section{One LLM provider outage took down your entire system. How do you eliminate single points of failure?}\label{q:26.40}
 \index{single point of failure}
@@ -2041,17 +2076,19 @@ Users → CDN/LB → Gateway ────────────┤
 
 \subsubsection*{Architecture}
 
-\begin{minted}{text}
-                    ┌── Provider A
-                    │
-Users → API Gateway → LLM Router ── Provider B
-                    │
-                    └── Self-hosted Model
-                           │
-                    Health Checks
-                    Circuit Breaker
-                    Failover
-\end{minted}
+\begin{diagram}
+\node[io] (u) {Users};
+\node[box, right=of u] (gw) {API gateway};
+\node[box, hl, right=of gw] (r) {LLM router\\[-1pt]{\scriptsize health checks, circuit breaker, failover}};
+\node[box, right=14mm of r] (b) {Provider B};
+\node[box, above=4mm of b] (a) {Provider A};
+\node[box, below=4mm of b] (s) {Self-hosted model};
+\draw[flow] (u) -- (gw);
+\draw[flow] (gw) -- (r);
+\draw[flow] (r) -- (b);
+\draw[flow] (r.east) -- ++(5mm,0) |- (a.west);
+\draw[flow] (r.east) -- ++(5mm,0) |- (s.west);
+\end{diagram}
 
 \section{Your multi-LLM pipeline fails when one model in the chain breaks. How do you handle orchestration failure?}\label{q:26.41}
 \index{orchestration failure}
@@ -2076,31 +2113,35 @@ Users → API Gateway → LLM Router ── Provider B
 
 \subsubsection*{Example}
 
-\begin{minted}{text}
-Request
-   ↓
-Planner LLM
-   ↓
-Research LLM ──X──→ Retry → Backup LLM
-   ↓
-Synthesis LLM
-   ↓
-Final Response
-\end{minted}
+\begin{diagram}
+\node[io] (req) {Request};
+\node[box, below=6mm of req] (pl) {Planner LLM};
+\node[box, below=6mm of pl] (rs) {Research LLM};
+\node[box, below=6mm of rs] (sy) {Synthesis LLM};
+\node[io, below=6mm of sy] (fr) {Final response};
+\node[box, right=16mm of rs] (rt) {Retry};
+\node[box, hl, right=of rt] (bk) {Backup LLM};
+\draw[flow] (req) -- (pl);
+\draw[flow] (pl) -- (rs);
+\draw[flow] (rs) -- node[note, above] {$\times$} (rt);
+\draw[flow] (rt) -- (bk);
+\draw[flow] (rs) -- (sy);
+\draw[flow] (sy) -- (fr);
+\end{diagram}
 
 If the Research LLM fails:
 
-\begin{minted}{text}
-Failure
-   ↓
-Retry with backoff
-   ↓
-Still failing?
-   ↓
-Circuit breaker + Backup model
-   ↓
-Continue from checkpoint
-\end{minted}
+\begin{diagram}
+\node[io] (f) {Failure};
+\node[box, right=7mm of f] (r) {Retry with\\backoff};
+\node[box, right=7mm of r] (s) {Still failing?};
+\node[box, hl, right=7mm of s] (c) {Circuit breaker +\\backup model};
+\node[io, right=7mm of c] (k) {Continue from\\checkpoint};
+\draw[flow] (f) -- (r);
+\draw[flow] (r) -- (s);
+\draw[flow] (s) -- (c);
+\draw[flow] (c) -- (k);
+\end{diagram}
 
 \section{Your AI pipeline has zero visibility into which step is failing. How do you add observability?}\label{q:26.42}
 \index{distributed tracing}
@@ -2218,22 +2259,28 @@ I would add OpenTelemetry tracing so every request has a trace ID and every step
 
 \subsubsection*{Example}
 
-\begin{minted}{text}
-User Request
-     │
-     ▼
- API Gateway
-     │
-     ├── RAG ──────── X
-     │                 ↓
-     │            Skip RAG
-     │                 ↓
-     └──────────► LLM
-                    │
-                    ├── Primary LLM ── X
-                    │
-                    └── Fallback LLM ──► Response
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User request};
+\node[box, below=6mm of u] (gw) {API gateway};
+\node[box, right=12mm of gw] (rag) {RAG};
+\node[right=8mm of rag] (x1) {$\times$};
+\node[box, below=8mm of x1] (skip) {Skip RAG};
+\node[box, hl, below=8mm of skip] (llm) {LLM};
+\node[box, right=16mm of llm, yshift=7mm] (pl) {Primary LLM};
+\node[right=8mm of pl] (x2) {$\times$};
+\node[box, right=16mm of llm, yshift=-7mm] (fl) {Fallback LLM};
+\node[io, right=of fl] (resp) {Response};
+\draw[flow] (u) -- (gw);
+\draw[flow] (gw) -- (rag);
+\draw[thick, draw=accent!80!black] (rag) -- (x1);
+\draw[flow] (x1) -- (skip);
+\draw[flow] (skip) -- (llm);
+\draw[flow] (gw) |- (llm);
+\draw[flow] (llm.east) -- ++(4mm,0) |- (pl.west);
+\draw[flow] (llm.east) -- ++(4mm,0) |- (fl.west);
+\draw[thick, draw=accent!80!black] (pl) -- (x2);
+\draw[flow] (fl) -- (resp);
+\end{diagram}
 
 \section{How do you choose the right machine learning algorithm?}\label{q:26.45}
 \index{model selection}
@@ -2352,9 +2399,25 @@ def psi(expected, actual, bins=10):
 
 \textbf{5. Operate:} monitor latency, errors, throughput, input drift, prediction distribution and delayed-label performance. Log features and predictions for retraining and debugging. Retrain on a schedule or trigger.
 
-\begin{minted}{text}
-train ─► evaluate ─► registry (staging) ─► CI tests ─► shadow ─► canary ─► prod ─► monitor ─► retrain
-\end{minted}
+\begin{diagram}
+\node[box] (tr) {Train};
+\node[box, right=of tr] (ev) {Evaluate};
+\node[store, right=of ev] (reg) {Registry\\[-1pt]{\scriptsize staging}};
+\node[box, right=of reg] (ci) {CI tests};
+\node[box, right=of ci] (sh) {Shadow};
+\node[box, below=12mm of tr] (ca) {Canary};
+\node[box, hl, right=of ca] (pr) {Prod};
+\node[box, right=of pr] (mo) {Monitor};
+\node[box, right=of mo] (re) {Retrain};
+\draw[flow] (tr) -- (ev);
+\draw[flow] (ev) -- (reg);
+\draw[flow] (reg) -- (ci);
+\draw[flow] (ci) -- (sh);
+\draw[flow] (sh.south) -- ++(0,-4mm) -| (ca.north);
+\draw[flow] (ca) -- (pr);
+\draw[flow] (pr) -- (mo);
+\draw[flow] (mo) -- (re);
+\end{diagram}
 
 \textbf{Key point:} the model is a small part of the system. Feature parity between training and serving (a feature store), versioning and monitoring are what make deployment reliable.
 

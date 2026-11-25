@@ -635,10 +635,17 @@ Leaky bucket & Smooths output rate; good for shaping traffic to downstreams \\
 
 \textbf{Architecture}
 
-\begin{minted}{text}
-Client → LB → API servers (rate-limit middleware) → Redis Cluster (sharded by key)
-                                   ↘ config service (limits per tier, cached locally)
-\end{minted}
+\begin{diagram}
+\node[io] (c) {Client};
+\node[box, right=of c] (lb) {LB};
+\node[box, hl, right=of lb] (api) {API servers\\[-1pt]{\scriptsize rate-limit middleware}};
+\node[store, right=12mm of api] (r) {Redis Cluster\\[-1pt]{\scriptsize sharded by key}};
+\node[box, below=10mm of api, xshift=30mm] (cfg) {Config service\\[-1pt]{\scriptsize limits per tier, cached locally}};
+\draw[flow] (c) -- (lb);
+\draw[flow] (lb) -- (api);
+\draw[flow] (api) -- (r);
+\draw[flow] (api.south) |- (cfg.west);
+\end{diagram}
 
 \begin{itemize}
 \item State lives in a \textbf{central fast store (Redis)}, sharded by rate-limit key so one key lives on one shard.
@@ -1163,13 +1170,19 @@ States: \textbf{closed} (normal, counting failures), \textbf{open} (fail fast fo
 
 \textbf{Example: an LLM-backed endpoint}
 
-\begin{minted}{text}
-client deadline 10 s
-  -> gateway: per-tenant rate limit + concurrency bulkhead
-  -> LLM call: timeout 8 s, 1 retry on 429/503 with jitter, retry budget 10%
-       circuit breaker per provider; when open -> fallback provider or smaller model
-  -> if all fail: cached answer or graceful "try again" message, never a hung request
-\end{minted}
+\begin{diagram}
+\node[io, inner xsep=8pt] (c) {Client\\[-1pt]{\scriptsize deadline 10 s}};
+\node[box, below=of c] (g) {Gateway\\[-1pt]{\scriptsize per-tenant rate limit + concurrency bulkhead}};
+\node[box, hl, below=of g] (l) {LLM call\\[-1pt]{\scriptsize timeout 8 s, 1 retry on 429/503 with jitter,}\\[-1pt]{\scriptsize retry budget 10\%}};
+\node[box, right=of l] (cb) {Circuit breaker\\[-1pt]{\scriptsize per provider}};
+\node[box, right=18mm of cb] (fb) {Fallback provider\\or smaller model};
+\node[io, below=10mm of l] (f) {Cached answer or graceful ``try again'' message\\[-1pt]{\scriptsize never a hung request}};
+\draw[flow] (c) -- (g);
+\draw[flow] (g) -- (l);
+\draw[flow] (l) -- (cb);
+\draw[flow] (cb) -- node[note, above] {when open} (fb);
+\draw[flow] (l) -- node[note, right] {if all fail} (f);
+\end{diagram}
 
 Libraries: Resilience4j (JVM), Polly (.NET), tenacity and purgatory-style breakers (Python), or a service mesh (Envoy and Istio) for timeouts, retries, outlier detection and circuit breaking without code changes. Validate it all with fault injection and chaos experiments; untested resilience logic usually fails the first time it runs.
 

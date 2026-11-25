@@ -10,11 +10,23 @@ We need machine learning when the rules that map inputs to outputs are too compl
 
 \textbf{Traditional programming versus machine learning:}
 
-\begin{minted}{text}
-Traditional:   rules + data      -> program -> answers
-ML:            data + answers    -> training -> model (the learned rules)
-               model + new data  -> predictions
-\end{minted}
+\begin{diagram}
+\node[io, minimum width=30mm] (r1) {Rules + data};
+\node[box, right=12mm of r1, minimum width=26mm] (p) {Program};
+\node[io, right=12mm of p, minimum width=30mm] (a) {Answers};
+\node[io, below=8mm of r1, minimum width=30mm] (d) {Data + answers};
+\node[box, hl, right=12mm of d, minimum width=26mm] (t) {Training};
+\node[box, hl, right=12mm of t, minimum width=30mm] (m) {Model\\[-1pt]{\scriptsize the learned rules}};
+\node[io, below=6mm of d, minimum width=30mm] (mn) {Model + new data};
+\node[io, minimum width=30mm] (pr) at (m |- mn) {Predictions};
+\draw[flow] (r1) -- (p);
+\draw[flow] (p) -- (a);
+\draw[flow] (d) -- (t);
+\draw[flow] (t) -- (m);
+\draw[flow] (mn) -- (pr);
+\node[grouplabel, left=5mm of r1] {Traditional};
+\node[grouplabel, left=5mm of d] {ML};
+\end{diagram}
 
 \textbf{When ML is the right tool:}
 
@@ -82,13 +94,15 @@ Training is (regularized) empirical risk minimization: pick \(\hat{f}\) in \(\ma
 
 \textbf{How ML relates to AI and deep learning:}
 
-\begin{minted}{text}
-Artificial intelligence  (any technique that makes machines act intelligently:
- |                        search, planning, logic, knowledge graphs, ML)
- +-- Machine learning    (learns behavior from data)
-      +-- Deep learning  (ML with multi-layer neural networks that learn their own features)
-           +-- Foundation models / generative AI (very large pretrained deep networks)
-\end{minted}
+\begin{diagram}
+\node[box, hl, minimum width=60mm] (fm) {Foundation models / generative AI\\[-1pt]{\scriptsize very large pretrained deep networks}};
+\node[grouplabel, align=left, anchor=south west] (dll) at ($(fm.north west)+(0,2mm)$) {Deep learning\\[-1pt]{\mdseries ML with multi-layer neural networks that learn their own features}};
+\node[group, fit=(dll)(fm)] (dl) {};
+\node[grouplabel, align=left, anchor=south west] (mll) at ($(dl.north west)+(0,1mm)$) {Machine learning\\[-1pt]{\mdseries learns behavior from data}};
+\node[group, fit=(mll)(dl)] (ml) {};
+\node[grouplabel, align=left, anchor=south west] (ail) at ($(ml.north west)+(0,1mm)$) {Artificial intelligence\\[-1pt]{\mdseries any technique that makes machines act intelligently:}\\[-1pt]{\mdseries search, planning, logic, knowledge graphs, ML}};
+\node[group, fit=(ail)(ml)] {};
+\end{diagram}
 
 \begin{longtable}[]{@{}Y{0.141}Y{0.467}Y{0.392}@{}}
 \toprule
@@ -1083,9 +1097,15 @@ A perceptron is the simplest neural unit: a linear binary classifier that comput
 
 \textbf{The multilayer perceptron:}
 
-\begin{minted}{text}
-input x  ->  [hidden layer: W1 x + b1 -> ReLU]  ->  [hidden layer ...]  ->  [output: softmax or linear]
-\end{minted}
+\begin{diagram}
+\node[io] (x) {Input $x$};
+\node[box, right=of x] (h1) {Hidden layer\\[-1pt]{\scriptsize $W_1 x + b_1$ → ReLU}};
+\node[box, right=of h1] (h2) {Hidden layer\\[-1pt]{\scriptsize ...}};
+\node[box, hl, right=of h2] (o) {Output\\[-1pt]{\scriptsize softmax or linear}};
+\draw[flow] (x) -- (h1);
+\draw[flow] (h1) -- (h2);
+\draw[flow] (h2) -- (o);
+\end{diagram}
 
 \begin{itemize}
 \item Fully connected feed-forward layers with non-linear activations (ReLU, GELU, tanh).
@@ -1929,33 +1949,21 @@ w_j = \text{sign}(z_j)\max(\lvert z_j \rvert - \lambda, 0)
 
 For two weights, the L1 region \(\lvert w_1 \rvert + \lvert w_2 \rvert \le t\) is a diamond with corners on the axes:
 
-\begin{minted}{text}
-          w2
-           |
-          /\
-         /  \
-        /    \
--------+------+------- w1
-        \    /
-         \  /
-          \/
-\end{minted}
+\begin{diagram}
+\draw[aux, -{Stealth[length=2.2mm]}] (-2.4,0) -- (2.4,0) node[right, font=\sffamily\small] {$w_1$};
+\draw[aux, -{Stealth[length=2.2mm]}] (0,-1.9) -- (0,1.9) node[above, font=\sffamily\small] {$w_2$};
+\draw[draw=accent, fill=accent!20, thick] (1.4,0) -- (0,1.4) -- (-1.4,0) -- (0,-1.4) -- cycle;
+\end{diagram}
 
 The expanding ellipse usually touches the diamond at a corner, where one coordinate is exactly zero. In many dimensions the L1 ball has many corners and edges lying in coordinate subspaces, so many weights end up at zero.
 
 The L2 region \(w_1^2 + w_2^2 \le t\) is a circle:
 
-\begin{minted}{text}
-          w2
-           |
-        .-----.
-      .'       '.
-     /           \
-----+-------------+---- w1
-     \           /
-      '.       .'
-        '-----'
-\end{minted}
+\begin{diagram}
+\draw[aux, -{Stealth[length=2.2mm]}] (-2.4,0) -- (2.4,0) node[right, font=\sffamily\small] {$w_1$};
+\draw[aux, -{Stealth[length=2.2mm]}] (0,-1.9) -- (0,1.9) node[above, font=\sffamily\small] {$w_2$};
+\draw[draw=accent, fill=accent!20, thick] (0,0) circle (1.4);
+\end{diagram}
 
 It has no corners, so the contact point is generically off the axes: weights are small but non-zero.
 
@@ -2471,25 +2479,26 @@ This encourages smaller weights.
 
 Suppose you train the same model on slightly different training datasets:
 
-\begin{minted}{text}
-Without regularization:
-
-Dataset A → Model A
-Dataset B → Model B
-Dataset C → Model C
-
-Models are very different → high variance
-\end{minted}
+\begin{diagram}
+\foreach \n/\y in {A/0,B/-13mm,C/-26mm} {
+  \node[store] (d\n) at (0,\y) {Dataset \n};
+  \node[box] (m\n) at (40mm,\y) {Model \n};
+  \draw[flow] (d\n) -- (m\n);
+}
+\node[grouplabel, above=3mm of dA.north west, anchor=south west] (t) {Without regularization};
+\node[note, below=4mm of $(dC)!.5!(mC)$] {Models are very different → high variance};
+\end{diagram}
 
 With regularization:
 
-\begin{minted}{text}
-Dataset A → Model A'
-Dataset B → Model B'
-Dataset C → Model C'
-
-Models are more similar → lower variance
-\end{minted}
+\begin{diagram}
+\foreach \n/\y in {A/0,B/-13mm,C/-26mm} {
+  \node[store] (d\n) at (0,\y) {Dataset \n};
+  \node[box] (m\n) at (40mm,\y) {Model \n$'$};
+  \draw[flow] (d\n) -- (m\n);
+}
+\node[note, below=4mm of $(dC)!.5!(mC)$] {Models are more similar → lower variance};
+\end{diagram}
 
 The penalty makes the model \textbf{less sensitive to individual training examples}, so changes in the training data cause smaller changes in the learned function.
 
@@ -2571,11 +2580,24 @@ Framing means translating a business goal into a precise prediction or decision 
 \item \textbf{Feedback loop:} how will labels arrive after deployment, and will the model's own actions bias them (treated customers stop churning, so future labels change)?
 \end{enumerate}
 
-\begin{minted}{text}
-Business goal  ->  Decision/action  ->  Prediction target + horizon  ->  Data at prediction time
-      |                                                                       |
-      +-- KPI and guardrails  <--  Offline metric  <--  Baseline  <--  Model  +
-\end{minted}
+\begin{diagram}
+\node[box, hl, text width=24mm] (g) {Business goal};
+\node[box, right=of g, text width=24mm] (d) {Decision/action};
+\node[box, right=of d, text width=24mm] (t) {Prediction target + horizon};
+\node[store, right=of t, text width=24mm] (dt) {Data at\\prediction time};
+\node[box, below=12mm of dt, text width=24mm] (m) {Model};
+\node[box, text width=24mm] (b) at (t |- m) {Baseline};
+\node[box, text width=24mm] (om) at (d |- m) {Offline metric};
+\node[box, hl, text width=24mm] (k) at (g |- m) {KPI and guardrails};
+\draw[flow] (g) -- (d);
+\draw[flow] (d) -- (t);
+\draw[flow] (t) -- (dt);
+\draw[flow, -] (dt) -- (m);
+\draw[flow] (m) -- (b);
+\draw[flow] (b) -- (om);
+\draw[flow] (om) -- (k);
+\draw[flow, -] (k) -- (g);
+\end{diagram}
 
 \textbf{When not to use machine learning:}
 
@@ -2696,14 +2718,16 @@ Training score falls as data grows, validation flat & Model capacity saturated &
 \end{longtable}
 
 
-\begin{minted}{text}
- error
-   |  validation \
-   |              \______________   <- plateau: more data will not help
-   |                ______________   <- gap = variance
-   |  training  ___/
-   +-------------------------------- training set size
-\end{minted}
+\begin{diagram}
+\draw[aux, -{Stealth[length=2.2mm]}] (0,0) -- (9,0) node[below left, note, text=black!70] {training set size};
+\draw[aux, -{Stealth[length=2.2mm]}] (0,0) -- (0,4) node[above, note, text=black!70] {error};
+\draw[flow, -] (0.3,3.7) .. controls (1.5,2.0) and (3,1.9) .. (8.6,1.9) node[note, right, align=left] {plateau: more data\\will not help};
+\draw[flow, -, dashed] (0.3,0.2) .. controls (2,0.4) and (3.5,1.2) .. (8.6,1.25);
+\node[note, text=accent] at (1.6,3.2) {validation};
+\node[note, text=accent] at (2.6,1.0) {training};
+\draw[aux, <->, solid, thin] (7.4,1.3) -- (7.4,1.85);
+\node[note, anchor=east] at (7.3,1.57) {gap = variance};
+\end{diagram}
 
 \textbf{Computing one in Python:}
 

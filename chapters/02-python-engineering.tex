@@ -711,9 +711,17 @@ Python is generally called an~\textbf{interpreted language}, but under the hood 
 \item \textbf{Interpretation of bytecode}: That bytecode is then run by the~\textbf{Python Virtual Machine (PVM)}, which interprets it line-by-line at runtime.
 \end{enumerate}
 
-\begin{minted}{text}
-your_code.py  →  [compiler]  →  bytecode (.pyc)  →  [PVM interpreter]  →  execution
-\end{minted}
+\begin{diagram}
+\node[io] (src) {your\_code.py};
+\node[box, right=of src] (comp) {Compiler};
+\node[store, right=of comp] (bc) {Bytecode\\[-1pt]{\scriptsize .pyc}};
+\node[box, hl, right=of bc] (pvm) {PVM\\interpreter};
+\node[io, right=of pvm] (ex) {Execution};
+\draw[flow] (src) -- (comp);
+\draw[flow] (comp) -- (bc);
+\draw[flow] (bc) -- (pvm);
+\draw[flow] (pvm) -- (ex);
+\end{diagram}
 
 \subsection*{Why people call it "interpreted"}
 
@@ -1262,15 +1270,15 @@ Step & What happens \\
 
 \subsection*{Closure relationship}
 
-\begin{minted}{text}
-outer
- └── x
-      ↓
-   Cell(10)
-      ↑
-      │
-   inner.__closure__
-\end{minted}
+\begin{diagram}
+\node[box] (outer) {outer};
+\node[box, below=of outer] (x) {x};
+\node[box, hl, right=of x] (cell) {Cell(10)};
+\node[box, right=of cell] (clo) {inner.\_\_closure\_\_};
+\draw[flow, -] (outer) -- (x);
+\draw[flow] (x) -- (cell);
+\draw[flow] (clo) -- (cell);
+\end{diagram}
 
 \begin{longtable}[]{@{}ll@{}}
 \toprule
@@ -1382,14 +1390,15 @@ Multiple calls & All calls to \texttt{increment} access the \textbf{same cell}, 
 
 \subsection*{Closure structure}
 
-\begin{minted}{text}
-counter()
-   │
-   └── count → Cell(0)
-                 ↑
-                 │
-          increment.__closure__
-\end{minted}
+\begin{diagram}
+\node[box] (counter) {counter()};
+\node[box, below=of counter] (count) {count};
+\node[box, hl, right=of count] (cell) {Cell(0)};
+\node[box, right=of cell] (clo) {increment.\_\_closure\_\_};
+\draw[flow, -] (counter) -- (count);
+\draw[flow] (count) -- (cell);
+\draw[flow] (clo) -- (cell);
+\end{diagram}
 
 \begin{longtable}[]{@{}Y{0.391}Y{0.610}@{}}
 \toprule
@@ -1488,14 +1497,20 @@ Object & Role \\
 
 Conceptually:
 
-\begin{minted}{text}
-Function object
-├── __code__       → Code object
-├── __globals__    → Global namespace
-├── __defaults__   → Default arguments
-├── __closure__    → Closure cells
-└── other metadata
-\end{minted}
+\begin{diagram}
+\node[box, hl] (f) {Function object};
+\node[box, below right=4mm and -10mm of f, anchor=north west, minimum width=26mm] (c1) {\_\_code\_\_};
+\node[box, below=3mm of c1, minimum width=26mm] (c2) {\_\_globals\_\_};
+\node[box, below=3mm of c2, minimum width=26mm] (c3) {\_\_defaults\_\_};
+\node[box, below=3mm of c3, minimum width=26mm] (c4) {\_\_closure\_\_};
+\node[box, below=3mm of c4, minimum width=26mm] (c5) {Other metadata};
+\node[box, right=of c1, minimum width=34mm] (t1) {Code object};
+\node[box, right=of c2, minimum width=34mm] (t2) {Global namespace};
+\node[box, right=of c3, minimum width=34mm] (t3) {Default arguments};
+\node[box, right=of c4, minimum width=34mm] (t4) {Closure cells};
+\foreach \i in {1,...,5} \draw[flow, -] ($(f.south west)+(5mm,0)$) |- (c\i.west);
+\foreach \i in {1,...,4} \draw[flow] (c\i) -- (t\i);
+\end{diagram}
 
 \section{\texorpdfstring{How does Python compile source code into bytecode? What role does \texttt{dis} play?}{How does Python compile source code into bytecode? What role does dis play?}}\label{q:2.34}
 \index{bytecode compilation python@bytecode compilation (Python)}
@@ -2018,13 +2033,13 @@ Expression & Meaning \\
 
 Conceptually:
 
-\begin{minted}{text}
-Person instance
-      ↓
-   Person
-      ↓
-     type
-\end{minted}
+\begin{diagram}
+\node[io] (inst) {Person instance};
+\node[box, below=of inst] (cls) {Person};
+\node[box, hl, below=of cls] (type) {type};
+\draw[flow] (inst) -- (cls);
+\draw[flow] (cls) -- (type);
+\end{diagram}
 
 More precisely:
 
@@ -2163,9 +2178,17 @@ Next class & \texttt{A} \\
 
 So:
 
-\begin{minted}{text}
-D → B → C → A → object
-\end{minted}
+\begin{diagram}
+\node[box, hl, minimum width=12mm] (d) {D};
+\node[box, right=of d, minimum width=12mm] (b) {B};
+\node[box, right=of b, minimum width=12mm] (c) {C};
+\node[box, right=of c, minimum width=12mm] (a) {A};
+\node[box, right=of a, minimum width=12mm] (o) {object};
+\draw[flow] (d) -- (b);
+\draw[flow] (b) -- (c);
+\draw[flow] (c) -- (a);
+\draw[flow] (a) -- (o);
+\end{diagram}
 
 \subsection*{Conceptually}
 

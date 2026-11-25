@@ -209,11 +209,18 @@ Normally, an LLM only produces text. It cannot check today's weather, compute so
 \item The result is passed back to the model, which uses it to continue: answer, or call another tool.
 \end{enumerate}
 
-\begin{minted}{text}
-user request ─► model ─► tool call {name, arguments} ─► application validates and executes
-             ◄── tool result ◄───────────────────────────┘
-             ─► model ─► next tool call or final answer
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User request};
+\node[box, hl, right=of u] (m) {Model};
+\node[box, right=of m] (tc) {Tool call\\[-1pt]{\scriptsize \{name, arguments\}}};
+\node[box, right=of tc] (app) {Application validates\\and executes};
+\node[io, below=of m] (out) {Next tool call\\or final answer};
+\draw[flow] (u) -- (m);
+\draw[flow] (m) -- (tc);
+\draw[flow] (tc) -- (app);
+\draw[flow] (app.north) -- ++(0,6mm) -| node[note, above, pos=.25] {tool result} (m.north);
+\draw[flow] (m) -- (out);
+\end{diagram}
 
 \textbf{How it enables agents:} an agent is essentially this loop repeated: the model chooses actions, observes results and decides what to do next until the task is done.
 
@@ -336,10 +343,16 @@ Permissions & Uniform & Different trust levels per role \\
 
 \textbf{Architecture}
 
-\begin{minted}{text}
-host application (IDE, chat app, agent) ─► MCP client ─► MCP server ─► tool, database, API or files
-                                         ◄─ results ◄──────────────┘
-\end{minted}
+\begin{diagram}
+\node[box] (h) {Host application\\[-1pt]{\scriptsize IDE, chat app, agent}};
+\node[box, hl, right=of h] (c) {MCP client};
+\node[box, hl, right=of c] (s) {MCP server};
+\node[store, right=of s] (t) {Tool, database,\\API or files};
+\draw[flow] (h) -- (c);
+\draw[flow] (c) -- (s);
+\draw[flow] (s) -- (t);
+\draw[flow] (s.south) -- ++(0,-6mm) -| node[note, below, pos=.25] {results} (h.south);
+\end{diagram}
 
 \begin{itemize}
 \item \textbf{Server primitives:}
@@ -1206,29 +1219,29 @@ After each step, the state is updated and checkpointed, allowing the workflow to
 
 \subsection*{Example}
 
-\begin{minted}{text}
-Customer: "I was charged twice."
-
-        ↓
-
-Intent Classification
-        ↓
-Billing Issue
-        ↓
-Check billing system
-        ↓
-Duplicate charge confirmed
-        ↓
-Can agent issue refund?
-     /             \
-   Yes              No
-    ↓                ↓
-Process refund    Escalate
-    ↓                ↓
-Validate          Human Agent
-    ↓
-Resolve
-\end{minted}
+\begin{diagram}
+\node[io] (c) {Customer\\[-1pt]{\scriptsize ``I was charged twice.''}};
+\node[box, right=of c] (ic) {Intent\\classification};
+\node[box, right=of ic] (bi) {Billing issue};
+\node[box, right=of bi] (cb) {Check billing\\system};
+\node[box, below=of cb] (dc) {Duplicate charge\\confirmed};
+\node[box, hl] (q) at (dc -| bi) {Can agent\\issue refund?};
+\node[box, anchor=north] (pr) at ([yshift=-10mm]q.south -| ic) {Process refund};
+\node[box, below=of pr] (v) {Validate};
+\node[io, below=of v] (r) {Resolve};
+\node[box, anchor=north] (e) at ([yshift=-10mm]q.south -| cb) {Escalate};
+\node[io, below=of e] (h) {Human agent};
+\draw[flow] (c) -- (ic);
+\draw[flow] (ic) -- (bi);
+\draw[flow] (bi) -- (cb);
+\draw[flow] (cb) -- (dc);
+\draw[flow] (dc) -- (q);
+\draw[flow] (q.south) ++(-3mm,0) |- ++(0,-4mm) -| node[note, above, pos=.25] {Yes} (pr.north);
+\draw[flow] (q.south) ++(3mm,0) |- ++(0,-4mm) -| node[note, above, pos=.25] {No} (e.north);
+\draw[flow] (pr) -- (v);
+\draw[flow] (v) -- (r);
+\draw[flow] (e) -- (h);
+\end{diagram}
 
 \textbf{Key principle:} The agent should \textbf{automate routine, low-risk issues while recognizing its limits and escalating uncertain, sensitive, or high-impact cases to humans with enough context to act quickly.} See \qref{21.19} for the human-in-the-loop pattern and \qref{29.6} for a full support system design.
 
@@ -1302,23 +1315,25 @@ Resolve
 
 \subsection*{Example}
 
-\begin{minted}{text}
-User Request
-     ↓
-Orchestrator
-     ↓
-┌──────────────┬──────────────┐
-↓              ↓              ↓
-Research     Data Agent    Coding Agent
-Agent           ↓              ↓
-└──────────────┴──────────────┘
-             ↓
-        Review Agent
-             ↓
-          Validator
-             ↓
-        Final Response
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User request};
+\node[box, hl, below=of u] (o) {Orchestrator};
+\node[box, below=10mm of o] (da) {Data agent};
+\node[box, left=of da] (ra) {Research agent};
+\node[box, right=of da] (ca) {Coding agent};
+\node[box, below=10mm of da] (rv) {Review agent};
+\node[box, below=of rv] (v) {Validator};
+\node[io, below=of v] (f) {Final response};
+\draw[flow] (u) -- (o);
+\draw[flow] (o) -- (da);
+\draw[flow] (o.south) -- ++(0,-3.5mm) -| (ra.north);
+\draw[flow] (o.south) -- ++(0,-3.5mm) -| (ca.north);
+\draw[flow] (da) -- (rv);
+\draw[flow] (ra.south) -- ++(0,-3.5mm) -| (rv.north);
+\draw[flow] (ca.south) -- ++(0,-3.5mm) -| (rv.north);
+\draw[flow] (rv) -- (v);
+\draw[flow] (v) -- (f);
+\end{diagram}
 
 \textbf{Key principle:} The orchestrator acts as the \textbf{control plane} of the agentic system---it manages \textbf{routing, state, coordination, tool execution, error recovery, and termination}, while specialized agents focus on individual tasks. See \qref{29.45} for a full multi-agent workflow design.
 
@@ -1397,28 +1412,23 @@ Agent           ↓              ↓
 
 \subsection*{Secure Architecture}
 
-\begin{minted}{text}
-User
-  ↓
-Agent
-  ↓
-Code Generation
-  ↓
-Policy / Security Validator
-  ↓
-Sandbox
-  ├── Restricted Filesystem
-  ├── Limited CPU / Memory
-  ├── Network Disabled
-  ├── Non-Privileged User
-  └── Execution Timeout
-  ↓
-Validate Output
-  ↓
-Agent
-  ↓
-Final Response
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User};
+\node[box, right=of u] (a) {Agent};
+\node[box, right=of a] (cg) {Code generation};
+\node[box, right=of cg] (pv) {Policy / security\\validator};
+\node[box, hl, below=of pv] (sb) {Sandbox\\[1pt]{\scriptsize Restricted filesystem}\\[-1pt]{\scriptsize Limited CPU / memory}\\[-1pt]{\scriptsize Network disabled}\\[-1pt]{\scriptsize Non-privileged user}\\[-1pt]{\scriptsize Execution timeout}};
+\node[box] (vo) at (sb -| cg) {Validate output};
+\node[box] (a2) at (sb -| a) {Agent};
+\node[io] (f) at (sb -| u) {Final\\response};
+\draw[flow] (u) -- (a);
+\draw[flow] (a) -- (cg);
+\draw[flow] (cg) -- (pv);
+\draw[flow] (pv) -- (sb);
+\draw[flow] (sb) -- (vo);
+\draw[flow] (vo) -- (a2);
+\draw[flow] (a2) -- (f);
+\end{diagram}
 
 \textbf{Key principle:} Treat generated code as \textbf{untrusted code}. The sandbox should enforce security independently of the agent, using \textbf{isolation, least privilege, resource limits, network restrictions, validation, monitoring, and ephemeral environments}.
 
@@ -1486,23 +1496,23 @@ Final Response
 
 \subsection*{Example}
 
-\begin{minted}{text}
-Agent
-  ↓
-Tool Call
-  ↓
-Result unchanged
-  ↓
-Same Tool Call
-  ↓
-Result unchanged
-  ↓
-Loop Detector
-  ↓
-STOP
-  ↓
-Alternative Strategy / Human Escalation
-\end{minted}
+\begin{diagram}
+\node[box] (a) {Agent};
+\node[box, right=of a] (t1) {Tool call};
+\node[box, right=of t1] (r1) {Result\\unchanged};
+\node[box, right=of r1] (t2) {Same tool call};
+\node[box, below=of t2] (r2) {Result\\unchanged};
+\node[box, hl] (ld) at (r2 -| r1) {Loop detector};
+\node[box, hl] (s) at (r2 -| t1) {STOP};
+\node[io, left=of s] (alt) {Alternative strategy /\\human escalation};
+\draw[flow] (a) -- (t1);
+\draw[flow] (t1) -- (r1);
+\draw[flow] (r1) -- (t2);
+\draw[flow] (t2) -- (r2);
+\draw[flow] (r2) -- (ld);
+\draw[flow] (ld) -- (s);
+\draw[flow] (s) -- (alt);
+\end{diagram}
 
 \textbf{Key principle:} Combine \textbf{iteration limits + state/repetition detection + progress tracking + time/token budgets}. Never allow an autonomous agent to run indefinitely.
 
@@ -1564,22 +1574,25 @@ Alternative Strategy / Human Escalation
 
 \subsection*{Example}
 
-\begin{minted}{text}
-Tool A → Order status: Delivered
-Tool B → Order status: In Transit
-
-        ↓
-Compare timestamps + source authority
-        ↓
-Tool A updated 2 minutes ago
-Tool B updated 2 hours ago
-        ↓
-Use Tool A
-        ↓
-Record provenance
-        ↓
-Respond with confidence
-\end{minted}
+\begin{diagram}
+\node[box] (ta) {Tool A};
+\node[box, right=6mm of ta] (sa) {Order status: Delivered};
+\node[box, below=4mm of ta] (tb) {Tool B};
+\node[box] (sb) at (tb -| sa) {Order status: In Transit};
+\node[box, hl, right=of $(sa.east)!.5!(sb.east)$] (cmp) {Compare timestamps\\+ source authority};
+\node[box, right=of cmp] (ts) {Tool A updated 2 minutes ago\\Tool B updated 2 hours ago};
+\node[box, below=10mm of ts] (use) {Use Tool A};
+\node[box, left=of use] (prov) {Record provenance};
+\node[io, left=of prov] (resp) {Respond with confidence};
+\draw[flow] (ta) -- (sa);
+\draw[flow] (tb) -- (sb);
+\draw[flow] (sa.east) -- (cmp);
+\draw[flow] (sb.east) -- (cmp);
+\draw[flow] (cmp) -- (ts);
+\draw[flow] (ts) -- (use);
+\draw[flow] (use) -- (prov);
+\draw[flow] (prov) -- (resp);
+\end{diagram}
 
 \textbf{Key principle: Compare → verify → rank sources → resolve → record provenance.} If the conflict remains unresolved, preserve the uncertainty or escalate rather than guessing. The same problem appears across retrieved documents; see \qref{20.29} and \qref{29.35}.
 
@@ -1722,23 +1735,21 @@ The goal is not simply to use fewer tokens, but to \textbf{maximize useful work 
 
 \subsection*{Example}
 
-\begin{minted}{text}
-Task starts
-    ↓
-Budget = $1.00
-    ↓
-LLM call → $0.20
-Tool call → $0.10
-LLM call → $0.30
-    ↓
-Remaining = $0.40
-    ↓
-Estimate next action = $0.50
-    ↓
-BLOCK
-    ↓
-Cheaper alternative / Stop / Escalate
-\end{minted}
+\begin{diagram}
+\node[io] (s) {Task starts};
+\node[box, right=of s] (b) {Budget = \$1.00};
+\node[box, right=of b] (sp) {LLM call $\to$ \$0.20\\Tool call $\to$ \$0.10\\LLM call $\to$ \$0.30};
+\node[box, right=of sp] (rem) {Remaining = \$0.40};
+\node[box, below=10mm of rem] (est) {Estimate next\\action = \$0.50};
+\node[box, hl] (bl) at (est -| sp) {BLOCK};
+\node[io] (alt) at (est -| b) {Cheaper alternative /\\stop / escalate};
+\draw[flow] (s) -- (b);
+\draw[flow] (b) -- (sp);
+\draw[flow] (sp) -- (rem);
+\draw[flow] (rem) -- (est);
+\draw[flow] (est) -- (bl);
+\draw[flow] (bl) -- (alt);
+\end{diagram}
 
 \textbf{Key principle:} Enforce budgets \textbf{outside the LLM}. The agent can request an action, but a budget controller decides whether that action is allowed based on \textbf{tokens, cost, iterations, tool calls, and remaining budget}. See \qref{26.11} for estimating cost per task and \qref{29.28} for cost management across an AI API.
 
@@ -1780,23 +1791,25 @@ Cheaper alternative / Stop / Escalate
 \item \textbf{Add a tool-validation layer}
 \end{itemize}
 
-\begin{minted}{text}
-User Request
-     ↓
-Agent
-     ↓
-Tool Selection
-     ↓
-Schema + Permission Validation
-     ↓
-Valid? ── No → Reject / Ask Agent to Correct
-     ↓ Yes
-Tool Execution
-     ↓
-Validate Result
-     ↓
-Agent Continues
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User request};
+\node[box, right=of u] (a) {Agent};
+\node[box, right=of a] (ts) {Tool selection};
+\node[box, hl, right=of ts] (sv) {Schema + permission\\validation};
+\node[box, below=of sv] (ok) {Valid?};
+\node[box] (ex) at (ok -| ts) {Tool execution};
+\node[box] (vr) at (ok -| a) {Validate result};
+\node[io] (ac) at (ok -| u) {Agent continues};
+\node[box, below=of ok] (rj) {Reject / ask agent\\to correct};
+\draw[flow] (u) -- (a);
+\draw[flow] (a) -- (ts);
+\draw[flow] (ts) -- (sv);
+\draw[flow] (sv) -- (ok);
+\draw[flow] (ok) -- node[note, above] {Yes} (ex);
+\draw[flow] (ok) -- node[note, right] {No} (rj);
+\draw[flow] (ex) -- (vr);
+\draw[flow] (vr) -- (ac);
+\end{diagram}
 
 \begin{itemize}
 \item \textbf{Handle failures explicitly}
@@ -1855,23 +1868,23 @@ See \qref{18.38} for writing tool descriptions and schemas, and \qref{22.36} for
   \end{itemize}
 \end{itemize}
 
-\begin{minted}{text}
-Agent
-  ↓
-Tool Request: DELETE DATABASE
-  ↓
-Policy Engine
-  ↓
-Dangerous operation?
-  ↓ Yes
-Human Approval
-  ↓
-Approved?
- ┌───────┴───────┐
- No              Yes
- ↓                ↓
-Block          Execute
-\end{minted}
+\begin{diagram}
+\node[box] (a) {Agent};
+\node[box, right=of a] (tr) {Tool request:\\DELETE DATABASE};
+\node[box, hl, right=of tr] (pe) {Policy engine};
+\node[box, right=of pe] (d) {Dangerous\\operation?};
+\node[box, below=10mm of d] (ha) {Human approval};
+\node[box] (ap) at (ha -| pe) {Approved?};
+\node[io, anchor=north] (bl) at ([yshift=-10mm]ap.south -| tr) {Block};
+\node[io, anchor=north] (ex) at ([yshift=-10mm]ap.south -| d) {Execute};
+\draw[flow] (a) -- (tr);
+\draw[flow] (tr) -- (pe);
+\draw[flow] (pe) -- (d);
+\draw[flow] (d) -- node[note, right] {Yes} (ha);
+\draw[flow] (ha) -- (ap);
+\draw[flow] (ap.south) ++(-3mm,0) |- ++(0,-4mm) -| node[note, above, pos=.25] {No} (bl.north);
+\draw[flow] (ap.south) ++(3mm,0) |- ++(0,-4mm) -| node[note, above, pos=.25] {Yes} (ex.north);
+\end{diagram}
 
 \begin{itemize}
 \item \textbf{Prefer reversible operations}
@@ -1952,21 +1965,21 @@ For production systems, use \textbf{least privilege + deny-by-default + external
   \end{itemize}
 \end{itemize}
 
-\begin{minted}{text}
-User Request
-     ↓
-Intent / Task Router
-     ↓
-Tool Category
-     ↓
-Candidate Tools
-     ↓
-Agent Selects Tool
-     ↓
-Schema + Permission Validation
-     ↓
-Execute
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User request};
+\node[box, right=of u] (r) {Intent / task\\router};
+\node[box, right=of r] (c) {Tool category};
+\node[box, right=of c] (ct) {Candidate tools};
+\node[box, hl, below=10mm of ct] (s) {Agent selects tool};
+\node[box, left=of s] (v) {Schema + permission\\validation};
+\node[io, left=of v] (e) {Execute};
+\draw[flow] (u) -- (r);
+\draw[flow] (r) -- (c);
+\draw[flow] (c) -- (ct);
+\draw[flow] (ct) -- (s);
+\draw[flow] (s) -- (v);
+\draw[flow] (v) -- (e);
+\end{diagram}
 
 \begin{itemize}
 \item \textbf{Use tool-use feedback}
@@ -2063,16 +2076,36 @@ For large toolsets, a \textbf{hierarchical router that narrows dozens of tools t
 
 \subsection*{Example}
 
-\begin{minted}{text}
-Slow:
-Agent → Search A → Search B → Search C → Analyze → Validate
-
-Faster:
-Agent
-  ├── Search A ─┐
-  ├── Search B ─┼→ Analyze → Validate
-  └── Search C ─┘
-\end{minted}
+\begin{diagram}
+\node[box] (a1) {Agent};
+\node[box, right=6mm of a1] (s1) {Search A};
+\node[box, right=6mm of s1] (s2) {Search B};
+\node[box, right=6mm of s2] (s3) {Search C};
+\node[box, right=6mm of s3] (an1) {Analyze};
+\node[box, right=6mm of an1] (v1) {Validate};
+\draw[flow] (a1) -- (s1);
+\draw[flow] (s1) -- (s2);
+\draw[flow] (s2) -- (s3);
+\draw[flow] (s3) -- (an1);
+\draw[flow] (an1) -- (v1);
+\node[grouplabel, anchor=south west] (l1) at ([yshift=1mm]a1.north west) {Slow};
+\node[group, fit=(l1)(a1)(v1)] {};
+\node[box, below=26mm of a1] (a2) {Agent};
+\node[box, right=of a2] (p2) {Search B};
+\node[box, above=3mm of p2] (p1) {Search A};
+\node[box, below=3mm of p2] (p3) {Search C};
+\node[box, hl, right=14mm of p2] (an2) {Analyze};
+\node[box, right=of an2] (v2) {Validate};
+\coordinate (j) at ([xshift=-5mm]an2.west);
+\foreach \p in {p1,p2,p3} {
+  \draw[flow] (a2.east) -- (\p.west);
+  \draw[flow, -] (\p.east) -| (j);
+}
+\draw[flow] (j) -- (an2);
+\draw[flow] (an2) -- (v2);
+\node[grouplabel, anchor=south west] (l2) at ([yshift=1mm]p1.north -| a2.west) {Faster};
+\node[group, fit=(l2)(a2)(p1)(p3)(v2)(v1.east |- v2)] {};
+\end{diagram}
 
 \textbf{Key principle:} Reduce \textbf{sequential steps and unnecessary context}, parallelize independent work, use faster models/tools, and profile each component to identify the real latency bottleneck. See \qref{29.26} for latency and quality trade-offs.
 
@@ -2144,24 +2177,21 @@ Agent
 
 \subsection*{Example}
 
-\begin{minted}{text}
-User: "Transfer $500 to account 12345"
-
-        ↓
-LLM Tool Call
-        ↓
-amount = 500
-currency = USD
-account_id = 12345
-        ↓
-Schema Validation
-        ↓
-Business Rule Validation
-        ↓
-Authorization Check
-        ↓
-Execute
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User\\[-1pt]{\scriptsize ``Transfer \$500 to account 12345''}};
+\node[box, right=of u] (tc) {LLM tool call};
+\node[box, right=of tc] (args) {amount = 500\\currency = USD\\account\_id = 12345};
+\node[box, right=of args] (sv) {Schema\\validation};
+\node[box, below=10mm of sv] (br) {Business rule\\validation};
+\node[box] (au) at (br -| args) {Authorization\\check};
+\node[io] (ex) at (br -| tc) {Execute};
+\draw[flow] (u) -- (tc);
+\draw[flow] (tc) -- (args);
+\draw[flow] (args) -- (sv);
+\draw[flow] (sv) -- (br);
+\draw[flow] (br) -- (au);
+\draw[flow] (au) -- (ex);
+\end{diagram}
 
 If the model produces:
 
@@ -2219,24 +2249,23 @@ the \textbf{validation layer must reject it before execution}.
 
 \subsection*{Example}
 
-\begin{minted}{text}
-User: "Open the spreadsheet and find the total sales."
-
-        ↓
-Observe screen
-        ↓
-Identify spreadsheet application
-        ↓
-Click spreadsheet
-        ↓
-Observe
-        ↓
-Find sales column
-        ↓
-Read / calculate total
-        ↓
-Return result
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User\\[-1pt]{\scriptsize ``Open the spreadsheet and}\\[-1pt]{\scriptsize find the total sales.''}};
+\node[box, right=of u] (o1) {Observe screen};
+\node[box, right=of o1] (id) {Identify spreadsheet\\application};
+\node[box, right=of id] (cl) {Click\\spreadsheet};
+\node[box, below=10mm of cl] (o2) {Observe};
+\node[box] (fs) at (o2 -| id) {Find sales column};
+\node[box] (rc) at (o2 -| o1) {Read / calculate\\total};
+\node[io] (rr) at (o2 -| u) {Return result};
+\draw[flow] (u) -- (o1);
+\draw[flow] (o1) -- (id);
+\draw[flow] (id) -- (cl);
+\draw[flow] (cl) -- (o2);
+\draw[flow] (o2) -- (fs);
+\draw[flow] (fs) -- (rc);
+\draw[flow] (rc) -- (rr);
+\end{diagram}
 
 \subsection*{Main Components}
 
@@ -2273,23 +2302,23 @@ Computer-use agents are particularly sensitive because they can interact with \t
 
 \subsection*{Basic Flow}
 
-\begin{minted}{text}
-User Request
-     ↓
-Prompt / Context
-     ↓
-LLM
-     ↓
-Decision
-     ↓
-Tool / Retriever / Function
-     ↓
-Tool Result
-     ↓
-LLM
-     ↓
-Final Response
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User request};
+\node[box, right=of u] (p) {Prompt / context};
+\node[box, hl, right=of p] (l1) {LLM};
+\node[box, right=of l1] (d) {Decision};
+\node[box, below=10mm of d] (t) {Tool / retriever /\\function};
+\node[box] (tr) at (t -| l1) {Tool result};
+\node[box, hl] (l2) at (t -| p) {LLM};
+\node[io] (f) at (t -| u) {Final response};
+\draw[flow] (u) -- (p);
+\draw[flow] (p) -- (l1);
+\draw[flow] (l1) -- (d);
+\draw[flow] (d) -- (t);
+\draw[flow] (t) -- (tr);
+\draw[flow] (tr) -- (l2);
+\draw[flow] (l2) -- (f);
+\end{diagram}
 
 \subsection*{Main Components}
 
@@ -2340,22 +2369,21 @@ Final Response
 
 \subsection*{Simple Agent Example}
 
-\begin{minted}{text}
-User: "What is the weather in Kathmandu?"
-
-        ↓
-LangChain Agent
-        ↓
-LLM decides → weather_tool
-        ↓
-weather_tool("Kathmandu")
-        ↓
-Tool result
-        ↓
-LLM
-        ↓
-Final answer
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User\\[-1pt]{\scriptsize ``What is the weather}\\[-1pt]{\scriptsize in Kathmandu?''}};
+\node[box, right=of u] (ag) {LangChain agent};
+\node[box, hl, right=of ag] (ld) {LLM decides\\[-1pt]{\scriptsize $\to$ weather\_tool}};
+\node[box, right=of ld] (wt) {weather\_tool(``Kathmandu'')};
+\node[box, below=10mm of wt] (tr) {Tool result};
+\node[box, hl] (l2) at (tr -| ld) {LLM};
+\node[io] (f) at (tr -| ag) {Final answer};
+\draw[flow] (u) -- (ag);
+\draw[flow] (ag) -- (ld);
+\draw[flow] (ld) -- (wt);
+\draw[flow] (wt) -- (tr);
+\draw[flow] (tr) -- (l2);
+\draw[flow] (l2) -- (f);
+\end{diagram}
 
 \subsection*{LangChain vs LangGraph}
 
@@ -2408,29 +2436,27 @@ Final answer
 
 \subsection*{Example Agent}
 
-\begin{minted}{text}
-                 ┌─────────────┐
-                 │   Planner   │
-                 └──────┬──────┘
-                        ↓
-                 ┌─────────────┐
-                 │   LLM/Agent │
-                 └──────┬──────┘
-                        ↓
-                 Need a tool?
-                  /          \
-                Yes           No
-                 ↓             ↓
-             Tool Call     Final Answer
-                 ↓
-              Result
-                 ↓
-              LLM/Agent
-                 ↓
-              Validate
-              /      \
-           Retry    Complete
-\end{minted}
+\begin{diagram}
+\node[box] (p) {Planner};
+\node[box, hl, right=of p] (a1) {LLM/Agent};
+\node[box, right=of a1] (n) {Need a tool?};
+\node[io, right=of n] (fa) {Final answer};
+\node[box, below=10mm of n] (tc) {Tool call};
+\node[box] (r) at (tc -| a1) {Result};
+\node[box, hl] (a2) at (tc -| p) {LLM/Agent};
+\node[box, below=of a2] (v) {Validate};
+\node[box, anchor=north] (c) at ([yshift=-10mm]v.south -| r) {Complete};
+\node[box] (rt) at (c -| p) {Retry};
+\draw[flow] (p) -- (a1);
+\draw[flow] (a1) -- (n);
+\draw[flow] (n) -- node[note, above] {No} (fa);
+\draw[flow] (n) -- node[note, right] {Yes} (tc);
+\draw[flow] (tc) -- (r);
+\draw[flow] (r) -- (a2);
+\draw[flow] (a2) -- (v);
+\draw[flow] (v) -- (rt);
+\draw[flow] (v.east) -| (c.north);
+\end{diagram}
 
 \subsection*{How Execution Works}
 

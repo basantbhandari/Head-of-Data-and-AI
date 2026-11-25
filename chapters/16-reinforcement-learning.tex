@@ -904,9 +904,18 @@ The network receives a state \(s\) and produces Q-values for the available actio
 
 For example:
 
-\begin{minted}{text}
-State → Neural Network → Q(a₁), Q(a₂), Q(a₃), ...
-\end{minted}
+\begin{diagram}
+\node[io] (s) {State};
+\node[box, hl, right=of s] (nn) {Neural network};
+\node[io, right=12mm of nn, minimum width=14mm] (q2) {$Q(a_2)$};
+\node[io, above=2mm of q2, minimum width=14mm] (q1) {$Q(a_1)$};
+\node[io, below=2mm of q2, minimum width=14mm] (q3) {$Q(a_3)$};
+\node[below=0mm of q3] (dots) {$\vdots$};
+\draw[flow] (s) -- (nn);
+\draw[flow] (nn.east) -- (q1.west);
+\draw[flow] (nn) -- (q2);
+\draw[flow] (nn.east) -- (q3.west);
+\end{diagram}
 
 The agent typically selects the action with the highest predicted Q-value:
 
@@ -1117,31 +1126,31 @@ Repeat until the episode or training process terminates.
 
 \subsection*{7. DQN Workflow}
 
-\begin{minted}{text}
-Environment
-     ↓
-   State s
-     ↓
- ε-greedy Policy
-     ↓
-   Action a
-     ↓
-Environment
-     ↓
-Reward r + Next State s'
-     ↓
-Replay Buffer
-     ↓
-Random Mini-Batch
-     ↓
-TD Target using Target Network
-     ↓
-Compute TD Loss
-     ↓
-Update Online Q-Network
-     ↓
-Periodically Update Target Network
-\end{minted}
+\begin{diagram}
+\node[box] (e1) {Environment};
+\node[io, below=5mm of e1] (s) {State $s$};
+\node[box, below=5mm of s] (p) {$\varepsilon$-greedy policy};
+\node[io, below=5mm of p] (a) {Action $a$};
+\node[box, below=5mm of a] (e2) {Environment};
+\node[io, below=5mm of e2] (r) {Reward $r$ + next state $s'$};
+\node[store, right=40mm of e1.east, anchor=west] (rb) {Replay buffer};
+\node[box, below=5mm of rb] (mb) {Random mini-batch};
+\node[box, below=5mm of mb] (td) {TD target using\\target network};
+\node[box, below=5mm of td] (loss) {Compute TD loss};
+\node[box, hl, below=5mm of loss] (up) {Update online Q-network};
+\node[box, below=5mm of up] (tn) {Periodically update\\target network};
+\draw[flow] (e1) -- (s);
+\draw[flow] (s) -- (p);
+\draw[flow] (p) -- (a);
+\draw[flow] (a) -- (e2);
+\draw[flow] (e2) -- (r);
+\draw[flow] (r.east) -- ++(6mm,0) |- (rb.west);
+\draw[flow] (rb) -- (mb);
+\draw[flow] (mb) -- (td);
+\draw[flow] (td) -- (loss);
+\draw[flow] (loss) -- (up);
+\draw[flow] (up) -- (tn);
+\end{diagram}
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 

@@ -84,21 +84,26 @@ for k in (1, 4):
 
 \textbf{Putting it together}
 
-\begin{minted}{text}
-Task suite (real tasks + edge cases + injected failures)
-        |
-Sandboxed, resettable environment
-        |
-Agent runs (n repeats per task)
-        |
-  +-----------+--------------+---------------+
-  |           |              |               |
-State checks  Trajectory     Judge on        Cost, latency,
-(outcome)     and policy     open-ended      steps, variance
-              checks         output
-        |
-Per-task and per-category report -> CI gate -> production trace sampling
-\end{minted}
+\begin{diagram}
+\node[io] (ts) {Task suite\\[-1pt]{\scriptsize real tasks + edge cases}\\[-1pt]{\scriptsize + injected failures}};
+\node[box, right=of ts] (env) {Sandboxed, resettable\\environment};
+\node[box, hl, right=of env] (run) {Agent runs\\[-1pt]{\scriptsize n repeats per task}};
+\node[box, below=14mm of env, xshift=-12mm] (c2) {Trajectory and\\policy checks};
+\node[box, left=6mm of c2] (c1) {State checks\\[-1pt]{\scriptsize outcome}};
+\node[box, right=6mm of c2] (c3) {Judge on\\open-ended output};
+\node[box, right=6mm of c3] (c4) {Cost, latency,\\steps, variance};
+\node[box, below=14mm of c2, xshift=-6mm] (rep) {Per-task and\\per-category report};
+\node[box, right=of rep] (ci) {CI gate};
+\node[io, right=of ci] (pt) {Production trace\\sampling};
+\draw[flow] (ts) -- (env);
+\draw[flow] (env) -- (run);
+\foreach \c in {c1,c2,c3,c4} {
+  \draw[flow] (run.south) -- ++(0,-4mm) -| (\c.north);
+  \draw[flow] (\c.south) -- ++(0,-3.5mm) -| (rep.north);
+}
+\draw[flow] (rep) -- (ci);
+\draw[flow] (ci) -- (pt);
+\end{diagram}
 
 \textbf{Practical points}
 
@@ -221,18 +226,22 @@ Safety & Violation rate, attack success rate, false refusal rate \\
 
 Give every request a unique \texttt{trace\_id} and create spans for each operation:
 
-\begin{minted}{text}
-User Request
-     │
-     ▼
-Agent
- ├── LLM Call
- ├── Tool: Search
- │    └── API Call
- ├── Tool: Database
- ├── LLM Call
- └── Final Response
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User request};
+\node[box, hl, below=of u] (a) {Agent};
+\coordinate (trunk) at ([xshift=-4mm]a.south);
+\node[box, below right=3mm and 0mm of a.south, anchor=north west] (l1) {LLM call};
+\node[box, below=3mm of l1.south west, anchor=north west] (ts) {Tool: Search};
+\node[box, right=of ts] (api) {API call};
+\node[box, below=3mm of ts.south west, anchor=north west] (db) {Tool: Database};
+\node[box, below=3mm of db.south west, anchor=north west] (l2) {LLM call};
+\node[io, below=3mm of l2.south west, anchor=north west] (f) {Final response};
+\draw[flow] (u) -- (a);
+\foreach \n in {l1,ts,db,l2,f} {
+  \draw[flow] (trunk) |- (\n.west);
+}
+\draw[flow] (ts) -- (api);
+\end{diagram}
 
 A trace lets you identify exactly \textbf{which step consumed time or caused the failure}.
 
@@ -296,27 +305,31 @@ Root cause: Payment API timeout
 
 Instead of:
 
-\begin{minted}{text}
-Build → Deploy → Discover problems
-\end{minted}
+\begin{diagram}
+\node[box] (b) {Build};
+\node[box, right=of b] (d) {Deploy};
+\node[box, hl, right=of d] (p) {Discover problems};
+\draw[flow] (b) -- (d);
+\draw[flow] (d) -- (p);
+\end{diagram}
 
 you use:
 
-\begin{minted}{text}
-Define evaluation criteria
-        ↓
-Create evaluation dataset
-        ↓
-Build AI system
-        ↓
-Run evaluations
-        ↓
-Identify failures
-        ↓
-Improve system
-        ↓
-Run evaluations again
-\end{minted}
+\begin{diagram}
+\node[box, hl] (c) {Define evaluation\\criteria};
+\node[box, right=of c] (ds) {Create evaluation\\dataset};
+\node[box, right=of ds] (b) {Build AI system};
+\node[box, right=of b] (r1) {Run evaluations};
+\node[box, below=10mm of r1] (f) {Identify failures};
+\node[box] (i) at (f -| b) {Improve system};
+\node[box] (r2) at (f -| ds) {Run evaluations\\again};
+\draw[flow] (c) -- (ds);
+\draw[flow] (ds) -- (b);
+\draw[flow] (b) -- (r1);
+\draw[flow] (r1) -- (f);
+\draw[flow] (f) -- (i);
+\draw[flow] (i) -- (r2);
+\end{diagram}
 
 \subsubsection*{Key components}
 
@@ -333,25 +346,21 @@ Run evaluations again
 
 Suppose you're improving a customer-support RAG system.
 
-\begin{minted}{text}
-100 test questions
-        ↓
-Current RAG
-        ↓
-Evaluation
-        ↓
-Answer correctness: 91%
-Groundedness:       94%
-Retrieval recall:   87%
-        ↓
-Improve chunking
-        ↓
-Evaluate again
-        ↓
-Answer correctness: 94%
-Groundedness:       96%
-Retrieval recall:   92%
-\end{minted}
+\begin{diagram}
+\node[io] (q) {100 test\\questions};
+\node[box, right=of q] (rag) {Current RAG};
+\node[box, right=of rag] (ev) {Evaluation};
+\node[box, right=of ev] (m1) {Answer correctness: 91\%\\Groundedness: 94\%\\Retrieval recall: 87\%};
+\node[box, hl, below=10mm of m1] (ic) {Improve chunking};
+\node[box] (ev2) at (ic -| ev) {Evaluate again};
+\node[box, left=of ev2] (m2) {Answer correctness: 94\%\\Groundedness: 96\%\\Retrieval recall: 92\%};
+\draw[flow] (q) -- (rag);
+\draw[flow] (rag) -- (ev);
+\draw[flow] (ev) -- (m1);
+\draw[flow] (m1) -- (ic);
+\draw[flow] (ic) -- (ev2);
+\draw[flow] (ev2) -- (m2);
+\end{diagram}
 
 You can then automatically block a deployment if an important metric falls below an acceptable threshold.
 
@@ -457,15 +466,19 @@ BLEU is n-gram precision with a brevity penalty, used for translation; ROUGE is 
 
 This gives a continuous score, reduces ties (LLM judges tend to output the same integer for most samples) and makes rankings more stable. When the API does not expose log-probabilities, a practical approximation is to sample the score several times and average.
 
-\begin{minted}{text}
-Criterion -> LLM generates evaluation steps (once)
-                    |
-Input + output + criterion + steps -> evaluator LLM
-                    |
-p(score = 1..5) from token probabilities
-                    |
-Expected score (continuous)
-\end{minted}
+\begin{diagram}
+\node[io] (c) {Criterion};
+\node[box, right=of c] (g) {LLM generates evaluation steps\\[-1pt]{\scriptsize once}};
+\node[box, right=of g] (in) {Input + output +\\criterion + steps};
+\node[box, hl, below=10mm of in] (e) {Evaluator LLM};
+\node[box] (p) at (e -| g) {p(score = 1..5)\\[-1pt]{\scriptsize from token probabilities}};
+\node[io, left=of p] (s) {Expected score\\[-1pt]{\scriptsize continuous}};
+\draw[flow] (c) -- (g);
+\draw[flow] (g) -- (in);
+\draw[flow] (in) -- (e);
+\draw[flow] (e) -- (p);
+\draw[flow] (p) -- (s);
+\end{diagram}
 
 \textbf{Where it fits}
 
@@ -687,12 +700,29 @@ Output & Pass rate per attack category & Findings with severity, then new test c
 \item Test \textbf{every layer}, not just the model:
 \end{itemize}
 
-\begin{minted}{text}
-User -> input guardrails -> prompt assembly -> retrieval -> LLM -> tools/APIs -> output filters -> user
-          ^                     ^                ^                   ^
-       attacks here       poisoned documents    injection via    unauthorized
-                                                tool output      actions
-\end{minted}
+\begin{diagram}
+\node[io] (u1) {User};
+\node[box, right=of u1] (ig) {Input guardrails};
+\node[box, right=of ig] (pa) {Prompt assembly};
+\node[box, right=of pa] (r) {Retrieval};
+\node[box, hl, below=14mm of r] (llm) {LLM};
+\node[box] (t) at (llm -| pa) {Tools/APIs};
+\node[box] (of) at (llm -| ig) {Output filters};
+\node[io] (u2) at (llm -| u1) {User};
+\draw[flow] (u1) -- (ig);
+\draw[flow] (ig) -- (pa);
+\draw[flow] (pa) -- (r);
+\draw[flow] (r) -- (llm);
+\draw[flow] (llm) -- (t);
+\draw[flow] (t) -- (of);
+\draw[flow] (of) -- (u2);
+\node[note, above=5mm of ig] (n1) {attacks here};
+\node[note, above=5mm of r] (n2) {poisoned documents};
+\node[note, below=5mm of t] (n3) {injection via tool output,\\unauthorized actions};
+\draw[aux] (n1) -- (ig);
+\draw[aux] (n2) -- (r);
+\draw[aux] (n3) -- (t);
+\end{diagram}
 
 \textbf{4. Measure, do not just collect anecdotes}
 
@@ -748,12 +778,19 @@ Extrinsic, factual & False about the world, no context given & External knowledg
 
 \textbf{In RAG, first separate retrieval from generation}
 
-\begin{minted}{text}
-Question -> retriever -> was the needed evidence retrieved?
-              no  -> retrieval failure (fix chunking, embeddings, reranking)
-              yes -> did the answer stay within the evidence?
-                       no -> generation hallucination (fix prompt, model, decoding)
-\end{minted}
+\begin{diagram}
+\node[io] (q) {Question};
+\node[box, right=of q] (r) {Retriever};
+\node[box, hl, right=of r] (d1) {Was the needed\\evidence retrieved?};
+\node[box, hl, right=14mm of d1] (d2) {Did the answer stay\\within the evidence?};
+\node[box, below=10mm of d1] (f1) {Retrieval failure\\[-1pt]{\scriptsize fix chunking, embeddings, reranking}};
+\node[box, below=10mm of d2] (f2) {Generation hallucination\\[-1pt]{\scriptsize fix prompt, model, decoding}};
+\draw[flow] (q) -- (r);
+\draw[flow] (r) -- (d1);
+\draw[flow] (d1) -- node[note, above] {yes} (d2);
+\draw[flow] (d1) -- node[note, right] {no} (f1);
+\draw[flow] (d2) -- node[note, right] {no} (f2);
+\end{diagram}
 
 Without this split, teams change the model when the real problem is retrieval.
 
@@ -1141,18 +1178,22 @@ Experience & User frustration signals: repetition, rephrasing, "that is not what
 \item \textbf{Online metrics}: task completion, turns per resolved task, escalation rate, re-contact within 24 hours, explicit ratings.
 \end{enumerate}
 
-\begin{minted}{text}
-Persona + goal + hidden facts
-          |
-   Simulated user  <-->  System under test   (until goal reached or N turns)
-          |
-     Transcript
-          |
-  +---------------+-----------------+-------------------+
-  |               |                 |                   |
-Goal achieved?  Constraint and    Turn-level checks   Cost, turns,
-(state check)   consistency judge (safety, grounding)  latency
-\end{minted}
+\begin{diagram}
+\node[io] (p) {Persona + goal +\\hidden facts};
+\node[box, hl, right=of p] (su) {Simulated user};
+\node[box, right=26mm of su] (sut) {System under test};
+\node[box, below=of su] (tr) {Transcript};
+\node[box, below=14mm of tr, xshift=14mm] (c2) {Constraint and\\consistency judge};
+\node[box, left=6mm of c2] (c1) {Goal achieved?\\[-1pt]{\scriptsize state check}};
+\node[box, right=6mm of c2] (c3) {Turn-level checks\\[-1pt]{\scriptsize safety, grounding}};
+\node[box, right=6mm of c3] (c4) {Cost, turns,\\latency};
+\draw[flow] (p) -- (su);
+\draw[flow, <->] (su) -- node[note, above] {until goal reached} node[note, below] {or N turns} (sut);
+\draw[flow] (su) -- (tr);
+\foreach \c in {c1,c2,c3,c4} {
+  \draw[flow] (tr.south) -- ++(0,-5mm) -| (\c.north);
+}
+\end{diagram}
 
 \textbf{Practical guidance}
 
@@ -1261,21 +1302,31 @@ Business outcome & Resolution, deflection, conversion & Days to weeks & Free \\
 
 \textbf{Pipeline}
 
-\begin{minted}{text}
-Production traces (with prompt, model, index and config versions)
-        |
-Sampling: random + targeted (low confidence, negative feedback, new intents, high risk)
-        |
-Async evaluators: deterministic checks, judges, hallucination detectors
-        |
-Metrics store, sliced by version, intent, customer segment, language
-        |
-Dashboards + alerts on thresholds and trend changes
-        |
-Human review queue for failures -> labels -> golden and regression sets
-        |
-Fixes -> offline regression -> canary or A/B -> release
-\end{minted}
+\begin{diagram}
+\node[box] (pt) {Production traces\\[-1pt]{\scriptsize with prompt, model, index and config versions}};
+\node[box, below=of pt] (s) {Sampling\\[-1pt]{\scriptsize random + targeted (low confidence, negative feedback, new intents, high risk)}};
+\node[box, hl, below=of s] (ae) {Async evaluators\\[-1pt]{\scriptsize deterministic checks, judges, hallucination detectors}};
+\node[box, below=of ae] (ms) {Metrics store\\[-1pt]{\scriptsize sliced by version, intent, customer segment, language}};
+\node[box, below=of ms] (db) {Dashboards + alerts\\[-1pt]{\scriptsize on thresholds and trend changes}};
+\node[box, below=10mm of db] (lb) {Labels};
+\node[box, left=of lb] (hq) {Human review queue\\for failures};
+\node[box, right=of lb] (gs) {Golden and\\regression sets};
+\node[box, below=of hq] (fx) {Fixes};
+\node[box, right=of fx] (or) {Offline regression};
+\node[box, right=of or] (ab) {Canary or A/B};
+\node[io, right=of ab] (rel) {Release};
+\draw[flow] (pt) -- (s);
+\draw[flow] (s) -- (ae);
+\draw[flow] (ae) -- (ms);
+\draw[flow] (ms) -- (db);
+\draw[flow] (db.south) -- ++(0,-4mm) -| (hq.north);
+\draw[flow] (hq) -- (lb);
+\draw[flow] (lb) -- (gs);
+\draw[flow] (hq) -- (fx);
+\draw[flow] (fx) -- (or);
+\draw[flow] (or) -- (ab);
+\draw[flow] (ab) -- (rel);
+\end{diagram}
 
 \textbf{Tracking accuracy and hallucination over time}
 
@@ -1502,21 +1553,25 @@ Aspect & Traditional ML & LLM Applications \\
 
 Traditional ML typically evaluates:
 
-\begin{minted}{text}
-Input → Prediction → Compare with Ground Truth
-\end{minted}
+\begin{diagram}
+\node[io] (i) {Input};
+\node[box, right=of i] (p) {Prediction};
+\node[box, hl, right=of p] (c) {Compare with ground truth};
+\draw[flow] (i) -- (p);
+\draw[flow] (p) -- (c);
+\end{diagram}
 
 LLM applications often require:
 
-\begin{minted}{text}
-Input + Context + Prompt
-        ↓
-      LLM
-        ↓
-Output / Tool Calls
-        ↓
-Quality + Grounding + Safety + Task Success
-\end{minted}
+\begin{diagram}
+\node[io] (i) {Input + context\\+ prompt};
+\node[box, hl, right=of i] (l) {LLM};
+\node[box, right=of l] (o) {Output /\\tool calls};
+\node[box, right=of o] (e) {Quality + grounding +\\safety + task success};
+\draw[flow] (i) -- (l);
+\draw[flow] (l) -- (o);
+\draw[flow] (o) -- (e);
+\end{diagram}
 
 \section{How do you set up an evaluation framework from scratch for a new or enterprise LLM application?}\label{q:24.22}
 \index{evaluation framework}
@@ -1599,21 +1654,24 @@ Operations & Latency, tokens, cost, error rate \\
 
 \textbf{Reference architecture}
 
-\begin{minted}{text}
-Golden + adversarial + regression sets (versioned)
-        |
-Evaluation runner (parallel, cached, repeat runs)
-        |
-Application under test (pinned versions)
-        |
-Evaluators: deterministic | NLI | calibrated judges | human queue
-        |
-Results store (scores + versions + traces)
-        |
-Report and CI gate -> release -> production traces
-        |                                   |
-        +------- new cases from failures <--+
-\end{minted}
+\begin{diagram}
+\node[box] (gs) {Golden + adversarial + regression sets\\[-1pt]{\scriptsize versioned}};
+\node[box, below=of gs] (er) {Evaluation runner\\[-1pt]{\scriptsize parallel, cached, repeat runs}};
+\node[box, below=of er] (app) {Application under test\\[-1pt]{\scriptsize pinned versions}};
+\node[box, hl, below=of app] (ev) {Evaluators\\[-1pt]{\scriptsize deterministic | NLI | calibrated judges | human queue}};
+\node[store, below=of ev] (rs) {Results store\\[-1pt]{\scriptsize scores + versions + traces}};
+\node[box, below=of rs] (rep) {Report and CI gate};
+\node[box, right=of rep] (rel) {Release};
+\node[io, right=of rel] (pt) {Production traces};
+\draw[flow] (gs) -- (er);
+\draw[flow] (er) -- (app);
+\draw[flow] (app) -- (ev);
+\draw[flow] (ev) -- (rs);
+\draw[flow] (rs) -- (rep);
+\draw[flow] (rep) -- (rel);
+\draw[flow] (rel) -- (pt);
+\draw[aux] (pt.north) |- node[note, right, pos=.25, align=left] {new cases\\from failures} (gs.east);
+\end{diagram}
 
 \textbf{Pitfalls}
 
@@ -1688,25 +1746,25 @@ A model can become biased after deployment because the \textbf{data distribution
 
 \subsubsection*{Monitoring Pipeline}
 
-\begin{minted}{text}
-Production Data
-      ↓
-Data / Population Drift
-      ↓
-Subgroup Performance
-      ↓
-Fairness Metrics
-      ↓
-Statistical Tests
-      ↓
-Thresholds / Alerts
-      ↓
-Root-Cause Analysis
-      ↓
-Mitigation
-      ↓
-Re-evaluation
-\end{minted}
+\begin{diagram}
+\node[store] (pd) {Production data};
+\node[box, right=of pd] (dd) {Data / population\\drift};
+\node[box, right=of dd] (sp) {Subgroup\\performance};
+\node[box, below=10mm of sp] (fm) {Fairness metrics};
+\node[box] (st) at (fm -| dd) {Statistical tests};
+\node[box, hl] (th) at (fm -| pd) {Thresholds / alerts};
+\node[box, below=10mm of th] (rc) {Root-cause analysis};
+\node[box] (mi) at (rc -| dd) {Mitigation};
+\node[box] (re) at (rc -| sp) {Re-evaluation};
+\draw[flow] (pd) -- (dd);
+\draw[flow] (dd) -- (sp);
+\draw[flow] (sp) -- (fm);
+\draw[flow] (fm) -- (st);
+\draw[flow] (st) -- (th);
+\draw[flow] (th) -- (rc);
+\draw[flow] (rc) -- (mi);
+\draw[flow] (mi) -- (re);
+\end{diagram}
 
 \section{An external auditor cannot reproduce your model's results. How do you ensure audit reproducibility?}\label{q:24.25}
 \index{audit reproducibility}
@@ -1733,23 +1791,23 @@ Audit reproducibility means an external auditor should be able to \textbf{recrea
 
 \subsubsection*{Reproducibility Chain}
 
-\begin{minted}{text}
-Data Version
-     ↓
-Code Version
-     ↓
-Model / Prompt Version
-     ↓
-Environment Version
-     ↓
-Configuration + Seeds
-     ↓
-Evaluation Dataset
-     ↓
-Evaluation Pipeline
-     ↓
-Results + Audit Logs
-\end{minted}
+\begin{diagram}
+\node[box] (dv) {Data version};
+\node[box, right=of dv] (cv) {Code version};
+\node[box, right=of cv] (mv) {Model / prompt\\version};
+\node[box, right=of mv] (ev) {Environment\\version};
+\node[box, below=10mm of ev] (cs) {Configuration\\+ seeds};
+\node[store] (ed) at (cs -| mv) {Evaluation\\dataset};
+\node[box, hl] (ep) at (cs -| cv) {Evaluation\\pipeline};
+\node[io] (ra) at (cs -| dv) {Results +\\audit logs};
+\draw[flow] (dv) -- (cv);
+\draw[flow] (cv) -- (mv);
+\draw[flow] (mv) -- (ev);
+\draw[flow] (ev) -- (cs);
+\draw[flow] (cs) -- (ed);
+\draw[flow] (ed) -- (ep);
+\draw[flow] (ep) -- (ra);
+\end{diagram}
 
 \section{How do you red team a multimodal model where text-only safety tests miss cross-modal attacks?}\label{q:24.26}
 \index{red teaming}

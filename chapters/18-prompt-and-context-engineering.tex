@@ -279,20 +279,29 @@ The overall flow is: problem \(\rightarrow\) generate candidate approaches \(\ri
 \item \textbf{Search:} breadth-first (beam) search keeps the \(b\) best states at each depth, \(S_{t+1} = \operatorname{top}_b \{ s' : s' \in \text{expand}(S_t) \}\) by \(V(s')\); depth-first search follows the most promising branch and backtracks when \(V\) drops below a threshold.
 \end{enumerate}
 
-\begin{minted}{text}
-                 Problem
-                    |
-        ┌───────────┼───────────┐
-     Approach A  Approach B  Approach C
-        |           |           |
-      Step A1     Step B1     Step C1
-        |           |           |
-      Evaluate    Evaluate    Evaluate
-        |           |           |
-        └───────────┼───────────┘
-                    |
-              Best solution
-\end{minted}
+\begin{diagram}
+\node[io] (p) {Problem};
+\node[box, below=of p] (b) {Approach B};
+\node[box, left=of b] (a) {Approach A};
+\node[box, right=of b] (c) {Approach C};
+\node[box, below=of a] (a1) {Step A1};
+\node[box, below=of b] (b1) {Step B1};
+\node[box, below=of c] (c1) {Step C1};
+\node[box, below=of a1] (ea) {Evaluate};
+\node[box, below=of b1] (eb) {Evaluate};
+\node[box, below=of c1] (ec) {Evaluate};
+\node[io, hl, below=of eb] (best) {Best solution};
+\draw[flow] (p) -- (b);
+\draw[flow] (p.south) ++(-3mm,0) -- (a.north);
+\draw[flow] (p.south) ++(3mm,0) -- (c.north);
+\foreach \x in {a,b,c} {
+  \draw[flow] (\x) -- (\x1);
+  \draw[flow] (\x1) -- (e\x);
+}
+\draw[flow] (eb) -- (best);
+\draw[flow] (ea.south) -- ([xshift=-3mm]best.north);
+\draw[flow] (ec.south) -- ([xshift=3mm]best.north);
+\end{diagram}
 
 The orchestration lives in application code, which calls the model to propose and evaluate:
 
@@ -501,18 +510,19 @@ Do not include Markdown, explanations, or additional fields.
 
 \subsection*{Production approach}
 
-\begin{minted}{text}
-Prompt
-  ↓
-LLM with structured-output/schema constraint
-  ↓
-JSON/XML parser
-  ↓
-Schema validation
-  ↓
-Valid → Application
-Invalid → Retry/Repair
-\end{minted}
+\begin{diagram}
+\node[io] (p) {Prompt};
+\node[box, hl, below=of p] (llm) {LLM\\[-1pt]{\scriptsize with structured-output/schema constraint}};
+\node[box, below=of llm] (parse) {JSON/XML parser};
+\node[box, below=of parse] (val) {Schema validation};
+\node[io, below left=8mm and 6mm of val.south west, anchor=north east] (app) {Application};
+\node[box, below right=8mm and 6mm of val.south east, anchor=north west] (retry) {Retry/repair};
+\draw[flow] (p) -- (llm);
+\draw[flow] (llm) -- (parse);
+\draw[flow] (parse) -- (val);
+\draw[flow] (val.west) -| node[note, above, pos=.3] {valid} (app.north);
+\draw[aux] (val.east) -| node[note, above, pos=.3] {invalid} (retry.north);
+\end{diagram}
 
 \section{What is prompt injection, and how do you defend against it?}\label{q:18.9}
 \index{prompt injection}
@@ -629,21 +639,19 @@ The goal is to \textbf{reduce unnecessary tokens and model calls while maintaini
 
 \subsection*{Production approach}
 
-\begin{minted}{text}
-User Request
-     ↓
-Classify complexity
-     ↓
-Simple ─────────→ Small/Fast Model
-     │
-Complex
-     ↓
-Retrieve only relevant context
-     ↓
-Large/Reasoning Model
-     ↓
-Structured concise output
-\end{minted}
+\begin{diagram}
+\node[io] (req) {User request};
+\node[box, below=of req] (cls) {Classify complexity};
+\node[box, right=22mm of cls] (small) {Small/fast model};
+\node[box, below=10mm of cls] (ret) {Retrieve only relevant context};
+\node[box, hl, below=of ret] (large) {Large/reasoning model};
+\node[io, below=of large] (out) {Structured concise output};
+\draw[flow] (req) -- (cls);
+\draw[flow] (cls) -- node[note, above] {simple} (small);
+\draw[flow] (cls) -- node[note, right] {complex} (ret);
+\draw[flow] (ret) -- (large);
+\draw[flow] (large) -- (out);
+\end{diagram}
 
 \section{What is the difference between prompt engineering and prompt tuning?}\label{q:18.12}
 \index{prompt engineering}
@@ -767,23 +775,23 @@ A multi-turn conversation requires maintaining the \textbf{relevant context from
 
 \subsection*{Typical architecture}
 
-\begin{minted}{text}
-User Message
-     ↓
-Conversation History
-     ↓
-Relevant Memory / RAG Retrieval
-     ↓
-Context Management
-     ↓
-Prompt Template
-     ↓
-LLM
-     ↓
-Response
-     ↓
-Update Conversation State
-\end{minted}
+\begin{diagram}
+\node[io] (m) {User message};
+\node[box, right=of m] (h) {Conversation\\history};
+\node[box, right=of h] (mem) {Relevant memory /\\RAG retrieval};
+\node[box, right=of mem] (cm) {Context\\management};
+\node[box, below=14mm of m] (pt) {Prompt\\template};
+\node[box, hl, right=of pt] (llm) {LLM};
+\node[io, right=of llm] (r) {Response};
+\node[box, right=of r] (up) {Update\\conversation state};
+\draw[flow] (m) -- (h);
+\draw[flow] (h) -- (mem);
+\draw[flow] (mem) -- (cm);
+\draw[flow] (cm.south) -- ++(0,-4mm) -| (pt.north);
+\draw[flow] (pt) -- (llm);
+\draw[flow] (llm) -- (r);
+\draw[flow] (r) -- (up);
+\end{diagram}
 
 \section{What is role prompting, and when is it effective?}\label{q:18.15}
 \index{role prompting}
@@ -822,17 +830,17 @@ Role prompting \textbf{does not actually give the model new expertise}. The mode
 
 Instead of asking the LLM to perform everything in one prompt:
 
-\begin{minted}{text}
-Complex Task
-    ↓
-Prompt 1 → Extract information
-    ↓
-Prompt 2 → Analyze information
-    ↓
-Prompt 3 → Generate solution
-    ↓
-Prompt 4 → Validate output
-\end{minted}
+\begin{diagram}
+\node[io] (t) {Complex task};
+\node[box, below=of t] (p1) {Prompt 1\\[-1pt]{\scriptsize extract information}};
+\node[box, below=of p1] (p2) {Prompt 2\\[-1pt]{\scriptsize analyze information}};
+\node[box, below=of p2] (p3) {Prompt 3\\[-1pt]{\scriptsize generate solution}};
+\node[box, below=of p3] (p4) {Prompt 4\\[-1pt]{\scriptsize validate output}};
+\draw[flow] (t) -- (p1);
+\draw[flow] (p1) -- (p2);
+\draw[flow] (p2) -- (p3);
+\draw[flow] (p3) -- (p4);
+\end{diagram}
 
 \subsection*{How to design a prompt chain}
 
@@ -878,21 +886,21 @@ Prompt 4 → Validate output
 
 \subsection*{Example: Research assistant}
 
-\begin{minted}{text}
-User Question
-     ↓
-Prompt 1: Understand and decompose the question
-     ↓
-Prompt 2: Retrieve relevant information
-     ↓
-Prompt 3: Analyze the information
-     ↓
-Prompt 4: Generate an answer
-     ↓
-Prompt 5: Fact-check and validate
-     ↓
-Final Answer
-\end{minted}
+\begin{diagram}
+\node[io] (q) {User question};
+\node[box, below=of q] (p1) {Prompt 1: understand and decompose the question};
+\node[box, below=of p1] (p2) {Prompt 2: retrieve relevant information};
+\node[box, below=of p2] (p3) {Prompt 3: analyze the information};
+\node[box, below=of p3] (p4) {Prompt 4: generate an answer};
+\node[box, below=of p4] (p5) {Prompt 5: fact-check and validate};
+\node[io, below=of p5] (a) {Final answer};
+\draw[flow] (q) -- (p1);
+\draw[flow] (p1) -- (p2);
+\draw[flow] (p2) -- (p3);
+\draw[flow] (p3) -- (p4);
+\draw[flow] (p4) -- (p5);
+\draw[flow] (p5) -- (a);
+\end{diagram}
 
 \section{How do you evaluate and iterate on prompt quality?}\label{q:18.17}
 \index{prompt evaluation@prompt evaluation}
@@ -914,12 +922,26 @@ You evaluate a prompt the way you evaluate a model: run it on a \textbf{represen
 \item \textbf{Monitor production:} track quality, user feedback, latency, cost and failure rates, and add real production failures to the evaluation dataset.
 \end{enumerate}
 
-\begin{minted}{text}
-Prompt -> Evaluation dataset -> Run tests -> Measure metrics -> Analyze failures
-   ^                                                                 |
-   |                                                                 v
-Monitor production <- Deploy <- Regression test <-------------- Modify prompt
-\end{minted}
+\begin{diagram}
+\node[box, hl] (p) {Prompt};
+\node[store, right=7mm of p] (ds) {Evaluation\\dataset};
+\node[box, right=7mm of ds] (rt) {Run tests};
+\node[box, right=7mm of rt] (mm) {Measure\\metrics};
+\node[box, right=7mm of mm] (af) {Analyze\\failures};
+\node[box, below=12mm of af] (mod) {Modify prompt};
+\node[box] (reg) at (mm |- mod) {Regression\\test};
+\node[box] (dep) at (rt |- mod) {Deploy};
+\node[box] (mon) at (p |- mod) {Monitor\\production};
+\draw[flow] (p) -- (ds);
+\draw[flow] (ds) -- (rt);
+\draw[flow] (rt) -- (mm);
+\draw[flow] (mm) -- (af);
+\draw[flow] (af) -- (mod);
+\draw[flow] (mod) -- (reg);
+\draw[flow] (reg) -- (dep);
+\draw[flow] (dep) -- (mon);
+\draw[flow] (mon) -- (p);
+\end{diagram}
 
 \subsection*{Choosing the scoring method}
 
@@ -1087,21 +1109,21 @@ In production, I design prompts assuming that users may provide \textbf{unexpect
 
 \subsection*{Production approach}
 
-\begin{minted}{text}
-User Input
-    ↓
-Input Validation
-    ↓
-Prompt + Trusted Instructions
-    ↓
-LLM
-    ↓
-Output Validation
-    ↓
-Safety / Policy Checks
-    ↓
-Response
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User input};
+\node[box, below=of u] (iv) {Input validation};
+\node[box, below=of iv] (pt) {Prompt + trusted instructions};
+\node[box, hl, below=of pt] (llm) {LLM};
+\node[box, below=of llm] (ov) {Output validation};
+\node[box, below=of ov] (sp) {Safety / policy checks};
+\node[io, below=of sp] (r) {Response};
+\draw[flow] (u) -- (iv);
+\draw[flow] (iv) -- (pt);
+\draw[flow] (pt) -- (llm);
+\draw[flow] (llm) -- (ov);
+\draw[flow] (ov) -- (sp);
+\draw[flow] (sp) -- (r);
+\end{diagram}
 
 I also maintain an \textbf{adversarial evaluation dataset} containing previously observed failures and deliberately challenging inputs. Every prompt change is tested against this dataset to prevent regressions.
 
@@ -1275,12 +1297,25 @@ An \textbf{extraction pipeline} turns unstructured or semi-structured documents 
 
 \textbf{Typical stages}
 
-\begin{minted}{text}
-ingest ─► parse (text layer, OCR, layout and tables) ─► classify document type
-  ─► split into relevant sections ─► LLM extraction against a schema
-  ─► validate (types, business rules, cross-field checks) ─► repair or route to human review
-  ─► store with provenance (source page, span, model and prompt version) ─► downstream systems
-\end{minted}
+\begin{diagram}
+\node[io] (in) {Ingest};
+\node[box, right=of in] (pa) {Parse\\[-1pt]{\scriptsize text layer, OCR, layout and tables}};
+\node[box, right=of pa] (cl) {Classify\\document type};
+\node[box, below=14mm of in] (sp) {Split into\\relevant sections};
+\node[box, hl, right=of sp] (ex) {LLM extraction\\against a schema};
+\node[box, right=of ex] (va) {Validate\\[-1pt]{\scriptsize types, business rules, cross-field checks}};
+\node[box, below=14mm of sp] (rp) {Repair or route\\to human review};
+\node[box, right=of rp] (st) {Store with provenance\\[-1pt]{\scriptsize source page, span, model and prompt version}};
+\node[io, right=of st] (ds) {Downstream\\systems};
+\draw[flow] (in) -- (pa);
+\draw[flow] (pa) -- (cl);
+\draw[flow] (cl.south) -- ++(0,-5mm) -| (sp.north);
+\draw[flow] (sp) -- (ex);
+\draw[flow] (ex) -- (va);
+\draw[flow] (va.south) -- ++(0,-5mm) -| (rp.north);
+\draw[flow] (rp) -- (st);
+\draw[flow] (st) -- (ds);
+\end{diagram}
 
 \textbf{Design choices that matter}
 
@@ -1336,11 +1371,18 @@ ingest ─► parse (text layer, OCR, layout and tables) ─► classify documen
 
 A \textbf{validation and repair loop} checks every LLM output against explicit rules and, when a check fails, automatically corrects it, retries, or escalates, instead of letting bad output flow downstream or failing silently.
 
-\begin{minted}{text}
-generate ─► validate ─┬─ pass ─► accept
-                      └─ fail ─► repair attempt (feed back the specific error) ─► validate again
-                                   └─ still failing after N tries ─► fallback: stronger model, human review, or safe error
-\end{minted}
+\begin{diagram}
+\node[box] (g) {Generate};
+\node[box, hl, right=of g] (v) {Validate};
+\node[io, right=22mm of v] (acc) {Accept};
+\node[box, below=16mm of v] (rep) {Repair attempt\\[-1pt]{\scriptsize feed back the specific error}};
+\node[box, below=16mm of rep] (fb) {Fallback\\[-1pt]{\scriptsize stronger model, human review, or safe error}};
+\draw[flow] (g) -- (v);
+\draw[flow] (v) -- node[note, above] {pass} (acc);
+\draw[flow] ([xshift=-6mm]v.south) -- node[note, left] {fail} ([xshift=-6mm]rep.north);
+\draw[aux] ([xshift=6mm]rep.north) -- node[note, right] {validate again} ([xshift=6mm]v.south);
+\draw[flow] (rep) -- node[note, right] {still failing after N tries} (fb);
+\end{diagram}
 
 \textbf{What to validate}
 
@@ -1448,11 +1490,30 @@ A change to any of these can change behavior, so treat the combination as one ve
 
 \textbf{Implementation}
 
-\begin{minted}{text}
-offline: curated example pool (input, ideal output, tags) ─► embed inputs ─► vector index
-online:  new input ─► embed ─► retrieve top-N similar examples
-       ─► select k (diversity, label balance, token budget) ─► order ─► build prompt ─► LLM
-\end{minted}
+\begin{diagram}
+\node[box] (pool) {Curated example pool\\[-1pt]{\scriptsize input, ideal output, tags}};
+\node[box, right=of pool] (emb1) {Embed inputs};
+\node[store, right=of emb1] (vi) {Vector index};
+\node[io, below=16mm of pool.south west, anchor=north west] (ni) {New input};
+\node[box, right=of ni] (emb2) {Embed};
+\node[box, right=of emb2] (ret) {Retrieve top-N\\similar examples};
+\node[box, right=of ret] (sel) {Select k\\[-1pt]{\scriptsize diversity, label balance, token budget}};
+\node[box, below=14mm of ni] (ord) {Order};
+\node[box, right=of ord] (bp) {Build prompt};
+\node[box, hl, right=of bp] (llm) {LLM};
+\node[group, fit=(pool)(vi)] (off) {};
+\node[grouplabel, anchor=south west] at (off.north west) {Offline};
+\node[group, fit=(ni)(sel)(ord)(llm)] (on) {};
+\node[grouplabel, anchor=south west] at (on.north west) {Online};
+\draw[flow] (pool) -- (emb1);
+\draw[flow] (emb1) -- (vi);
+\draw[flow] (ni) -- (emb2);
+\draw[flow] (emb2) -- (ret);
+\draw[flow] (ret) -- (sel);
+\draw[flow] (sel.south) -- ++(0,-5mm) -| (ord.north);
+\draw[flow] (ord) -- (bp);
+\draw[flow] (bp) -- (llm);
+\end{diagram}
 
 \begin{itemize}
 \item \textbf{Similarity retrieval:} nearest neighbors by embedding, optionally filtered by metadata such as language or document type.

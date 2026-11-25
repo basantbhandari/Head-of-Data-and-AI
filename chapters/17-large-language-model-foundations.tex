@@ -1061,9 +1061,19 @@ The Feed-Forward Network is the other major sublayer in a Transformer block, alo
 
 Each Transformer layer typically looks like:
 
-\begin{minted}{text}
-x → Self-Attention → Add & Norm → Feed-Forward → Add & Norm → next layer
-\end{minted}
+\begin{diagram}
+\node[io, minimum width=10mm] (x) {$x$};
+\node[box, hl, right=6mm of x] (sa) {Self-attention};
+\node[box, right=6mm of sa] (an1) {Add \& norm};
+\node[box, hl, right=6mm of an1] (ff) {Feed-forward};
+\node[box, right=6mm of ff] (an2) {Add \& norm};
+\node[io, right=6mm of an2] (nx) {Next layer};
+\draw[flow] (x) -- (sa);
+\draw[flow] (sa) -- (an1);
+\draw[flow] (an1) -- (ff);
+\draw[flow] (ff) -- (an2);
+\draw[flow] (an2) -- (nx);
+\end{diagram}
 
 The FFN itself is a simple two-layer fully connected network applied identically (with shared weights) to every position in the sequence:
 
@@ -1580,15 +1590,15 @@ Previous K/V values are reused, significantly reducing redundant computation.
 
 \subsection*{Typical process}
 
-\begin{minted}{text}
-Large Teacher LLM
-       ↓
-Teacher outputs / logits
-       ↓
-   Distillation
-       ↓
-Smaller Student LLM
-\end{minted}
+\begin{diagram}
+\node[box] (t) {Large teacher\\LLM};
+\node[io, right=of t] (o) {Teacher outputs\\/ logits};
+\node[box, hl, right=of o] (d) {Distillation};
+\node[box, right=of d] (s) {Smaller student\\LLM};
+\draw[flow] (t) -- (o);
+\draw[flow] (o) -- (d);
+\draw[flow] (d) -- (s);
+\end{diagram}
 
 \begin{interviewanswer}
 ``Knowledge distillation is a technique where a smaller student model learns from a larger teacher model, typically using the teacher's outputs or probability distributions. For LLMs, it is used to transfer capabilities from large models into smaller models, reducing inference cost and latency while retaining as much performance as possible.''
@@ -1819,19 +1829,24 @@ Cross-entropy is the negative log probability the model assigns to the correct a
 \item In \textbf{GQA}, multiple Query heads share the same Key/Value head.
 \end{itemize}
 
-\begin{minted}{text}
-MHA:
-Q1 → K1, V1
-Q2 → K2, V2
-Q3 → K3, V3
-Q4 → K4, V4
-
-GQA:
-Q1 ─┐
-Q2 ─┼→ K1, V1
-Q3 ─┤
-Q4 ─┘
-\end{minted}
+\begin{diagram}
+\foreach \i in {1,...,4} {
+  \node[box, minimum width=10mm] (mq\i) at (0,{-(\i-1)*9mm}) {Q\i};
+  \node[box, hl, minimum width=16mm] (mk\i) at (28mm,{-(\i-1)*9mm}) {K\i, V\i};
+  \draw[flow] (mq\i) -- (mk\i);
+}
+\node[group, fit=(mq1)(mk4)] (gm) {};
+\node[grouplabel, anchor=south west] at (gm.north west) {MHA};
+\foreach \i in {1,...,4} {
+  \node[box, minimum width=10mm] (gq\i) at (62mm,{-(\i-1)*9mm}) {Q\i};
+}
+\node[box, hl, minimum width=16mm] (gk) at (90mm,-13.5mm) {K1, V1};
+\foreach \i in {1,...,4} { \draw[flow, -] (gq\i.east) -- (gq\i.east -| 74mm,0); }
+\draw[flow, -] (74mm,0 |- gq1) -- (74mm,0 |- gq4);
+\draw[flow] (74mm,0 |- gk) -- (gk.west);
+\node[group, fit=(gq1)(gq4)(gk)] (gg) {};
+\node[grouplabel, anchor=south west] at (gg.north west) {GQA};
+\end{diagram}
 
 \subsection*{Why GQA?}
 
@@ -1914,15 +1929,15 @@ The intuition is that the \emph{value} of having many independent heads mostly c
 
 Conceptually:
 
-\begin{minted}{text}
-Token representation
-        ↓
-   Q and K vectors
-        ↓
-Position-dependent rotation
-        ↓
-   Self-Attention
-\end{minted}
+\begin{diagram}
+\node[io] (t) {Token\\representation};
+\node[box, right=of t] (qk) {Q and K\\vectors};
+\node[box, hl, right=of qk] (r) {Position-dependent\\rotation};
+\node[box, right=of r] (sa) {Self-attention};
+\draw[flow] (t) -- (qk);
+\draw[flow] (qk) -- (r);
+\draw[flow] (r) -- (sa);
+\end{diagram}
 
 \subsection*{Why RoPE is preferred}
 
@@ -2195,18 +2210,19 @@ Learned shift (\(\beta\)) & Yes & \textbf{No} \\
 
 \textbf{Typical pipeline:}
 
-\begin{minted}{text}
-User Input
-    ↓
-LLM
-    ↓
-Structured Output / JSON Schema
-    ↓
-Validation (Pydantic / JSON Schema)
-    ↓
-Valid → Application
-Invalid → Retry / Repair
-\end{minted}
+\begin{diagram}
+\node[io] (u) {User input};
+\node[box, right=of u] (llm) {LLM};
+\node[box, right=of llm] (so) {Structured output\\/ JSON Schema};
+\node[box, hl, right=of so] (v) {Validation\\[-1pt]{\scriptsize Pydantic / JSON Schema}};
+\node[io, below left=12mm and -6mm of v] (app) {Application};
+\node[box, below right=12mm and -6mm of v] (rr) {Retry / repair};
+\draw[flow] (u) -- (llm);
+\draw[flow] (llm) -- (so);
+\draw[flow] (so) -- (v);
+\draw[flow] (v) -- node[note, above left] {valid} (app);
+\draw[flow] (v) -- node[note, above right] {invalid} (rr);
+\end{diagram}
 
 \begin{interviewanswer}
 ``I don't rely on prompting alone for structured output. I define an explicit schema, use native structured-output or tool-calling capabilities when available, validate the response programmatically, and retry or repair when validation fails. For strict requirements, I prefer constrained decoding or grammar-based generation. This gives much stronger reliability than simply asking the model to return JSON.''
@@ -3495,11 +3511,29 @@ Used in & Original Transformer, GPT-3 & PaLM, Falcon & LLaMA 2 70B, LLaMA 3, Mis
 
 \textbf{Visual intuition} (8 query heads):
 
-\begin{minted}{text}
-MHA:  Q1->KV1  Q2->KV2  Q3->KV3  Q4->KV4  Q5->KV5  Q6->KV6  Q7->KV7  Q8->KV8
-GQA:  Q1 Q2 Q3 Q4 -> KV1        Q5 Q6 Q7 Q8 -> KV2
-MQA:  Q1 Q2 Q3 Q4 Q5 Q6 Q7 Q8 -> KV1
-\end{minted}
+\begin{diagram}
+\foreach \p/\y in {MHA/0, GQA/-27mm, MQA/-54mm} {
+  \node[note, anchor=east, font=\sffamily\small\bfseries] at (-8mm,\y) {\p};
+  \foreach \i in {1,...,8} {
+    \node[box, minimum width=11mm] (\p q\i) at ({(\i-1)*15mm},\y) {Q\i};
+  }
+}
+\foreach \i in {1,...,8} {
+  \node[box, hl, minimum width=11mm] (mk\i) at ({(\i-1)*15mm},-12mm) {KV\i};
+  \draw[flow] (MHAq\i) -- (mk\i);
+}
+\node[box, hl, minimum width=11mm] (gk1) at (22.5mm,-41mm) {KV1};
+\node[box, hl, minimum width=11mm] (gk2) at (82.5mm,-41mm) {KV2};
+\foreach \i in {1,...,8} { \draw[flow, -] (GQAq\i.south) -- ++(0,-3mm); }
+\draw[flow, -] ($(GQAq1.south)+(0,-3mm)$) -- ($(GQAq4.south)+(0,-3mm)$);
+\draw[flow, -] ($(GQAq5.south)+(0,-3mm)$) -- ($(GQAq8.south)+(0,-3mm)$);
+\draw[flow] (gk1.north |- 0,-33.5mm) -- (gk1.north);
+\draw[flow] (gk2.north |- 0,-33.5mm) -- (gk2.north);
+\node[box, hl, minimum width=11mm] (qk1) at (52.5mm,-68mm) {KV1};
+\foreach \i in {1,...,8} { \draw[flow, -] (MQAq\i.south) -- ++(0,-3mm); }
+\draw[flow, -] ($(MQAq1.south)+(0,-3mm)$) -- ($(MQAq8.south)+(0,-3mm)$);
+\draw[flow] (qk1.north |- 0,-60.5mm) -- (qk1.north);
+\end{diagram}
 
 \textbf{Practical points}
 
@@ -4309,11 +4343,27 @@ A \textbf{skip connection}, or \textbf{residual connection}, is a shortcut that 
 
 \textbf{Where they are used in Transformers.} Around every sublayer, both the attention block and the feed-forward block, combined with normalization. The original Transformer used Post-LN, \(x \leftarrow \mathrm{LayerNorm}(x + \mathrm{Sublayer}(x))\); most modern LLMs use Pre-LN, \(x \leftarrow x + \mathrm{Sublayer}(\mathrm{Norm}(x))\), which keeps an unnormalized "residual stream" running through the whole network.
 
-\begin{minted}{text}
-x --> Norm --> Self-Attention --> (+) --> Norm --> Feed-Forward --> (+) --> next block
- \_____________________________/    \____________________________/
-         skip connection                     skip connection
-\end{minted}
+\begin{diagram}
+\node[io, minimum width=8mm] (x) {$x$};
+\node[box, minimum width=12mm, right=6mm of x] (n1) {Norm};
+\node[box, hl, minimum width=14mm, right=6mm of n1] (sa) {Self-\\attention};
+\node[box, circle, minimum width=6mm, minimum height=6mm, inner sep=0pt, right=6mm of sa] (p1) {+};
+\node[box, minimum width=12mm, right=6mm of p1] (n2) {Norm};
+\node[box, hl, minimum width=14mm, right=6mm of n2] (ff) {Feed-\\forward};
+\node[box, circle, minimum width=6mm, minimum height=6mm, inner sep=0pt, right=6mm of ff] (p2) {+};
+\node[io, right=6mm of p2] (nb) {Next block};
+\draw[flow] (x) -- (n1);
+\draw[flow] (n1) -- (sa);
+\draw[flow] (sa) -- (p1);
+\draw[flow] (p1) -- (n2);
+\draw[flow] (n2) -- (ff);
+\draw[flow] (ff) -- (p2);
+\draw[flow] (p2) -- (nb);
+\coordinate (s1) at ($(x.east)!.5!(n1.west)$);
+\coordinate (s2) at ($(p1.east)!.5!(n2.west)$);
+\draw[flow] (s1) -- ++(0,-12mm) -| node[note, below, pos=.25] {skip connection} (p1.south);
+\draw[flow] (s2) -- ++(0,-12mm) -| node[note, below, pos=.25] {skip connection} (p2.south);
+\end{diagram}
 
 \textbf{Why they are needed.}
 
@@ -5436,11 +5486,15 @@ Parameter count is only one driver of quality. A smaller model can win because o
 
 A \textbf{Mixture-of-Experts (MoE)} layer replaces a single dense feed-forward block with \textbf{many parallel "expert" FFNs plus a learned router (gating network)} that sends each token to only a few experts.
 
-\begin{minted}{text}
-token h ─► router: softmax(W_g · h) ─► top-k experts (e.g., 2 of 8)
-                                        │
-           y = Σ_{i∈topk} g_i(h) · Expert_i(h)
-\end{minted}
+\begin{diagram}
+\node[io] (h) {Token $h$};
+\node[box, hl, right=of h] (r) {Router\\[-1pt]{\scriptsize $\mathrm{softmax}(W_g \cdot h)$}};
+\node[box, right=of r] (e) {Top-$k$ experts\\[-1pt]{\scriptsize e.g., 2 of 8}};
+\node[io, below=10mm of e] (y) {$y = \sum_{i \in \mathrm{topk}} g_i(h) \cdot \mathrm{Expert}_i(h)$};
+\draw[flow] (h) -- (r);
+\draw[flow] (r) -- (e);
+\draw[flow] (e) -- (y);
+\end{diagram}
 
 \textbf{Key properties}
 

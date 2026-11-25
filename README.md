@@ -73,6 +73,7 @@ The one- or two-sentence answer to give in the interview.
 | `\begin{interviewanswer}` | The short answer to say out loud, shown in an "In the interview" box. |
 | `\alsoasked{N.M}` | Points to a question that covers the same ground from another angle. |
 | `\index{term}` | Adds the question to the index. Use `\index{sortkey@Shown term}` to control sorting. |
+| `\begin{diagram}` | A TikZ figure in the book's style: nodes `box`, `io`, `store`, `note`, `group`; arrows `flow` and `aux` (dashed). For curve sketches put `\begin{axis}[sketch]` with `\addplot[curve]` inside. Styles are in `preamble.tex`. |
 | `Y{0.25}` | Table column taking 25% of the line, e.g. `\begin{longtable}[]{@{}Y{0.3}Y{0.7}@{}}`. |
 | `\subsection*{...}` | Unnumbered heading inside an answer. |
 
