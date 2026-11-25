@@ -35,7 +35,7 @@ The book is built with `latexmk` and XeLaTeX from a full TeX distribution. It ne
 | `make` | Build `build/main.pdf` |
 | `make watch` | Rebuild on every save and keep the PDF open |
 | `make chapter CH=05` | Build only chapter 5 into `build/chapter-05.pdf` (fast while writing) |
-| `make check` | After `make`: check that question labels match their numbers and every reference resolves |
+| `make check` | After `make`: check that question labels match their numbers and every reference resolves; also warns about repeated question titles and questions with no index entry |
 | `make clean` | Remove `build/` |
 
 `latexmk` alone does the same as `make`; its settings are in `.latexmkrc`. Every chapter starts with `% !TEX root = ../main.tex`, so TeXShop (installed with MacTeX) compiles the whole book when you typeset from a chapter file.

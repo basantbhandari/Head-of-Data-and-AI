@@ -34,7 +34,7 @@ When you do this:
 ## Style
 
 - Lead with the answer, then the reasoning, then pitfalls or trade-offs.
-- End each question with an `interviewanswer` box: the one or two sentences to say out loud.
+- An `interviewanswer` box (the one or two sentences to say out loud) is optional; add one only where a short spoken answer helps.
 - Keep code short and runnable; write it as-is inside `minted`, with no escaping.
 - Add an `\index{...}` entry for the main term the question answers.
 
