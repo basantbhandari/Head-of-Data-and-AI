@@ -267,7 +267,7 @@ Manual documentation goes stale within weeks; lineage has to be generated from t
 \item \textbf{Root cause analysis:} a KPI changed overnight; lineage shows which upstream job ran with new code or late data.
 \item \textbf{Compliance:} GDPR erasure and access requests need every location of a person's data (see \qref{4.36}); column-level lineage shows how PII propagates.
 \item \textbf{Trust:} users can see where a metric comes from and when it was last refreshed.
-\item \textbf{ML reproducibility:} link a model version to the exact training data snapshot and feature code (see \qref{26.67}).
+\item \textbf{ML reproducibility:} link a model version to the exact training data snapshot and feature code (see \qref{26.66}).
 \item \textbf{Cost:} find expensive tables that nobody reads.
 \end{itemize}
 
@@ -2569,10 +2569,12 @@ Residency rules decide \textbf{where data may be stored and processed and who ma
 \textbf{Where the requirements come from}
 
 \begin{itemize}
-\item \textbf{GDPR} does not require data to stay in the EU, but restricts transfers outside the European Economic Area to countries with an adequacy decision (the EU-US Data Privacy Framework since 2023) or under safeguards such as standard contractual clauses with a transfer impact assessment.
+\item \textbf{GDPR} does not require personal data to stay in the EU. Its Chapter V (Articles 44--49) restricts \emph{transfers} outside the European Economic Area: a transfer needs an adequacy decision for the destination (Article 45), appropriate safeguards such as the Commission's standard contractual clauses (SCCs, Implementing Decision (EU) 2021/914) or binding corporate rules (Articles 46--47), or one of the narrow Article 49 derogations, such as explicit consent for an occasional transfer.
+\item \textbf{Schrems II} (CJEU, Case C-311/18, 16 July 2020) invalidated the EU-US Privacy Shield but upheld SCCs, on condition that the exporter checks case by case whether the destination's law lets the importer comply. Since then, transfers on SCCs need a documented transfer impact assessment (SCC Clause 14) and, where that assessment finds gaps, supplementary measures; the EDPB's Recommendations 01/2020 (version 2.0, 18 June 2021) describe them. Strong encryption with keys held only in the EEA counts as such a measure. Encryption does not help when the importer must see the data in clear to process it.
+\item \textbf{United States:} the Commission's adequacy decision of 10 July 2023 (the EU-US Data Privacy Framework, Implementing Decision (EU) 2023/1795) covers only transfers to US organizations that have self-certified under the framework; other US recipients still need SCCs or binding corporate rules. The EU General Court dismissed a challenge to the decision on 3 September 2025 (Case T-553/23, \emph{Latombe}). An appeal (Case C-703/25 P) was still pending at the Court of Justice in late 2026, so keep SCCs in vendor contracts as a fallback in case the framework falls as its two predecessors did.
 \item \textbf{Localization laws} in some countries require local storage or approval before export, for example China's personal-information and data-export regime.
 \item \textbf{Sector rules and contracts:} financial and health regulators, public-sector customers and enterprise contracts often demand in-country processing, named sub-processors and restrictions on support access from other countries.
-\item \textbf{Sovereignty concerns:} some customers worry about foreign government access to data held by providers headquartered elsewhere, which drives demand for sovereign-cloud offerings, customer-held encryption keys and local operating staff.
+\item \textbf{Sovereignty concerns:} residency (where the bytes sit) is not sovereignty (whose law can reach them). The US CLOUD Act of 2018 (18 U.S.C. \S~2713) requires US communication and cloud providers to disclose data in their ``possession, custody, or control'' whether it is stored inside or outside the United States, so an EU region of a US-controlled provider does not by itself put data beyond US legal process. This drives demand for sovereign-cloud offerings (for example the AWS European Sovereign Cloud, generally available since January 2026 with its first region in Germany), which separate EU legal entities, EU-resident staff and infrastructure from the parent's global regions. Whether such a structure removes the parent's ``control'' is a legal judgement for counsel, not a marketing claim to accept as given. The control a customer can verify is technical: encryption keys held outside the provider (external key management or client-side encryption), plus contractual commitments to challenge and notify foreign access requests.
 \end{itemize}
 
 \textbf{Architecture patterns}
@@ -2586,7 +2588,7 @@ Pattern & How it works & Trade-off \\
 \endlastfoot
 Single region & Everything in one compliant region & Simplest; works only if all users and rules fit that region \\
 Regional data planes & One storage and compute stack per jurisdiction, deployed from the same infrastructure code, with a shared catalog of metadata and common standards & Duplicate infrastructure and operations; the standard answer for multi-jurisdiction firms \\
-Aggregate before moving & Regional pipelines produce aggregated or anonymized outputs that feed a global warehouse for group reporting & Group-level analysis loses row-level detail; anonymization must be real, because pseudonymized data is still personal data under GDPR \\
+Aggregate before moving & Regional pipelines produce aggregated or anonymized outputs that feed a global warehouse for group reporting & Group-level analysis loses row-level detail; anonymization must be real: pseudonymized data remains personal data for anyone who can re-identify it, including you as the holder of the key (GDPR Recital 26; CJEU Case C-413/23 P, \emph{EDPS v SRB}, 4 September 2025) \\
 Federated query & A query engine pushes computation to regional stores and returns only results & Network latency, limited pushdown, and results can still leak personal data if not aggregated \\
 Tokenization or key separation & Identifiers replaced by tokens; the mapping or encryption keys stay in-region & Global analytics on tokens; re-identification only in-region \\
 \end{longtable}
@@ -2597,7 +2599,7 @@ Tokenization or key separation & Identifiers replaced by tokens; the mapping or 
 \item Backups, replicas and disaster-recovery copies, which must stay inside the permitted regions (see \qref{4.45}).
 \item Logs, query history, error messages and BI extracts, which often contain personal data.
 \item Embeddings, vector indexes, prompts and outputs of LLM calls; check the regional processing and retention commitments of each AI provider before sending data to it (see \qref{29.32}).
-\item Support and engineering access: an engineer in another country querying production may count as a transfer.
+\item Support and engineering access: under the EDPB's Guidelines 05/2021 (version 2.0, 14 February 2023), remote access from a third country by another entity, such as a group company, vendor or processor's support team, is a transfer even if the data never leaves the EU region. Your own employee reading data while travelling abroad is not a transfer, but it is still a security risk.
 \item Metadata in a global catalog: sample values, profiling statistics and column descriptions can contain personal data.
 \end{itemize}
 

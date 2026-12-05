@@ -182,7 +182,7 @@ orders_pipeline()
 \item Passing large data between tasks.
 \end{itemize}
 
-Alternatives such as Dagster (asset-first, see \qref{7.20}), Prefect, and platform-native schedulers (Databricks Workflows, dbt Cloud) are worth considering; for ML pipelines see \qref{26.83}.
+Alternatives such as Dagster (asset-first, see \qref{7.20}), Prefect, and platform-native schedulers (Databricks Workflows, dbt Cloud) are worth considering; for ML pipelines see \qref{26.82}.
 
 \textbf{What interviewers look for:} understanding that Airflow orchestrates rather than processes, that tasks must be idempotent and parameterized by the data interval, and awareness of the production concerns covered in \qref{7.17} to \qref{7.20}.
 
@@ -793,11 +793,11 @@ Property & What it means & How to enforce \\
 \endlastfoot
 Valid & Types, ranges, allowed values, no corrupt records & Schema validation at ingestion (pydantic, pandera, Great Expectations) \\
 Complete and representative & Missing data handled explicitly; no silent drops that bias the sample & Track drop rates per reason; check class and segment distributions \\
-Leakage-free & No future information in features or labels & Point-in-time joins, label cut-offs (see \qref{26.79} and \qref{10.30}) \\
-Consistent & Same definitions in training and serving & Shared feature code or a feature store (see \qref{26.55} and \qref{26.66}) \\
-Versioned & Exact training data can be recreated & Table snapshots or time travel, dataset versions logged with the model (see \qref{26.67}) \\
+Leakage-free & No future information in features or labels & Point-in-time joins, label cut-offs (see \qref{26.78} and \qref{10.30}) \\
+Consistent & Same definitions in training and serving & Shared feature code or a feature store (see \qref{26.55} and \qref{26.65}) \\
+Versioned & Exact training data can be recreated & Table snapshots or time travel, dataset versions logged with the model (see \qref{26.66}) \\
 Fresh & Features updated within their expected window & Freshness SLOs on feature tables (see \qref{7.12}) \\
-Monitored & Drift and quality issues caught after deployment & Feature and prediction drift monitoring (see \qref{26.62}) \\
+Monitored & Drift and quality issues caught after deployment & Feature and prediction drift monitoring (see \qref{26.61}) \\
 \end{longtable}
 
 
@@ -824,7 +824,7 @@ training = pd.merge_asof(labels, features,
 \textbf{Inference pipeline}
 
 \begin{itemize}
-\item \textbf{Batch inference:} read features for the scoring date, validate them against training statistics (schema, ranges, null rates), score, write predictions idempotently with model version and timestamp (see \qref{26.84}).
+\item \textbf{Batch inference:} read features for the scoring date, validate them against training statistics (schema, ranges, null rates), score, write predictions idempotently with model version and timestamp (see \qref{26.83}).
 \item \textbf{Online inference:} serve features from an online store populated by the same transformation code; log the features actually used for each prediction so training data for the next model matches serving exactly.
 \item \textbf{Fallbacks:} default values or a fallback model when features are missing or stale, with monitoring of how often fallbacks are used.
 \end{itemize}
@@ -1417,4 +1417,222 @@ Why it matters for data platforms: CDC on internal tables couples the warehouse 
 
 \begin{interviewanswer}
 Debezium reads the database log into Kafka, keyed by primary key so each row's changes stay ordered, and a streaming job deduplicates each batch and merges it into Iceberg or Delta, rejecting events with an older log position and keeping deletes as tombstones so replays cannot resurrect rows. The outbox pattern avoids dual writes: the service writes a domain event to an outbox table in the same transaction as the business change, and CDC publishes it as a versioned contract.
+\end{interviewanswer}
+
+\section{Should you build or buy data ingestion and orchestration (Fivetran, Airbyte, dlt, managed Airflow), and how do you compare the total cost?}\label{q:7.24}
+\index{build versus buy@build versus buy}
+\index{data ingestion tools@data ingestion tools}
+\index{apache airflow@Apache Airflow}
+
+Buy connectors for standard SaaS and database sources, because they are commodity work whose maintenance (API changes, schema drift, rate limits) never ends; build only where a vendor cannot serve the source, the volume makes usage pricing too expensive, or compliance rules out a third party. For orchestration, start with a managed Airflow or Dagster service unless you already run Kubernetes well and have many environments. Decide on total cost of ownership over three years, including engineering time and incidents, not on the license line alone. The platform-wide view is in \qref{4.41}; this question is about the pipeline layer.
+
+\textbf{The ingestion options}
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.40}Y{0.38}@{}}
+\toprule
+Option & Fits & Watch out for \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Managed ELT SaaS (Fivetran and similar) & Long tail of SaaS sources, small team, fast time to value & Usage pricing on changed rows; data passes through a vendor; limited control of sync logic \\
+Open-source connector platform (Airbyte), self-hosted or cloud & Many sources, wish to self-host for cost or residency, custom connectors with a builder or CDK & Running it is your job if self-hosted; connector quality varies \\
+Code-first library (dlt) inside your own orchestrator & Engineering-heavy teams, internal APIs, sources no vendor supports, pipelines reviewed like code & You own every connector and its on-call \\
+Platform-native connectors (warehouse or lakehouse ingestion, cloud ``zero-ETL'' integrations) & Sources on the same cloud, a single bill, fewer moving parts & Lock-in, narrower source list \\
+Custom code or log-based CDC (Debezium, see \qref{7.23}) & Very high-volume databases, low latency, strict control & Highest engineering and operational cost \\
+\end{longtable}
+
+\textbf{Pricing models change the answer}
+
+Fivetran charges by monthly active rows (MAR): distinct primary keys inserted, updated or deleted in a month. Since March 2025, volume tiers apply per connection rather than per account, so many medium-sized connections cost more than one large one. A table whose rows are updated constantly (order status, user sessions) costs much more than an append-only table of the same size. Other vendors charge by credits, volume or capacity. Model your own top ten tables against each vendor's pricing estimator before signing.
+
+\textbf{A total cost of ownership model}
+
+\[
+\text{TCO}_{3y} = \text{licenses} + \text{compute and egress} + \text{engineering time (build + maintain)} + \text{incident cost}
+\]
+
+An illustrative comparison for 30 SaaS sources, under stated assumptions (an engineer costs \$150,000 a year fully loaded, a custom connector takes two weeks to build and five days a year to maintain):
+
+\begin{longtable}[]{@{}Y{0.34}Y{0.33}Y{0.33}@{}}
+\toprule
+Item (3 years) & Build all 30 & Buy \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Build effort & 60 engineer-weeks, about \$170,000 & Setup, about 4 engineer-weeks \\
+Maintenance & 450 engineer-days, about \$260,000 & Monitoring and schema changes, small \\
+License & None & Vendor quote; compare its 3-year total with the build total of about \$430,000 \\
+Hidden costs & On-call for 30 connectors; knowledge held by few people & Vendor outages, price changes, exit cost \\
+\end{longtable}
+
+With these assumptions, buying wins unless the license quote exceeds about \$140,000 a year. The arithmetic is simple; the point is to make the assumptions explicit so that finance and engineering argue about the inputs, not the conclusion.
+
+\textbf{Orchestration: managed or self-hosted}
+
+\begin{itemize}
+\item \textbf{Managed Airflow} (Amazon MWAA, Google Cloud Composer, Astronomer) or managed Dagster removes upgrades, scheduler scaling and metadata database operations. Check how quickly each service supports new major versions; managed offerings often lag the open-source release.
+\item \textbf{Self-hosted} on Kubernetes with the official Helm chart pays off when you already operate Kubernetes well, need many isolated environments, or have network constraints a managed service cannot meet.
+\item \textbf{Platform schedulers} (Databricks Workflows, dbt Cloud) are often enough when most work runs on one platform; add a general orchestrator when pipelines span several systems (see \qref{7.20}).
+\end{itemize}
+
+\textbf{Keep the exit cheap}
+
+\begin{itemize}
+\item Land raw data in your own storage in an open format, and keep transformations in dbt or SQL under your version control, so a connector is replaceable in weeks rather than quarters.
+\item Keep ingestion configuration in code (Terraform providers exist for the main vendors).
+\item Review usage monthly: a single high-churn table can dominate a usage-based bill.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Counting the license as the only cost of buying and the build sprint as the only cost of building.
+\item Syncing every table and column ``just in case'', which inflates usage-based bills and copies personal data needlessly.
+\item Using a SaaS connector for a large, busy OLTP database where log-based CDC would be cheaper and fresher.
+\item Building a home-grown orchestrator or connector framework that only its author understands.
+\end{itemize}
+
+\begin{interviewanswer}
+I buy connectors for standard sources because the work is commodity and maintenance never ends, and I build only for internal or unsupported sources, very high-volume tables where row-based pricing explodes, or compliance constraints, usually with dlt or CDC. I compare three-year total cost including engineering time, maintenance and on-call, model the vendor price against our highest-churn tables, and keep the exit cheap by landing raw data in our own storage and keeping transformations in our own code.
+\end{interviewanswer}
+
+\alsoasked{4.41}
+
+\section{How would you plan a migration from Airflow 2 to Airflow 3?}\label{q:7.25}
+\index{apache airflow@Apache Airflow!migration to Airflow 3}
+
+Treat it as a platform migration with a DAG inventory, automated code fixes, a parallel staging environment and a phased cut-over, not as a version bump. Most DAGs run with small changes. The risk sits in a few places: task code that reads the metadata database directly, changed scheduling defaults and cron semantics, removed context variables, and features that no longer exist (SubDAGs, SLA callbacks). Upgrading requires Airflow 2.7 or later; moving to the latest 2.x release (2.11) first surfaces most deprecation warnings.
+
+\textbf{What changes that matters}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.38}Y{0.35}@{}}
+\toprule
+Area & Change & What to do \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Architecture & Tasks talk to an API server through the Task SDK; direct metadata database access from task code is not supported. The DAG processor runs as its own component & Replace ORM queries in tasks with the REST API or the Python client; update deployment (Helm values, secrets) \\
+Imports & Authoring API moves to \texttt{airflow.sdk}; common operators such as \texttt{BashOperator} and \texttt{PythonOperator} come from the \texttt{apache-airflow-providers-standard} package & Run \texttt{ruff check -\/-preview -\/-select AIR30 -\/-fix} \\
+Scheduling defaults & \texttt{schedule=None} and \texttt{catchup=False} by default; \texttt{schedule\_interval} and \texttt{timetable} removed & Set \texttt{schedule} and \texttt{catchup} explicitly on every DAG \\
+Cron semantics & A bare cron string now uses \texttt{CronTriggerTimetable}: the run's logical date is the trigger time and the data interval has zero width & Check DAGs whose queries use \texttt{data\_\allowbreak{}interval\_\allowbreak{}start}; use \texttt{CronDataIntervalTimetable} or set \texttt{create\_\allowbreak{}cron\_\allowbreak{}data\_\allowbreak{}intervals} where you need the old windows \\
+Context & \texttt{execution\_date} and some other context variables removed; manual and asset-triggered runs may have no logical date & Use \texttt{logical\_date} and data intervals; handle \texttt{None} \\
+Removed features & SubDAGs, SLA misses, XCom pickling, the core \texttt{EmailOperator} & Task groups; deadline alerts (Airflow 3.1+) or external freshness monitors (see \qref{7.12}); a custom XCom backend; the SMTP provider \\
+XCom & \texttt{xcom\_pull()} without \texttt{task\_ids} only reads the current task & Pass \texttt{task\_ids} explicitly \\
+REST API & \texttt{/api/v1} replaced by \texttt{/api/v2} & Update CI/CD scripts, external triggers and monitoring \\
+\end{longtable}
+
+The cron change is the most dangerous because nothing fails: a daily DAG whose SQL filters on \texttt{data\_\allowbreak{}interval\_\allowbreak{}start} to \texttt{data\_\allowbreak{}interval\_\allowbreak{}end} silently processes an empty window. Detect it with a data check on row counts, not with task status.
+
+\textbf{The plan}
+
+\begin{enumerate}
+\item \textbf{Inventory}: list DAGs by tier and owner, custom operators and plugins, providers, and anything that touches the metadata database, the REST API or SubDAGs. First delete DAGs that are paused, failing unnoticed, or whose outputs nobody reads; every one removed is one less to migrate.
+\item \textbf{Prepare on Airflow 2}: upgrade to the latest 2.x release, run \texttt{airflow config lint} and the ruff rules, and fix imports and explicit \texttt{schedule} and \texttt{catchup} settings while still on version 2, where the changes are low-risk.
+\item \textbf{Stand up Airflow 3 in parallel} (managed service or Helm chart) with the new components, authentication and secrets backend.
+\item \textbf{Test}: DagBag import tests in CI against both versions, then run tier-3 DAGs in staging on production-like data and compare outputs and row counts with the Airflow 2 runs.
+\item \textbf{Cut over in waves} from low to high tier. Pause each DAG on Airflow 2 before enabling it on Airflow 3, so the same interval never runs on both, and set the start date so the new environment does not backfill history.
+\item \textbf{Decommission} the old environment after one full business cycle (month-end included) without incidents.
+\end{enumerate}
+
+\textbf{Leadership angle}
+
+\begin{itemize}
+\item \textbf{Why do it}: security isolation of task code, DAG versioning, scheduler-managed backfills, assets and event-driven scheduling, and staying on a supported release line. Open-source Airflow 2 reached end of life on 22 April 2026 and no longer receives security fixes, so every month of delay adds risk.
+\item \textbf{Cost}: mostly engineering time for the inventory and for the long tail of DAGs owned by many teams. Provide the tooling, a migration guide and office hours centrally; make domain teams responsible for their own DAGs, with a deadline.
+\item \textbf{Freeze} new Airflow 2-only patterns (SubDAGs, direct database access) in code review as soon as the migration is announced.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Running the same DAG in both environments during cut-over, which double-loads non-idempotent targets.
+\item Assuming green tasks mean correct data after the cron semantics change.
+\item Forgetting external callers of the REST API, such as CI pipelines or other services that trigger DAGs.
+\item Big-bang migration of hundreds of DAGs over one weekend.
+\end{itemize}
+
+\begin{interviewanswer}
+I would inventory DAGs by owner and tier, fix what I can on the latest Airflow 2 with the ruff AIR30 rules and config lint, and stand up Airflow 3 in parallel. The real risks are task code that queries the metadata database, the new defaults and cron semantics that can silently change data windows, and removed features like SubDAGs and SLAs. Then I cut over in waves from low to high tier, pausing each DAG on the old system first and checking outputs, not just task status.
+\end{interviewanswer}
+
+\section{How do you organize ownership and on-call for data pipelines across a platform team and domain teams?}\label{q:7.26}
+\index{on-call for data pipelines@on-call for data pipelines}
+\index{data tiering@data tiering}
+
+Page the team that can fix the problem. The platform team owns the shared infrastructure (orchestrator, compute, connectors, storage) and is paged when it is down; domain or data product teams own their pipelines and the data they publish and are paged when their outputs are late or wrong; source system teams own their changes through data contracts. Make ownership machine-readable so alerts route automatically, tier pipelines so that only a few critical ones page out of hours, and measure on-call load so it stays sustainable. The culture around incidents is covered in \qref{33.39}; team topology in \qref{33.13}.
+
+\textbf{Who owns which failure}
+
+\begin{longtable}[]{@{}Y{0.30}Y{0.30}Y{0.40}@{}}
+\toprule
+Failure & First responder & Notes \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Orchestrator, cluster, warehouse or connector platform down & Platform team & One incident, many affected pipelines; tell domain teams instead of paging each of them \\
+A pipeline's code, logic or data quality check fails & Owning domain team & Needs domain knowledge to judge whether the data are wrong \\
+Upstream schema or semantic change & Consuming team, then the source team & Contract tests in the source team's CI prevent most of these (see \qref{7.13}) \\
+Data late because of a vendor or source outage & Owning team & Communicate to consumers, mark data stale \\
+Cost spike or runaway job & Owning team, with the platform team for limits & Budgets and alerts per team (see \qref{4.39}) \\
+\end{longtable}
+
+\textbf{Tier pipelines by business impact}
+
+\begin{longtable}[]{@{}Y{0.12}Y{0.30}Y{0.20}Y{0.38}@{}}
+\toprule
+Tier & Examples & Paging & Requirements \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+1 & Regulatory reporting, billing, features for a live fraud or pricing model & 24/7 & SLO and runbook, tested recovery, two owners, review before change \\
+2 & Executive dashboards, daily ML training data & Business hours & SLO, runbook, alerts to the team channel and on-call \\
+3 & Exploratory and team-internal datasets & No paging & Owner and a ticket on failure \\
+\end{longtable}
+
+Most data pipelines are tier 2 or 3. If everything is tier 1, the tiering has failed; tier 1 should be a short list the business would recognize.
+
+\textbf{Make ownership routable}
+
+Every DAG, dbt model or asset declares an owner, a tier and an alert route, checked in CI. No owner means it does not run in production.
+
+\begin{minted}{yaml}
+# dbt model meta, also exported to the catalog
+models:
+  - name: fct_invoices
+    config:
+      meta:
+        owner: team-billing-data
+        tier: 1
+        slo: "available by 06:00 UTC"
+        oncall: pagerduty:billing-data
+        runbook: https://wiki.example.com/runbooks/fct_invoices
+\end{minted}
+
+Alerts then carry the owner, tier, run link, runbook link and the downstream assets affected (from lineage, see \qref{4.5}), so the responder starts with context rather than searching for it.
+
+\textbf{Keep on-call sustainable}
+
+\begin{itemize}
+\item \textbf{Rotation size}: Google's SRE book suggests at least eight engineers for a single-site 24/7 rotation with week-long shifts. Few data teams have that, which is another reason to keep 24/7 coverage for tier 1 only, or to share a rotation across teams with good runbooks.
+\item \textbf{Measure load}: pages per shift, pages outside hours, false positives, and time spent on toil. Review them monthly and fix the top noisy alerts.
+\item \textbf{Fix classes, not instances}: repeated pages for the same cause become engineering work with a priority, not heroics.
+\item \textbf{Compensate} out-of-hours on-call with pay or time off, and include it in workload planning; otherwise the best engineers leave.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item The central platform team being paged for every pipeline failure; it becomes a help desk and domain teams never learn their pipelines.
+\item Alerts sent to a shared channel nobody owns.
+\item Paging on task failure rather than on missing or wrong data, which misses silent failures (see \qref{7.3}).
+\item Ownership recorded in a wiki page that is out of date; it must live with the code.
+\end{itemize}
+
+\begin{interviewanswer}
+I page the team that can fix the problem: the platform team for shared infrastructure, the owning domain team for its pipelines and data quality, and source teams for contract breaks. Ownership, tier and alert route live in code next to each pipeline, so alerts route automatically with runbook and lineage links. Only tier-1 pipelines page around the clock; everything else waits for business hours. I track pages per shift and noisy alerts monthly so that on-call stays sustainable.
 \end{interviewanswer}

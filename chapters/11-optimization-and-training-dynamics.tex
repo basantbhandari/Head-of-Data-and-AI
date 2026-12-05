@@ -115,7 +115,7 @@ Define a sensible search space, evaluate each configuration on a validation desi
 \item Tune with cross-validation or a fixed validation set, never the test set (see \qref{12.14}); use time-based or grouped splits when production requires them.
 \item Use log-uniform ranges for learning rates and regularization strengths.
 \item Tune the most influential parameters first (learning rate, depth or size, regularization).
-\item Track every trial (MLflow, Weights \& Biases), fix seeds and report variance across seeds (see \qref{26.74}).
+\item Track every trial (MLflow, Weights \& Biases), fix seeds and report variance across seeds (see \qref{26.73}).
 \item Evaluate the chosen configuration once on the held-out test set at the end.
 \end{itemize}
 
@@ -299,7 +299,7 @@ G_t = G_{t-1} + g_t^2, \qquad \theta_{t+1} = \theta_t - \alpha \frac{g_t}{\sqrt{
 
 \begin{itemize}
 \item \textbf{Mixed precision} (bf16 or fp16 autocast): often a 2 to 3\(\times\) speedup on tensor-core GPUs and about half the activation memory (see \qref{13.86}). bf16 has the same exponent range as fp32 and needs no loss scaling; fp16 needs a gradient scaler.
-\item \texttt{torch.compile}, fused kernels and FlashAttention for transformers (see \qref{27.30}).
+\item \texttt{torch.compile}, fused kernels and FlashAttention for transformers (see \qref{27.26}).
 \item Larger batch sizes to fill the GPU, with learning-rate scaling and warmup (see \qref{11.34}). Use gradient accumulation if memory is tight.
 \item Gradient checkpointing to trade compute for memory, allowing larger batches or models.
 \item Channels-last memory format for CNNs, and tensor-core-friendly dimensions (multiples of 8).
@@ -314,7 +314,7 @@ G_t = G_{t-1} + g_t^2, \qquad \theta_{t+1} = \theta_t - \alpha \frac{g_t}{\sqrt{
 \item Data curation: deduplicate and drop low-value samples.
 \end{itemize}
 
-\textbf{Scale out:} DDP for data parallelism; FSDP or DeepSpeed ZeRO when the model does not fit (see \qref{27.20}); fast interconnects (NVLink, InfiniBand).
+\textbf{Scale out:} DDP for data parallelism; FSDP or DeepSpeed ZeRO when the model does not fit (see \qref{27.16}); fast interconnects (NVLink, InfiniBand).
 
 \textbf{Experiment efficiency:} tune hyperparameters on a subset or smaller model, use early-stopping search (ASHA or Hyperband via Ray Tune or Optuna), and use spot instances with checkpointing to cut cost.
 
@@ -537,7 +537,7 @@ optimizer.zero_grad(set_to_none=True)
 \item With mixed-precision loss scaling, unscale the gradients before clipping (see \qref{11.11}); with gradient accumulation, clip once after accumulation (see \qref{11.39}).
 \end{itemize}
 
-For spotting exploding gradients, see \qref{13.39}; for loss spikes in large-scale pretraining, where clipping is standard, see \qref{17.144}.
+For spotting exploding gradients, see \qref{13.39}; for loss spikes in large-scale pretraining, where clipping is standard, see \qref{17.117}.
 
 \section{What is a learning-rate scheduler, and why is it important?}\label{q:11.20}
 \index{learningrate scheduler@learning-rate scheduler}
@@ -609,7 +609,7 @@ It starts at \(\eta_{\max}\), falls slowly at first, fastest in the middle, and 
 \end{axis}
 \end{diagram}
 
-Early in training, Adam's second-moment estimates are based on few gradients and the loss surface is sharp, so a full-size step can cause divergence; warmup gives both time to settle (see \qref{17.144}). It is almost always followed by a decay schedule, for example warmup then cosine.
+Early in training, Adam's second-moment estimates are based on few gradients and the loss surface is sharp, so a full-size step can cause divergence; warmup gives both time to settle (see \qref{17.117}). It is almost always followed by a decay schedule, for example warmup then cosine.
 
 \textbf{One-cycle} (Smith): the rate rises to a maximum found with a range test and then falls to far below the starting value, often with momentum varied inversely. The high middle phase explores and regularizes; the long descent converges.
 
@@ -1007,7 +1007,7 @@ Batch size and learning rate are coupled: changing one usually requires changing
 \item When changing batch size later, rescale the learning rate as a starting point, keep or extend warmup, and re-verify with a short sweep.
 \end{enumerate}
 
-For transferring tuned hyperparameters across model sizes, see \qref{17.145}.
+For transferring tuned hyperparameters across model sizes, see \qref{17.118}.
 
 \begin{interviewanswer}
 Larger batches give less noisy gradients, so they allow a larger learning rate: scale it roughly linearly with batch size for SGD, closer to the square root for Adam, and add warmup. Beyond the critical batch size, set by the gradient noise scale, extra batch size buys little, so I pick the largest efficient batch below that point, sweep the learning rate there, and re-sweep whenever the batch size changes.
@@ -1108,7 +1108,7 @@ Weight decay shrinks weights towards zero each step. It looks simple, but severa
 
 \begin{itemize}
 \item \textbf{Decay:} weight matrices of linear and convolution layers.
-\item \textbf{Usually exclude:} biases, normalization gains and offsets (LayerNorm, BatchNorm, RMSNorm; see \qref{17.41}), and often embeddings. Decaying normalization gains pushes them towards zero, which works against their purpose.
+\item \textbf{Usually exclude:} biases, normalization gains and offsets (LayerNorm, BatchNorm, RMSNorm; see \qref{17.33}), and often embeddings. Decaying normalization gains pushes them towards zero, which works against their purpose.
 \end{itemize}
 
 \begin{minted}{python}
@@ -1168,7 +1168,7 @@ Several techniques improve a model by \textbf{averaging weights} rather than cho
 
 \textbf{Why averaging works:} models trained from the same starting point usually lie in the same basin of the loss surface, so the average of their weights is also a good solution, typically nearer the center of the basin. Averaging models trained from \textbf{different random initializations} does not work in general, because their weights are not aligned.
 
-\textbf{Related:} checkpoint averaging of the last few saved checkpoints is common in machine translation and language model training, and weight averaging is the basis of model merging methods for LLMs (see Chapter~\ref{ch:17}, especially \qref{17.154}).
+\textbf{Related:} checkpoint averaging of the last few saved checkpoints is common in machine translation and language model training, and weight averaging is the basis of model merging methods for LLMs (see Chapter~\ref{ch:17}, especially \qref{17.127}).
 
 \section{How does gradient accumulation work, and what are its pitfalls?}\label{q:11.39}
 \index{gradient accumulation}
@@ -1415,7 +1415,7 @@ Reaching the top 5 percent costs about 60 random trials; reaching the top 1 perc
 
 \textbf{Large models}
 
-For deep networks, tune on a smaller proxy and transfer. Under standard parametrization the best learning rate shifts with width, so proxy results do not transfer cleanly; maximal update parametrization is designed to keep it stable across widths (see \qref{17.145}). At the largest scale teams fit scaling laws on small runs and make one or two full-size runs rather than searching at full size (see \qref{17.136}).
+For deep networks, tune on a smaller proxy and transfer. Under standard parametrization the best learning rate shifts with width, so proxy results do not transfer cleanly; maximal update parametrization is designed to keep it stable across widths (see \qref{17.118}). At the largest scale teams fit scaling laws on small runs and make one or two full-size runs rather than searching at full size (see \qref{17.110}).
 
 \textbf{Leadership trade-offs}
 

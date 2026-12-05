@@ -1692,3 +1692,215 @@ Treat labels as a product with a specification, a budget, a quality process and 
 \textbf{6. Run it as a feedback loop.} Version labels with the guide version they followed, track cost per label and agreement over time, and route production low-confidence predictions, user corrections and drift alerts back into the queue.
 
 \textbf{Concrete budget example:} 50,000 unlabeled images and money for 5,000 box labels. I would spend about 500 on a diverse seed set and gold test set, about 3,500 over five active-learning rounds of 700, and keep about 1,000 for re-labeling flagged noisy items and new classes that appear after launch.
+
+\section{How does a face recognition system work, and how do you govern it before it ships?}\label{q:15.48}
+\index{face recognition}
+\index{biometric data}
+\index{EU AI Act}
+\index{gdpr@GDPR}
+
+A face recognition system detects a face, aligns it, maps it to an embedding and compares that embedding with one enrolled template (verification, 1:1) or with a whole gallery (identification, 1:N). The technology is mature; the hard part is governance. Face templates are biometric data, some uses are banned outright in the EU, error rates differ across demographic groups, and a false match in a 1:N search can lead to a wrong person being stopped or accused. Decide whether the use case should exist at all before tuning the model.
+
+\textbf{The pipeline}
+
+\begin{enumerate}
+\item \textbf{Detection:} a face detector (RetinaFace-style) finds faces and five landmarks (eyes, nose, mouth corners).
+\item \textbf{Alignment:} a similarity transform warps each face to a canonical crop, typically 112 by 112 pixels, so the embedding model sees faces in a consistent pose.
+\item \textbf{Embedding:} a CNN or ViT trained with a margin-based classification loss such as ArcFace (additive angular margin) maps the crop to a unit-length vector, often 512 dimensions, in which images of the same person are close. Earlier systems used triplet loss (FaceNet).
+\item \textbf{Comparison:} cosine similarity against a threshold for 1:1, or nearest-neighbour search over the gallery for 1:N.
+\item \textbf{Presentation attack detection (liveness):} checks for printed photos, screen replays, masks and injected deepfake video. Test it separately; ISO/IEC 30107-3 defines how presentation attack detection is evaluated.
+\end{enumerate}
+
+\textbf{Error rates and why 1:N is harder}
+
+Verification reports the false match rate (FMR) and false non-match rate (FNMR) at a chosen threshold. Identification inherits the false match rate once per gallery entry, so false positives grow with gallery size $N$:
+\[
+P(\text{at least one false match per search}) = 1 - (1 - \text{FMR})^{N} \approx N \cdot \text{FMR} \quad \text{for small } N \cdot \text{FMR}.
+\]
+With an FMR of $10^{-6}$, a 1:1 check almost never falsely accepts, but a search of someone who is not enrolled against a gallery of one million faces returns at least one candidate above threshold about 63\% of the time ($1 - e^{-1}$). That is why 1:N systems need much stricter thresholds, ranked candidate lists for human review, and no automatic action on a single hit.
+
+\textbf{Demographic differences.} NIST's 2019 study of 189 algorithms from 99 developers (NISTIR 8280) found that for one-to-one matching, false positive rates for Asian and African American faces were often 10 to 100 times higher than for white faces, depending on the algorithm, with large variation between vendors. NIST's ongoing Face Recognition Technology Evaluation (FRTE, formerly FRVT) publishes per-algorithm results. The practical consequences are to choose vendors on these published results, fix one operating threshold, and measure FMR and FNMR per group on data that looks like your users. A single global accuracy figure hides the problem.
+
+\textbf{The legal frame (as of late 2026; confirm with counsel)}
+
+\begin{longtable}[]{@{}Y{0.24}Y{0.76}@{}}
+\toprule
+Rule & What it means for a face system \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+GDPR & Biometric data processed to uniquely identify a person is special-category data (Article 9): you need an Article 9 condition, in practice usually explicit consent, and a data protection impact assessment (Article 35). \\
+EU AI Act, prohibitions (since 2 February 2025) & Article 5 bans building or expanding face databases by untargeted scraping of the internet or CCTV, emotion recognition in workplaces and schools (except for medical or safety reasons), biometric categorization that infers sensitive traits such as race or political opinions, and real-time remote biometric identification in publicly accessible spaces for law enforcement, apart from narrow exceptions. \\
+EU AI Act, high-risk (Annex III) & Remote biometric identification is high-risk; verification whose only purpose is to confirm that a person is who they claim to be is excluded. After the AI Omnibus (in force since 27 July 2026), Annex III obligations apply from 2 December 2027 (\qref{30.26}). \\
+US state law & Illinois BIPA requires informed written consent and a published retention and destruction schedule, and gives individuals a private right of action. A 2024 amendment limits recovery to one violation per person for repeated collection by the same method, which still leaves large class actions possible. Texas, Washington and some cities have their own rules. \\
+Enforcement & The Dutch data protection authority fined Clearview AI EUR 30.5 million in September 2024 for its scraped face database. In December 2023 the FTC banned Rite Aid from using facial recognition for surveillance for five years after its system falsely flagged customers, disproportionately women and people of color, as shoplifters. \\
+\end{longtable}
+
+\textbf{Governance controls that belong in the design}
+
+\begin{itemize}
+\item \textbf{Necessity test:} write down why a non-biometric alternative (badge, PIN, document check) is not enough. Many proposals stop here.
+\item \textbf{Prefer 1:1 over 1:N, and on-device over central matching.} Phone unlock and passport gates compare against one template the user controls. A central watchlist search carries far more legal and error risk.
+\item \textbf{Consent with a real alternative path} for users who decline, and no degraded service for them where the law requires free consent.
+\item \textbf{Store templates, not images}, encrypted and bound to one system; set retention and delete on withdrawal or account closure. Treat templates as irrevocable credentials, because a person cannot change their face.
+\item \textbf{Human review before any consequential action} on a 1:N hit, with reviewers trained on the system's error rates; log every search, match and decision for audit.
+\item \textbf{Per-group error audit} before launch and on a schedule, at the deployed threshold and on the deployed cameras.
+\item \textbf{Vendor terms:} no training on your users' faces, region of processing (\qref{4.46}), deletion guarantees, and published NIST results for the exact algorithm version.
+\end{itemize}
+
+\textbf{Pitfalls:} tuning the threshold on overall accuracy rather than on the false match rate the use case can tolerate; testing on studio images while deploying on low-light, angled CCTV; ignoring injection attacks that bypass the camera; letting a pilot expand from verification into identification without a new impact assessment; and treating a vendor's ``bias-free'' claim as evidence.
+
+\begin{interviewanswer}
+A face system detects and aligns a face, embeds it with an ArcFace-style model and compares embeddings, either 1:1 for verification or 1:N against a gallery, where false matches grow with gallery size. Before tuning anything I check that the use is lawful and necessary: face templates are special-category data under GDPR, several uses are banned under the EU AI Act, and remote identification is high-risk. Then I prefer on-device 1:1 matching with consent, audit error rates per demographic group at the deployed threshold, and require human review before any action on a 1:N match.
+\end{interviewanswer}
+
+\alsoasked{23.41}
+
+\section{How do you detect visual defects when defective examples are rare or have never been seen?}\label{q:15.49}
+\index{anomaly detection}
+\index{visual anomaly detection}
+\index{PatchCore}
+
+Train on images of good parts only and flag what does not look normal. The strong default is a \textbf{feature-embedding method}: a frozen pretrained backbone produces patch features from good images, and a test patch is scored by its distance to the nearest normal patch, as in PatchCore. This needs no defect labels and finds defect types nobody anticipated. Add a supervised detector later for frequent, well-defined defect classes. Treat the threshold and the cost of each error type as business decisions, not model settings.
+
+\textbf{Why not just train a classifier?} A line may produce one defect in a thousand parts, defect types change with suppliers and machine wear, and the defect that matters next month may not exist in today's data. A supervised model learns only the defects it was shown. Anomaly detection learns the normal appearance, which you can sample in volume.
+
+\textbf{Method families}
+
+\begin{longtable}[]{@{}Y{0.24}Y{0.46}Y{0.30}@{}}
+\toprule
+Family & How it works & Notes \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Feature memory (PatchCore) & Mid-level features of a pretrained CNN for every patch of good images, kept in a memory bank reduced by greedy coreset sampling; anomaly score is the distance to the nearest stored patch & Strong default; no training; memory and search cost grow with the bank \\
+Per-position Gaussian (PaDiM) & Fit a mean and covariance of patch features at each image position; score with Mahalanobis distance & Fast; needs well-aligned images \\
+Student--teacher (EfficientAD) & A student network learns to mimic a pretrained teacher on normal images; disagreement marks anomalies & Low latency, suited to production lines \\
+Normalizing flows (FastFlow, CFlow) & Learn the density of normal features; low likelihood means anomalous & Good localization; more training effort \\
+Reconstruction (autoencoders, DRAEM) & Reconstruct the image and score the difference; DRAEM adds synthetic defects during training & Plain autoencoders often reconstruct defects too \\
+Zero- or few-shot (WinCLIP, prompted VLMs) & Compare image regions with text such as ``a photo of a damaged part'' & Useful before data exists; usually weaker than methods fitted on normal images \\
+\end{longtable}
+
+\textbf{The core of PatchCore in a few lines.} Real systems use backbone features and an approximate nearest-neighbour index; the scoring logic is this:
+
+\begin{minted}{python}
+import numpy as np
+
+def greedy_coreset(feats, m, seed=0):
+    rng = np.random.default_rng(seed)
+    idx = [int(rng.integers(len(feats)))]
+    dist = np.linalg.norm(feats - feats[idx[0]], axis=1)
+    for _ in range(m - 1):
+        idx.append(int(dist.argmax()))   # farthest point from the bank so far
+        dist = np.minimum(dist, np.linalg.norm(feats - feats[idx[-1]], axis=1))
+    return feats[idx]
+
+def anomaly_score(patches, bank):
+    d = np.linalg.norm(patches[:, None, :] - bank[None, :, :], axis=2)
+    patch_scores = d.min(axis=1)         # per-patch score gives the heat map
+    return patch_scores.max(), patch_scores
+
+rng = np.random.default_rng(1)
+bank = greedy_coreset(rng.normal(size=(5000, 64)), m=500)
+good = rng.normal(size=(196, 64))        # 14 x 14 patch grid of one image
+bad = good.copy()
+bad[90:94] += 4.0                        # small local defect
+print(anomaly_score(good, bank)[0], anomaly_score(bad, bank)[0])  # ~11.5 vs ~30.9
+\end{minted}
+
+Taking the maximum over patches makes a small defect dominate the image score, and the per-patch scores give a heat map that operators can check.
+
+\textbf{Thresholds and the cost of errors}
+
+Without defect examples, set the first threshold from the score distribution of held-out good parts at the false reject rate the line can absorb, then check recall on whatever real or seeded defects you can collect. The numbers are dominated by the base rate. At 100,000 parts a day, a 0.5\% defect rate, 95\% recall and a 2\% false reject rate:
+
+\begin{longtable}[]{@{}Y{0.5}Y{0.5}@{}}
+\toprule
+Quantity & Per day \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Defective parts & 500, of which 475 caught and 25 escape \\
+Good parts wrongly rejected & 99,500 $\times$ 2\% = 1,990 \\
+Flagged parts that are really defective (precision) & 475 / 2,465 $\approx$ 19\% \\
+\end{longtable}
+
+Whether that is acceptable depends on the cost of an escape (a warranty claim, a recall, a safety incident) against the cost of re-inspecting 2,465 parts a day. Set the threshold with the quality manager on expected cost, and plan the human re-inspection station as part of the system.
+
+\textbf{Evaluation.} MVTec AD (2019; 5,354 images in 15 object and texture categories, released under CC BY-NC-SA 4.0, so not for commercial training) and VisA are the standard benchmarks. Image-level AUROC on MVTec AD is close to saturated (the PatchCore authors report up to 99.6\%), so report pixel-level metrics such as per-region overlap (PRO), and above all recall at your operating false reject rate on your own line. The open-source Anomalib library implements most of these methods behind one interface, which makes comparing them on your data cheap.
+
+\textbf{Production lessons}
+
+\begin{itemize}
+\item \textbf{Imaging beats modelling.} Fixed fixtures, controlled lighting and the right lens remove most false alarms. Spend early budget on the optical setup.
+\item \textbf{Normal drifts.} A new material batch, a moved camera or a dirty lens shifts the score distribution and floods the reject bin. Monitor the score distribution of passed parts, and refresh the memory bank with verified good parts under change control.
+\item \textbf{One model per product variant and camera} is usually simpler and more accurate than one model for everything.
+\item \textbf{Close the loop.} Confirmed defects from re-inspection become labeled data. Once a defect class has a few hundred examples, a supervised detector can run alongside the anomaly model and classify the defect for root-cause analysis.
+\end{itemize}
+
+\textbf{Pitfalls:} including undetected defective parts in the ``good'' training set; tuning the threshold on the test defects and then reporting recall on the same defects; reporting AUROC when the business needs recall at a fixed false reject rate; and expecting a global anomaly score to catch defects that are logically wrong but look normal locally, such as a missing or swapped component, which need part-level checks or detection.
+
+\begin{interviewanswer}
+When defects are rare or unknown I train only on good parts: a frozen pretrained backbone gives patch features, and a method like PatchCore scores each test patch by its distance to the nearest normal patch, which also gives a heat map. I set the threshold with the quality team on the cost of escapes against false rejects, because at low defect rates most flags are false alarms. I invest in lighting and fixturing, monitor the score distribution for drift, and add supervised detectors once confirmed defects accumulate.
+\end{interviewanswer}
+
+\alsoasked{9.56}
+
+\section{How do you decide between a cloud vision API, a prompted vision-language model, an open-weight model you fine-tune, and a model you build?}\label{q:15.50}
+\index{build versus buy}
+\index{vendor selection}
+\index{visionlanguage models@vision-language models}
+
+Decide per task on four things: accuracy on your own images, cost per image at your real volume, latency and where inference must run, and data and licence constraints. As a default, use a \textbf{cloud API} for generic tasks such as OCR, labels or moderation at low to medium volume, a \textbf{prompted VLM} for prototypes, long-tail and open-ended questions, a \textbf{fine-tuned open-weight model} for high-volume, latency-bound, edge or domain-specific tasks, and \textbf{custom architecture work} almost never. A common path is to use the VLM or API to label data and then distil it into a small model you own.
+
+\textbf{The options}
+
+\begin{longtable}[]{@{}Y{0.17}Y{0.28}Y{0.28}Y{0.27}@{}}
+\toprule
+Option & Strengths & Weaknesses & Fits \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Cloud vision API & No ML team, fast to ship, per-image price & Fixed label sets, little control, data leaves your premises, vendor changes features & Generic OCR, labels, moderation; low to medium volume \\
+Prompted VLM & Zero-shot, new classes by changing the prompt, can explain & Higher cost and latency per image, weak localization, poorly calibrated confidence, model versions retire & Prototyping, long tail, low volume, labeling help \\
+Fine-tuned open-weight model (detector, segmenter, classifier) & Best accuracy per unit cost on a narrow task, runs on edge, full control & Needs labeled data, MLOps and an owner; licence checks & High volume, real-time, offline or on-device, domain imagery \\
+Custom architecture & Needed for unusual sensors or problems & Research risk, slow, hard to staff & Rarely justified outside core product differentiation \\
+\end{longtable}
+
+\textbf{Cost at volume.} The break-even volume, in images per month, between an API and owning a model is
+\[
+V^{*} = \frac{F_{\text{own}}}{p_{\text{API}} - c_{\text{own}}},
+\]
+where $F_{\text{own}}$ is the fixed monthly cost of owning the model (the share of engineers, labeling, monitoring and on-call) and $c_{\text{own}}$ the marginal inference cost per image. For example, Google Cloud Vision listed label detection at \$1.50 per 1,000 images between 1,000 and 5 million units a month in 2026. If owning costs \$25,000 a month in people and tooling (an assumption to replace with your own figure) and \$0.0001 per image to run, then $V^{*} = 25{,}000 / (0.0015 - 0.0001) \approx 18$ million images a month. Below that the API is cheaper, unless accuracy, latency or data rules decide first. Prompted VLMs cost more per image than specialist APIs, so their break-even volume is far lower; \qref{23.40} works through the per-token arithmetic.
+
+\textbf{Constraints that often decide before cost does}
+
+\begin{itemize}
+\item \textbf{Latency and connectivity:} a production line or vehicle needing a decision in tens of milliseconds, or sites without reliable uplink, rule out remote APIs (\qref{15.46}).
+\item \textbf{Data:} images often contain faces, number plates, documents or confidential premises. Check processing region, retention and training-on-your-data terms (\qref{4.46}). Face data adds the obligations in \qref{15.48}.
+\item \textbf{Vendor control:} providers change and withdraw capabilities. For example, in 2022 Microsoft retired emotion and gender inference from its Azure Face service and put face identification behind a limited-access application. Anything built on a vendor feature needs an exit plan.
+\item \textbf{Licences of models and data:} Ultralytics YOLO models are released under AGPL-3.0, so shipping them in a closed product or service generally needs an enterprise licence. Meta's SA-1B segmentation dataset is licensed for research use, unlike the Apache-2.0 SAM model weights. ImageNet's terms of access allow only non-commercial research and educational use. MVTec AD is CC BY-NC-SA. Have legal review the licence of every model weight and dataset in the pipeline, not only the code.
+\end{itemize}
+
+\textbf{How to run the decision}
+
+\begin{enumerate}
+\item Build a gold set of 500 to 2,000 of your own images, with slices for hard conditions (night, blur, rare classes), before talking to vendors.
+\item Run two APIs, one or two VLMs with a fixed prompt, and a fine-tuned open model trained on a few hundred labels on the same set. Compare accuracy at the operating point, p95 latency and cost per correct decision.
+\item Price three years, including labeling (\qref{15.47}), retraining, the platform and the people, against API price changes and volume growth.
+\item Choose the cheapest option that meets the accuracy and constraint bar, and keep the evaluation set and the interface independent of the provider so the choice can be revisited.
+\end{enumerate}
+
+\textbf{The cascade pattern.} Many production systems combine the options. A small owned model handles the bulk of traffic, low-confidence cases go to a VLM or API, and the remainder go to a person. The expensive tiers' outputs become training labels, so the owned model's share grows over time. Watch for the VLM's systematic errors becoming label noise in the small model.
+
+\textbf{Pitfalls:} choosing on a vendor demo instead of your own images; comparing list prices without engineering cost, or engineering cost without growth in volume; assuming a VLM's stated confidence is calibrated; discovering an AGPL or non-commercial licence after launch; and starting a custom architecture project when a fine-tuned standard detector would have met the bar.
+
+\begin{interviewanswer}
+I decide per task on accuracy on our own images, cost per image at real volume, latency and deployment location, and data and licence constraints. APIs win for generic tasks at modest volume, prompted VLMs for prototypes and the long tail, and fine-tuned open models for high-volume, real-time, edge or domain-specific work, with the break-even set by the fixed cost of owning a model. I benchmark all options on a gold set before choosing, check model and dataset licences, and often run a cascade where the expensive tiers label data for the small owned model.
+\end{interviewanswer}
+
+\alsoasked{23.40}

@@ -32,7 +32,7 @@ Reinforcement learning (RL) learns a \textbf{policy}, a rule for choosing action
 \textbf{Typical algorithms} & Linear and logistic regression, gradient-boosted trees, neural networks & k-means, PCA, autoencoders & Q-learning, DQN, policy gradients, PPO \\
 \end{longtable}
 
-The boundaries blur in practice. A \textbf{contextual bandit} is RL with one-step episodes: there is exploration and partial feedback, but no state transitions (see \qref{16.28}). RLHF for language models first trains a reward model with supervised learning and then optimizes the policy against it with RL (see \qref{17.109}). Imitation learning turns a control problem back into supervised learning on expert actions (see \qref{16.39}).
+The boundaries blur in practice. A \textbf{contextual bandit} is RL with one-step episodes: there is exploration and partial feedback, but no state transitions (see \qref{16.28}). RLHF for language models first trains a reward model with supervised learning and then optimizes the policy against it with RL (see \qref{17.91}). Imitation learning turns a control problem back into supervised learning on expert actions (see \qref{16.39}).
 
 \textbf{When RL is the right tool.} Most business problems are better served by supervised learning plus a decision rule. RL earns its extra cost when decisions are sequential, today's action changes tomorrow's state or data, the objective is long-term, and you have either a simulator or a safe way to explore and log decisions. If decisions are independent, use a bandit. If the dynamics are known and small, use dynamic programming or classical optimization (see \qref{16.35}).
 
@@ -636,13 +636,13 @@ TRPO maximizes the same unclipped surrogate \(\mathbb{E}_t[r_t(\theta)\hat{A}_t]
 \item It is still on-policy and discards data after each iteration, so it is sample-hungry. When simulation is expensive, off-policy SAC or TD3 is often better (see \qref{16.31}).
 \end{itemize}
 
-\textbf{PPO in RLHF.} For language models the policy is the LLM, an episode is one response, the reward comes from a reward model at the end, and a per-token KL penalty to a frozen reference model keeps the policy close to its supervised starting point. This needs four models in memory (policy, reference, reward, value), which is why critic-free methods such as GRPO became popular (see \qref{17.66}).
+\textbf{PPO in RLHF.} For language models the policy is the LLM, an episode is one response, the reward comes from a reward model at the end, and a per-token KL penalty to a frozen reference model keeps the policy close to its supervised starting point. This needs four models in memory (policy, reference, reward, value), which is why critic-free methods such as GRPO became popular (see \qref{17.57}).
 
 \begin{interviewanswer}
 PPO is an on-policy actor-critic method that reuses each batch for several epochs but clips the probability ratio between the new and old policy, so an update gains nothing from moving the ratio outside roughly 0.8 to 1.2. The loss combines the clipped policy term, a value-function loss and an entropy bonus, with advantages from GAE. It gives most of TRPO's stability with plain first-order optimization.
 \end{interviewanswer}
 
-\alsoasked{17.64}
+\alsoasked{17.55}
 
 \section{What is reward shaping, and how can it affect the performance of a reinforcement learning agent?}\label{q:16.11}
 \index{reward shaping}
@@ -732,7 +732,7 @@ Three details make this practical:
 \begin{itemize}
 \item They handle \textbf{continuous and large action spaces} naturally, where \(\max_a Q(s,a)\) is impractical.
 \item They learn \textbf{stochastic policies}, which matter in partially observable or adversarial settings and give built-in exploration.
-\item The reward only has to be observed, not differentiated, so they can optimize non-differentiable objectives such as human preference scores or unit-test pass rates. This is why LLM post-training uses them (see \qref{17.64} and \qref{17.66}).
+\item The reward only has to be observed, not differentiated, so they can optimize non-differentiable objectives such as human preference scores or unit-test pass rates. This is why LLM post-training uses them (see \qref{17.55} and \qref{17.57}).
 \item Small parameter changes give small policy changes, unlike greedy value-based policies, which can flip abruptly.
 \end{itemize}
 
@@ -1273,7 +1273,7 @@ Language models are trained mostly with supervised next-token prediction, but th
 \textbf{Main roles}
 
 \begin{itemize}
-\item \textbf{Alignment with human preferences (RLHF):} humans rank responses, a reward model is fit to those rankings, and the model is tuned with PPO or similar methods (see \qref{17.109} and \qref{22.8}). Variants replace human raters with AI feedback or skip the explicit reward model (e.g., direct preference optimization, which is closely related to RL).
+\item \textbf{Alignment with human preferences (RLHF):} humans rank responses, a reward model is fit to those rankings, and the model is tuned with PPO or similar methods (see \qref{17.91} and \qref{22.8}). Variants replace human raters with AI feedback or skip the explicit reward model (e.g., direct preference optimization, which is closely related to RL).
 \item \textbf{Reasoning:} training on problems with verifiable answers (math, code, logic), where the reward is simply correct or incorrect. This encourages longer step-by-step reasoning and self-checking, and since 2024 it has been a main driver of reasoning-model gains (see \qref{16.25} and \qref{22.38}).
 \item \textbf{Dialogue systems:} optimizing multi-turn conversations for task completion or user satisfaction, not just the next reply.
 \item \textbf{Agentic and tool-using models:} training LLMs to plan, call tools, browse, and write code across many steps, where reward comes from the outcome.
@@ -1287,7 +1287,7 @@ Language models are trained mostly with supervised next-token prediction, but th
 \begin{enumerate}
 \item Pretrain on large text corpora.
 \item Fine-tune on curated examples (supervised).
-\item Apply RL against a reward model or verifier, with a KL penalty to keep the model close to its starting behavior: PPO with a value model (see \qref{17.64}) or a critic-free method such as GRPO (see \qref{17.66}).
+\item Apply RL against a reward model or verifier, with a KL penalty to keep the model close to its starting behavior: PPO with a value model (see \qref{17.55}) or a critic-free method such as GRPO (see \qref{17.57}).
 \end{enumerate}
 
 \textbf{Challenges}
@@ -1305,7 +1305,7 @@ Language models are trained mostly with supervised next-token prediction, but th
 RL is how language models are optimized for qualities that next-token prediction cannot capture. RLHF fits a reward model to human preferences and tunes the model with PPO or a critic-free method such as GRPO under a KL penalty; RL with verifiable rewards trains reasoning on checkable tasks such as math and code; and multi-step RL trains tool-using agents on task outcomes. The main risks are reward hacking, noisy feedback and the cost of sampling many long responses.
 \end{interviewanswer}
 
-\alsoasked{17.109}
+\alsoasked{17.91}
 
 \section{Can you describe any emerging trends in reinforcement learning within financial technology?}\label{q:16.22}
 \index{reinforcement learning}
@@ -1437,7 +1437,7 @@ A good choice is the line of work on \textbf{reinforcement learning with verifia
 \textbf{What the papers did}
 
 \begin{itemize}
-\item \textbf{GRPO} drops PPO's value network. For each prompt it samples a group of \(G\) responses, scores them, and uses the group-normalized reward \(\hat{A}_i = (r_i - \text{mean}(r)) / \text{std}(r)\) as the advantage for every token of response \(i\), with a clipped ratio and a KL penalty to a reference model as in PPO. Removing the critic saves memory and compute and avoids training a token-level value model (see \qref{17.66}).
+\item \textbf{GRPO} drops PPO's value network. For each prompt it samples a group of \(G\) responses, scores them, and uses the group-normalized reward \(\hat{A}_i = (r_i - \text{mean}(r)) / \text{std}(r)\) as the advantage for every token of response \(i\), with a clipped ratio and a KL penalty to a reference model as in PPO. Removing the critic saves memory and compute and avoids training a token-level value model (see \qref{17.57}).
 \item \textbf{DeepSeek-R1-Zero} applied GRPO directly to a base model with rule-based rewards: answer correctness checked by a parser or test cases, plus a format reward. Response length and accuracy on math benchmarks rose steadily during training, and the model began to re-check and revise its own reasoning. Its outputs were hard to read and mixed languages, so \textbf{DeepSeek-R1} added a small supervised ``cold start'' stage before RL and further rounds of SFT and RL afterwards.
 \end{itemize}
 
@@ -1455,7 +1455,7 @@ A good choice is the line of work on \textbf{reinforcement learning with verifia
 \item The scarce asset shifts from preference labels to \textbf{verifiable tasks and good verifiers}: test suites, checkers, sandboxed execution and graded environments for agents (see \qref{22.38}).
 \item RL post-training is now an \textbf{inference-heavy} workload: most compute goes into sampling many long rollouts per prompt, so serving infrastructure matters as much as the trainer.
 \item Longer reasoning raises \textbf{serving cost and latency}, which must be weighed against accuracy gains per use case.
-\item Domains without cheap verification (open-ended writing, strategy, advice) still depend on preference data or rubric-based judges, with all their reward-hacking risks (see \qref{17.109}).
+\item Domains without cheap verification (open-ended writing, strategy, advice) still depend on preference data or rubric-based judges, with all their reward-hacking risks (see \qref{17.91}).
 \end{itemize}
 
 \textbf{A second recent result: scaling depth.} ``1000 Layer Networks for Self-Supervised RL'' (Wang et al., a NeurIPS 2025 best paper) trained goal-conditioned agents, with no demonstrations or rewards, using networks of up to 1,024 layers, where most RL work uses 2--5. The objective is a contrastive, InfoNCE-style loss that scores which future states are reachable, not a regressed TD target, and residual connections, layer normalization and Swish activations keep gradients healthy. On simulated locomotion and manipulation tasks, deeper networks gave gains reported at roughly 2x to 50x, with some skills appearing abruptly at particular depths. It suggests RL can scale with depth when the loss is stable and classification-like; transfer to reward-driven and real-world problems is not yet shown.
@@ -1464,7 +1464,7 @@ A good choice is the line of work on \textbf{reinforcement learning with verifia
 I would pick RL with verifiable rewards, from DeepSeekMath's GRPO to DeepSeek-R1: sampling a group of answers per prompt, rewarding the ones a checker verifies as correct and normalizing rewards within the group taught models long self-checking reasoning without a reward model or critic. The caveats are that it rewards outcomes rather than steps, weak verifiers can still be gamed, and there is evidence it mainly sharpens what the base model could already do, so for a company the bottleneck becomes building good verifiers and rollout infrastructure.
 \end{interviewanswer}
 
-\alsoasked{17.66}
+\alsoasked{17.57}
 
 \section{Describe an end-to-end pipeline you would set up for training, validating, and deploying a reinforcement learning model in a commercial project.}\label{q:16.26}
 \index{reinforcement learning}

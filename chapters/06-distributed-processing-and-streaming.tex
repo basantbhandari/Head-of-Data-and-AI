@@ -2618,3 +2618,246 @@ scored = features.mapInPandas(score, schema=out_schema)
 \end{itemize}
 
 \textbf{Rule of thumb for code review:} every Python UDF in a production job needs a reason. First look for a built-in function or higher-order array function; then a pandas UDF; a row-wise Python UDF is the last resort.
+
+\section{When would you use Ray or Dask instead of Spark?}\label{q:6.47}
+\index{ray@Ray}
+\index{dask@Dask}
+\index{batch inference}
+\index{gpu@GPU}
+
+Use Spark for SQL-shaped work over tables: joins, aggregations, lakehouse ETL and governed batch pipelines. Use Ray when the work is Python-native and heterogeneous: GPU batch inference, embedding generation, hyperparameter search, distributed training, or pipelines where CPU preprocessing and GPU model calls must run at the same time. Use Dask when a team wants to scale existing pandas, NumPy or xarray code with minimal rewriting, mostly on CPUs. The question is not which engine is faster in general, but which execution model matches the workload and whether the gain justifies running a second platform.
+
+\textbf{How the execution models differ}
+
+\begin{longtable}[]{@{}Y{0.17}Y{0.28}Y{0.28}Y{0.27}@{}}
+\toprule
+Dimension & Spark & Ray & Dask \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Core abstraction & DataFrame/SQL plan, optimized by Catalyst and run in stages & Tasks (stateless functions) and actors (stateful workers) on a shared cluster & Task graph built from pandas-, NumPy- or custom-style collections \\
+Runtime & JVM; Python through Py4J, Arrow and Python workers & Python and C++ core; Python is the first-class language & Pure Python scheduler and workers \\
+Scheduling & Stage by stage; a shuffle is a barrier & Fine-grained and dynamic; tasks can spawn tasks; streaming execution in Ray Data & Dynamic task graph; good for array and dataframe workloads \\
+Heterogeneous resources & Stage-level resource profiles and GPU scheduling exist, but GPUs are not the common path & Each task or actor declares CPUs, GPUs (including fractions) and memory & GPUs possible, mainly through RAPIDS; CPU is the common path \\
+Long-lived state & Not a natural fit & Actors keep a loaded model in memory across batches & Actors exist but are rarely used \\
+SQL, joins, table formats & Strongest: optimizer, Delta and Iceberg, catalogs & Limited; read and write Parquet, Iceberg, Delta, not a SQL engine & Dataframe joins work; query optimizer is simpler than Spark's \\
+ML libraries & Spark MLlib, pandas UDFs & Ray Data, Train, Tune, Serve & Integrates with scikit-learn, XGBoost, xarray \\
+\end{longtable}
+
+\textbf{Where Ray wins: GPU batch inference and embeddings}
+
+Embedding 50 million documents is a pipeline with two very different stages: reading and tokenizing (cheap, CPU) and model inference (expensive, GPU). Ray Data streams blocks through both stages at once, keeps one model loaded per GPU actor, and autoscales the actor pool, so the GPUs stay busy while CPUs prepare the next batches. In Spark the same job is usually a \texttt{mapInPandas} stage (see \qref{6.46}) where each task loads the model, CPU and GPU work alternate inside the task, and GPU executors sit idle during the I/O-bound parts of the stage.
+
+\begin{minted}{python}
+import ray
+
+class Embedder:
+    def __init__(self):
+        from sentence_transformers import SentenceTransformer
+        self.model = SentenceTransformer("BAAI/bge-small-en-v1.5", device="cuda")
+
+    def __call__(self, batch):
+        batch["embedding"] = list(self.model.encode(list(batch["text"]), batch_size=256))
+        return batch
+
+(ray.data.read_parquet("s3://lake/docs/")
+    .map_batches(Embedder, batch_size=512, num_gpus=1,
+                 compute=ray.data.ActorPoolStrategy(min_size=1, max_size=8))
+    .write_parquet("s3://lake/doc_embeddings/"))
+\end{minted}
+
+Size the job from a measurement, not a guess: run the model on one GPU for a few minutes, record documents per second, and compute \(\text{GPU-hours} = N_{\text{docs}} / (\text{docs per second per GPU} \times 3600)\). If the measured GPU utilization is low, the bottleneck is reading or tokenizing, and more CPU workers help more than more GPUs.
+
+\textbf{Other workloads where Ray fits}
+
+\begin{itemize}
+\item \textbf{Hyperparameter search} (Ray Tune): many independent trials with early stopping (ASHA, population-based training) and fractional GPUs per trial.
+\item \textbf{Distributed training} (Ray Train) that wraps PyTorch DDP, FSDP or DeepSpeed, with the data-loading pipeline in Ray Data.
+\item \textbf{Simulation, reinforcement learning, and LLM batch jobs} such as offline evaluation or synthetic data generation, where each call is long, variable in duration, and stateful.
+\end{itemize}
+
+\textbf{Where Dask fits}
+
+\begin{itemize}
+\item A data science team has pandas code that has outgrown one machine, and the operations map cleanly onto partitioned dataframes.
+\item Scientific and geospatial array work (NumPy, xarray, Zarr) where Spark has no good abstraction.
+\item Note that DuckDB or Polars on one large machine often removes the need for any cluster for this kind of work (see \qref{7.8}).
+\end{itemize}
+
+\textbf{Leadership trade-offs}
+
+\begin{itemize}
+\item \textbf{A second engine is a second platform}: cluster management (KubeRay or a managed service such as Anyscale), images, autoscaling, observability, security reviews and on-call knowledge. Adopt Ray for a workload family with a clear cost or speed case, not for one notebook.
+\item \textbf{Reduce the operational step} where you can. Databricks can start Ray on a Spark cluster (\texttt{ray.\allowbreak{}util.\allowbreak{}spark.\allowbreak{}setup\_\allowbreak{}ray\_\allowbreak{}cluster}), so Spark does the ETL and Ray does the GPU stage against the same governed tables.
+\item \textbf{Keep the contract at the table}: Spark writes curated Parquet, Delta or Iceberg tables; Ray reads them and writes embeddings or predictions back as tables. Governance, lineage and access control stay with the lakehouse.
+\item \textbf{Ecosystem risk is low for Ray}: it joined the PyTorch Foundation in October 2025, and many open-source LLM training and serving stacks build on it.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Rewriting SQL ETL in Ray or Dask. Joins and aggregations over large tables are what Spark's optimizer is for.
+\item Treating a GPU job as a CPU job: no actor reuse, a model load per task, and GPUs idle while data are read.
+\item Ignoring the object store: very large Ray objects spill to disk and slow the cluster; keep blocks moderate and stream rather than materializing whole datasets.
+\item Comparing engines on a toy benchmark instead of measuring cost per million documents (or per trial) on the real workload.
+\end{itemize}
+
+\begin{interviewanswer}
+Spark stays my default for SQL-style ETL over lakehouse tables. I bring in Ray when the work is Python-native and GPU-bound, such as embedding generation, batch inference, hyperparameter search or distributed training, because it keeps models resident in actors and pipelines CPU and GPU stages; Dask is for scaling existing pandas or NumPy code. Because a second engine is a second platform, I adopt it for a workload family with a measured cost case and keep tables as the contract between the engines.
+\end{interviewanswer}
+
+\section{How do you choose and cost a streaming platform: self-managed Kafka, managed Kafka, Kafka-compatible alternatives, or cloud-native services?}\label{q:6.48}
+\index{apache kafka@Apache Kafka}
+\index{streaming platform selection@streaming platform selection}
+\index{cloud cost optimization}
+
+Start from requirements (throughput, latency, retention, fan-out, ecosystem and the team that will run it), then compare total cost, not broker prices. On the major clouds, the largest Kafka cost line is often network traffic between availability zones rather than compute or disks. For most companies, a managed Kafka-API service is the right default; self-managing Kafka pays off only at large, steady scale with a strong platform team, and cloud-native services (Kinesis, Pub/Sub, Event Hubs) fit when you are committed to one cloud and do not need the Kafka ecosystem.
+
+\textbf{The options}
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.40}Y{0.38}@{}}
+\toprule
+Option & Strengths & Watch out for \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Self-managed Apache Kafka (VMs or Kubernetes with Strimzi) & Full control of versions and configuration, no vendor margin, any cloud & You own upgrades, rebalancing, capacity, security patches and incidents; cross-AZ traffic billed at full price \\
+Managed Kafka (Amazon MSK, Confluent Cloud, Aiven, and others) & Kafka API and ecosystem, much less operations; MSK does not charge for replication traffic inside the cluster & Still sized and priced per broker or per throughput unit; client traffic across zones is still billed; feature differences between vendors \\
+Kafka-compatible engines (Redpanda) & Kafka API, single binary without a JVM, lower tail latency & Compatibility of less common Kafka features; vendor dependence \\
+Object-storage-based (diskless) Kafka (WarpStream, others; Apache Kafka KIP-1150 accepted in 2025) & Data written straight to object storage, so no broker replication and no cross-zone replication traffic; stateless, elastic brokers & Higher produce and end-to-end latency (hundreds of milliseconds rather than single digits) \\
+Cloud-native streams (Kinesis Data Streams, Google Pub/Sub, Azure Event Hubs) & Serverless, pay per use, deep integration with one cloud & Different semantics and limits (shards, ordering keys, retention); Kafka Connect, Kafka Streams and many tools need adapters (Event Hubs offers a Kafka protocol endpoint) \\
+\end{longtable}
+
+\textbf{Costing Kafka: the cross-zone multiplier}
+
+With three availability zones, replication factor 3, and rack-aware placement:
+
+\begin{itemize}
+\item A producer reaches the partition leader in another zone about \(2/3\) of the time.
+\item The leader sends each byte to two followers in the other two zones: \(2\times\).
+\item Each consumer group reads from the leader, which is in another zone about \(2/3\) of the time, unless consumers fetch from a replica in their own zone (KIP-392, \texttt{client.rack}).
+\end{itemize}
+
+So cross-zone bytes per byte produced are roughly \(\tfrac{2}{3} + 2 + \tfrac{2}{3}g\) for \(g\) consumer groups without follower fetching. A worked example for self-managed Kafka on AWS, where data crossing zones costs \$0.01 per GB in each direction (\$0.02 per GB in total, list price as of 2025):
+
+\begin{longtable}[]{@{}Y{0.40}Y{0.20}Y{0.40}@{}}
+\toprule
+Setup (100 MB/s average ingest, about 259 TB a month) & Cross-zone factor & Cross-zone traffic cost a month \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+1 consumer group & 3.33 & about \$17,000 \\
+3 consumer groups & 4.67 & about \$24,000 \\
+3 consumer groups, fetch from follower & 2.67 & about \$14,000 \\
+\end{longtable}
+
+The brokers and disks for the same load may cost less than that. This is why managed services that absorb replication traffic, follower fetching, and diskless designs matter, and why the comparison must include network cost per GB, not only instance prices.
+
+\textbf{Other cost and risk lines}
+
+\begin{itemize}
+\item \textbf{Retention}: long retention on broker disks is expensive. Tiered storage (KIP-405, production-ready since Kafka 3.9) moves old segments to object storage; most managed services offer an equivalent.
+\item \textbf{Partitions and fan-out}: some services charge per partition or per consumer; many small topics with high fan-out change the bill more than raw throughput does.
+\item \textbf{People}: running Kafka well needs engineers who understand rebalancing, ISR shrinkage, upgrades and quotas (see \qref{6.40} and \qref{6.42}). A fraction of a senior engineer's salary often exceeds the managed-service premium at small and medium scale.
+\item \textbf{Lock-in and portability}: the Kafka protocol is the de facto standard; choosing a Kafka-API service keeps connectors, Flink and Kafka Streams code portable between vendors.
+\item \textbf{Latency}: fraud scoring or trading need low single-digit to tens of milliseconds; analytics ingestion into a lakehouse tolerates seconds, which makes diskless designs attractive.
+\end{itemize}
+
+\textbf{How to decide}
+
+\begin{enumerate}
+\item Write down peak and average throughput, message size, retention, number of consumer groups, latency SLO and durability needs.
+\item Build a cost model for two or three candidates: compute, storage, network (cross-zone and cross-region), support, and engineering time.
+\item Run a proof of concept with production-like traffic, including a broker failure and a consumer lag recovery, and measure latency percentiles.
+\item Prefer the Kafka API unless a cloud-native service is clearly cheaper and you accept the ecosystem trade-off.
+\item Revisit the decision yearly; pricing and diskless options are changing quickly.
+\end{enumerate}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Comparing list prices for brokers while ignoring network and people costs.
+\item Sizing for average throughput rather than peak plus catch-up after an outage, when consumers read at several times the normal rate.
+\item Self-hosting to save money without a team that can be on call for it.
+\item Assuming every Kafka-compatible service supports transactions, compaction and quotas in the same way; test the features you rely on.
+\end{itemize}
+
+\begin{interviewanswer}
+I start from throughput, latency, retention, fan-out and who will operate it, then compare total cost including cross-zone network traffic, which with replication factor 3 can exceed the broker bill, and engineering time. My default is a managed Kafka-API service for portability and low operations; diskless Kafka for latency-tolerant, high-volume ingestion; a cloud-native stream when we are on one cloud and do not need the Kafka ecosystem; and self-managed Kafka only at large, steady scale with a team that can run it.
+\end{interviewanswer}
+
+\section{How do you deploy, upgrade and backfill a stateful streaming job safely?}\label{q:6.49}
+\index{stateful stream processing@stateful stream processing}
+\index{savepoints flink@savepoints (Flink)}
+\index{backfilling}
+
+Treat a stateful streaming job like a database migration, not like a stateless service rollout. Classify the change by what it does to state, take a savepoint or keep the checkpoint before every deploy, run risky versions side by side against the same input before switching, and keep a tested rollback path. Backfills replay history either from the log or from the lakehouse into a separate job and sink, so that the live pipeline is never at risk.
+
+\textbf{Step 1: classify the change}
+
+\begin{longtable}[]{@{}Y{0.30}Y{0.34}Y{0.36}@{}}
+\toprule
+Change & Example & Safe path \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Stateless logic & New filter, extra output column, bug fix in a map & Stop with savepoint (Flink) or restart from the checkpoint (Spark), deploy, resume \\
+Compatible state change & New field in a POJO or Avro state type; new state with a default & Flink state schema evolution for supported types; test restoring the savepoint in CI \\
+Incompatible state change & New aggregation key, different window, new join, changed operator graph & Rebuild state: run a new job from an earlier offset or from the lakehouse, side by side, then switch \\
+Scaling & More parallelism or partitions & Flink rescales from a savepoint up to its max parallelism; Spark's shuffle partition count is fixed by the checkpoint \\
+Engine or library upgrade & New Flink or Spark version, new connector & Check the documented savepoint and checkpoint compatibility; rehearse in staging with a copy of production state \\
+\end{longtable}
+
+\textbf{Engine specifics}
+
+\begin{itemize}
+\item \textbf{Flink}: give every stateful operator a stable \texttt{uid()}, or state cannot be mapped after a topology change. Use stop-with-savepoint for planned deploys. \texttt{allowNonRestoredState} drops state for removed operators, so use it deliberately. The State Processor API can read, transform and write savepoints offline when a migration needs code.
+\item \textbf{Spark Structured Streaming}: the checkpoint is tied to the query plan (see \qref{6.38}). Changes to grouping keys, stateful operators or shuffle partitions need a new checkpoint, which means rebuilding state from replayed input. The experimental state data source lets you read state from a checkpoint for inspection and testing.
+\end{itemize}
+
+\textbf{Step 2: run side by side for risky changes}
+
+\begin{diagram}
+\node[store] (k) {Kafka topic};
+\node[box, right=14mm of k, yshift=7mm] (v1) {Job v1\\[-1pt]{\scriptsize group \texttt{orders-v1}}};
+\node[box, hl, right=14mm of k, yshift=-7mm] (v2) {Job v2\\[-1pt]{\scriptsize group \texttt{orders-v2}}};
+\node[store, right=14mm of v1] (p) {Production sink};
+\node[store, right=14mm of v2] (s) {Shadow sink};
+\node[box, right=10mm of p, yshift=-7mm] (c) {Compare\\[-1pt]{\scriptsize counts, keys, values}};
+\draw[flow] (k) -- (v1);
+\draw[flow] (k) -- (v2);
+\draw[flow] (v1) -- (p);
+\draw[flow] (v2) -- (s);
+\draw[aux] (p) -- (c);
+\draw[aux] (s) -- (c);
+\end{diagram}
+
+The new version reads the same topic with its own consumer group, starting early enough to rebuild its state (for a 7-day window, at least 7 days back), and writes to a shadow sink. Once it has caught up, compare outputs for the same event-time windows. Switch consumers to the new sink or swap table pointers, keep v1 running for a short rollback window, then stop it. The cost is double compute for the overlap period, which is cheap insurance for high-value pipelines.
+
+\textbf{Step 3: backfills and reprocessing}
+
+\begin{itemize}
+\item \textbf{From the log}: if Kafka retention or tiered storage covers the period, start a separate job from a timestamp (\texttt{startingOffsetsByTimestamp} in Spark, \texttt{OffsetsInitializer.\allowbreak{}timestamp} in Flink's Kafka source).
+\item \textbf{From the lakehouse}: if the log no longer holds the history, read the bronze tables first and then continue from Kafka. Flink's \texttt{HybridSource} does this switch in one job. In Spark, run a batch backfill into the table and start the stream from offsets that match the end of the backfill.
+\item \textbf{Make sinks idempotent} (upserts by key, or overwrite by partition) so that overlap between the backfill and the live stream does not double count (see \qref{6.23}).
+\item \textbf{Disable side effects} such as emails, payments or alerts in backfill mode; replays must not re-trigger the business actions.
+\item \textbf{Throttle} backfill reads so they do not starve the live job or the shared Kafka cluster.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Deploying without a savepoint, or with operators that have auto-generated IDs, then discovering the new version cannot restore state.
+\item Deleting a Spark checkpoint to ``fix'' an incompatibility, which silently restarts from the configured starting offsets and loses or duplicates data.
+\item Starting a rebuilt job too late, so windows and aggregates are wrong for the first days after the switch.
+\item Retention shorter than the longest state window plus the time needed to detect and fix a bug, which makes reprocessing from the log impossible.
+\item No runbook: the on-call engineer should know how to roll back, from which savepoint, and what happens to outputs written by the bad version.
+\end{itemize}
+
+\begin{interviewanswer}
+I classify each change by its effect on state. Stateless or compatible changes go out with stop-with-savepoint and a restore that is tested in CI, with stable operator IDs. Incompatible changes run as a new job with its own consumer group, which rebuilds state from an earlier offset or from the lakehouse, writes to a shadow sink, is compared with production, and only then takes over. Backfills run as separate jobs into idempotent sinks with side effects switched off, and retention is set long enough that reprocessing stays possible.
+\end{interviewanswer}

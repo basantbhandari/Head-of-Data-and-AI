@@ -32,7 +32,7 @@ Step & Time & What to cover \\
 \item \textbf{Start simple.} A heuristic or logistic regression baseline shows judgment and gives something to beat.
 \item \textbf{Separate the offline and online metrics,} and explain how they connect to the business goal (AUC up does not always mean revenue up; see \qref{12.39}).
 \item \textbf{Name the trade-offs} explicitly: precision against recall, freshness against cost, model size against latency, personalization against privacy.
-\item \textbf{Cover the unglamorous parts:} label delay, position bias, cold start, training and serving skew (see \qref{26.66}), and what happens when a dependency is down.
+\item \textbf{Cover the unglamorous parts:} label delay, position bias, cold start, training and serving skew (see \qref{26.65}), and what happens when a dependency is down.
 \item \textbf{Drive the conversation,} but check in: "I will go deeper on ranking unless you would prefer serving."
 \end{itemize}
 
@@ -285,7 +285,7 @@ Reviewer decisions flow back as training labels (active learning). For the uncer
 
 \textbf{Serving:} batch candidate generation per city every few hours. Online ranking computes the real-time features (friends registered, remaining capacity).
 
-\textbf{Pitfalls:} cold start for new users (location plus popular events, onboarding interests). Class imbalance. Features such as "friends registered" change quickly, so the online and offline features need point-in-time correctness to avoid leakage (see \qref{26.79}).
+\textbf{Pitfalls:} cold start for new users (location plus popular events, onboarding interests). Class imbalance. Features such as "friends registered" change quickly, so the online and offline features need point-in-time correctness to avoid leakage (see \qref{26.78}).
 
 \section{Design a Machine Learning System for Ad Click Prediction.}\label{q:28.9}
 \index{ad click prediction}
@@ -406,7 +406,7 @@ Product quantization compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \textbf{Metrics:} offline recall@k, mAP and MRR on labeled query sets. Online: CTR, saves and repins, and time to first click.
 
-\textbf{Pitfalls:} near-duplicates crowd the results (dedupe with perceptual hashing). Unsafe content (safety classifiers). Re-embedding billions of images after a model update (versioned indexes, backfill jobs, dual-serving during migration; see \qref{26.86}). Background clutter (crop detected objects first).
+\textbf{Pitfalls:} near-duplicates crowd the results (dedupe with perceptual hashing). Unsafe content (safety classifiers). Re-embedding billions of images after a model update (versioned indexes, backfill jobs, dual-serving during migration; see \qref{26.85}). Background clutter (crop detected objects first).
 
 \section{Design a Machine Learning System for Friends Recommendation.}\label{q:28.12}
 \index{friends recommendation}
@@ -524,7 +524,7 @@ These need a streaming feature pipeline (Kafka \(\to\) Flink \(\to\) online stor
 
 \textbf{Metrics:} PR-AUC (not accuracy), recall at a fixed false-positive rate, dollar-weighted fraud caught, and the decline rate of good customers. See \qref{12.26} for why PR-AUC suits rare positives.
 
-\textbf{Operations:} shadow-deploy new models and compare decisions before switching, then canary and champion/challenger (see \qref{26.78}). Keep a strict latency budget: if the model or feature service times out, fall back to the rules engine rather than blocking payments. Store a full audit log per decision (feature values, model version, score, reason codes) for disputes and regulators, and give analysts a case-management UI whose outcomes become labels.
+\textbf{Operations:} shadow-deploy new models and compare decisions before switching, then canary and champion/challenger (see \qref{26.77}). Keep a strict latency budget: if the model or feature service times out, fall back to the rules engine rather than blocking payments. Store a full audit log per decision (feature values, model version, score, reason codes) for disputes and regulators, and give analysts a case-management UI whose outcomes become labels.
 
 \textbf{Pitfalls:} class imbalance (class weights, careful undersampling). Adversarial drift as fraudsters adapt (frequent retraining, drift monitoring). Selection bias, because declined transactions never get labels (keep a small random holdout that is approved for counterfactual data; see \qref{12.40}). Explainability needs for disputes and regulators (reason codes via SHAP).
 
@@ -641,7 +641,7 @@ clf(["Delivery was late but support fixed it fast"])
 
 \textbf{Features:} query-document text match (BM25 per field, embedding cosine), document quality (popularity, authority, freshness, ratings), personalization (user history affinity), and context (location, device).
 
-\textbf{Evaluation:} offline NDCG@10, MRR and recall on judged sets. Online: A/B tests on CTR, success rate (click with no quick return), conversion, query reformulation rate and zero-result rate. \textbf{Interleaving} finds a difference between rankers with far less traffic than A/B tests (see \qref{26.78}).
+\textbf{Evaluation:} offline NDCG@10, MRR and recall on judged sets. Online: A/B tests on CTR, success rate (click with no quick return), conversion, query reformulation rate and zero-result rate. \textbf{Interleaving} finds a difference between rankers with far less traffic than A/B tests (see \qref{26.77}).
 
 \textbf{Pitfalls:} feedback loops (the model only learns from what it showed, so add exploration). Training/serving skew in features. Over-personalization. Latency budgets limit the cross-encoder to the top-N (see \qref{20.8}).
 
@@ -756,7 +756,7 @@ clf(["Delivery was late but support fixed it fast"])
 \textbf{Scale and ops:}
 
 \begin{itemize}
-\item \textbf{Throughput:} batch inference on Spark or Ray with GPU workers (see \qref{26.84}), a streaming path for new documents, and ONNX export and quantization.
+\item \textbf{Throughput:} batch inference on Spark or Ray with GPU workers (see \qref{26.83}), a streaming path for new documents, and ONNX export and quantization.
 \item \textbf{Confidence routing:} auto-accept high-confidence predictions and send low-confidence ones to human reviewers. Their corrections feed retraining.
 \item \textbf{Evaluation:} calibrate the probabilities so that thresholds mean something, and report per-class precision and recall, the confusion matrix and macro-F1, because the classes are imbalanced.
 \item \textbf{Operations:} monitor the predicted class distribution and input drift, version models and training data, and keep an audit trail of every prediction (model version, score, any human override).
@@ -805,7 +805,7 @@ Models are trained offline and scored online; per-entity state lives in a fast s
 
 \begin{itemize}
 \item \textbf{Few labels:} detection is mostly unsupervised, so evaluate on injected anomalies and past incidents, measuring precision, recall and detection delay.
-\item \textbf{Concept drift:} seasonality shifts and a new normal after launches. Use adaptive baselines or periodic retraining (see \qref{26.65}).
+\item \textbf{Concept drift:} seasonality shifts and a new normal after launches. Use adaptive baselines or periodic retraining (see \qref{26.64}).
 \item \textbf{Late and out-of-order events:} use event-time windows with watermarks.
 \item \textbf{Scale:} partition the stream by entity key so that per-entity state stays local.
 \end{itemize}
@@ -884,7 +884,7 @@ Models are trained offline and scored online; per-entity state lives in a fast s
 \textbf{Throughput techniques:}
 
 \begin{itemize}
-\item \textbf{Dynamic batching} in the model server (batch requests arriving within a few ms); this is the biggest GPU win (see \qref{26.82}).
+\item \textbf{Dynamic batching} in the model server (batch requests arriving within a few ms); this is the biggest GPU win (see \qref{26.81}).
 \item \textbf{Model optimization:} ONNX Runtime/TensorRT, quantization (FP16/INT8), distillation, compiled graphs.
 \item \textbf{Caching:} response cache for repeated inputs, precomputed features/embeddings.
 \item \textbf{Async I/O} and gRPC between internal services; connection pooling.
@@ -939,8 +939,8 @@ Models are trained offline and scored online; per-entity state lives in a fast s
 \textbf{Key design decisions}
 
 \begin{itemize}
-\item \textbf{Point-in-time joins:} for each training example at time T, take the latest feature value with a timestamp at or before T (an "as of" join). This prevents leakage and is the main reason to have a feature store (see \qref{26.79}).
-\item \textbf{One definition, two paths:} the same transformation code produces offline and online values. Where that is impossible (streaming aggregates), log the online feature values at serving time and train on the logs. See \qref{26.66} for training-serving skew.
+\item \textbf{Point-in-time joins:} for each training example at time T, take the latest feature value with a timestamp at or before T (an "as of" join). This prevents leakage and is the main reason to have a feature store (see \qref{26.78}).
+\item \textbf{One definition, two paths:} the same transformation code produces offline and online values. Where that is impossible (streaming aggregates), log the online feature values at serving time and train on the logs. See \qref{26.65} for training-serving skew.
 \item \textbf{Freshness tiers:} batch (daily), near real time (minutes, micro-batch), and real time (streaming or on-demand at request time). Each costs more than the one before; pick per feature.
 \item \textbf{Online store sizing:} keys times features times bytes. For example, 200M users × 300 features × 8 bytes is about 480 GB before overhead, so the store is sharded with replication and TTLs.
 \item \textbf{Backfills:} new features must be computable over history, or they cannot be used for training until enough history accumulates.
@@ -990,7 +990,7 @@ Models are trained offline and scored online; per-entity state lives in a fast s
 
 \textbf{Concurrency:} layers or namespaces so that experiments on the same surface are mutually exclusive, while independent experiments overlap orthogonally.
 
-\textbf{ML-specific use:} model launches go through shadow mode, then an A/B test on business metrics. Interleaving is useful for ranking because it detects differences with far less traffic (see \qref{26.78}).
+\textbf{ML-specific use:} model launches go through shadow mode, then an A/B test on business metrics. Interleaving is useful for ranking because it detects differences with far less traffic (see \qref{26.77}).
 
 \textbf{Metrics for the platform:} experiments run per quarter, time from idea to result, share of experiments with SRM or invalid results, and decisions that changed because of experiments.
 
@@ -1429,15 +1429,15 @@ Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{w
 
 \begin{itemize}
 \item \textbf{Paved path as templates.} A project template creates a repository with a training pipeline, tests, evaluation, a serving wrapper, monitoring dashboards and CI/CD already wired. Most of the platform's value is here, not in any single component.
-\item \textbf{Registry as the system of record.} Every production model has a registry entry with the code commit, data version, training configuration, evaluation results, owner, risk tier and approval (\qref{26.67}). Deployment pulls only from the registry, so ``what is in production?'' always has an answer.
-\item \textbf{Two serving patterns.} Batch scoring writes predictions to tables (\qref{26.84}); online serving runs behind a standard API with autoscaling. LLM applications call models through the gateway (\qref{29.34}) instead of each team holding provider keys.
-\item \textbf{Promotion gates.} Automated checks before production: tests pass, evaluation beats the current champion on agreed metrics (\qref{26.77}), fairness and robustness checks for high-risk models, and human approval where the risk tier requires it (\qref{33.23}).
+\item \textbf{Registry as the system of record.} Every production model has a registry entry with the code commit, data version, training configuration, evaluation results, owner, risk tier and approval (\qref{26.66}). Deployment pulls only from the registry, so ``what is in production?'' always has an answer.
+\item \textbf{Two serving patterns.} Batch scoring writes predictions to tables (\qref{26.83}); online serving runs behind a standard API with autoscaling. LLM applications call models through the gateway (\qref{29.34}) instead of each team holding provider keys.
+\item \textbf{Promotion gates.} Automated checks before production: tests pass, evaluation beats the current champion on agreed metrics (\qref{26.76}), fairness and robustness checks for high-risk models, and human approval where the risk tier requires it (\qref{33.23}).
 \item \textbf{Monitoring by default.} Input drift, prediction distributions, latency, errors, cost and, where labels arrive, model quality; alerts route to the owning team (\qref{26.49}).
 \item \textbf{Compute.} A shared cluster with quotas and priority classes, spot capacity for training that checkpoints, and cost reported per team and per model.
 \item \textbf{Multi-tenancy.} Namespaces or projects per team, with access to data controlled by the data platform's policies rather than copied into the ML platform.
 \end{itemize}
 
-\textbf{Build or adopt:} adopt the components (orchestrator, tracking and registry, serving runtime, monitoring) and build the templates, gates and integrations. Component-level choices and how to staff the team are in \qref{26.90}.
+\textbf{Build or adopt:} adopt the components (orchestrator, tracking and registry, serving runtime, monitoring) and build the templates, gates and integrations. Component-level choices and how to staff the team are in \qref{26.89}.
 
 \textbf{Rollout:} start with two or three teams that have real models to ship, build the paved path around their needs, and migrate others when the path is clearly faster than their own scripts. Do not mandate it before it is better.
 
@@ -1449,7 +1449,7 @@ Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{w
 I would design the platform around a paved path: a template that gives each team a tested training pipeline, evaluation, serving and monitoring with CI/CD from day one; a registry as the single system of record with promotion gates by risk tier; batch and online serving plus an LLM gateway; and shared compute with quotas and cost per team. I would adopt the components, build the templates and gates, start with two or three real teams, and measure lead time to production and adoption.
 \end{interviewanswer}
 
-\alsoasked{26.90}
+\alsoasked{26.89}
 
 \section{Design a dispatch system that assigns couriers to delivery orders in a marketplace.}\label{q:28.39}
 \index{dispatch@marketplace dispatch}

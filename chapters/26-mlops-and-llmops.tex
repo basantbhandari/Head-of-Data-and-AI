@@ -5,11 +5,11 @@
 
 \section{How does Prompt Caching work?}\label{q:26.1}
 \index{prompt caching@prompt caching}
-\alsoasked{27.26}
+\alsoasked{27.22}
 
 Prompt caching stores the internal state an LLM computes for a prompt prefix (the KV cache built during prefill), so that a later request starting with the exact same prefix reuses it and only the new suffix is processed. A request containing a long system prompt and a 100-page document followed by ``What is X?'' pays the full prefill cost once; the next request with the same prompt and document followed by ``What is Y?'' reuses the cached prefix. The result is lower time to first token and, with most hosted providers, a lower price for cached input tokens.
 
-From an LLMOps point of view, prompt caching is mainly a prompt-design and monitoring concern. Put stable content (system instructions, tool definitions, few-shot examples, long documents) before dynamic content (conversation history, the user's question), keep serialization deterministic so the prefix stays token-identical, and track the cache hit rate alongside cost and latency. A change at the start of the prompt invalidates everything after it. It is different from response caching, which returns a previously generated answer and skips the model entirely. Question~\qref{27.26} covers the mechanism, provider behavior and self-hosted implementations.
+From an LLMOps point of view, prompt caching is mainly a prompt-design and monitoring concern. Put stable content (system instructions, tool definitions, few-shot examples, long documents) before dynamic content (conversation history, the user's question), keep serialization deterministic so the prefix stays token-identical, and track the cache hit rate alongside cost and latency. A change at the start of the prompt invalidates everything after it. It is different from response caching, which returns a previously generated answer and skips the model entirely. Question~\qref{27.22} covers the mechanism, provider behavior and self-hosted implementations.
 
 \begin{interviewanswer}
 Prompt caching reuses the KV cache computed for an identical prompt prefix, so repeated system prompts, tools or documents are not recomputed, which cuts time to first token and input cost. Operationally, I order prompts from static to dynamic and monitor the cache hit rate.
@@ -27,7 +27,7 @@ Prompt caching reuses the KV cache computed for an identical prompt prefix, so r
 \text{decode tokens/s per sequence} \lesssim \frac{\text{memory bandwidth}}{\text{bytes of weights} + \text{bytes of KV cache read}}
 \]
 
-Batching many sequences together shares each weight read across them, which is why batching helps decode so much (see \qref{27.35}).
+Batching many sequences together shares each weight read across them, which is why batching helps decode so much (see \qref{27.31}).
 
 \begin{longtable}[]{@{}Y{0.229}Y{0.385}Y{0.386}@{}}
 \toprule
@@ -61,9 +61,9 @@ print(decode_ceiling(8, 0.5, 2.0))  # same model in INT4: about 500 tokens/s
 
 \begin{itemize}
 \item Long prompts mainly increase prefill cost and TTFT; long answers mainly increase decode cost. RAG with large contexts is prefill-heavy, chat with long answers is decode-heavy.
-\item Prompt caching removes repeated prefill work for shared prefixes (see \qref{27.26}).
+\item Prompt caching removes repeated prefill work for shared prefixes (see \qref{27.22}).
 \item Continuous batching, PagedAttention, KV-cache quantization, grouped-query attention and speculative decoding mainly improve decode (see \qref{27.5}, \qref{27.8} and \qref{27.6}).
-\item A long prefill can stall the decode steps of other requests in the same batch; chunked prefill splits it into pieces, and prefill-decode disaggregation runs the phases on separate GPU pools (see \qref{27.39} and \qref{27.40}).
+\item A long prefill can stall the decode steps of other requests in the same batch; chunked prefill splits it into pieces, and prefill-decode disaggregation runs the phases on separate GPU pools (see \qref{27.35} and \qref{27.36}).
 \item Weight quantization speeds up decode largely because fewer bytes have to be read per token (see \qref{26.6}).
 \end{itemize}
 
@@ -102,7 +102,7 @@ An AI product moves through ten stages: problem definition, data, solution desig
 \item \textbf{Model development}
   \begin{itemize}
   \item Select, train, fine-tune or configure the model.
-  \item Optimize prompts, retrieval, tools or hyperparameters, with reproducible experiments (see \qref{26.74}).
+  \item Optimize prompts, retrieval, tools or hyperparameters, with reproducible experiments (see \qref{26.73}).
   \end{itemize}
 \item \textbf{Evaluation}
   \begin{itemize}
@@ -121,13 +121,13 @@ An AI product moves through ten stages: problem definition, data, solution desig
   \end{itemize}
 \item \textbf{Production deployment}
   \begin{itemize}
-  \item Use canary, shadow or gradual rollout rather than exposing everyone at once (see \qref{26.78}).
+  \item Use canary, shadow or gradual rollout rather than exposing everyone at once (see \qref{26.77}).
   \item Monitor technical and business metrics and keep a tested rollback path.
   \end{itemize}
 \item \textbf{Monitoring and continuous improvement}
   \begin{itemize}
   \item Monitor model quality, data and model drift, latency and throughput, token usage and cost, errors and hallucinations, user feedback, and safety incidents.
-  \item Feed production insights back into data, evaluation and development (see \qref{26.87}).
+  \item Feed production insights back into data, evaluation and development (see \qref{26.86}).
   \end{itemize}
 \end{enumerate}
 
@@ -161,7 +161,7 @@ Security & Model and data security & Also prompt injection, data leakage, jailbr
 
 \begin{itemize}
 \item \textbf{Prompt management}: versioned, reviewed and evaluated prompts, deployed independently of code (see \qref{26.15}).
-\item \textbf{RAG operations}: document ingestion, chunking, embeddings, vector indexes, retrieval and reranking, with their own versions (see \qref{26.86}).
+\item \textbf{RAG operations}: document ingestion, chunking, embeddings, vector indexes, retrieval and reranking, with their own versions (see \qref{26.85}).
 \item \textbf{Evaluation}: golden sets, LLM-as-judge and human review, run in CI and on sampled production traffic.
 \item \textbf{Observability}: traces of prompts, retrieved context, tool calls, tokens, cost and quality scores (see \qref{26.8}).
 \item \textbf{Guardrails}: input and output filtering, tool authorization and PII controls (see \qref{26.9}).
@@ -182,7 +182,7 @@ Serving an LLM in production means choosing between a managed API and self-hosti
 
 \begin{enumerate}
 \item \textbf{Choose the serving approach.} A managed API (OpenAI, Anthropic, Google, or a cloud platform such as Bedrock or Vertex AI) gives the fastest start and no GPU operations. Self-hosting an open-weight model (Llama, Qwen, Mistral and others) gives control over data, latency, customization and cost at high steady volume. Decide on latency, cost at expected traffic, privacy, need for fine-tuning, and team capacity.
-\item \textbf{Use an optimized inference engine} such as vLLM, SGLang, TensorRT-LLM or Hugging Face TGI. They provide continuous batching, paged KV-cache management, prefix caching, streaming and multi-GPU parallelism (see \qref{26.88}).
+\item \textbf{Use an optimized inference engine} such as vLLM, SGLang, TensorRT-LLM or Hugging Face TGI. They provide continuous batching, paged KV-cache management, prefix caching, streaming and multi-GPU parallelism (see \qref{26.87}).
 \item \textbf{Optimize the model and requests.} Quantize where quality allows (see \qref{26.6}), use the smallest adequate model, enable speculative decoding where supported, keep prompts and context short, and order prompts so shared prefixes are cached.
 \item \textbf{Build an API layer or gateway.} Expose the model over HTTP (often an OpenAI-compatible API) or gRPC, with authentication, authorization, rate limits and token quotas, request validation, timeouts and streaming (see \qref{26.22}).
 \item \textbf{Scale horizontally.} Run replicas behind a load balancer and autoscale on queue depth, KV-cache utilization or latency rather than CPU. Use tensor or pipeline parallelism for models that do not fit on one GPU.
@@ -226,7 +226,7 @@ q = \mathrm{clip}\left(\mathrm{round}\left(\tfrac{x}{s}\right) + z,\ 0,\ 2^{b}-1
 
 The scale is chosen per tensor, per channel or per group of weights (for example groups of 128); smaller groups track the range more closely and lose less accuracy. The error \(x - \hat{x}\) is what degrades quality, and outlier values that stretch the range are the main cause. Methods such as GPTQ and AWQ choose the rounding or scaling to minimize the effect on layer outputs using a small calibration set.
 
-\textbf{Memory example.} Raw weight storage for a 7B-parameter model is about 28 GB in FP32, 14 GB in FP16 or BF16, 7 GB in INT8 and 3.5 GB in INT4. Runtime memory is higher because of the KV cache, activations and framework overhead (see \qref{27.37}).
+\textbf{Memory example.} Raw weight storage for a 7B-parameter model is about 28 GB in FP32, 14 GB in FP16 or BF16, 7 GB in INT8 and 3.5 GB in INT4. Runtime memory is higher because of the KV cache, activations and framework overhead (see \qref{27.33}).
 
 \begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
 \toprule
@@ -259,9 +259,9 @@ print(f"{w.nbytes / q.nbytes:.0f}x smaller, mean abs error {err:.4f}")
 
 \begin{itemize}
 \item Lower precision means lower memory and cost and potentially lower quality, so evaluate on your own task, not only on perplexity; reasoning, math, code and long-context tasks often degrade first (see \qref{27.11}).
-\item Speed gains depend on hardware and kernels: INT4 weights save memory everywhere, but FP8 compute needs hardware that supports it (see \qref{27.31}).
+\item Speed gains depend on hardware and kernels: INT4 weights save memory everywhere, but FP8 compute needs hardware that supports it (see \qref{27.27}).
 \item Quantizing the KV cache, not just the weights, raises the batch size and context length you can serve (see \qref{27.7}).
-\item If accuracy drops, use smaller groups, keep sensitive layers in higher precision, try a different method or move to QAT (see \qref{26.43} and \qref{27.32}).
+\item If accuracy drops, use smaller groups, keep sensitive layers in higher precision, try a different method or move to QAT (see \qref{26.43} and \qref{27.28}).
 \end{itemize}
 
 \begin{interviewanswer}
@@ -333,7 +333,7 @@ I monitor four areas: performance (TTFT, p95 latency, errors), cost (tokens and 
 
 \textbf{LLM observability} is the practice of instrumenting an LLM application so you can understand \textbf{what happened on any request, why it happened, and how well it went}. It extends classic observability (metrics, logs, traces) with LLM-specific data: the exact prompt and prompt version, retrieved documents and scores, model parameters, tool calls, token counts, cost and quality scores. It is needed because LLM behavior is probabilistic and depends on prompts, context and retrieved data, so a bad answer cannot be debugged from a status code. \textbf{Monitoring tells you that something is wrong} (latency rose from 2 to 8 seconds); \textbf{observability helps you find why} (retrieval returned too many documents, which inflated the context).
 
-\textbf{How it works.} Each request becomes a \textbf{trace} made of nested \textbf{spans}, one per step, linked by a shared trace ID. Instead of seeing only ``user, then bad answer'', you can inspect the query, the query rewrite, the retriever and its documents, the reranker, the final prompt, the LLM call, each tool call and the response, with timing and attributes for each. That makes it possible to locate the step where the failure occurred. OpenTelemetry provides the standard data model and propagation; LLM tools such as Langfuse, LangSmith or Arize Phoenix add prompt views, evaluation and feedback on top (see \qref{26.57}).
+\textbf{How it works.} Each request becomes a \textbf{trace} made of nested \textbf{spans}, one per step, linked by a shared trace ID. Instead of seeing only ``user, then bad answer'', you can inspect the query, the query rewrite, the retriever and its documents, the reranker, the final prompt, the LLM call, each tool call and the response, with timing and attributes for each. That makes it possible to locate the step where the failure occurred. OpenTelemetry provides the standard data model and propagation; LLM tools such as Langfuse, LangSmith or Arize Phoenix add prompt views, evaluation and feedback on top (see \qref{26.56}).
 
 \begin{longtable}[]{@{}Y{0.18}Y{0.41}Y{0.41}@{}}
 \toprule
@@ -376,8 +376,8 @@ def answer(question: str) -> str:
 \item Record versions on every trace (model, prompt, index, embedding model) so you can compare behavior before and after a change.
 \item Attach user feedback and evaluation scores to the trace ID, so a bad rating leads straight to the full context of that request.
 \item Full prompts and responses may contain personal data: redact, restrict access and set retention, and sample payload capture at high volume (see \qref{26.21}).
-\item Use traces as the raw material for evaluation: interesting failures become golden-set cases (see \qref{26.87}).
-\item Logging and tracing implementation details are covered in \qref{26.20}; observability for agents in \qref{26.61}.
+\item Use traces as the raw material for evaluation: interesting failures become golden-set cases (see \qref{26.86}).
+\item Logging and tracing implementation details are covered in \qref{26.20}; observability for agents in \qref{26.60}.
 \end{itemize}
 
 \begin{interviewanswer}
@@ -540,7 +540,7 @@ Evaluation and monitoring & Sample rate and judge model & Sampling, cheaper judg
 \begin{itemize}
 \item Model a range, not a point: use the token distribution (p50 and p95 context sizes) and best, expected and worst traffic, because a few very long conversations can dominate the bill.
 \item Measure real token counts in a pilot as soon as possible; estimates from prompt templates usually miss history, retrieved context and retries.
-\item Compare API pricing with self-hosting only at realistic utilization; idle GPUs are expensive (see \qref{27.16}).
+\item Compare API pricing with self-hosting only at realistic utilization; idle GPUs are expensive (see \qref{27.12}).
 \item Put per-feature cost on a dashboard and set budgets and alerts, so a prompt change that doubles context is caught in days, not at month end (see \qref{26.35}).
 \end{itemize}
 
@@ -560,7 +560,7 @@ Inference cost is roughly \emph{calls} \(\times\) \emph{tokens per call} \(\time
 \item \textbf{Use prompt caching.} Put system prompts, tool definitions and static context first so repeated prefixes are served from cache at a discount (see \qref{26.1}).
 \item \textbf{Cache responses} for identical or semantically equivalent requests when an answer can safely be reused; keep cache keys scoped to the user's permissions.
 \item \textbf{Batch where latency allows.} Provider batch APIs are typically discounted, and offline jobs on self-hosted models can run at much higher GPU utilization.
-\item \textbf{Self-hosting levers.} Quantize (INT8, FP8 or INT4 depending on hardware and quality), use an engine with continuous batching and paged KV-cache management such as vLLM or SGLang, use speculative decoding, and autoscale so GPUs are not idle (see \qref{26.6} and \qref{26.88}).
+\item \textbf{Self-hosting levers.} Quantize (INT8, FP8 or INT4 depending on hardware and quality), use an engine with continuous batching and paged KV-cache management such as vLLM or SGLang, use speculative decoding, and autoscale so GPUs are not idle (see \qref{26.6} and \qref{26.87}).
 \item \textbf{Optimize agent workflows.} Cap iterations, avoid repeated tool calls and redundant LLM calls, and use deterministic code for steps that do not need a model.
 \item \textbf{Monitor cost continuously.} Track cost per request, per user and per completed task, input and output tokens, cache hit rate, model mix and GPU utilization, with budgets and alerts per feature.
 \end{enumerate}
@@ -585,7 +585,7 @@ A/B testing an LLM system means randomly assigning users (or sessions) to the cu
 \item \textbf{Hypothesis and primary metric}: for example ``prompt B raises task completion without increasing p95 latency or cost per request by more than 10\%''. Fix the decision rule before starting.
 \item \textbf{Metrics}: a primary business or quality metric (task completion, resolution without escalation, conversion, thumbs-up rate), quality signals (judge scores for correctness and faithfulness, retrieval metrics), and guardrails (latency, TTFT, errors, cost, hallucination and safety-violation rates).
 \item \textbf{Variants}: change one component at a time where possible, so the result is attributable.
-\item \textbf{Assignment}: hash a stable user or session ID to a variant so users do not flip between experiences; start with a small share for B (for example 10\%) after a shadow or canary phase has shown it is safe (see \qref{26.78}).
+\item \textbf{Assignment}: hash a stable user or session ID to a variant so users do not flip between experiences; start with a small share for B (for example 10\%) after a shadow or canary phase has shown it is safe (see \qref{26.77}).
 \item \textbf{Logging}: record variant, model and prompt versions, inputs, outputs, latency, tokens, errors and feedback on every request, with sensitive data protected.
 \item \textbf{Analysis}: compare with confidence intervals or appropriate tests once the planned sample size is reached; avoid stopping early when B happens to look good.
 \item \textbf{Decision and rollout}: ramp B gradually if it wins on the primary metric without breaching guardrails, and keep a fast rollback.
@@ -618,7 +618,7 @@ about \(16\,p(1-p)/\delta^{2}\) for \(\alpha = 0.05\) and 80\% power. Detecting 
 I run LLM A/B tests like product experiments: after offline evaluation and a canary, I hash users to the current system or the variant, change one component, and compare a pre-registered primary metric such as task completion, with latency, cost, hallucination and safety as guardrails. Quality comes from calibrated judges, human review and behavioral signals, and I decide only once the planned sample size is reached.
 \end{interviewanswer}
 
-\alsoasked{26.78}
+\alsoasked{26.77}
 
 \section{What is CI/CD for AI applications, and how does it differ from traditional CI/CD?}\label{q:26.14}
 \index{cicd@CI/CD}
@@ -626,9 +626,9 @@ I run LLM A/B tests like product experiments: after offline evaluation and a can
 CI/CD for AI applications extends continuous integration and delivery from code to everything that changes behavior: data, models, prompts, retrieval indexes and configuration. Traditional CI/CD asks ``does the new code work?''; AI CI/CD must also ask ``is the data valid, is the model or prompt still good enough, and does the system behave safely?'', which means evaluation gates with thresholds rather than only pass/fail unit tests.
 
 \begin{itemize}
-\item \textbf{Continuous integration}: unit and integration tests for application and pipeline code; data schema and quality checks; tests of preprocessing and feature logic; model evaluation against a baseline on a fixed test set; and for LLM features, evaluation of prompt and model changes on a golden set for quality, hallucination, safety and format (see \qref{26.80}).
-\item \textbf{Continuous delivery or deployment}: package and version the model and its artifacts in a registry, validate against promotion criteria, deploy through staging, shadow, canary or A/B stages, and roll back automatically when production metrics degrade (see \qref{26.75}).
-\item \textbf{Continuous training}: retrain on new data or when monitoring detects degradation, with the new model passing the same gates before promotion (see \qref{26.76}).
+\item \textbf{Continuous integration}: unit and integration tests for application and pipeline code; data schema and quality checks; tests of preprocessing and feature logic; model evaluation against a baseline on a fixed test set; and for LLM features, evaluation of prompt and model changes on a golden set for quality, hallucination, safety and format (see \qref{26.79}).
+\item \textbf{Continuous delivery or deployment}: package and version the model and its artifacts in a registry, validate against promotion criteria, deploy through staging, shadow, canary or A/B stages, and roll back automatically when production metrics degrade (see \qref{26.74}).
+\item \textbf{Continuous training}: retrain on new data or when monitoring detects degradation, with the new model passing the same gates before promotion (see \qref{26.75}).
 \end{itemize}
 
 \begin{longtable}[]{@{}Y{0.379}Y{0.621}@{}}
@@ -686,7 +686,7 @@ I manage prompts like code: versioned in Git or a registry, reviewed in pull req
 \textbf{Versioning}
 
 \begin{itemize}
-\item Store each version in a \textbf{model registry} with its artifact, training code commit, dataset version, feature definitions, hyperparameters and environment (see \qref{26.75} and \qref{26.67}).
+\item Store each version in a \textbf{model registry} with its artifact, training code commit, dataset version, feature definitions, hyperparameters and environment (see \qref{26.74} and \qref{26.66}).
 \item Record offline evaluation metrics, latency and the approval decision.
 \item Promote through stages or aliases (for example candidate, staging, production) instead of overwriting files.
 \end{itemize}
@@ -702,7 +702,7 @@ I manage prompts like code: versioned in Git or a registry, reviewed in pull req
 
 \textbf{Pitfall.} A model rollback is only safe if its inputs still match: if the feature pipeline or schema changed with the new model, roll those back too or keep them backward compatible.
 
-\alsoasked{26.73}
+\alsoasked{26.72}
 
 \section{How do you implement rate limiting and throttling for LLM APIs?}\label{q:26.17}
 
@@ -766,16 +766,16 @@ Deploy the new model alongside the old one and move traffic gradually, never rep
 \item \textbf{Version everything} that affects behavior: model artifact, code, dependencies, preprocessing, tokenizer, prompts and configuration.
 \item \textbf{Validate in staging} with offline evaluation on representative data and a load test.
 \item \textbf{Shadow} the new model on copies of production requests, without returning its answers, to check latency, errors and output differences.
-\item \textbf{Canary or blue-green}: ramp traffic in steps (for example 5, 25, 50 and 100\%) with automatic gates, or switch all traffic from blue to green at once once green is validated (see \qref{26.69}).
+\item \textbf{Canary or blue-green}: ramp traffic in steps (for example 5, 25, 50 and 100\%) with automatic gates, or switch all traffic from blue to green at once once green is validated (see \qref{26.68}).
 \item \textbf{Keep interfaces compatible}: API and output schemas, feature formats and preprocessing must work for both versions during the transition; use expand-and-contract changes for schemas.
 \item \textbf{Warm up} the new replicas (load weights, compile kernels, fill caches) before they receive traffic, and use readiness probes and connection draining so in-flight requests finish.
 \item \textbf{Monitor both versions} side by side for quality, latency, errors, cost and business metrics.
 \item \textbf{Roll back by routing}, not by redeploying, and decommission the old version only after a soak period.
 \end{itemize}
 
-\textbf{LLM-specific points.} A provider model upgrade is also a migration: pin model versions, run the evaluation suite on the new version, and switch through the gateway with the same canary discipline. Changing an embedding model needs a re-indexed parallel index, covered in \qref{26.86}.
+\textbf{LLM-specific points.} A provider model upgrade is also a migration: pin model versions, run the evaluation suite on the new version, and switch through the gateway with the same canary discipline. Changing an embedding model needs a re-indexed parallel index, covered in \qref{26.85}.
 
-\alsoasked{26.69}
+\alsoasked{26.68}
 
 \section{What is the role of feature flags in AI deployments?}\label{q:26.19}
 \index{feature flags}
@@ -962,7 +962,7 @@ vLLM is an open-source inference and serving engine that gets high throughput fr
 \item \textbf{PagedAttention}: the KV cache of each sequence is stored in fixed-size blocks that need not be contiguous, tracked by a block table. Memory is allocated as a sequence grows rather than reserved for the maximum length, so fragmentation and over-reservation nearly disappear and far more sequences fit on the GPU. Blocks can also be shared between sequences, for example for parallel sampling.
 \item \textbf{Continuous batching}: the scheduler adds new requests and removes finished ones at every step, instead of waiting for a whole static batch to finish, which keeps the GPU busy under mixed lengths.
 \item \textbf{Automatic prefix caching}: blocks are identified by a hash of their tokens and prefix, so requests that share a system prompt or document reuse the cached KV blocks and skip that part of the prefill.
-\item \textbf{Chunked prefill}: long prompts are split into chunks scheduled alongside decode steps, so one long prompt does not stall token generation for everyone else (see \qref{27.39}).
+\item \textbf{Chunked prefill}: long prompts are split into chunks scheduled alongside decode steps, so one long prompt does not stall token generation for everyone else (see \qref{27.35}).
 \item \textbf{Speculative decoding}: draft tokens from a small model or another method are verified in one pass by the main model, reducing latency per token.
 \item \textbf{Quantization and parallelism}: FP8, INT8 and INT4 formats such as AWQ and GPTQ, and tensor, pipeline, data and expert parallelism for models that span several GPUs.
 \item \textbf{Serving interface}: an OpenAI-compatible HTTP server with streaming, structured output and tool calling, so applications can switch from a hosted API by changing the base URL.
@@ -976,7 +976,7 @@ vLLM is an open-source inference and serving engine that gets high throughput fr
 vLLM stores the KV cache in small non-contiguous blocks (PagedAttention), which nearly eliminates memory waste, and uses continuous batching to add and remove requests every decode step, so many sequences share each pass over the weights. Automatic prefix caching, chunked prefill, speculative decoding, quantization and an OpenAI-compatible server make it the usual default for self-hosted GPU serving.
 \end{interviewanswer}
 
-\alsoasked{26.88}
+\alsoasked{26.87}
 
 \section{How does SGLang work?}\label{q:26.26}
 \index{sglang@SGLang}
@@ -993,13 +993,13 @@ SGLang is an open-source LLM serving engine with a programming frontend. Its run
 \item \textbf{Frontend language}: Python primitives (\texttt{gen}, \texttt{select}, \texttt{fork}) for multi-step programs such as branching evaluation or agent loops.
 \end{itemize}
 
-\textbf{SGLang compared with vLLM.} The two engines have converged: as of 2026 both offer automatic prefix reuse, structured output with xgrammar, speculative decoding, quantization, disaggregated prefill and decode, and OpenAI-compatible APIs. SGLang's radix-tree cache is particularly effective when many requests share long, branching prefixes (agents, multi-turn chat, few-shot classification); vLLM has the broader model and hardware coverage and ecosystem. Benchmark both on your own workload; the comparison with Ollama and the selection criteria are in \qref{26.88}.
+\textbf{SGLang compared with vLLM.} The two engines have converged: as of 2026 both offer automatic prefix reuse, structured output with xgrammar, speculative decoding, quantization, disaggregated prefill and decode, and OpenAI-compatible APIs. SGLang's radix-tree cache is particularly effective when many requests share long, branching prefixes (agents, multi-turn chat, few-shot classification); vLLM has the broader model and hardware coverage and ecosystem. Benchmark both on your own workload; the comparison with Ollama and the selection criteria are in \qref{26.87}.
 
 \begin{interviewanswer}
 SGLang is a serving engine like vLLM, with continuous batching, paged memory and an OpenAI-compatible API, whose distinctive feature is RadixAttention: cached KV states sit in a radix tree, so any shared prefix such as a system prompt, few-shot block or agent history is reused automatically. It is especially strong for prefix-heavy agent and multi-turn workloads and for fast structured output.
 \end{interviewanswer}
 
-\alsoasked{26.88}
+\alsoasked{26.87}
 
 \section{What are the key SLAs and metrics for production AI systems (latency, throughput, availability)?}\label{q:26.27}
 \index{sla@SLA}
@@ -1058,14 +1058,16 @@ Factor & Cloud & On-device \\
 \endhead
 \bottomrule
 \endlastfoot
-Model size & Very large models on data-center GPUs or TPUs & Small, quantized, pruned or distilled models \\
-Scaling & Elastic, horizontal & Fixed by device CPU, GPU, NPU and memory \\
+Model size & Very large models on data-center GPUs or TPUs & Small, quantized, pruned or distilled models; typically megabytes up to a few gigabytes on recent phones and laptops \\
+Scaling & Elastic, horizontal & Fixed by device CPU, GPU, NPU, memory, battery and thermals \\
 Connectivity & Requires network & Works offline \\
-Latency & Network round trip plus queueing & Very low, no network \\
+Latency & Network round trip, typically tens to hundreds of milliseconds, plus queueing & Very low, no network; limited by device compute and thermal throttling \\
 Privacy & Data leaves the device & Data can stay on the device \\
 Cost & Pay per request or GPU-hour & Near-zero marginal cost; device hardware and battery are the limit \\
 Updates & Instant, central & Shipped to devices; version fragmentation \\
 Monitoring & Centralized & Limited telemetry, often privacy-constrained \\
+Model security & Weights stay on the server & Weights ship to the device and can be extracted or reverse-engineered \\
+Tooling & Triton, KServe, SageMaker, vLLM & TFLite/LiteRT, Core ML, ONNX Runtime Mobile, ExecuTorch, MediaPipe \\
 \end{longtable}
 
 \textbf{Decision questions}
@@ -1079,7 +1081,7 @@ Monitoring & Centralized & Limited telemetry, often privacy-constrained \\
 \item How often will the model change, and can you tolerate many versions in the field?
 \end{itemize}
 
-\textbf{Hybrid pattern.} The device runs a small model for classification, wake-word detection, autocomplete or short summaries, and calls a cloud model when the request is complex or the local model's confidence is low, with the user's consent where data leaves the device.
+\textbf{Hybrid pattern.} The device runs a small model for classification, wake-word detection, autocomplete or short summaries, and calls a cloud model when the request is complex or the local model's confidence is low, with the user's consent where data leaves the device. Apple Intelligence, with on-device models plus Private Cloud Compute, is one public example. \textbf{Federated learning} can improve on-device models from usage without centralizing raw data.
 
 \textbf{Pitfalls.} Benchmarking only on the newest flagship device; ignoring thermal throttling and memory pressure from other apps; and no plan for evaluating and updating models already in the field.
 
@@ -1194,7 +1196,7 @@ Handle long contexts by sending less and recomputing less. \emph{Context reducti
 \begin{itemize}
 \item \textbf{Provider prompt caching}: order prompts static to dynamic (system prompt, tools, documents, then the question) so the long prefix is cached and billed at a discount (see \qref{26.1}).
 \item \textbf{Self-hosted prefix caching}: automatic prefix caching in vLLM or RadixAttention in SGLang reuse KV blocks across requests and turns (see \qref{26.25} and \qref{26.26}); route requests of the same conversation or tenant to the same replica to keep the cache warm.
-\item \textbf{Serving-level techniques}: chunked prefill so long prompts do not stall other requests, and KV-cache quantization to fit more context in memory (see \qref{27.39}).
+\item \textbf{Serving-level techniques}: chunked prefill so long prompts do not stall other requests, and KV-cache quantization to fit more context in memory (see \qref{27.35}).
 \end{itemize}
 
 \textbf{Choose the model deliberately}: use a long-context model only when the task needs whole-document reasoning, and test it on your own long inputs rather than trusting the advertised window.
@@ -1305,7 +1307,7 @@ First find where the extra latency comes from, because peak-hour spikes almost a
 \item \textbf{Prioritize}: interactive traffic first; move batch and background work to off-peak or a separate pool.
 \item \textbf{Autoscale ahead of the peak} on queue depth or KV-cache utilization, and pre-scale for known daily peaks, since GPU nodes take minutes to start and load weights.
 \item \textbf{Reduce work per request}: shorter context, prefix caching, response caching, \texttt{max\_tokens} limits, and routing simple requests to smaller, faster models.
-\item \textbf{Tune the engine} (self-hosted): chunked prefill, batch-size limits that protect time per token, and separate pools or disaggregated prefill and decode for very mixed prompt lengths (see \qref{27.40}).
+\item \textbf{Tune the engine} (self-hosted): chunked prefill, batch-size limits that protect time per token, and separate pools or disaggregated prefill and decode for very mixed prompt lengths (see \qref{27.36}).
 \item \textbf{Spread provider load}: provisioned throughput, multiple regions or deployments, and a secondary provider for overflow (see \qref{26.29}).
 \item \textbf{Stream responses} so perceived latency is the TTFT, and load-test at expected peak before it arrives.
 \end{itemize}
@@ -1761,7 +1763,7 @@ Start from the problem and constraints, not the algorithm: the data type mostly 
 \index{model drift}
 \index{data drift}
 
-\textbf{Model drift} means a model's performance degrades in production because the data it sees, or the relationship it learned, has moved away from what it was trained on. Handle it by monitoring inputs, predictions and (when labels arrive) real performance against a reference, investigating the cause, and retraining on a schedule or trigger with the new model gated by evaluation. The distinctions between the drift types are covered in \qref{26.65}.
+\textbf{Model drift} means a model's performance degrades in production because the data it sees, or the relationship it learned, has moved away from what it was trained on. Handle it by monitoring inputs, predictions and (when labels arrive) real performance against a reference, investigating the cause, and retraining on a schedule or trigger with the new model gated by evaluation. The distinctions between the drift types are covered in \qref{26.64}.
 
 \begin{longtable}[]{@{}Y{0.269}Y{0.290}Y{0.440}@{}}
 \toprule
@@ -1906,7 +1908,7 @@ Monitor in layers, from cheapest and fastest to most meaningful: service health,
 \item Connect monitoring to action: runbooks, automatic rollback, and retraining triggers.
 \end{itemize}
 
-\alsoasked{26.71}
+\alsoasked{26.70}
 
 \section{How would you deploy a model with low-latency requirements?}\label{q:26.50}
 \index{lowlatency inference@low-latency inference}
@@ -1963,7 +1965,7 @@ The hardest problems are rarely the model itself: they are mismatches between tr
 \item \textbf{Organizational:} unclear ownership between data science and engineering, no on-call for models. \emph{Fix:} MLOps platform and clear SLAs. This one is often the biggest blocker.
 \end{itemize}
 
-\alsoasked{26.66}
+\alsoasked{26.65}
 
 \section{Discuss scalability and latency requirements for ML systems.}\label{q:26.52}
 \index{scalability and latency}
@@ -2071,7 +2073,7 @@ Monitoring and observability & Service health, drift, model performance, busines
 Governance & Access control, audit, model cards, fairness, compliance & Unity Catalog, model cards \\
 \end{longtable}
 
-\textbf{Maturity levels (Google):} level 0, manual notebooks and hand-offs. Level 1, automated training pipelines with continuous training. Level 2, full CI/CD of the pipelines themselves (see \qref{26.76}).
+\textbf{Maturity levels (Google):} level 0, manual notebooks and hand-offs. Level 1, automated training pipelines with continuous training. Level 2, full CI/CD of the pipelines themselves (see \qref{26.75}).
 
 \textbf{Head-of perspective:} MLOps is a platform and team investment. Standardize paved roads (templates, a shared feature store and registry) so data scientists ship in days, not months. Measure time-to-production, the number of models in production, and incident rates.
 
@@ -2112,41 +2114,9 @@ online = store.get_online_features(features=["user_stats:spend_30d"], entity_row
 
 Here \texttt{events} is a DataFrame of entity IDs and event timestamps; Feast returns each feature as of that timestamp.
 
-\alsoasked{26.79}
+\alsoasked{26.78}
 
-\section{Cloud vs. on-device model deployment: what are the trade-offs?}\label{q:26.56}
-\index{ondevice deployment@on-device deployment}
-\index{cloud deployment}
-
-Cloud deployment trades network latency, per-request cost and data leaving the device for unlimited model size, central control and easy updates; on-device deployment trades model size, update speed and observability for privacy, offline use, low latency and near-zero marginal cost. The decision process is in \qref{26.28}; this answer adds the engineering details that differ.
-
-\begin{longtable}[]{@{}Y{0.155}Y{0.379}Y{0.466}@{}}
-\toprule
-Aspect & Cloud deployment & On-device (edge) deployment \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-Compute & Effectively unlimited; large models, GPUs & Constrained CPU/NPU, memory, battery, thermals \\
-Model size & Any, including large LLMs & Small, compressed and quantized; typically from megabytes up to a few gigabytes on recent phones and laptops \\
-Latency & Network round trip, typically tens to hundreds of milliseconds, plus queueing & Very low, no network; limited by device compute and thermals \\
-Security & Model weights protected on server & Model can be extracted / reverse-engineered \\
-Tooling & Triton, KServe, SageMaker, vLLM & TFLite/LiteRT, Core ML, ONNX Runtime Mobile, ExecuTorch, MediaPipe \\
-\end{longtable}
-
-
-\textbf{When to choose:}
-
-\begin{itemize}
-\item \emph{On-device:} real-time camera or AR, keyboard prediction, wake-word detection, privacy-sensitive health data, offline use, or a very high request volume where server costs would be large.
-\item \emph{Cloud:} large or frequently updated models, heavy compute (big LLMs), need for central data and fast iteration.
-\end{itemize}
-
-\textbf{Hybrid is common:} a small on-device model handles common or simple requests (and privacy filtering), and hard requests escalate to a cloud model (Apple Intelligence's on-device plus Private Cloud Compute is one example). \textbf{Federated learning} can improve on-device models without centralizing raw data.
-
-\alsoasked{26.28}
-
-\section{Why use tracing tools like Langfuse, LangSmith, or OpenTelemetry?}\label{q:26.57}
+\section{Why use tracing tools like Langfuse, LangSmith, or OpenTelemetry?}\label{q:26.56}
 \index{langfuse@Langfuse}
 \index{langsmith@LangSmith}
 \index{opentelemetry@OpenTelemetry}
@@ -2166,7 +2136,7 @@ Because an LLM application's failures are usually not crashes but wrong, slow or
 \item \textbf{Debugging}: see which step failed or produced the bad context, and replay it.
 \item \textbf{Cost and latency attribution} per feature, prompt version, model and step.
 \item \textbf{Quality}: attach judge scores and user feedback to traces and compare prompt or model versions.
-\item \textbf{Evaluation data}: turn interesting production traces into regression and golden-set cases (see \qref{26.87}).
+\item \textbf{Evaluation data}: turn interesting production traces into regression and golden-set cases (see \qref{26.86}).
 \end{itemize}
 
 \textbf{Choosing.} Prefer OpenTelemetry-based instrumentation so you can change backends; choose the LLM platform on data residency (self-hosting matters when traces contain personal data), framework fit, evaluation features and cost at your trace volume. Traces contain prompts and outputs, so redaction, access control and retention apply (see \qref{26.21}).
@@ -2177,7 +2147,7 @@ LLM failures are usually bad or expensive answers from somewhere inside a chain,
 
 \alsoasked{26.8}
 
-\section{What does AWS Bedrock provide?}\label{q:26.58}
+\section{What does AWS Bedrock provide?}\label{q:26.57}
 \index{aws bedrock@AWS Bedrock}
 
 Amazon Bedrock is AWS's managed service for building generative-AI applications on foundation models from several providers (Amazon's own models plus third-party models such as Anthropic, Meta, Mistral, Cohere and others, depending on region) through one API, without managing infrastructure. Beyond model access it provides the surrounding platform pieces, and its main appeal for enterprises is that data, identity, networking and billing stay inside the AWS account.
@@ -2198,7 +2168,7 @@ Amazon Bedrock is AWS's managed service for building generative-AI applications 
 Bedrock is AWS's managed platform for foundation models from several providers behind one API, with on-demand, batch and provisioned capacity, plus fine-tuning, managed RAG with Knowledge Bases, agents, Guardrails and evaluation. Its main value is that security, networking, identity and billing stay inside AWS; the trade-off is some lag behind the providers' own APIs and AWS coupling.
 \end{interviewanswer}
 
-\section{Why do teams aim for a multi-provider experience?}\label{q:26.59}
+\section{Why do teams aim for a multi-provider experience?}\label{q:26.58}
 \index{multiprovider llm strategy@multi-provider LLM strategy}
 \index{vendor selection}
 
@@ -2222,7 +2192,7 @@ Teams build for multiple providers to reduce risk and keep leverage: no single o
 Multi-provider support removes a single point of failure, lets us route each task to the best or cheapest model, keeps switching costs and negotiating leverage in our favor, and helps with data-residency requirements and forced model deprecations. It costs an abstraction layer and per-provider prompt evaluation, so I usually support two providers well rather than many superficially.
 \end{interviewanswer}
 
-\section{How do you containerize and deploy an AI/agentic service, and what does your Docker setup typically look like?}\label{q:26.60}
+\section{How do you containerize and deploy an AI/agentic service, and what does your Docker setup typically look like?}\label{q:26.59}
 \index{containerization}
 \index{docker@Docker}
 
@@ -2268,7 +2238,7 @@ EXPOSE 8000
 CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]
 \end{minted}
 
-\section{What does ``observability'' mean for an LLM/agent system in production, and what would you actually instrument?}\label{q:26.61}
+\section{What does ``observability'' mean for an LLM/agent system in production, and what would you actually instrument?}\label{q:26.60}
 \index{llm observability@LLM observability}
 \index{agent observability}
 
@@ -2283,11 +2253,11 @@ Observability for an LLM or agent system means being able to reconstruct, for an
 \item \textbf{Context}: user or tenant, feature, prompt version, model version and index version on every trace, so regressions can be tied to a change.
 \end{itemize}
 
-\textbf{Practical points.} Instrument with OpenTelemetry and send to a backend with LLM views (see \qref{26.57}); redact personal data before storing prompts and outputs; keep all error traces and sample the rest; and alert on rates (task success, cost per task, loop rate), not single bad answers.
+\textbf{Practical points.} Instrument with OpenTelemetry and send to a backend with LLM views (see \qref{26.56}); redact personal data before storing prompts and outputs; keep all error traces and sample the rest; and alert on rates (task success, cost per task, loop rate), not single bad answers.
 
 \alsoasked{26.8}
 
-\section{How do you monitor for and respond to model/data drift in a deployed system?}\label{q:26.62}
+\section{How do you monitor for and respond to model/data drift in a deployed system?}\label{q:26.61}
 \index{data drift}
 \index{model monitoring}
 
@@ -2307,31 +2277,31 @@ Monitor three things continuously, inputs, outputs and real performance, against
 \begin{enumerate}
 \item \textbf{Triage}: check pipelines and upstream changes first (schema changes, nulls, unit changes, a new client version); many drift alerts are bugs.
 \item \textbf{Assess impact}: re-run the evaluation suite on recent production samples and check segment-level performance.
-\item \textbf{Act}: fix the data issue; retrain on recent data or trigger the continuous-training pipeline (see \qref{26.77}); for LLM systems, update prompts, add documents and re-index, or adjust routing.
+\item \textbf{Act}: fix the data issue; retrain on recent data or trigger the continuous-training pipeline (see \qref{26.76}); for LLM systems, update prompts, add documents and re-index, or adjust routing.
 \item \textbf{Learn}: add the new cases to the evaluation set so the next release is tested against them.
 \end{enumerate}
 
-\alsoasked{26.72}
+\alsoasked{26.71}
 
-\section{Walk through how you'd take a PyTorch/TensorFlow model from training to production.}\label{q:26.63}
+\section{Walk through how you'd take a PyTorch/TensorFlow model from training to production.}\label{q:26.62}
 \index{pytorch@PyTorch}
 \index{tensorflow@TensorFlow}
 
 Take the model from a tracked, reproducible training run to a registered artifact, export it to a serving-friendly format, wrap it with its exact preprocessing in a container behind a versioned API, release it gradually with monitoring and a rollback plan. The framework matters mainly at the export step; the rest is the same MLOps path as any model.
 
 \begin{enumerate}
-\item \textbf{Train reproducibly}: proper train, validation and test splits (time-based when time matters), experiment tracking of code commit, data version, hyperparameters and metrics with MLflow or Weights \& Biases, fixed seeds and pinned environments (see \qref{26.74}).
-\item \textbf{Evaluate and register}: compare with the current production model on the test set and key segments; register the artifact with its lineage and promote it through the registry (see \qref{26.75}).
+\item \textbf{Train reproducibly}: proper train, validation and test splits (time-based when time matters), experiment tracking of code commit, data version, hyperparameters and metrics with MLflow or Weights \& Biases, fixed seeds and pinned environments (see \qref{26.73}).
+\item \textbf{Evaluate and register}: compare with the current production model on the test set and key segments; register the artifact with its lineage and promote it through the registry (see \qref{26.74}).
 \item \textbf{Export and optimize}: \texttt{torch.export} or TorchScript and ONNX for PyTorch, SavedModel for TensorFlow; then ONNX Runtime, TensorRT or OpenVINO for faster inference, with quantization where accuracy allows. Verify that exported and original outputs match on a test batch.
 \item \textbf{Package}: the model plus identical preprocessing and postprocessing in a container, with a defined input and output schema.
-\item \textbf{Serve}: Triton, TorchServe, TensorFlow Serving, KServe or a FastAPI service, with dynamic batching on GPUs and autoscaling (see \qref{26.82}).
-\item \textbf{Release}: CI runs unit, data and model-quality tests; then shadow traffic, a canary or blue-green switch, and an A/B test for business impact (see \qref{26.69}).
+\item \textbf{Serve}: Triton, TorchServe, TensorFlow Serving, KServe or a FastAPI service, with dynamic batching on GPUs and autoscaling (see \qref{26.81}).
+\item \textbf{Release}: CI runs unit, data and model-quality tests; then shadow traffic, a canary or blue-green switch, and an A/B test for business impact (see \qref{26.68}).
 \item \textbf{Operate}: monitoring of latency, errors, drift and delayed-label performance, logging of inputs and predictions, retraining triggers and a tested rollback.
 \end{enumerate}
 
 \alsoasked{26.48}
 
-\section{How would you detect distribution shift between training and production data?}\label{q:26.64}
+\section{How would you detect distribution shift between training and production data?}\label{q:26.63}
 \index{distribution shift}
 \index{data drift}
 
@@ -2341,15 +2311,15 @@ Compare recent production data with the training data (or a stable reference win
 \item \textbf{Per-feature checks}: means, variances, quantiles, missing-value rates and category frequencies; distances such as PSI, the Kolmogorov--Smirnov test, Wasserstein distance and Jensen--Shannon divergence; chi-squared tests for categorical features. With large samples, tests flag tiny differences as significant, so alert on effect size (for example a PSI threshold) rather than p-values alone.
 \item \textbf{Multivariate check (domain classifier)}: label training rows 0 and production rows 1, train a classifier on the features and measure its cross-validated AUC. An AUC near 0.5 means the distributions are indistinguishable; a clearly higher AUC means shift, and the classifier's most important features show where it is.
 \item \textbf{Embedding drift} for text and images: distance between mean embeddings or a two-sample test on embeddings of recent versus reference inputs.
-\item \textbf{Prediction distribution}: shifts in scores, class mix or confidence are an early signal when labels are delayed (see \qref{26.81}).
+\item \textbf{Prediction distribution}: shifts in scores, class mix or confidence are an early signal when labels are delayed (see \qref{26.80}).
 \item \textbf{Performance}: precision, recall, F1 or PR-AUC by segment once labels arrive; this is the signal that confirms whether a shift matters.
 \end{itemize}
 
-The kinds of shift (covariate, label and concept) and what each implies are compared in \qref{26.65}.
+The kinds of shift (covariate, label and concept) and what each implies are compared in \qref{26.64}.
 
-\alsoasked{26.72}
+\alsoasked{26.71}
 
-\section{What is the difference between covariate shift, label shift, and concept drift?}\label{q:26.65}
+\section{What is the difference between covariate shift, label shift, and concept drift?}\label{q:26.64}
 \index{covariate shift}
 \index{label shift}
 \index{concept drift}
@@ -2374,7 +2344,7 @@ Concept drift & \(P(Y \mid X)\) & Fraudsters change tactics, so behavior that us
 Covariate shift is a change in the inputs P(X) with the same input-output relationship; label shift is a change in class balance P(Y) with the same class-conditional inputs; concept drift is a change in P(Y given X), so the same input needs a different prediction. The first two can be detected without labels and often handled by reweighting or recalibration; concept drift usually needs fresh labels and retraining.
 \end{interviewanswer}
 
-\section{How would you handle training-serving skew?}\label{q:26.66}
+\section{How would you handle training-serving skew?}\label{q:26.65}
 \index{trainingserving skew@training-serving skew}
 \index{feature store}
 
@@ -2402,7 +2372,7 @@ Covariate shift is a change in the inputs P(X) with the same input-output relati
 
 \textbf{How to detect it:} compare feature distributions between training data and serving logs (PSI, KS tests), compare online predictions with offline predictions on the same inputs (shadow scoring), and monitor per-feature null rates and ranges. Alert on divergence before it shows up as a business metric drop.
 
-\section{How would you version models and datasets?}\label{q:26.67}
+\section{How would you version models and datasets?}\label{q:26.66}
 \index{model versioning}
 \index{dataset versioning}
 
@@ -2430,7 +2400,7 @@ Goal: any prediction must be \textbf{reproducible and traceable} to the exact co
 
 \textbf{Practices:} promotion via CI/CD with automated evaluation gates, approvals for regulated domains, retention policies for old versions, and model cards documenting intended use and limitations.
 
-\section{How would you perform online vs offline inference?}\label{q:26.68}
+\section{How would you perform online vs offline inference?}\label{q:26.67}
 \index{online inference}
 \index{batch inference}
 
@@ -2462,7 +2432,7 @@ Goal: any prediction must be \textbf{reproducible and traceable} to the exact co
 
 \textbf{Decision drivers:} freshness requirement, latency, request volume and pattern, cost, and how far ahead inputs are known.
 
-\section{How would you deploy a model using blue-green or canary deployment?}\label{q:26.69}
+\section{How would you deploy a model using blue-green or canary deployment?}\label{q:26.68}
 \index{bluegreen deployment@blue-green deployment}
 \index{canary deployment}
 
@@ -2489,7 +2459,7 @@ Goal: any prediction must be \textbf{reproducible and traceable} to the exact co
 \item Version model + preprocessing + features together; ensure the feature pipeline is compatible with both versions during the rollout; keep v1 warm until v2 is proven.
 \end{itemize}
 
-\section{How would you monitor model performance after deployment?}\label{q:26.70}
+\section{How would you monitor model performance after deployment?}\label{q:26.69}
 \index{model monitoring}
 
 Monitoring has to cover the \textbf{system}, the \textbf{data} and the \textbf{model's quality}, because models fail silently.
@@ -2519,9 +2489,9 @@ Monitoring has to cover the \textbf{system}, the \textbf{data} and the \textbf{m
 \item Triggers for retraining or rollback; champion/challenger comparisons.
 \end{itemize}
 
-\alsoasked{26.71}
+\alsoasked{26.70}
 
-\section{What metrics would you monitor for an ML service?}\label{q:26.71}
+\section{What metrics would you monitor for an ML service?}\label{q:26.70}
 \index{model monitoring}
 
 I group the metrics into \textbf{four layers: service health, data and inputs, model outputs, and business impact}. Service metrics tell you whether the system is up and fast; data metrics tell you whether the inputs still look like the training data; model metrics tell you whether predictions are still good; business metrics tell you whether the model still creates value. A model can be healthy at one layer and failing at another, for example fast and error-free while its accuracy decays because of drift, so all four are needed.
@@ -2565,8 +2535,8 @@ print(psi(np.random.normal(0, 1, 50_000), np.random.normal(0.3, 1, 50_000)))
 \begin{itemize}
 \item Alert on SLO breaches and significant drift, but review business metrics alongside model metrics: a model can be accurate and still hurt the business, or the reverse.
 \item Always slice metrics by model version and key segments (region, device, customer tier); averages hide failures in small but important groups.
-\item When labels arrive late or never, rely on proxy signals such as prediction drift, input drift and confidence, and on delayed-label backfills (see \qref{26.81}).
-\item Drift is a reason to investigate, not automatically to retrain; check whether performance actually dropped (see \qref{26.62} and \qref{26.72}).
+\item When labels arrive late or never, rely on proxy signals such as prediction drift, input drift and confidence, and on delayed-label backfills (see \qref{26.80}).
+\item Drift is a reason to investigate, not automatically to retrain; check whether performance actually dropped (see \qref{26.61} and \qref{26.71}).
 \item Keep the number of paging alerts small; everything else goes to dashboards and weekly review.
 \end{itemize}
 
@@ -2574,7 +2544,7 @@ print(psi(np.random.normal(0, 1, 50_000), np.random.normal(0.3, 1, 50_000)))
 I monitor four layers: service golden signals (latency percentiles, throughput, errors, saturation, cost), input data quality and drift, model outputs and online performance once labels arrive, and the business KPI the model drives. Everything is sliced by model version and segment, and I alert on SLO burn and significant drift while reviewing business impact alongside model metrics.
 \end{interviewanswer}
 
-\section{How would you detect data drift automatically?}\label{q:26.72}
+\section{How would you detect data drift automatically?}\label{q:26.71}
 \index{data drift}
 \index{drift detection}
 
@@ -2607,7 +2577,7 @@ Tools: Evidently, WhyLabs, NannyML (estimates performance without labels), Arize
 \item An alert leads to investigation (pipeline bug or real-world change), then a retrain or a fix. Many ``drift'' alerts are actually upstream data bugs.
 \end{itemize}
 
-\section{How would you roll back a model that performs badly in production?}\label{q:26.73}
+\section{How would you roll back a model that performs badly in production?}\label{q:26.72}
 \index{model rollback}
 \index{model versioning}
 
@@ -2638,7 +2608,7 @@ Tools: Evidently, WhyLabs, NannyML (estimates performance without labels), Arize
 \item Reprocess or correct decisions made by the bad model if needed (important in finance/healthcare), using prediction logs keyed by model version.
 \end{itemize}
 
-\section{How do you make ML experiments reproducible, and what should an experiment tracking system capture?}\label{q:26.74}
+\section{How do you make ML experiments reproducible, and what should an experiment tracking system capture?}\label{q:26.73}
 \index{experiment tracking}
 \index{reproducibility}
 
@@ -2697,7 +2667,7 @@ with mlflow.start_run(run_name="ranker-v7-lr-sweep"):
 
 \textbf{Senior test:} pick a production model at random and rebuild it from its registry entry in a clean environment. If that takes more than one command and an hour of compute, the reproducibility story is incomplete.
 
-\section{What is a model registry, and how do you design the promotion workflow from experiment to production?}\label{q:26.75}
+\section{What is a model registry, and how do you design the promotion workflow from experiment to production?}\label{q:26.74}
 \index{model registry}
 
 A \textbf{model registry} is the system of record for deployable models. It holds named models, immutable numbered versions, the artifacts and signatures for each version, lineage back to the training run and data, evaluation results, and pointers that say which version serves where. Deployment tools read from the registry, not from someone's laptop or a bucket path.
@@ -2749,7 +2719,7 @@ client.set_registered_model_alias("fraud_model", "champion", version=42)
 
 \textbf{Failure modes:} aliases moved by hand outside CI, so nobody knows why production changed; gates that compare only global AUC, hiding a regression on a small but important segment; and no link from a prediction log back to the version that produced it.
 
-\section{What are the MLOps maturity levels, and what does continuous training (CT) look like?}\label{q:26.76}
+\section{What are the MLOps maturity levels, and what does continuous training (CT) look like?}\label{q:26.75}
 \index{mlops@MLOps}
 
 The best-known model is Google Cloud's three levels. They describe how much of the path from data to deployed model is automated: \textbf{level 0} is manual, \textbf{level 1} automates the training pipeline so models retrain continuously, and \textbf{level 2} also automates building, testing and deploying the pipeline itself through CI/CD. Microsoft's Azure model uses five levels, but the progression is the same.
@@ -2794,7 +2764,7 @@ Level & What is automated & Typical symptoms \\
 
 \textbf{Failure modes of CT:} an automated pipeline that faithfully retrains on corrupted data, feedback loops where the model learns from its own decisions, and silent promotion of a slightly worse model every week. Validation gates and champion/challenger comparisons are what make CT safe.
 
-\section{When and how should you retrain models automatically, and how do champion/challenger evaluations gate a new model?}\label{q:26.77}
+\section{When and how should you retrain models automatically, and how do champion/challenger evaluations gate a new model?}\label{q:26.76}
 \index{automated retraining}
 \index{championchallenger evaluation@champion/challenger evaluation}
 
@@ -2853,7 +2823,7 @@ def gate(champ, chall, min_lift=0.003, slice_tol=0.005):
 
 \textbf{Failure modes:} comparing the challenger on fresh data against the champion's old evaluation numbers; small improvements that look significant because of one lucky split; slowly ratcheting worse because each step was ``within tolerance'' (compare against a fixed reference model as well as the current champion); and alert fatigue from retraining that fails noisily every night.
 
-\section{What is shadow deployment, and how does it compare with canary releases, interleaving and multi-armed bandits for online evaluation?}\label{q:26.78}
+\section{What is shadow deployment, and how does it compare with canary releases, interleaving and multi-armed bandits for online evaluation?}\label{q:26.77}
 \index{shadow deployment}
 \index{canary deployment}
 \index{multiarmed bandits@multi-armed bandits}
@@ -2894,7 +2864,7 @@ Multi-armed bandit & Traffic shifts towards the better arm as evidence grows & C
 
 \textbf{Failure modes:} treating shadow agreement as proof of improvement (a better model is supposed to disagree); calling a canary ``a test'' and launching on 1\% of traffic over two hours; and running bandits on metrics with delayed rewards, so traffic chases noise.
 
-\section{What is point-in-time correctness in a feature store, and how do you build leakage-free training sets?}\label{q:26.79}
+\section{What is point-in-time correctness in a feature store, and how do you build leakage-free training sets?}\label{q:26.78}
 \index{pointintime correctness@point-in-time correctness}
 \index{feature store}
 \index{data leakage}
@@ -2948,7 +2918,7 @@ Snowflake and DuckDB support \texttt{ASOF JOIN} directly. Spark SQL has no \text
 
 \textbf{Illustrative example:} a fraud model reached 0.97 AUC offline and 0.81 online. The cause was a merchant risk score table refreshed daily and joined on merchant ID only, so training rows saw the score computed after the fraud was reported. Rebuilding the training set with as-of joins and a one-day availability lag brought offline AUC to 0.84, which matched production.
 
-\section{How do you test ML systems?}\label{q:26.80}
+\section{How do you test ML systems?}\label{q:26.79}
 \index{ml testing@ML testing}
 
 ML systems need ordinary software tests \textbf{plus} tests for data and for learned behavior, because a model can pass every unit test and still be wrong. Google's ``ML Test Score'' rubric groups these into four areas: \textbf{data tests, model tests, ML infrastructure tests and monitoring tests}. I use that structure and add behavioral testing from NLP practice.
@@ -3024,7 +2994,7 @@ Production & Monitoring checks and alerts \\
 
 \textbf{Senior points:} tests are probabilistic, so set tolerances and run behavioral suites as pass rates (for example, 98\% of invariance cases must hold) rather than single asserts. Keep evaluation datasets versioned like code. And remember the trap in ML testing: the dangerous failures are silent, so most of the value is in data and monitoring tests, not unit tests.
 
-\section{How do you monitor a model when ground-truth labels arrive late or never?}\label{q:26.81}
+\section{How do you monitor a model when ground-truth labels arrive late or never?}\label{q:26.80}
 \index{delayed ground truth}
 \index{model monitoring}
 
@@ -3094,7 +3064,7 @@ True labels & Weeks to months & Ground truth & Confirm, recalibrate thresholds \
 
 \textbf{Pitfall:} retraining automatically on drift alone. Drift without a performance effect is common (a feature the model barely uses), and an upstream bug that looks like drift gets baked into the new model.
 
-\section{How do model serving frameworks such as Triton, KServe, BentoML and Ray Serve compare, and how does dynamic batching improve throughput?}\label{q:26.82}
+\section{How do model serving frameworks such as Triton, KServe, BentoML and Ray Serve compare, and how does dynamic batching improve throughput?}\label{q:26.81}
 \index{model serving frameworks}
 \index{dynamic batching}
 \index{triton inference server@Triton Inference Server}
@@ -3143,7 +3113,7 @@ instance_group [{ count: 2, kind: KIND_GPU }]
 
 \textbf{Pitfalls:} padding waste when inputs vary in length (bucket by length); a batch window longer than the latency budget; one slow request holding up a batch; and autoscaling on CPU when the real signal is queue depth or GPU utilization.
 
-\section{How do you choose an ML pipeline orchestrator, comparing Kubeflow Pipelines, Vertex AI or SageMaker Pipelines, Airflow and Metaflow?}\label{q:26.83}
+\section{How do you choose an ML pipeline orchestrator, comparing Kubeflow Pipelines, Vertex AI or SageMaker Pipelines, Airflow and Metaflow?}\label{q:26.82}
 \index{ml pipeline orchestration@ML pipeline orchestration}
 \index{kubeflow pipelines@Kubeflow Pipelines}
 \index{apache airflow@Apache Airflow}
@@ -3182,7 +3152,7 @@ Best fit & Platform teams standardized on Kubernetes, multi-cloud or on-premises
 
 \textbf{Failure modes:} choosing Kubeflow for a three-person team and spending a year operating it; writing business logic inside orchestrator-specific code so steps cannot be tested locally (keep steps as plain, tested Python functions or containers); and running two parallel orchestration stacks with no shared lineage.
 
-\section{How do you design batch inference at scale?}\label{q:26.84}
+\section{How do you design batch inference at scale?}\label{q:26.83}
 \index{batch inference}
 
 Batch inference scores large numbers of records on a schedule and publishes the results for later lookup. At scale, the design goal is \textbf{high throughput at low cost with correctness guarantees}: every eligible entity scored exactly once, with the right model and features, and nothing published until it has been validated.
@@ -3241,7 +3211,7 @@ ds.map_batches(Scorer, batch_size=2048, num_gpus=1, concurrency=8) \
 
 \textbf{Failure modes:} a model loaded inside a UDF for every row; an out-of-memory error from collecting results to the driver; partial results published after a mid-run failure; an upstream table landing late, so the job scores stale features ``successfully''; and the online store holding scores from two different model versions after a partial sync.
 
-\section{What is hidden technical debt in ML systems, and how do you prevent it?}\label{q:26.85}
+\section{What is hidden technical debt in ML systems, and how do you prevent it?}\label{q:26.84}
 \index{hidden technical debt}
 \index{mlops@MLOps}
 
@@ -3284,7 +3254,7 @@ Debt & What it looks like & Prevention \\
 
 \textbf{LLM-era equivalents:} prompt sprawl without versions, chains of prompts correcting each other (a modern correction cascade), dependencies on provider model versions that change underneath you, unversioned evaluation sets and retrieval indexes built with an embedding model nobody recorded.
 
-\section{How do you change the embedding model behind a production vector index without downtime?}\label{q:26.86}
+\section{How do you change the embedding model behind a production vector index without downtime?}\label{q:26.85}
 \index{embedding model migration}
 \index{vector database}
 
@@ -3327,7 +3297,7 @@ RETRIEVER = {"index_alias": "docs_live", "encoder": "bge-m3@2026-09", "version":
 \item Pin hosted embedding models to dated versions. A provider silently updating a model has the same effect as an unplanned migration.
 \end{itemize}
 
-\section{How do you build a data flywheel that turns production feedback into better evaluations and models for an LLM application?}\label{q:26.87}
+\section{How do you build a data flywheel that turns production feedback into better evaluations and models for an LLM application?}\label{q:26.86}
 \index{data flywheel}
 \index{llm evaluation@LLM evaluation}
 
@@ -3372,7 +3342,7 @@ A \textbf{data flywheel} is a loop in which production usage generates signals, 
 
 \textbf{Illustrative example:} a support assistant logs that 18\% of conversations end in a human handoff. Clustering shows a third concern refund policies for a new region whose documents were never indexed. Fixing ingestion and adding 60 evaluation cases cuts handoffs by four points. Months later, 20,000 agent-corrected answers are used to fine-tune a smaller model that matches quality at a third of the cost.
 
-\section{How do Ollama, vLLM and SGLang compare, and when would you use each?}\label{q:26.88}
+\section{How do Ollama, vLLM and SGLang compare, and when would you use each?}\label{q:26.87}
 \index{sglang@SGLang}
 \index{vllm@vLLM}
 
@@ -3432,7 +3402,7 @@ resp = client.chat.completions.create(
 
 \textbf{Common mistake:} prototyping on Ollama, then load-testing the same setup with 50 users and concluding that self-hosting is too slow. Ollama's conservative defaults (few parallel slots, a modest context window, a 4-bit GGUF) are not a production serving configuration. Another trap is comparing quality across engines without fixing the quantization: a Q4 GGUF and an FP8 checkpoint are different models.
 
-\section{How do you manage model deprecations and silent model changes from LLM providers?}\label{q:26.89}
+\section{How do you manage model deprecations and silent model changes from LLM providers?}\label{q:26.88}
 \index{model deprecation@model deprecation}
 \index{model versioning}
 \index{vendor management}
@@ -3481,7 +3451,7 @@ Pinning a dated version removes the most common source of silent change, but not
 \begin{itemize}
 \item \textbf{Migration is recurring work.} With several applications on hosted models, some migration is always under way. Budget capacity for it each quarter instead of treating each as a surprise.
 \item \textbf{Newer is not always better for your task.} A newer model may score higher on benchmarks and worse on your evaluation set, or cost more tokens because it writes longer answers. Decide on your evaluation, cost and latency, not on release notes.
-\item \textbf{Self-hosting open-weight models} removes forced retirement and silent provider changes, but you then own serving, security patching and upgrades (\qref{27.44}).
+\item \textbf{Self-hosting open-weight models} removes forced retirement and silent provider changes, but you then own serving, security patching and upgrades (\qref{27.40}).
 \end{itemize}
 
 \textbf{Pitfalls}
@@ -3499,7 +3469,7 @@ I treat hosted models as versioned dependencies with end-of-life dates. We pin d
 
 \alsoasked{18.42}
 
-\section{What should you build and what should you buy for an ML and LLMOps platform, and how do you staff the platform team?}\label{q:26.90}
+\section{What should you build and what should you buy for an ML and LLMOps platform, and how do you staff the platform team?}\label{q:26.89}
 \index{build versus buy}
 \index{mlops@MLOps}
 \index{platform strategy@platform strategy}
@@ -3515,7 +3485,7 @@ Component & Default & Reason \\
 \endhead
 \bottomrule
 \endlastfoot
-Compute and storage & Buy (cloud) & No advantage in running it yourself unless GPU scale justifies it (\qref{27.16}) \\
+Compute and storage & Buy (cloud) & No advantage in running it yourself unless GPU scale justifies it (\qref{27.12}) \\
 Experiment tracking and model registry & Adopt (MLflow, a managed platform's registry) & Mature, standard, cheap \\
 Orchestration and pipelines & Adopt & Use what the data platform already runs (\qref{7.1}) \\
 Model serving & Adopt runtimes (vLLM, KServe, managed endpoints) & Build only the deployment templates and autoscaling policy \\

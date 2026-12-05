@@ -826,7 +826,7 @@ In early RNN-based sequence-to-sequence models, the encoder's final hidden state
 \mathrm{CrossAttn}(Q_{\text{dec}}, K_{\text{enc}}, V_{\text{enc}}) = \mathrm{softmax}\!\left(\frac{Q_{\text{dec}} K_{\text{enc}}^\top}{\sqrt{d_k}}\right) V_{\text{enc}}
 \]
 
-The encoder uses bidirectional self-attention over the full input; the decoder uses causal self-attention over its own outputs plus cross-attention to the encoder (see \qref{17.18}).
+The encoder uses bidirectional self-attention over the full input; the decoder uses causal self-attention over its own outputs plus cross-attention to the encoder (see \qref{17.14}).
 
 \begin{longtable}[]{@{}Y{0.24}Y{0.38}Y{0.38}@{}}
 \toprule
@@ -870,11 +870,11 @@ An encoder reads the whole input into a set of hidden representations, and a dec
 \index{encoder-only Transformer}
 \index{decoder-only Transformer}
 \index{encoder-decoder Transformer}
-\alsoasked{17.31}
+\alsoasked{17.25}
 
 The three variants differ in which attention masks they use and what they are trained to do. An \textbf{encoder-only} model (BERT, RoBERTa) uses bidirectional self-attention, so every token sees the whole input; it is trained with masked language modeling and produces contextual representations for classification, named-entity recognition and embeddings. A \textbf{decoder-only} model (GPT-style LLMs) uses causal masking, so each token sees only earlier tokens; it is trained on next-token prediction and generates text. An \textbf{encoder-decoder} model (the original Transformer, T5, BART) encodes the input bidirectionally and decodes the output causally with cross-attention to the encoder, which suits translation and summarization (see \qref{13.19}).
 
-From the deep learning perspective, the main point is that the same Transformer block becomes a different model depending on the attention mask and objective. Decoder-only models dominate today because one objective scales well and covers almost every task through prompting. The detailed comparison is in \qref{17.31}.
+From the deep learning perspective, the main point is that the same Transformer block becomes a different model depending on the attention mask and objective. Decoder-only models dominate today because one objective scales well and covers almost every task through prompting. The detailed comparison is in \qref{17.25}.
 
 \begin{interviewanswer}
 Encoder-only models attend bidirectionally and are trained with masked language modeling, so they are best for understanding and embeddings; decoder-only models use causal attention and next-token prediction, so they generate; encoder-decoder models combine both with cross-attention for sequence-to-sequence tasks.
@@ -1782,14 +1782,14 @@ I log the global and per-layer gradient norms every step; exploding gradients sh
 
 A \textbf{Transformer} is a neural network built from stacked blocks of \textbf{self-attention} and position-wise feed-forward layers, each wrapped in a residual connection and normalization. Self-attention lets every token compute a weighted mix of all other tokens in one step, with weights that depend on the content. Compared with an RNN, it has no recurrence, so training runs in parallel over the whole sequence and any two positions are one step apart; compared with a CNN, its receptive field is global from the first layer and it has much weaker built-in assumptions about locality, so it needs more data or pretraining but scales very well with data and parameters.
 
-\textbf{Core components} (detailed in \qref{17.10}):
+\textbf{Core components} (detailed in \qref{17.9}):
 
 \begin{itemize}
-\item \textbf{Scaled dot-product attention}: \(\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\bigl(QK^\top / \sqrt{d_k}\bigr) V\), where queries, keys and values are linear projections of the token representations (see \qref{17.17}).
-\item \textbf{Multi-head attention}: several attention functions in parallel on lower-dimensional projections, concatenated and projected back, so different heads can track different relations (see \qref{17.21}).
-\item \textbf{Feed-forward network}: a two-layer MLP (often SwiGLU in modern LLMs) applied to each position independently; it holds most of the parameters (see \qref{17.22}).
+\item \textbf{Scaled dot-product attention}: \(\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\bigl(QK^\top / \sqrt{d_k}\bigr) V\), where queries, keys and values are linear projections of the token representations (see \qref{17.99}).
+\item \textbf{Multi-head attention}: several attention functions in parallel on lower-dimensional projections, concatenated and projected back, so different heads can track different relations (see \qref{17.16}).
+\item \textbf{Feed-forward network}: a two-layer MLP (often SwiGLU in modern LLMs) applied to each position independently; it holds most of the parameters (see \qref{17.17}).
 \item \textbf{Residual connections and LayerNorm or RMSNorm}: keep gradients stable through deep stacks; modern models put the norm before each sub-layer (Pre-LN, see \qref{13.62}).
-\item \textbf{Positional information}: attention itself is permutation-equivariant, so order must be injected, by sinusoidal or learned embeddings or, in most current LLMs, rotary position embeddings (see \qref{17.14}).
+\item \textbf{Positional information}: attention itself is permutation-equivariant, so order must be injected, by sinusoidal or learned embeddings or, in most current LLMs, rotary position embeddings (see \qref{17.84}).
 \item \textbf{Masks}: causal masking for decoders, padding masks for batches; the original design is an encoder-decoder, and encoder-only and decoder-only variants use the same block (see \qref{13.20}).
 \end{itemize}
 
@@ -2052,11 +2052,11 @@ A world model encodes observations into a latent state and learns a dynamics mod
 
 \section{How do Diffusion Language Models (DLMs) work?}\label{q:13.47}
 \index{diffusion language models@diffusion language models}
-\alsoasked{17.69}
+\alsoasked{17.60}
 
 A \textbf{diffusion language model} applies the diffusion idea from image generation to text. Instead of generating tokens strictly left to right, it starts from a fully corrupted sequence and refines all positions in parallel over several denoising steps. Because text is discrete, most DLMs corrupt it by \textbf{masking}: the forward process replaces a growing fraction of tokens with a \texttt{[MASK]} token, and a bidirectional Transformer is trained to predict the original tokens at the masked positions, much like BERT but over all masking rates. Some earlier approaches added Gaussian noise to continuous token embeddings instead. Generation starts from an all-mask sequence and repeatedly fills in or revises the most confident tokens until the text is complete.
 
-Compared with autoregressive models, DLMs can update any position, which helps infilling, editing and global consistency, and can produce several tokens per step. Commercial diffusion LLMs appeared in 2025 (Inception Labs' Mercury, Google's experimental Gemini Diffusion), mainly sold on decoding speed. The costs are that, as of 2025, quality and tooling still trail autoregressive LLMs for most tasks, and speed gains depend on keeping the number of denoising steps low. See \qref{13.42} for diffusion in general and \qref{17.69} for the full answer.
+Compared with autoregressive models, DLMs can update any position, which helps infilling, editing and global consistency, and can produce several tokens per step. Commercial diffusion LLMs appeared in 2025 (Inception Labs' Mercury, Google's experimental Gemini Diffusion), mainly sold on decoding speed. The costs are that, as of 2025, quality and tooling still trail autoregressive LLMs for most tasks, and speed gains depend on keeping the number of denoising steps low. See \qref{13.42} for diffusion in general and \qref{17.60} for the full answer.
 
 \begin{interviewanswer}
 Diffusion language models corrupt text by progressively masking tokens and train a bidirectional Transformer to recover them; at generation time they start from an all-mask sequence and fill in tokens in parallel over several refinement steps. That enables infilling and parallel decoding, but autoregressive models still lead on quality and ecosystem maturity.
@@ -2082,21 +2082,21 @@ trained with cross-entropy on the human labels.
 \item The three steps run asynchronously and repeat, and queries are chosen where an ensemble of reward models disagrees most, which makes each human label more informative.
 \end{enumerate}
 
-\textbf{Why it matters.} Many goals are easy to judge but hard to specify (``do a backflip'', ``write a helpful answer''). Comparisons are easier and more consistent for people than absolute scores, and the reward model generalizes from a small number of labels to all states. The same recipe, with a supervised fine-tuned LLM as the starting policy and a KL penalty to it, became RLHF (see \qref{17.109} and \qref{17.152}).
+\textbf{Why it matters.} Many goals are easy to judge but hard to specify (``do a backflip'', ``write a helpful answer''). Comparisons are easier and more consistent for people than absolute scores, and the reward model generalizes from a small number of labels to all states. The same recipe, with a supervised fine-tuned LLM as the starting policy and a KL penalty to it, became RLHF (see \qref{17.91} and \qref{17.125}).
 
 \textbf{Limitations}
 
 \begin{itemize}
-\item \textbf{Reward hacking}: the policy exploits errors in the learned reward, producing behaviour that scores well but is not what people wanted. Continued labeling on new policy outputs, reward-model ensembles and KL regularization reduce it (see \qref{17.53}).
+\item \textbf{Reward hacking}: the policy exploits errors in the learned reward, producing behaviour that scores well but is not what people wanted. Continued labeling on new policy outputs, reward-model ensembles and KL regularization reduce it (see \qref{17.45}).
 \item \textbf{Label noise and bias}: annotators disagree, tire and prefer surface features such as length or confidence.
-\item \textbf{Cost}: human labels are expensive, which motivated AI feedback (RLAIF) and direct preference methods such as DPO that skip the explicit RL step (see \qref{17.65}).
+\item \textbf{Cost}: human labels are expensive, which motivated AI feedback (RLAIF) and direct preference methods such as DPO that skip the explicit RL step (see \qref{17.56}).
 \end{itemize}
 
 \begin{interviewanswer}
 Humans compare pairs of behaviour clips, a reward model is trained on those comparisons with a Bradley-Terry loss, and an RL algorithm optimizes the agent against the learned reward, repeating the loop as the policy changes. It replaces hand-crafted rewards with cheap comparisons and is the basis of RLHF, but the policy can exploit reward-model errors, so labeling continues and the policy is regularized.
 \end{interviewanswer}
 
-\alsoasked{17.109}
+\alsoasked{17.91}
 
 \section{What is normalization in machine learning, and why does it matter?}\label{q:13.49}
 \index{normalization@normalization}
@@ -2783,7 +2783,7 @@ Sigmoid & \(\frac{1}{1+e^{-x}}\) & \((0, 1)\) & Probability output & Saturates; 
 \item \textbf{Gradient shape.} ReLU's derivative is a hard step, so units whose input stays negative stop learning; Leaky ReLU, GELU and SiLU all pass some gradient for negative inputs. Sigmoid's derivative is at most 0.25 and near zero at both ends (see \qref{13.67}).
 \item \textbf{Smoothness and non-monotonicity.} GELU weights the input by the probability \(\Phi(x)\) that a standard normal is below it, a soft version of ReLU's gate; SiLU uses \(\sigma(x)\) instead. Both dip slightly below zero for negative inputs (minimum about \(-0.17\) for GELU at \(x \approx -0.75\), about \(-0.28\) for SiLU at \(x \approx -1.28\)) and are bounded below, unlike Leaky ReLU.
 \item \textbf{Cost.} GELU is often computed with the tanh approximation \(\tfrac{x}{2}\bigl(1 + \tanh[\sqrt{2/\pi}\,(x + 0.044715x^3)]\bigr)\); with fused kernels the overhead is small next to the matrix multiplications.
-\item \textbf{Gated variants.} SwiGLU, \(\mathrm{SiLU}(xW) \odot (xV)\), multiplies two projections and consistently improves Transformer feed-forward blocks at equal compute (see \qref{17.22}).
+\item \textbf{Gated variants.} SwiGLU, \(\mathrm{SiLU}(xW) \odot (xV)\), multiplies two projections and consistently improves Transformer feed-forward blocks at equal compute (see \qref{17.17}).
 \end{itemize}
 
 \begin{minted}{python}
@@ -2933,7 +2933,7 @@ LayerNorm normalizes each token over its own features, so it does not care about
 \item \textbf{Ensemble view.} A residual network behaves like an ensemble of many paths of different lengths, most of them relatively short, which also makes it robust to dropping individual blocks.
 \end{itemize}
 
-\textbf{In Transformers.} Each attention and feed-forward sub-layer is residual: with Pre-LN, \(x \leftarrow x + \mathrm{Attention}(\mathrm{LN}(x))\) and then \(x \leftarrow x + \mathrm{FFN}(\mathrm{LN}(x))\). The running sum is called the residual stream; every layer reads from it and writes an update into it (see \qref{13.62} and \qref{17.29}).
+\textbf{In Transformers.} Each attention and feed-forward sub-layer is residual: with Pre-LN, \(x \leftarrow x + \mathrm{Attention}(\mathrm{LN}(x))\) and then \(x \leftarrow x + \mathrm{FFN}(\mathrm{LN}(x))\). The running sum is called the residual stream; every layer reads from it and writes an update into it (see \qref{13.62} and \qref{17.85}).
 
 \begin{minted}{python}
 import torch
@@ -3111,7 +3111,7 @@ def set_dropout(model, p):
 \item Treat dropout as a hyperparameter tied to the ratio of data to parameters: when the validation loss starts rising while training loss falls, add regularization; when both fall together, dropout only slows you down.
 \item For fine-tuning, a small dropout plus early stopping and weight decay is a reasonable default; check the base model's configuration, since some fine-tuning recipes simply inherit the pre-training value (see \qref{22.24}).
 \item Dropout is not what makes Transformers generalize: scale, data quality, optimization and the overall training recipe matter far more.
-\item Training stability at scale is a separate problem; loss spikes are handled with learning-rate, normalization and precision fixes, not dropout (see \qref{17.144}).
+\item Training stability at scale is a separate problem; loss spikes are handled with learning-rate, normalization and precision fixes, not dropout (see \qref{17.117}).
 \end{itemize}
 
 \begin{interviewanswer}
@@ -3168,15 +3168,15 @@ def distillation_loss(student_logits, teacher_logits, labels, T=4.0, alpha=0.5):
 
 \textbf{Why it is useful.} It compresses models for lower inference cost (fewer parameters and FLOPs), lower latency for edge and mobile deployment, and transfers useful patterns from the teacher's outputs, so a small model inherits some of a large model's capability.
 
-\textbf{In LLMs.} Distillation goes beyond matching class probabilities. A student may learn from teacher-generated responses, token-level probability distributions, intermediate representations, reasoning traces or demonstrations, and preference or instruction-following behavior. A common pattern is \(\text{large LLM} \rightarrow \text{generated training data} \rightarrow \text{smaller LLM}\), for example a 70B teacher producing high-quality responses that a 7B student is fine-tuned on (see \qref{17.33}).
+\textbf{In LLMs.} Distillation goes beyond matching class probabilities. A student may learn from teacher-generated responses, token-level probability distributions, intermediate representations, reasoning traces or demonstrations, and preference or instruction-following behavior. A common pattern is \(\text{large LLM} \rightarrow \text{generated training data} \rightarrow \text{smaller LLM}\), for example a 70B teacher producing high-quality responses that a 7B student is fine-tuned on (see \qref{17.27}).
 
 \textbf{Practical points}
 
 \begin{itemize}
-\item The teacher-student capacity gap matters: a student far smaller than the teacher may not be able to imitate it, and an intermediate ``teacher assistant'' model can help. Complex reasoning is usually the first thing lost (see \qref{17.51}).
+\item The teacher-student capacity gap matters: a student far smaller than the teacher may not be able to imitate it, and an intermediate ``teacher assistant'' model can help. Complex reasoning is usually the first thing lost (see \qref{17.43}).
 \item Distillation data matters as much as the loss; use inputs close to the production distribution, and more unlabeled inputs than the original labeled set if possible.
 \item Check the teacher's license and terms of use before distilling from its outputs, especially for third-party LLM APIs (see \qref{22.21}).
-\item Combine with quantization and pruning for further compression, and evaluate the student on the task metrics and slices that matter, not only on agreement with the teacher (see \qref{27.23}).
+\item Combine with quantization and pruning for further compression, and evaluate the student on the task metrics and slices that matter, not only on agreement with the teacher (see \qref{27.19}).
 \end{itemize}
 
 See \qref{13.76} for the broader teacher-student framework.
@@ -3202,7 +3202,7 @@ Knowledge distillation & Softened output distributions, features or generated ou
 Pseudo-labeling and self-training & Labels on unlabeled data, often filtered by confidence & Semi-supervised learning; the student can surpass the teacher (Noisy Student) \\
 Mean teacher and EMA targets & An exponential moving average of the student's own weights & Stable targets in semi- and self-supervised learning (BYOL, DINO, JEPA) \\
 Born-again networks & A teacher of the same size & Regularization; students often slightly beat their teacher \\
-LLM distillation & Teacher-generated responses, reasoning traces or token distributions & Small instruction-following or reasoning models (see \qref{17.33}) \\
+LLM distillation & Teacher-generated responses, reasoning traces or token distributions & Small instruction-following or reasoning models (see \qref{17.27}) \\
 Model-as-judge or reward model & Scores or preferences on student outputs & Preference tuning and evaluation \\
 \end{longtable}
 
@@ -4996,7 +4996,7 @@ Measure before changing anything: time how much of each step is spent waiting fo
 
 \textbf{Step 1: one number for efficiency}
 
-\textbf{Model FLOPs utilization} (MFU) compares achieved useful compute with the hardware peak. For Transformers, training costs about \(6N\) FLOPs per token for a model with \(N\) parameters (see \qref{27.36}):
+\textbf{Model FLOPs utilization} (MFU) compares achieved useful compute with the hardware peak. For Transformers, training costs about \(6N\) FLOPs per token for a model with \(N\) parameters (see \qref{27.32}):
 
 \[
 \mathrm{MFU} = \frac{6N \times \text{tokens per second}}{\text{number of GPUs} \times \text{peak FLOPs per GPU}}.
@@ -5046,8 +5046,8 @@ Symptom & Likely cause & Fix \\
 High data-wait share, CPU cores busy & Decoding and augmentation on the CPU & More \texttt{num\_workers}, \texttt{pin\_memory}, persistent workers, GPU-side decoding and augmentation, preprocessed shards \\
 High data-wait share, CPU idle & Slow storage or remote reads & Local NVMe cache, larger sequential shards (WebDataset, MosaicML Streaming), prefetching \\
 Gaps between many tiny kernels & Small batch, Python overhead, many small operations & Larger batch, \texttt{torch.compile}, CUDA graphs, fused optimizers \\
-Long NCCL all-reduce, poor scaling with more GPUs & Communication-bound & Gradient bucketing and overlap (DDP does this), gradient accumulation, faster interconnect, FSDP or ZeRO settings (see \qref{27.20}) \\
-Compute-bound, low MFU & FP32 math, poor kernels, odd shapes & BF16 autocast (see \qref{13.86}), FlashAttention (see \qref{27.30}), dimensions in multiples of 8 or 64 \\
+Long NCCL all-reduce, poor scaling with more GPUs & Communication-bound & Gradient bucketing and overlap (DDP does this), gradient accumulation, faster interconnect, FSDP or ZeRO settings (see \qref{27.16}) \\
+Compute-bound, low MFU & FP32 math, poor kernels, odd shapes & BF16 autocast (see \qref{13.86}), FlashAttention (see \qref{27.26}), dimensions in multiples of 8 or 64 \\
 Periodic stalls & Synchronous checkpointing, logging that calls \texttt{.item()} every step, evaluation inside the loop & Asynchronous checkpoints, log every \(k\) steps, separate evaluation jobs \\
 \end{longtable}
 
@@ -5118,7 +5118,7 @@ Example: fine-tuning a ViT-B/16 (about 86M parameters) on 50,000 images at \(224
 6 \times 86\times10^{6} \times (50{,}000 \times 196 \times 10) \approx 5 \times 10^{16} \text{ FLOPs},
 \]
 
-which is under 10 minutes on one A100 at 40 percent utilization of its 312 TFLOPS BF16 peak. Even with a hyperparameter search of 50 runs, the compute is a small line item. Labeling the same 50,000 images at 10 seconds each is about 140 hours of annotator time, before quality review, and expert labels (radiologists, engineers) cost far more per hour. The estimate for a Transformer LLM fine-tune works the same way with tokens instead of patches (see \qref{17.136}).
+which is under 10 minutes on one A100 at 40 percent utilization of its 312 TFLOPS BF16 peak. Even with a hyperparameter search of 50 runs, the compute is a small line item. Labeling the same 50,000 images at 10 seconds each is about 140 hours of annotator time, before quality review, and expert labels (radiologists, engineers) cost far more per hour. The estimate for a Transformer LLM fine-tune works the same way with tokens instead of patches (see \qref{17.110}).
 
 \textbf{5. Check the team and the run cost}
 

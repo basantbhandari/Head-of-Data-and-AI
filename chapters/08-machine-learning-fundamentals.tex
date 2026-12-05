@@ -677,7 +677,7 @@ Logits are the raw, unnormalized scores a model outputs; softmax turns them into
 \item Outputs lie between 0 and 1 and sum to 1.
 \item It is invariant to adding the same constant to all logits, which is used for numerical stability: subtract \(\max_j z_j\) before exponentiating.
 \item It amplifies differences: the largest logit takes most of the mass.
-\item \textbf{Temperature} \(T\) (normally 1) controls sharpness: \(T \lt 1\) makes the distribution peakier, \(T \gt 1\) flatter. This is what LLM sampling temperature changes (see \qref{17.25}).
+\item \textbf{Temperature} \(T\) (normally 1) controls sharpness: \(T \lt 1\) makes the distribution peakier, \(T \gt 1\) flatter. This is what LLM sampling temperature changes (see \qref{17.20}).
 \item For two classes, softmax reduces to the sigmoid of the logit difference.
 \end{itemize}
 
@@ -2751,7 +2751,7 @@ Temporal dependence & Daily sales, sensor readings & Random splits leak future i
 Grouped data & Many rows per customer or patient & Model memorizes entities; scores inflated & Group-aware splits (\texttt{GroupKFold}) \\
 Covariate shift & New market, new device, new customer mix & Inputs move to regions the model has rarely seen & Monitoring, importance weighting, adversarial validation (see \qref{10.37}) \\
 Label shift & Fraud rate doubles during an attack & Probabilities miscalibrated, thresholds wrong & Recalibrate priors, monitor prediction distribution \\
-Concept drift & Customer behavior changes after a price change & The same input now means a different outcome & Retraining, online updates, drift detection (see \qref{26.65}) \\
+Concept drift & Customer behavior changes after a price change & The same input now means a different outcome & Retraining, online updates, drift detection (see \qref{26.64}) \\
 Selection bias & Credit model trained only on approved applicants & Model never sees the population it will score & Reject inference, exploration, randomized holdouts \\
 Feedback loops & Recommender trained on clicks it caused & Model reinforces its own past choices & Exploration traffic, logging propensities, counterfactual evaluation \\
 Adversarial behavior & Spammers adapting to the filter & Distribution moves in response to the model & Frequent retraining, robust features, red-teaming \\
@@ -2779,3 +2779,269 @@ print(random_cv, group_cv, time_cv)   # a big drop exposes dependence the random
 \end{minted}
 
 \textbf{What interviewers look for:} recognizing that the held-out score is only as good as the match between the split and deployment, naming the specific violation in a scenario, and proposing both an evaluation fix and a production safeguard.
+
+\section{When should you use an LLM instead of training a classical model for a prediction task?}\label{q:8.63}
+\index{large language model@large language model (LLM)}
+\index{knowledge distillation}
+\index{zeroshot learning@zero-shot learning}
+
+Use a prompted LLM when the input is unstructured (text, documents, images), labeled data are scarce, the label set changes often, volume is modest, and you need something working in days. Train a classical model when the input is structured or tabular, volume is high, latency and cost per prediction must be low, the task is stable, and you need calibrated probabilities and reproducible behavior. In practice the strongest pattern is often both: use the LLM to label data or handle the hard cases, and a small trained model for the bulk of traffic. Framing the problem comes first either way (see \qref{8.58}); text classification specifically is covered in \qref{14.33}.
+
+\textbf{How the options compare}
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+Dimension & Prompted LLM & Trained classical model (GBM, logistic regression, small encoder) \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Labeled data needed & None to a few hundred examples for prompts and evaluation & Thousands or more, depending on the task \\
+Time to first version & Days & Weeks, including the labeling \\
+Inputs it handles well & Free text, documents, images, tasks that need world knowledge & Tabular and numeric features, where gradient boosting is still the default \\
+Cost per prediction & Token-based; grows linearly with volume and prompt length & Close to zero on CPU \\
+Latency & Hundreds of milliseconds to seconds & Milliseconds \\
+Output & Text that must be parsed; probabilities are not calibrated & Calibrated or calibratable scores; a threshold can be tuned (see \qref{12.36}) \\
+Change control & Provider model updates can change behavior; pin versions and re-evaluate & Fully versioned, reproducible \\
+Data handling & Inputs may leave your environment with an external API & Stays in-house \\
+\end{longtable}
+
+\textbf{Cost check}
+
+\[
+\text{monthly cost} \approx N_{\text{calls}} \times \bigl(t_{\text{in}} \, p_{\text{in}} + t_{\text{out}} \, p_{\text{out}}\bigr)
+\]
+
+For 1 million classifications a day with 500 input tokens and 5 output tokens, at an assumed \$0.50 per million input tokens and \$2 per million output tokens, the cost is about \$260 a day, or roughly \$7,800 a month. A logistic regression or a gradient-boosted model on the same traffic costs a few CPU cores. At 10,000 calls a day the LLM costs under \$100 a month and saves weeks of labeling. Volume usually decides the question.
+
+\textbf{Hybrid patterns}
+
+\begin{diagram}
+\node[io] (x) {Input};
+\node[box, right=12mm of x] (s) {Small trained model};
+\node[box, hl, right=24mm of s, yshift=-9mm] (l) {LLM};
+\node[io, right=24mm of s, yshift=9mm] (d) {Decision};
+\node[store, below=10mm of s] (lab) {Labeled data};
+\draw[flow] (x) -- (s);
+\draw[flow] (s) -- node[note, above, sloped] {confident} (d);
+\draw[flow] (s) -- node[note, below, sloped] {uncertain} (l);
+\draw[flow] (l) -- (d);
+\draw[aux] (l) |- (lab);
+\draw[aux] (lab) -- node[note, left] {retrain} (s);
+\end{diagram}
+
+\begin{itemize}
+\item \textbf{LLM as labeler, then distill}: label tens of thousands of examples with an LLM, have humans audit a sample, and train a small model on the result (see \qref{14.42}). You pay the LLM once, not per prediction.
+\item \textbf{Cascade}: the small model handles confident cases; uncertain ones go to the LLM or a human. The LLM's answers become new training data.
+\item \textbf{LLM as feature extractor}: turn free text into structured fields or embeddings once, then feed them to a tabular model with the other features.
+\end{itemize}
+
+\textbf{Evaluation is not optional}
+
+A prompted LLM still needs a labeled test set: a few hundred representative cases with agreed labels, the same metrics you would use for a trained model, and a baseline. Without it you cannot compare prompts, notice when a provider update changes behavior, or show that the LLM beats a simple model. Watch prompt sensitivity and output-format failures as well as accuracy.
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Using an LLM for tabular prediction (churn, credit risk, demand) where a gradient-boosted model on the same features is cheaper, faster and usually more accurate.
+\item Treating the LLM's stated confidence as a probability; calibrate on labeled data or use the cascade with an explicit threshold.
+\item Forgetting that cost scales with traffic: a prototype at 1,000 calls a day becomes a large bill at production volume.
+\item Sending personal or confidential data to an external API without a legal basis and a data processing agreement; consider a self-hosted model (see \qref{31.5}).
+\end{itemize}
+
+\begin{interviewanswer}
+I use a prompted LLM when the input is unstructured, labels are scarce or the categories keep changing, and volume is modest, because it gets to a working version in days. For structured data, high volume or tight latency I train a classical model, which is cheaper per call, faster, calibrated and reproducible. Often the best answer combines them: the LLM labels data or handles the uncertain cases and a small model serves the bulk. Either way, I decide with a labeled test set and a cost-per-prediction estimate at production volume.
+\end{interviewanswer}
+
+\alsoasked{14.33}
+
+\section{How do you quantify the uncertainty of a classical model's predictions, and what is conformal prediction?}\label{q:8.64}
+\index{prediction intervals}
+\index{conformal prediction@conformal prediction}
+\index{quantile regression@quantile regression}
+
+For classification, start with calibrated probabilities (see \qref{12.36}). For regression, give a prediction interval instead of a single number, using quantile models, bootstrap ensembles or a distributional model. Conformal prediction then wraps any of these, or any point model, and uses a held-out calibration set to produce intervals or label sets with a guaranteed coverage rate, for example ``the true value lies in the interval 90 percent of the time'', assuming new data are exchangeable with the calibration data. Uncertainty for deep networks is covered in \qref{13.88} and for forecasts in \qref{32.29}.
+
+\textbf{Two kinds of uncertainty}
+
+\begin{itemize}
+\item \textbf{Aleatoric}: noise in the outcome itself; more data do not remove it. Quantile and distributional models capture it.
+\item \textbf{Epistemic}: the model's lack of knowledge, high where training data are sparse or for inputs unlike the training data. Ensembles and Bayesian methods capture it.
+\end{itemize}
+
+\textbf{The main methods}
+
+\begin{longtable}[]{@{}Y{0.24}Y{0.40}Y{0.36}@{}}
+\toprule
+Method & How it works & Trade-off \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Quantile regression & Train models for, say, the 5th and 95th percentiles with the pinball loss (GBMs support it directly) & Adapts width to the input, but no coverage guarantee \\
+Bootstrap ensemble & Train models on resampled data and use the spread of predictions (see \qref{1.29}) & Captures epistemic uncertainty; several times the training cost \\
+Distributional models & Predict the parameters of a distribution (NGBoost, Bayesian linear models, GLMs) & Full distribution, but wrong if the distribution family is wrong \\
+Split conformal prediction & Calibrate any model's errors on held-out data & Coverage guarantee, model-agnostic, cheap; coverage is on average, not for every subgroup \\
+\end{longtable}
+
+\textbf{How split conformal prediction works}
+
+\begin{enumerate}
+\item Split the data into training and calibration sets. Train the model on the training set only.
+\item On the \(n\) calibration points, compute a nonconformity score, such as the absolute error \(s_i = \lvert y_i - \hat{y}(x_i)\rvert\).
+\item Take \(\hat{q}\), the \(\lceil (n+1)(1-\alpha) \rceil\)-th smallest score.
+\item For a new input, predict \([\hat{y}(x) - \hat{q},\; \hat{y}(x) + \hat{q}]\).
+\end{enumerate}
+
+If calibration and test points are exchangeable (for example i.i.d., see \qref{8.62}), then
+\[
+P\bigl(Y_{\text{new}} \in C(X_{\text{new}})\bigr) \ge 1 - \alpha .
+\]
+The guarantee holds for any model, even a bad one; a bad model simply gives wide intervals. With the absolute-error score every interval has the same width. Conformalized quantile regression (CQR) fixes that by calibrating a quantile model's band, so the intervals stay adaptive:
+
+\begin{minted}{python}
+import numpy as np
+from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(0)
+X = rng.uniform(0, 10, size=(6000, 1))
+y = np.sin(X[:, 0]) * 3 + rng.normal(0, 0.2 + 0.3 * X[:, 0])   # noise grows with x
+
+X_tr, X_rest, y_tr, y_rest = train_test_split(X, y, test_size=0.5, random_state=0)
+X_cal, X_te, y_cal, y_te = train_test_split(X_rest, y_rest, test_size=0.5, random_state=0)
+
+alpha = 0.1
+lo = HistGradientBoostingRegressor(loss="quantile", quantile=alpha / 2).fit(X_tr, y_tr)
+hi = HistGradientBoostingRegressor(loss="quantile", quantile=1 - alpha / 2).fit(X_tr, y_tr)
+
+scores = np.maximum(lo.predict(X_cal) - y_cal, y_cal - hi.predict(X_cal))
+n = len(y_cal)
+q = np.quantile(scores, np.ceil((n + 1) * (1 - alpha)) / n, method="higher")
+
+lower, upper = lo.predict(X_te) - q, hi.predict(X_te) + q
+covered = (y_te >= lower) & (y_te <= upper)
+width = upper - lower
+print(f"coverage {covered.mean():.3f}, width at x<2: {width[X_te[:, 0] < 2].mean():.2f}, "
+      f"at x>8: {width[X_te[:, 0] > 8].mean():.2f}")
+# coverage 0.895, width at x<2: 1.94, at x>8: 9.48
+\end{minted}
+
+For classification, use the score \(1 - \hat{p}_{y}(x)\) for the true class; the prediction is the \textbf{set} of classes whose score is at most \(\hat{q}\). A set with one label is a confident prediction; a set with several labels is a natural trigger for human review. Open-source libraries such as MAPIE implement these methods for scikit-learn models.
+
+\textbf{Where it pays off}
+
+\begin{itemize}
+\item \textbf{Decisions with asymmetric costs}: stock levels from the upper quantile of demand, credit limits from the lower bound of income.
+\item \textbf{Abstention and routing}: send wide intervals or multi-label sets to a human or a stronger model.
+\item \textbf{Trust}: business users accept ``between 120 and 160 units, 90 percent of the time'' more readily than a single number that is always wrong.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item \textbf{Marginal, not conditional, coverage}: 90 percent on average can mean 98 percent for common customers and 70 percent for a rare segment. Check coverage per segment, or calibrate per group (Mondrian conformal prediction).
+\item \textbf{Distribution shift breaks exchangeability}: after drift, coverage silently drops. Monitor realized coverage in production and recalibrate on recent data; for time series, use methods designed for sequential data.
+\item \textbf{Reusing training data for calibration} produces intervals that are too narrow.
+\item \textbf{Reporting intervals nobody uses}: decide up front which action depends on the interval.
+\end{itemize}
+
+\begin{interviewanswer}
+For classification I first make sure the probabilities are calibrated; for regression I give intervals, usually from quantile models. Conformal prediction then calibrates any model on a held-out set: take the right quantile of the calibration errors and widen the prediction by it, which guarantees, for example, 90 percent coverage if new data look like the calibration data. I check coverage per segment because the guarantee is only on average, and monitor realized coverage in production because drift breaks it.
+\end{interviewanswer}
+
+\section{When is a black-box model acceptable, and how do you handle the trade-off between interpretability and accuracy?}\label{q:8.65}
+\index{interpretability}
+\index{explainability}
+\index{monotonic constraints@monotonic constraints}
+
+A black box is acceptable when errors are cheap and reversible, no law or policy requires the decision to be explained, and you can monitor outcomes, as in ad ranking or recommendations. When decisions affect people's credit, employment, health or legal position, prefer a model that is interpretable by design or constrained, plus documented validation. Measure the accuracy gap on your own data before assuming there is one: on tabular data it is often small, and a well-built glass-box or monotonic model may give up little or nothing.
+
+\textbf{Match the model to the stakes}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.37}Y{0.36}@{}}
+\toprule
+Use case & Typical requirement & Reasonable choice \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Recommendations, ad ranking, search & Aggregate performance, A/B tests & Black box, with monitoring \\
+Fraud screening with human review & Investigators need to see why a case was flagged & Black box plus local explanations (SHAP) for each alert \\
+Credit, insurance pricing, hiring & Reasons for each adverse decision, fairness testing, regulator review & Scorecard, GAM/EBM, or a GBM with monotonic constraints and reason codes \\
+Clinical decision support & Clinician must understand and be able to override & Interpretable model or strong validation with human oversight \\
+\end{longtable}
+
+\textbf{What the rules require (examples, as of 2025)}
+
+\begin{itemize}
+\item \textbf{EU GDPR}: Article 22 restricts decisions with legal or similarly significant effects based solely on automated processing, and Articles 13 to 15 require meaningful information about the logic involved.
+\item \textbf{US credit}: the Equal Credit Opportunity Act and Regulation B require specific principal reasons for adverse action; the CFPB stated in 2022 that using a complex algorithm does not exempt a lender.
+\item \textbf{EU AI Act}: credit scoring of individuals and several employment uses are high-risk, with obligations for transparency, human oversight and documentation (see \qref{33.25}).
+\item \textbf{Banking model risk management} (SR 11-7 in the US) expects conceptual soundness, independent validation and ongoing monitoring for any model used in decisions (see \qref{33.23}).
+\end{itemize}
+
+\textbf{The spectrum of options}
+
+\begin{enumerate}
+\item \textbf{Interpretable by design}: logistic regression or scorecards, generalized additive models such as Explainable Boosting Machines (EBM), short decision trees or rule lists. Each feature's effect can be shown and checked by domain experts.
+\item \textbf{Constrained black box}: a gradient-boosted model with monotonic constraints (risk may not fall as debt rises), fewer features, and limited interaction depth. It is harder to explain than a GAM, but it cannot learn counter-intuitive relationships that are hard to defend.
+\item \textbf{Black box with post-hoc explanations}: SHAP values, partial dependence or ALE plots, counterfactuals (see \qref{9.55}). Useful for debugging and for investigators, but they approximate the model. Rudin (2019) argued that in high-stakes decisions an interpretable model is preferable to explaining a black box.
+\end{enumerate}
+
+\textbf{Measure the gap}
+
+\begin{minted}{python}
+import numpy as np
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(1)
+n = 20000
+income = rng.lognormal(10.5, 0.5, n)
+debt_ratio = rng.uniform(0, 1, n)
+late_payments = rng.poisson(0.5, n)
+logit = -1 + 2.5 * debt_ratio**2 + 0.6 * late_payments - 0.8 * np.log(income / 36000)
+y = rng.random(n) < 1 / (1 + np.exp(-logit))
+X = np.column_stack([income, debt_ratio, late_payments])
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0)
+
+glass_box = LogisticRegression(max_iter=1000).fit(np.log1p(X_tr), y_tr)
+# Risk may only fall with income and only rise with debt ratio and late payments
+constrained = HistGradientBoostingClassifier(monotonic_cst=[-1, 1, 1]).fit(X_tr, y_tr)
+
+for name, model, Xt in [("logistic", glass_box, np.log1p(X_te)),
+                        ("monotonic GBM", constrained, X_te)]:
+    print(name, round(roc_auc_score(y_te, model.predict_proba(Xt)[:, 1]), 3))
+# logistic 0.723
+# monotonic GBM 0.726
+\end{minted}
+
+On this synthetic data the gap is 0.003 AUC. On real data, run the same comparison, translate the gap into money (extra fraud caught, extra loans approved at the same loss rate), and set it against the cost of opacity: regulatory risk, harder debugging and lower trust. That turns an argument about taste into a business decision.
+
+\textbf{What to give a regulator or a model risk team}
+
+\begin{itemize}
+\item Purpose, scope, and the decision the model supports, with its limits.
+\item Data sources, lineage and feature definitions, including excluded protected attributes and checks for proxies.
+\item Validation results: out-of-time performance, stability, per-segment and fairness metrics, and the comparison with a simpler benchmark model.
+\item How individual reasons are generated, and evidence that they are stable and faithful.
+\item Monitoring, retraining triggers, human override and appeal processes.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Assuming the black box is much more accurate without measuring it against a strong interpretable baseline.
+\item Treating SHAP plots as a full explanation for a regulator; they describe the model's behavior, not causation.
+\item Removing protected attributes and declaring the model fair; proxies such as postcode can carry the same information.
+\item Choosing the model first and asking compliance afterwards.
+\end{itemize}
+
+\begin{interviewanswer}
+A black box is fine when mistakes are cheap and reversible and nobody is legally owed an explanation, as in recommendations. For decisions about people's credit, jobs or health, I prefer an interpretable or monotonic-constrained model with reason codes and documented validation, because regulations such as GDPR, ECOA and the EU AI Act require explanations and oversight. I measure the accuracy gap against a strong interpretable baseline first; on tabular data it is often small, and I put a money value on it before trading away interpretability.
+\end{interviewanswer}
+
+\alsoasked{30.44}

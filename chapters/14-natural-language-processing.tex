@@ -91,9 +91,9 @@ Transformers are trained in two main stages. \textbf{Pre-training} teaches a gen
 
 \begin{itemize}
 \item \textbf{Data:} trillions of tokens of web text, books, code and other sources, filtered for quality, deduplicated (see \qref{14.43}) and decontaminated against evaluation sets. Data quality and mixture decide much of the final model quality.
-\item \textbf{Tokenization:} text is split into subword tokens with a fixed vocabulary (BPE, WordPiece, SentencePiece; see \qref{17.11}).
+\item \textbf{Tokenization:} text is split into subword tokens with a fixed vocabulary (BPE, WordPiece, SentencePiece; see \qref{17.82}).
 \item \textbf{Objective:} decoder-only models (GPT) predict the next token; encoder models (BERT) predict masked tokens; encoder-decoder models (T5) reconstruct corrupted spans. The loss is cross-entropy on the predicted tokens.
-\item \textbf{Optimization:} AdamW with warm-up and a decaying learning rate, mixed precision, and data, tensor and pipeline parallelism across many accelerators. Model size and token count are set by a compute budget using scaling laws (see \qref{17.136}).
+\item \textbf{Optimization:} AdamW with warm-up and a decaying learning rate, mixed precision, and data, tensor and pipeline parallelism across many accelerators. Model size and token count are set by a compute budget using scaling laws (see \qref{17.110}).
 \item \textbf{Output:} a base model that predicts text well but does not reliably follow instructions.
 \end{itemize}
 
@@ -134,7 +134,7 @@ Transformers are trained in two main stages. \textbf{Pre-training} teaches a gen
 \textbf{Common methods} & Self-supervised learning & SFT, continued domain pre-training, LoRA/QLoRA & SFT, RLHF, DPO, RLAIF, RL for reasoning \\
 \end{longtable}
 
-In practice the boundaries blur: providers also run mid-training (continued pre-training on curated or long-context data), and teams fine-tune already post-trained chat models, which can weaken their instruction following or safety behaviour if done carelessly. See \qref{17.130} for instruction tuning and alignment in LLMs.
+In practice the boundaries blur: providers also run mid-training (continued pre-training on curated or long-context data), and teams fine-tune already post-trained chat models, which can weaken their instruction following or safety behaviour if done carelessly. See \qref{17.104} for instruction tuning and alignment in LLMs.
 
 \section{Explain transfer learning in the context of Transformers.}\label{q:14.6}
 \index{transfer learning}
@@ -160,7 +160,7 @@ Method & What changes & When to use \\
 
 \textbf{Benefits:} less labeled data, lower training cost, faster development, and usually better accuracy than a model trained from scratch on the same task data.
 
-\textbf{When transfer works less well:} the target domain or language is far from the pre-training data, the tokenizer splits domain terms badly (see \qref{17.48}), or the task needs knowledge the model never saw. Aggressive fine-tuning can also erase general abilities (catastrophic forgetting). Measure against a simple baseline and the zero-shot model before committing to a fine-tune.
+\textbf{When transfer works less well:} the target domain or language is far from the pre-training data, the tokenizer splits domain terms badly (see \qref{17.40}), or the task needs knowledge the model never saw. Aggressive fine-tuning can also erase general abilities (catastrophic forgetting). Measure against a simple baseline and the zero-shot model before committing to a fine-tune.
 
 \alsoasked{13.44}
 
@@ -188,9 +188,9 @@ A decoder-only language model generates text autoregressively: it reads the prom
 \begin{enumerate}
 \item \textbf{Tokenize} the prompt into token IDs, for example ``Machine learning is'' into three tokens.
 \item \textbf{Embed} the tokens and add positional information (or apply rotary position encoding inside attention).
-\item \textbf{Run the Transformer.} Causal self-attention lets each position see only earlier tokens. The first pass over the whole prompt is the \textbf{prefill}; its keys and values are stored in the \textbf{KV cache} so later steps only compute the new token (see \qref{17.112}).
+\item \textbf{Run the Transformer.} Causal self-attention lets each position see only earlier tokens. The first pass over the whole prompt is the \textbf{prefill}; its keys and values are stored in the \textbf{KV cache} so later steps only compute the new token (see \qref{17.93}).
 \item \textbf{Produce logits} for the last position and turn them into probabilities with softmax, for example \texttt{important: 0.4, useful: 0.3, ...}
-\item \textbf{Select the next token} with greedy decoding, beam search, or sampling controlled by temperature, top-k and top-p (see \qref{14.37} and \qref{17.27}).
+\item \textbf{Select the next token} with greedy decoding, beam search, or sampling controlled by temperature, top-k and top-p (see \qref{14.37} and \qref{17.22}).
 \item \textbf{Append and repeat} until an end-of-sequence token, a stop sequence or a maximum length.
 \end{enumerate}
 
@@ -468,7 +468,7 @@ Both reduce inflected words to a common base form so that ``studies'' and ``stud
 
 LSI builds a term-document matrix, weights it with TF-IDF, and applies a truncated SVD to obtain the latent semantic representation.
 
-For a weighted term-document matrix \(A \in \mathbb{R}^{m \times n}\) (\(m\) terms, \(n\) documents), SVD factorizes it as (see \qref{17.72}):
+For a weighted term-document matrix \(A \in \mathbb{R}^{m \times n}\) (\(m\) terms, \(n\) documents), SVD factorizes it as (see \qref{17.63}):
 
 \[
 A = U \Sigma V^\top
@@ -757,7 +757,7 @@ Technique & Description & Example \\
 
 \textbf{Example.} The GPT-2 tokenizer splits ``I love machine learning'' into the tokens \texttt{"I"}, \texttt{" love"}, \texttt{" machine"}, \texttt{" learning"} (the leading space is part of the token) and maps them to the IDs \texttt{[40,\allowbreak{} 1842,\allowbreak{} 4572,\allowbreak{} 4673]}. The model then looks up an embedding vector for each ID and processes the sequence through its layers.
 
-\textbf{Practical points:} token IDs are specific to one tokenizer, so a model must always be used with the tokenizer it was trained with. The number of tokens per word varies by language and domain, which affects cost and context usage: languages and scripts that are under-represented in the tokenizer's training data need more tokens for the same text. Subword tokenization is covered in \qref{17.11}.
+\textbf{Practical points:} token IDs are specific to one tokenizer, so a model must always be used with the tokenizer it was trained with. The number of tokens per word varies by language and domain, which affects cost and context usage: languages and scripts that are under-represented in the tokenizer's training data need more tokens for the same text. Subword tokenization is covered in \qref{17.82}.
 
 \section{Why is an encoder-decoder model used for NLP?}\label{q:14.23}
 \index{encoderdecoder architecture@encoder-decoder architecture}
@@ -800,9 +800,9 @@ Architecture & Best for & Limits \\
 \textbf{Decoder-only} (GPT, Llama) & General-purpose generation, chat, in-context learning, any task phrased as a prompt & Recomputes and caches the whole prompt; no bidirectional view of the input \\
 \end{longtable}
 
-Decoder-only models came to dominate general LLMs because one stack trained on next-token prediction gets a training signal from every token, scales simply, and handles any task by putting the input in the prompt (see \qref{17.129}). For a fixed, high-volume task such as translating product catalogues or transcribing calls, a fine-tuned encoder-decoder is often cheaper and as accurate.
+Decoder-only models came to dominate general LLMs because one stack trained on next-token prediction gets a training signal from every token, scales simply, and handles any task by putting the input in the prompt (see \qref{17.103}). For a fixed, high-volume task such as translating product catalogues or transcribing calls, a fine-tuned encoder-decoder is often cheaper and as accurate.
 
-\alsoasked{17.128}
+\alsoasked{17.25}
 
 \section{Explain the BERT architecture.}\label{q:14.24}
 \index{bert@BERT}
@@ -1811,7 +1811,7 @@ Hindi & 60 (4.0\(\times\)) & 17 (1.1\(\times\)) \\
 Nepali & 65 (4.3\(\times\)) & 19 (1.3\(\times\)) \\
 \end{longtable}
 
-One sentence is only an illustration; measure on your own traffic. Research across many languages (Petrov et al., 2023) found gaps of more than an order of magnitude for some tokenizers. The consequences are direct: per-token API prices, latency and context limits all scale with token count, so a Hindi user could cost four times as much under the older tokenizer. Tokenizer choice is part of model selection for a global product (see \qref{17.96}).
+One sentence is only an illustration; measure on your own traffic. Research across many languages (Petrov et al., 2023) found gaps of more than an order of magnitude for some tokenizers. The consequences are direct: per-token API prices, latency and context limits all scale with token count, so a Hindi user could cost four times as much under the older tokenizer. Tokenizer choice is part of model selection for a global product (see \qref{17.82}).
 
 \textbf{Practical pipeline}
 

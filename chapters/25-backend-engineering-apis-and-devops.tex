@@ -310,7 +310,7 @@ print(f"mean: {latencies_ms.mean():.0f} ms")  # above p50: the tail pulls it up
 \begin{itemize}
 \item Never average percentiles across servers or time windows; merge the underlying histograms and recompute.
 \item A large gap between p50 and p99 points to tail problems: overloaded instances, garbage-collection pauses, lock or database contention, network retries, cold starts, rate limiting or, for LLMs, long generations.
-\item For LLM services, track percentiles of time to first token and inter-token latency separately from total latency, because total latency depends on output length (see \qref{27.21} and \qref{17.26}).
+\item For LLM services, track percentiles of time to first token and inter-token latency separately from total latency, because total latency depends on output length (see \qref{27.17} and \qref{17.21}).
 \item Define SLOs on percentiles over a window, for example ``p95 below 300 ms over 28 days'', and alert on burn rate rather than single spikes (see \qref{25.36}).
 \item Measure at the client as well as the server: queueing and network time are invisible in server-side metrics.
 \end{itemize}
@@ -507,7 +507,7 @@ For an AI feature, two steps change: the acceptance criteria include evaluation 
 \begin{itemize}
 \item \textbf{Trunk-based development} with short-lived branches and small pull requests; long-lived feature branches defeat CI.
 \item \textbf{Feature flags} to separate deploying code from releasing a feature (see \qref{26.19}).
-\item \textbf{Progressive delivery}: rolling, blue-green or canary deployments with automatic rollback on error or latency regressions (see \qref{26.69} and \qref{25.35}).
+\item \textbf{Progressive delivery}: rolling, blue-green or canary deployments with automatic rollback on error or latency regressions (see \qref{26.68} and \qref{25.35}).
 \item \textbf{Fast feedback}: a pull-request pipeline that takes minutes, not an hour; slower suites run after merge or nightly.
 \item \textbf{Infrastructure and configuration as code}, deployed by the same pipeline (GitOps).
 \item \textbf{Supply-chain security}: pinned dependencies, a software bill of materials (SBOM), signed artefacts and build provenance (for example following the SLSA framework), and only signed images allowed in production.
@@ -585,7 +585,7 @@ Capacity & Step load up while watching resources & Throughput per instance for s
 \item Testing against a small database where every query is fast.
 \end{itemize}
 
-\textbf{For LLM services}, use realistic prompt and output length distributions, measure time to first token, inter-token latency and tokens per second as well as total latency, test concurrent streaming connections, and remember that provider rate limits, not your servers, are often the first ceiling (see \qref{27.21}).
+\textbf{For LLM services}, use realistic prompt and output length distributions, measure time to first token, inter-token latency and tokens per second as well as total latency, test concurrent streaming connections, and remember that provider rate limits, not your servers, are often the first ceiling (see \qref{27.17}).
 
 \section{What is Containerization?}\label{q:25.18}
 \index{containerization@containerization}
@@ -1742,7 +1742,7 @@ async def retrieve(query, k=8):
 
 \textbf{For data and AI services}, add domain signals: freshness and completeness of data, queue lag, model latency split into time to first token and tokens per second, token cost per request, cache hit rate, retrieval quality and guardrail trigger rates. A pipeline that runs successfully on stale data is still an incident.
 
-\alsoasked{26.61}
+\alsoasked{26.60}
 
 \section{What are the most common API security risks and how do you mitigate them?}\label{q:25.37}
 \index{api@API}
@@ -1802,3 +1802,205 @@ Centralize authorization in a policy layer (OPA, Cedar, or an internal library) 
 \end{itemize}
 
 \textbf{Defense in depth}: TLS everywhere (mTLS internally), an API gateway for authentication, rate limiting and schema validation, least-privilege database users, audit logs of sensitive access, security tests (DAST, fuzzing) in CI, and dependency scanning. The gateway helps, but object-level authorization can only be enforced by the service that understands the data.
+
+\section{How do you measure and improve engineering delivery performance in a data and AI organization (DORA metrics, platform engineering, golden paths)?}\label{q:25.38}
+\index{dora metrics@DORA metrics}
+\index{platform engineering}
+\index{golden paths}
+
+Measure delivery with a small set of system-level outcome metrics, the DORA software delivery metrics plus a developer-experience survey, use them to find the bottleneck rather than to rank teams, and improve mainly by removing friction from the common path: a platform team that offers self-service golden paths for building, testing, deploying and monitoring services, pipelines and models. The CI/CD mechanics are in \qref{25.15}; this answer is about running measurement and improvement across an organization.
+
+\textbf{The DORA metrics (as defined in the 2024 report)}
+
+\begin{longtable}[]{@{}Y{0.26}Y{0.44}Y{0.30}@{}}
+\toprule
+Metric & Definition & Factor \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Change lead time & Time from commit to running successfully in production & Throughput \\
+Deployment frequency & How often changes reach production & Throughput \\
+Failed deployment recovery time & Time to recover from a deployment that caused a failure (replaced the older ``time to restore service'' in 2023) & Throughput \\
+Change failure rate & Share of deployments that need a hotfix or rollback & Instability \\
+Rework rate & Share of deployments that were unplanned fixes for user-facing bugs (added in 2024) & Instability \\
+\end{longtable}
+
+DORA's long-running finding is that throughput and stability move together: the best performers deploy more often \emph{and} fail less, because small batches are easier to test, review and roll back. Definitions have shifted between reports, so write down the ones you use.
+
+\textbf{Adapting them to data and AI work}
+
+\begin{itemize}
+\item Count every production change as a deployment: application code, dbt models and pipeline code, infrastructure, prompts, model versions and retrieval indexes. A prompt edit that bypasses the pipeline is a deployment with no record.
+\item Treat a failure as anything that needs a rollback or hotfix, including a data incident (a broken table consumed downstream) and a quality regression caught by online evaluation.
+\item Add the stages DORA does not see: time from ``model approved'' to serving traffic, evaluation-suite runtime, and wait time for GPUs or data access approvals. In ML teams these queues are often longer than the code pipeline.
+\end{itemize}
+
+\textbf{Developer experience, the other half}
+
+Delivery metrics show \emph{that} flow is slow, not \emph{why}. A short quarterly survey (in the spirit of the SPACE and DevEx frameworks: feedback loops, cognitive load, flow) plus a few system measures (pull-request review time, CI duration, flaky-test rate, time to first deploy for a new engineer) points to the cause. Combine both: a slow lead time with long review waits is a team-practice problem; with a 50-minute CI run it is a platform problem.
+
+\textbf{Platform engineering and golden paths}
+
+\begin{itemize}
+\item A \textbf{golden path} (paved road) is the supported, documented way to do a common task: a service template with CI/CD, observability, secrets, security scanning and an SLO dashboard already wired; a pipeline template with data tests and lineage; a model template with registry, evaluation gates and canary rollout (see \qref{28.38}). The right way becomes the easy way.
+\item Run the platform \textbf{as a product}: product teams are its customers, adoption is voluntary at first and earned by being faster than the alternative, and the roadmap comes from measured friction, not from what the platform team finds interesting. Start with the thinnest platform that removes the largest bottleneck.
+\item Keep an escape hatch: teams with unusual needs may leave the path but then own what they build, including on-call.
+\item Platform metrics: share of services, pipelines and models on the golden path; time to first production deploy; ticket-ops requests that should have been self-service; and the satisfaction score from the survey.
+\end{itemize}
+
+The 2024 DORA report found internal platforms associated with higher productivity but also, on average, with some loss of throughput and stability, a reminder that a platform adds a layer that can itself slow teams down if it is not run as a product. The 2025 report, focused on AI-assisted development, framed AI as an amplifier: it speeds up teams with good practices and exposes weak testing and review in others (see \qref{33.40}).
+
+\textbf{An improvement loop}
+
+\begin{enumerate}
+\item Instrument the four or five metrics automatically from version control, CI/CD and incident tooling; never from self-reporting.
+\item Map the value stream for one representative change and find the longest wait (review, test environment, approval, GPU queue).
+\item Fix that constraint, usually through smaller batches, faster tests, automated gates replacing manual approvals, or a golden-path template.
+\item Review the trend quarterly per team, with the team, and pick the next constraint.
+\end{enumerate}
+
+\textbf{Pitfalls.} Turning the metrics into targets or a league table: teams split deployments or reclassify incidents, and the numbers improve while delivery does not. Comparing teams with different kinds of work (a research team and a payments API). Measuring individuals with system metrics. Building a platform nobody asked for, or mandating it before it is better than what teams already have.
+
+\begin{interviewanswer}
+I track the DORA metrics automatically, lead time, deployment frequency, change failure rate, recovery time and rework, counting prompts, models and data pipelines as deployments too, and pair them with a short developer-experience survey to find out why flow is slow. I use them to find the bottleneck, never to rank teams, and the main fix is usually a platform team that ships golden paths so the safe way to build, deploy and monitor is also the fastest.
+\end{interviewanswer}
+
+\alsoasked{33.28}
+
+\section{Monolith, modular monolith or microservices: how do you decide, and where do you draw service boundaries for an AI product team?}\label{q:25.39}
+\index{microservices architecture}
+\index{modular monolith}
+\index{service boundaries}
+
+For a team of roughly 10 to 30 engineers the default is a modular monolith, one deployable with strictly enforced internal module boundaries, plus a small number of separate services where a component has a genuinely different runtime, scaling profile, release cadence or owner; model inference on GPUs is the classic example. Draw boundaries around business capabilities that own their data and change together, and extract a service only when a concrete cost of keeping it in the monolith appears. The general benefits and costs of microservices are in \qref{3.3}.
+
+\begin{longtable}[]{@{}Y{0.18}Y{0.27}Y{0.27}Y{0.28}@{}}
+\toprule
+& Monolith & Modular monolith & Microservices \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Deployables & One & One & Many \\
+Boundaries & Convention only; erode quickly & Enforced in code (module APIs, import rules, schema ownership) & Enforced by the network \\
+Team fit & One small team & One to a few teams & Many teams with clear ownership \\
+Operational cost & Lowest & Low & High: per-service CI/CD, on-call, tracing, versioned APIs \\
+Main risk & Big ball of mud & Discipline slipping & Distributed monolith \\
+\end{longtable}
+
+\textbf{Where to draw boundaries}
+
+\begin{itemize}
+\item \textbf{Business capability and data ownership:} a boundary should own its tables and expose them only through an API or events. In domain-driven-design terms, a bounded context, where words such as ``customer'' or ``document'' have one meaning.
+\item \textbf{Change coupling:} code that changes together in the same pull requests belongs together. Version-control history shows this directly, and it is better evidence than an architecture diagram.
+\item \textbf{Runtime profile:} GPU inference, long-running batch or agent jobs, and latency-critical request paths have different hardware, scaling and failure characteristics from a CRUD API. Separating them is often the first extraction that pays.
+\item \textbf{Team ownership:} Conway's law means boundaries follow teams; a service should be owned by exactly one team, and no team should own more services than it can operate (see \qref{33.13}).
+\item \textbf{Transactional needs:} if two parts need atomic updates together, splitting them creates sagas and compensations (see \qref{25.32}); keep them in one boundary.
+\end{itemize}
+
+\textbf{A typical AI product layout}
+
+One modular monolith for the product backend (users, tenants, billing, conversations, documents, permissions); a separate model-serving tier (vLLM, Triton or a provider gateway) behind a stable internal API; asynchronous workers for ingestion, embedding and evaluation fed by a queue; and the vector index and feature store as managed infrastructure. Retrieval and orchestration logic usually stays in the monolith until it has its own team. Hexagonal ports and adapters around model and vector-store clients (see \qref{3.23}) keep the provider swappable without a network boundary.
+
+\textbf{Keeping a modular monolith honest}
+
+\begin{itemize}
+\item Each module exposes a public interface; other modules may not import its internals. Enforce this in CI with an import-rule checker (for example import-linter in Python or ArchUnit in Java).
+\item Each module owns its tables (separate schema or naming prefix); no cross-module joins or writes.
+\item Modules communicate through in-process interfaces or an internal event bus, which makes later extraction a transport change rather than a redesign.
+\end{itemize}
+
+\textbf{When to extract a service:} a module needs different hardware or scaling; its release cadence is blocked by or blocks the rest; a separate team takes ownership; it needs a separate security or compliance boundary (for example payment data or PII processing); or its failures must not take down the core product. Extract incrementally with the strangler-fig pattern: route one capability at a time to the new service behind the existing interface, then remove the old code.
+
+\textbf{Signs the boundaries are wrong:} most features need coordinated deploys of several services (a distributed monolith); services share a database; chatty synchronous call chains where one request fans out to many services; and frequent sagas for what is logically one business operation.
+
+\textbf{Leadership trade-off.} Every service adds a fixed cost in pipelines, dashboards, on-call and security patching. Without a platform that makes a new service cheap, a team of 15 running 30 microservices spends a large share of its capacity on operations instead of product.
+
+\begin{interviewanswer}
+For a team of 10 to 30 I start with a modular monolith with enforced module boundaries and data ownership, and split out only what has a different runtime or owner, typically model serving on GPUs and asynchronous ingestion and evaluation workers. Boundaries follow business capabilities, data ownership and change coupling, and I extract further services with the strangler-fig pattern when a module's scaling, release cadence, team or compliance needs diverge, not because microservices are the default.
+\end{interviewanswer}
+
+\alsoasked{3.3}
+
+\section{How do you isolate tenants in a multi-tenant backend (row-level security, schema-per-tenant, database-per-tenant, noisy neighbors)?}\label{q:25.40}
+\index{multitenancy@multi-tenancy}
+\index{rowlevel security@row-level security}
+\index{noisy neighbors}
+\index{tenant isolation}
+
+Choose the isolation model per tier from three options: a shared schema with a \texttt{tenant\_id} column enforced by row-level security for most tenants, schema- or database-per-tenant for tenants that need stronger isolation, data residency or their own encryption keys, and dedicated deployments for the few that pay for them. Isolation has to cover every layer, not only the database: compute and quotas against noisy neighbors, caches, queues, search and vector indexes, logs, encryption keys and AI components such as prompts, retrieval and fine-tuned models.
+
+\textbf{Data isolation models}
+
+\begin{longtable}[]{@{}Y{0.19}Y{0.27}Y{0.27}Y{0.27}@{}}
+\toprule
+& Shared schema, \texttt{tenant\_id} + RLS & Schema per tenant & Database (or cluster) per tenant \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Isolation & Logical; one bug in policy or query can leak & Stronger; still shared server & Strongest; separate failure and blast radius \\
+Cost per tenant & Lowest & Moderate & Highest \\
+Tenant count & Millions & Hundreds to low thousands (catalog and migration overhead grows) & Tens to hundreds, unless fully automated \\
+Migrations & One & One per schema & One per database; needs fleet tooling \\
+Noisy neighbors & Most exposed & Exposed & Isolated \\
+Per-tenant keys, residency, restore & Hard & Possible & Easy \\
+\end{longtable}
+
+Most B2B products end up hybrid: pooled for the long tail, silo for enterprise or regulated tenants, with the routing from tenant to database in a tenant catalog. Sharding by \texttt{tenant\_id} scales the pooled tier (see \qref{25.31}).
+
+\textbf{Enforcing the shared model in PostgreSQL}
+
+Relying on every query to remember \texttt{WHERE tenant\_id = ...} eventually fails. Row-level security makes the database add the filter itself:
+
+\begin{minted}{sql}
+ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE documents FORCE ROW LEVEL SECURITY;   -- apply to the table owner too
+
+CREATE POLICY tenant_isolation ON documents
+    USING      (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+    WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+
+-- per request, inside the transaction:
+BEGIN;
+SET LOCAL app.tenant_id = '6f1c...';   -- from the authenticated token, never from the request body
+SELECT * FROM documents;               -- only this tenant's rows
+COMMIT;
+\end{minted}
+
+\begin{itemize}
+\item \texttt{SET LOCAL} scopes the setting to the transaction, so it works with a transaction-mode pooler such as PgBouncer and cannot leak to the next request on the same connection. With no tenant set, the policy returns no rows rather than all rows.
+\item \texttt{WITH CHECK} stops a write into another tenant's rows. Superusers and roles with \texttt{BYPASSRLS} ignore policies, so the application must connect as an ordinary role; reserve bypass roles for migrations and audited support tooling.
+\item Index \texttt{tenant\_id} (usually as the leading column of composite indexes) so the policy does not cost a scan.
+\item Keep authorization in the service as well (see the BOLA example in \qref{25.37}); RLS is the backstop, not the only check.
+\end{itemize}
+
+\textbf{Beyond the database}
+
+\begin{itemize}
+\item \textbf{Tenant context propagation:} resolve the tenant once from the authenticated token and carry it through every call, queue message and background job; jobs that run ``as the system'' are the usual leak.
+\item \textbf{Noisy neighbors:} per-tenant rate limits and quotas at the gateway, per-tenant concurrency caps on workers and on the LLM fleet, fair queueing, statement timeouts in the database, and moving heavy tenants to dedicated shards or pools.
+\item \textbf{Caches and object storage:} tenant ID in every cache key and storage prefix; scope signed URLs and IAM policies by prefix.
+\item \textbf{Encryption:} envelope encryption with a key per tenant in a KMS lets you revoke a tenant's data by disabling its key, and supports customer-managed keys for enterprise contracts.
+\item \textbf{Observability:} tag logs, metrics and traces with \texttt{tenant\_id} for per-tenant SLOs and cost attribution, but keep tenants' data out of logs that other tenants' support staff can see.
+\end{itemize}
+
+\textbf{AI-specific leaks}
+
+\begin{itemize}
+\item \textbf{Retrieval:} filter vector search by tenant inside the index query, or use a namespace or collection per tenant; filtering only after the nearest-neighbor search can return too few results, and any code path that skips the filter leaks (see \qref{19.11} and \qref{20.26}).
+\item \textbf{Response and semantic caches} keyed without the tenant can serve one tenant's answer to another.
+\item \textbf{Prompts and context assembly:} build context only from the current tenant's data, and treat retrieved text as untrusted so a prompt injection in one tenant's document cannot widen the scope.
+\item \textbf{Fine-tuning:} never train a shared model on several tenants' data without contractual permission; prefer per-tenant adapters or retrieval (see \qref{29.37}).
+\end{itemize}
+
+\textbf{Testing.} Automated cross-tenant tests that call every endpoint and job as tenant A while requesting tenant B's resources, RLS enabled in test databases with the same roles as production, and alerts on any query by the application role against a table without a policy.
+
+\textbf{Pitfalls.} Choosing silo-per-tenant early and then running hundreds of databases by hand; running the application as the table owner or a superuser, which silently disables RLS; forgetting analytics exports, search indexes and backups when promising tenant deletion; and letting one large tenant's batch import degrade everyone's latency.
+
+\begin{interviewanswer}
+I use a shared schema with a tenant ID enforced by row-level security for most tenants, with the tenant set per transaction from the authenticated token, and move tenants that need residency, their own keys or guaranteed performance to their own schema or database, routed through a tenant catalog. Then I isolate everything else: per-tenant quotas and fair queueing against noisy neighbors, tenant-scoped cache keys, storage prefixes and vector filters, per-tenant encryption keys, and automated cross-tenant tests in CI.
+\end{interviewanswer}
+
+\alsoasked{29.37}
