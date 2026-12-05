@@ -86,7 +86,6 @@ Training is (regularized) empirical risk minimization: pick \(\hat{f}\) in \(\ma
 \textbf{The three ingredients of every learner:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Representation:} the hypothesis class (linear models, trees, neural networks).
 \item \textbf{Evaluation:} the loss or objective that scores a hypothesis.
 \item \textbf{Optimization:} the search procedure (closed form, gradient descent, greedy splitting).
@@ -117,7 +116,7 @@ Example & A chess engine using hand-written search and evaluation & A spam filte
 \end{longtable}
 
 
-\textbf{Main types:} supervised, unsupervised, semi-supervised, self-supervised and reinforcement learning (see \qref{8.13}). Deep learning versus classical ML is compared in 8.32.
+\textbf{Main types:} supervised, unsupervised, semi-supervised, self-supervised and reinforcement learning (see \qref{8.13}). Deep learning versus classical ML is compared in \qref{8.32}.
 
 \textbf{Interview tip:} give the one-line intuition first, then the formal E/T/P or empirical-risk view. Mentioning that the goal is generalization, not fitting the training data, is what separates a strong answer.
 
@@ -272,7 +271,6 @@ Cross-validation for honest model selection & Check the data pipeline: wrong joi
 \textbf{A practical diagnostic order:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Make sure the model can overfit a tiny subset. If it cannot, there is a bug or an optimization problem, not a bias problem.
 \item Compare training error to a target (human level, a strong baseline). If far off, attack bias first.
 \item Compare validation to training error. If the gap is large, attack variance.
@@ -350,7 +348,6 @@ Shallow trees show high bias and low variance; deep trees the opposite.
 \textbf{Practical use:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Estimate the noise floor (human-level or Bayes error).
 \item The gap between training error and that floor approximates avoidable bias.
 \item The gap between validation and training error approximates variance.
@@ -424,7 +421,7 @@ Neural nets with fixed architecture* & k-means (arguably semi-parametric, see be
 
 \begin{itemize}
 \item \textbf{*Neural nets with a fixed architecture} are technically parametric: the parameter count is set before training and does not grow with the data. In practice, very large networks behave a lot like non-parametric models. They can memorize their training set, and when there is more data we usually pick a bigger architecture, so their effective capacity grows with the data.
-\item \textbf{k-means as "semi-parametric":} once trained, the model is just k centroids (k × d numbers). That is a fixed, finite set of parameters, which points to parametric. But the number of clusters is often chosen from the data (elbow or silhouette), and k-means assumes no distributional form beyond spherical, similarly sized clusters. So it sits between the two. A Gaussian Mixture Model is the clearly parametric probabilistic counterpart.
+\item \textbf{k-means as "semi-parametric":} once trained, the model is just k centroids (\(k \times d\) numbers). That is a fixed, finite set of parameters, which points to parametric. But the number of clusters is often chosen from the data (elbow or silhouette), and k-means assumes no distributional form beyond spherical, similarly sized clusters. So it sits between the two. A Gaussian Mixture Model is the clearly parametric probabilistic counterpart.
 \item \textbf{Kernel SVMs} keep a subset of training points (the support vectors), whose number can grow with the data, so they behave non-parametrically.
 \end{itemize}
 
@@ -542,7 +539,6 @@ Learning rate & Smaller & Larger, scaled with batch size plus warmup (see \qref{
 \textbf{How to choose in practice:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Start with the largest batch that fits comfortably in memory with a typical value (32 to 512 for most supervised tasks).
 \item When you change batch size, retune the learning rate; the linear scaling rule (multiply the learning rate by the same factor) with warmup is a common starting point.
 \item If the batch you need does not fit, use gradient accumulation (see \qref{11.39}) or mixed precision.
@@ -595,11 +591,11 @@ Typical use & Small convex problems, L-BFGS & Online learning, streaming & Deep 
 
 \textbf{Terminology trap:} frameworks call the optimizer "SGD" (\texttt{torch.optim.SGD}) even though it is used with mini-batches. In practice, "SGD" usually means mini-batch SGD, often with momentum.
 
-\textbf{What is used now:} mini-batch training with an adaptive or momentum-based optimizer, usually AdamW for Transformers and SGD with momentum for many vision models (see \qref{11.17}). Full-batch methods survive for small convex problems, for example L-BFGS in scikit-learn's logistic regression.
+\textbf{What is used now:} mini-batch training with an adaptive or momentum-based optimizer. As of 2025, AdamW is the default for Transformers and is widely used for vision models too, while SGD with momentum remains common for convolutional networks; newer optimizers are an active research area (see \qref{11.17}). Full-batch methods survive for small convex problems, for example L-BFGS in scikit-learn's logistic regression.
 
-See \qref{11.12} for a deeper comparison of SGD and GD, and 11.16 for why SGD noise can improve generalization.
+See \qref{11.12} for a deeper comparison of SGD and GD, and \qref{11.16} for why SGD noise can improve generalization.
 
-\section{What are embeddings in Machine Learning?}\label{q:8.11}
+\section{What are embeddings in machine learning?}\label{q:8.11}
 \index{embeddings@embeddings}
 
 An \textbf{embedding} is a learned, dense, fixed-length vector representation of an object (a word, token, sentence, image, product, user or graph node) in which \textbf{geometric closeness reflects similarity that matters for the task}. Embeddings turn discrete or high-dimensional inputs into compact continuous features that models can compare, search and learn from. In a language model, for example, every token ID is mapped to an embedding vector before the Transformer layers process it.
@@ -733,7 +729,7 @@ probs = torch.softmax(logits, dim=-1)      # only for reporting or decisions
 \textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{Label smoothing} replaces one-hot targets with, for example, 0.9 on the true class and 0.1 spread over the other classes, which reduces over-confidence.
+\item \textbf{Label smoothing} replaces one-hot targets with a mix of the one-hot vector and a uniform distribution: with smoothing \(\varepsilon\) over \(K\) classes the true class gets \(1 - \varepsilon + \varepsilon/K\) and every other class \(\varepsilon/K\) (the form used by PyTorch's \texttt{label\_smoothing}). This reduces over-confidence.
 \item \textbf{Calibration:} softmax outputs from modern networks are often over-confident; temperature scaling on a validation set fixes this cheaply (see \qref{12.36}).
 \item \textbf{Multi-label problems} use independent sigmoids with binary cross-entropy, not softmax (see \qref{8.49}).
 \item \textbf{Class imbalance:} use class weights or focal loss (see \qref{8.28}).
@@ -792,7 +788,7 @@ Main cost & Labeling & Interpreting and validating the output \\
 \item \textbf{Anomaly detection spans both:} unsupervised when you have no labeled anomalies, supervised when you have enough labeled fraud, and semi-supervised when you train only on known-normal data.
 \end{itemize}
 
-\section{What is Reinforcement Learning?}\label{q:8.14}
+\section{What is reinforcement learning?}\label{q:8.14}
 \index{reinforcement learning@reinforcement learning}
 
 \textbf{Reinforcement learning (RL)} trains an \textbf{agent} to choose \textbf{actions} in an \textbf{environment} so as to maximize \textbf{cumulative reward} over time. Unlike supervised learning, there are no labeled correct actions: the agent learns from the consequences of its own actions, and rewards may arrive long after the actions that caused them. Chapter~\ref{ch:16} covers RL in depth; this is the overview.
@@ -810,7 +806,7 @@ Main cost & Labeling & Interpreting and validating the output \\
 \item \textbf{Discount factor} \(\gamma\): how much future rewards count compared with immediate ones.
 \end{itemize}
 
-\textbf{How it works.} The interaction is a loop, usually formalized as a Markov decision process (see \qref{16.3}): in state \(S_t\) the agent takes action \(A_t\), and the environment returns reward \(R_{t+1}\) and next state \(S_{t+1}\). The agent maximizes the expected discounted return
+\textbf{How it works.} The interaction is a loop, usually formalized as a Markov decision process (see \qref{16.2}): in state \(S_t\) the agent takes action \(A_t\), and the environment returns reward \(R_{t+1}\) and next state \(S_{t+1}\). The agent maximizes the expected discounted return
 
 \[
 G_t = \sum_{k=0}^{\infty} \gamma^{k} R_{t+k+1}, \qquad J(\pi_\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\left[G_0\right]
@@ -858,13 +854,13 @@ def discounted_return(rewards, gamma=0.99):
 print(discounted_return([0, 0, 0, 1.0], gamma=0.9))  # 0.729: a late reward counts less
 \end{minted}
 
-\textbf{Where it is used:} games and simulation (AlphaGo, AlphaZero), robotics and control, resource allocation, and \textbf{training large language models} through RL from human feedback and RL with verifiable rewards (see \qref{22.8} and \qref{22.30}). In business problems, simpler \textbf{bandits} often suffice for decisions such as which content or offer to show (see \qref{16.74} and \qref{28.37}).
+\textbf{Where it is used:} games and simulation (AlphaGo, AlphaZero), robotics and control, resource allocation, and \textbf{training large language models} through RL from human feedback and RL with verifiable rewards (see \qref{22.8} and \qref{22.30}). In business problems, simpler \textbf{bandits} often suffice for decisions such as which content or offer to show (see \qref{16.28} and \qref{28.37}).
 
 \textbf{Practical points}
 
 \begin{itemize}
-\item RL is sample-hungry; it needs many interactions, so simulators or logged data (offline RL, see \qref{16.76}) are used when real-world exploration is costly or unsafe.
-\item Reward design is the hardest part: agents exploit any flaw in the reward, a failure known as reward hacking (see \qref{16.23}).
+\item RL is sample-hungry; it needs many interactions, so simulators or logged data (offline RL, see \qref{16.30}) are used when real-world exploration is costly or unsafe.
+\item Reward design is the hardest part: agents exploit any flaw in the reward, a failure known as reward hacking (see \qref{16.11}).
 \item Before reaching for full RL, check whether the problem has real sequential dependence; if each decision is independent, a bandit or a supervised model is simpler and easier to evaluate.
 \item Training is noisy and sensitive to seeds and hyperparameters, so compare runs over several seeds before trusting an improvement.
 \end{itemize}
@@ -979,7 +975,7 @@ Penalty \(\Omega(w)\) & \(\sum_j \lvert w_j \rvert\) & \(\sum_j w_j^2\) & \(\alp
 Effect on weights & Drives some exactly to zero & Shrinks all smoothly towards zero & Sparse, but keeps groups of correlated features \\
 Feature selection & Yes & No & Yes \\
 Correlated features & Picks one arbitrarily, unstable & Spreads weight across them & Handles them well \\
-Bayesian view & Laplace prior on weights & Gaussian prior on weights & Mixture of both \\
+Bayesian view & Laplace prior on weights & Gaussian prior on weights & One prior, the product of both: \(p(w) \propto e^{-\lambda_1 \lvert w \rvert - \lambda_2 w^2}\) \\
 Closed form (linear regression) & No & Yes: \((X^\top X + \lambda I)^{-1} X^\top y\) & No \\
 \end{longtable}
 
@@ -1007,7 +1003,6 @@ Each step multiplies the weights by a factor slightly below 1, which is why L2 i
 \textbf{Practical guidance:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Scale features first.} Penalties compare weights directly, so unscaled features are penalized unequally.
 \item \textbf{Do not penalize the intercept.}
 \item \textbf{Tune \(\lambda\) by cross-validation} on a log scale. In scikit-learn, \texttt{alpha} is \(\lambda\) for \texttt{Ridge} and \texttt{Lasso}, but \texttt{C} in \texttt{LogisticRegression} and SVMs is the inverse (\(C = 1/\lambda\)), so smaller C means stronger regularization.
@@ -1099,7 +1094,7 @@ A perceptron is the simplest neural unit: a linear binary classifier that comput
 
 \begin{diagram}
 \node[io] (x) {Input $x$};
-\node[box, right=of x] (h1) {Hidden layer\\[-1pt]{\scriptsize $W_1 x + b_1$ → ReLU}};
+\node[box, right=of x] (h1) {Hidden layer\\[-1pt]{\scriptsize $W_1 x + b_1$, then ReLU}};
 \node[box, right=of h1] (h2) {Hidden layer\\[-1pt]{\scriptsize ...}};
 \node[box, hl, right=of h2] (o) {Output\\[-1pt]{\scriptsize softmax or linear}};
 \draw[flow] (x) -- (h1);
@@ -1142,7 +1137,7 @@ mlp = MLPClassifier(hidden_layer_sizes=(4,), activation="tanh", solver="lbfgs", 
 print(mlp.fit(X, y).score(X, y))                             # typically 1.0
 \end{minted}
 
-\textbf{Where MLPs are used today:} as the feed-forward blocks inside every Transformer layer, as classification heads on top of pretrained encoders, and as baselines for tabular data, where gradient-boosted trees usually still win (see \qref{13.90}).
+\textbf{Where MLPs are used today:} as the feed-forward blocks inside every Transformer layer, as classification heads on top of pretrained encoders, and as baselines for tabular data, where gradient-boosted trees usually still win (see \qref{13.90}), although pretrained tabular foundation models such as TabPFN have become competitive on small tables.
 
 \section{Explain Cross-Validation. Why is it used?}\label{q:8.20}
 \index{cross-validation@cross-validation}
@@ -1152,7 +1147,6 @@ print(mlp.fit(X, y).score(X, y))                             # typically 1.0
 \textbf{How k-fold cross-validation works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Shuffle the data (unless it is ordered in time) and split it into \(k\) folds of roughly equal size, typically \(k = 5\) or \(10\).
 \item For each fold \(i\), train on the other \(k - 1\) folds and evaluate on fold \(i\), giving a score \(s_i\).
 \item Report the mean and the spread of the fold scores:
@@ -1190,7 +1184,7 @@ from sklearn.linear_model import LogisticRegression
 pipe = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
 cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
 scores = cross_val_score(pipe, X, y, cv=cv, scoring="roc_auc")
-print(f"AUC {scores.mean():.3f} +/- {scores.std():.3f}")
+print(f"AUC {scores.mean():.3f} +/- {scores.std(ddof=1):.3f}")
 \end{minted}
 
 \textbf{Why it is used}
@@ -1216,7 +1210,7 @@ See \qref{12.13} for a deeper treatment of the variants and their trade-offs.
 Cross-validation splits the data into k folds, trains on k minus one and validates on the remaining one in rotation, and averages the scores, so the estimate does not depend on one lucky split and every example is used for validation. I make the split match production, by time or by group where needed, and keep preprocessing inside the pipeline to avoid leakage.
 \end{interviewanswer}
 
-\section{What is Confusion Matrix?}\label{q:8.21}
+\section{What is a confusion matrix?}\label{q:8.21}
 \index{confusion matrix@confusion matrix}
 \alsoasked{12.3}
 
@@ -1293,47 +1287,61 @@ Forecast-based & Large residuals from a time-series forecast & Metrics with tren
 \item \textbf{Explainability:} say \emph{why} something was flagged (which feature, how far from normal).
 \end{itemize}
 
-Chapter~\ref{ch:09} compares the algorithms in more detail, and 28.20, 28.23 and 29.40 design production anomaly detection systems.
+Chapter~\ref{ch:09} compares the algorithms in more detail, and \qref{28.20}, \qref{28.23} and \qref{29.40} design production anomaly detection systems.
 
 \section{What is the difference between policy-based and value-based methods?}\label{q:8.24}
 \index{policybased methods@policy-based methods}
 \index{valuebased methods@value-based methods}
 \index{reinforcement learning}
 
-\textbf{Policy-Based vs Value-Based Methods (Reinforcement Learning)}
+\textbf{Value-based} methods learn how good states or actions are, a value function \(V(s)\) or \(Q(s,a)\), and act by picking the action with the highest estimated value. \textbf{Policy-based} methods learn the policy \(\pi_\theta(a \mid s)\) directly and improve it by gradient ascent on expected return. Actor-critic methods such as A2C and PPO combine the two: a policy (actor) trained with the help of a learned value function (critic).
 
-\begin{longtable}[]{@{}Y{0.200}Y{0.372}Y{0.428}@{}}
+\begin{longtable}[]{@{}Y{0.200}Y{0.400}Y{0.400}@{}}
 \toprule
-Aspect & Policy-Based & Value-Based \\
+Aspect & Policy-based & Value-based \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Learns & Policy directly (mapping states → actions) & Value function (expected reward of states/actions) \\
-Action selection & Sampled directly from policy & Derived from value function (e.g., pick max-value action) \\
-Action space & Works well with continuous action spaces & Better suited for discrete action spaces \\
-Output & Probability distribution over actions & Estimated value (Q-value) \\
-Examples & REINFORCE, PPO, A2C (actor part) & Q-Learning, DQN, SARSA \\
-Convergence & Can converge to local optima, higher variance & More stable but can be less flexible \\
-Exploration & Naturally stochastic (built-in exploration) & Needs explicit strategy (e.g., \(\varepsilon\)-greedy) \\
+Learns & The policy, a mapping from states to action probabilities & A value function: expected return of states or state-action pairs \\
+Action selection & Sample from \(\pi_\theta(a \mid s)\) & Greedy or \(\varepsilon\)-greedy over \(Q(s,a)\) \\
+Action space & Handles continuous and high-dimensional actions naturally & Needs a max over actions, so suits small discrete action spaces \\
+Policy type & Can represent stochastic policies & Implicitly deterministic (argmax) \\
+Examples & REINFORCE, PPO, A2C/A3C (actor) & Q-learning, SARSA, DQN \\
+Convergence & Converges to a local optimum; gradient estimates have high variance, so it is often sample-inefficient & Lower-variance updates and sample-efficient off-policy learning with replay, but can be unstable or diverge with function approximation \\
+Exploration & Built in through the stochastic policy (often with an entropy bonus) & Needs an explicit strategy such as \(\varepsilon\)-greedy \\
 \end{longtable}
 
+\textbf{Why value-based is not simply "more stable".} Combining function approximation, bootstrapping and off-policy training (the "deadly triad") can make value estimates diverge. DQN works only because of an experience replay buffer and a separate target network. Policy gradients, by contrast, follow the gradient of the objective and have local convergence guarantees, but need many samples and variance-reduction tricks (baselines, advantage estimates, clipped updates in PPO).
+
+\textbf{Rule of thumb:} discrete actions and expensive environment interaction favor value-based or off-policy methods; continuous control, stochastic policies and RL fine-tuning of language models favor policy-gradient and actor-critic methods. Policy gradients are covered in depth in \qref{16.12}.
+
+\alsoasked{16.12}
 
 \section{What is Q-Learning?}\label{q:8.25}
 \index{qlearning@Q-learning}
 
-\begin{itemize}
-\item Model-free, value-based reinforcement learning algorithm
-\item Learns a Q-value function \(Q(s, a)\) representing expected cumulative reward for taking action \(a\) in state \(s\)
-\item \textbf{Update rule}: \(Q(s,a) \leftarrow Q(s,a) + \alpha\left[r + \gamma \max_{a'} Q(s',a') - Q(s,a)\right]\)
+Q-learning is a model-free, off-policy, value-based reinforcement learning algorithm. It learns the optimal action-value function \(Q^*(s,a)\), the expected discounted return of taking action \(a\) in state \(s\) and acting optimally afterwards, directly from experience and without a model of the environment's transitions. The greedy policy \(\arg\max_a Q(s,a)\) is then the learned policy.
 
-  \begin{itemize}
-  \item \(\alpha\) = learning rate, \(\gamma\) = discount factor, \(r\) = reward
-  \end{itemize}
-\item Off-policy --- learns optimal policy regardless of agent's actions during exploration
-\item Uses a Q-table (or neural network in Deep Q-Learning/DQN) to store/approximate values
-\item Agent picks action with highest Q-value (often via \(\varepsilon\)-greedy for exploration)
+\textbf{Update rule.} After taking action \(a\) in state \(s\), receiving reward \(r\) and landing in \(s'\):
+\[
+Q(s,a) \leftarrow Q(s,a) + \alpha\left[r + \gamma \max_{a'} Q(s',a') - Q(s,a)\right]
+\]
+where \(\alpha\) is the learning rate and \(\gamma\) the discount factor. The bracket is the temporal-difference error: the gap between the bootstrapped target and the current estimate.
+
+\textbf{Why it is off-policy.} The target uses \(\max_{a'}\), the greedy action, whatever action the agent actually takes next. The agent can therefore explore (for example \(\varepsilon\)-greedy) while learning the value of the greedy policy. SARSA, the on-policy counterpart, uses the action actually taken instead.
+
+\textbf{Convergence.} In the tabular case, Q-learning converges to \(Q^*\) with probability 1 if every state-action pair is visited infinitely often and the learning rate decays appropriately (\(\sum_t \alpha_t = \infty\), \(\sum_t \alpha_t^2 < \infty\)).
+
+\textbf{Pitfalls and extensions}
+
+\begin{itemize}
+\item \textbf{Maximization bias:} taking the max over noisy estimates overestimates values. Double Q-learning (and Double DQN) decouples action selection from evaluation to correct it.
+\item \textbf{Large state spaces:} a table does not scale, so Deep Q-Networks (DQN) approximate \(Q\) with a neural network. To keep training stable, DQN samples past transitions from an \textbf{experience replay buffer} (breaking correlation between consecutive samples) and computes targets with a periodically updated \textbf{target network}.
+\item \textbf{Continuous actions:} the max over actions becomes an optimization problem, which is why continuous control usually uses actor-critic methods instead (see \qref{8.24}).
 \end{itemize}
+
+\alsoasked{16.7}
 
 \section{Explain the concept of exploration vs. exploitation.}\label{q:8.26}
 \index{exploration vs exploitation@exploration vs exploitation}
@@ -1343,8 +1351,8 @@ The \textbf{exploration-exploitation trade-off} is the dilemma of any learner th
 \textbf{Where it appears}
 
 \begin{itemize}
-\item Reinforcement learning agents choosing actions (see \qref{16.7}).
-\item \textbf{Multi-armed bandits:} choosing which ad, headline, price or recommendation to show (see \qref{16.74}).
+\item Reinforcement learning agents choosing actions (see \qref{16.5}).
+\item \textbf{Multi-armed bandits:} choosing which ad, headline, price or recommendation to show (see \qref{16.28}).
 \item Recommender systems, where showing only known favorites creates feedback loops and starves new items (see \qref{32.19}).
 \item Hyperparameter search and Bayesian optimization (acquisition functions balance the two).
 \end{itemize}
@@ -1374,6 +1382,8 @@ Intrinsic motivation & Reward novelty or prediction error & For sparse-reward RL
 \item \textbf{Delayed rewards:} exploration decisions may be judged only days later, which slows learning.
 \item \textbf{Logging:} record the probability with which each action was chosen, so data from exploration can be used for off-policy evaluation later.
 \end{itemize}
+
+\alsoasked{16.5}
 
 \section{What is the curse of dimensionality, and how do you address it?}\label{q:8.27}
 \index{curse of dimensionality}
@@ -1462,7 +1472,6 @@ PCGrad and other gradient-surgery methods (Yu et al., 2020) & When two task grad
 \textbf{Practical guidance:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Start with normalized losses and equal weights; log each task's loss and metric separately.
 \item If one task degrades when others are added (negative transfer), try uncertainty weighting or GradNorm, then gradient surgery, and finally separate trunks for unrelated tasks.
 \item Use focal loss or class weights per head for imbalanced tasks.
@@ -1471,7 +1480,7 @@ PCGrad and other gradient-surgery methods (Yu et al., 2020) & When two task grad
 
 \textbf{What interviewers look for:} recognizing that multi-task gains depend on task relatedness, that loss scale and gradient conflict are the failure modes, and that per-task monitoring is essential.
 
-\section{Explain Contrastive Learning}\label{q:8.29}
+\section{What is contrastive learning?}\label{q:8.29}
 \index{contrastive learning}
 
 \textbf{Contrastive learning} learns representations by comparison: an encoder is trained so that \textbf{related pairs} (two views of the same image, an image and its caption, a question and its answer) have similar embeddings, while \textbf{unrelated pairs} have dissimilar ones. It is the main recipe behind modern self-supervised pretraining and embedding models.
@@ -1479,7 +1488,6 @@ PCGrad and other gradient-surgery methods (Yu et al., 2020) & When two task grad
 \textbf{How it works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Build \textbf{positive pairs:} two augmentations of one image (crop, color change), a caption and its image, a query and a relevant passage.
 \item Treat other items in the batch as \textbf{negatives}.
 \item Encode everything, compute similarities, and train with a loss that makes each positive pair score higher than the negatives, usually \textbf{InfoNCE} (a softmax cross-entropy over similarities with a temperature, see \qref{19.23}).
@@ -1519,7 +1527,7 @@ Family & Idea & Typical use \\
 \bottomrule
 \endlastfoot
 Autoregressive transformers & Predict the next token given previous ones & Text, code, increasingly images and audio (LLMs) \\
-Diffusion models & Learn to reverse a gradual noising process & Images, video, audio \\
+Diffusion and flow-matching models & Learn to reverse a gradual noising process, or (flow matching, rectified flow) learn a velocity field that carries noise to data; current systems often use a Transformer backbone (diffusion Transformers) & Images, video, audio \\
 GANs & A generator and a discriminator trained against each other & Fast image synthesis; largely replaced by diffusion for quality \\
 VAEs and normalizing flows & Learn a latent space with explicit probabilistic structure & Representation learning, components of larger systems \\
 \end{longtable}
@@ -1549,7 +1557,7 @@ VAEs and normalizing flows & Learn a latent space with explicit probabilistic st
 \item \textbf{Intellectual property and privacy} questions about training data and outputs.
 \end{itemize}
 
-Part IV of this book (Chapters~\ref{ch:17} to 24) covers large language models and generative AI engineering in depth.
+Part IV of this book (Chapters~\ref{ch:17} to~\ref{ch:24}) covers large language models and generative AI engineering in depth.
 
 \section{What are the training, validation and test sets, and how should you split data?}\label{q:8.31}
 \index{train validation test split@train, validation and test split}
@@ -1607,28 +1615,36 @@ X_val, X_test, y_val, y_test = train_test_split(X_tmp, y_tmp, test_size=0.5, str
 I use the training set to fit parameters, the validation set to tune and choose models, and the test set once at the end for an unbiased estimate. The split has to mirror production, by time for temporal data and by entity for repeated customers, with all preprocessing fit on the training data only.
 \end{interviewanswer}
 
-\section{Differentiate between Deep Learning and Machine Learning?}\label{q:8.32}
+\section{How does deep learning differ from classical machine learning?}\label{q:8.32}
 \index{deep learning}
 \index{machine learning vs deep learning}
 
-\subsection*{Deep Learning vs. Machine Learning}
+Deep learning is the subset of machine learning that uses multi-layer neural networks trained end to end with gradient descent, so the model learns its own feature representations from raw inputs. Classical machine learning (linear models, trees and gradient boosting, SVMs, k-NN) usually works on features that people engineer. Where each fits in the wider AI landscape is shown in \qref{8.2}.
 
 \begin{longtable}[]{@{}Y{0.224}Y{0.384}Y{0.393}@{}}
 \toprule
-\textbf{Aspect} & \textbf{Machine Learning (ML)} & \textbf{Deep Learning (DL)} \\
+Aspect & Classical machine learning & Deep learning \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Definition} & Algorithms that learn patterns from data & A subset of ML using multi-layer neural networks \\
-\textbf{Feature Engineering} & Usually requires manual feature engineering & Automatically learns features from raw data \\
-\textbf{Data Requirement} & Generally works well with smaller datasets & Usually requires large datasets \\
-\textbf{Computational Power} & Lower computational requirements & Higher computational requirements, often GPUs \\
-\textbf{Model Examples} & Linear Regression, Decision Trees, SVM, XGBoost & CNN, RNN, Transformer, Autoencoder \\
-\textbf{Best suited for} & Structured/tabular data & Unstructured data such as images, audio, and text \\
-\textbf{Interpretability} & Often more interpretable & Generally more difficult to interpret \\
+Features & Mostly hand-engineered & Learned from raw data (pixels, tokens, waveforms) \\
+Data needed & Works well from hundreds to millions of rows & Needs large data, unless it starts from a pretrained model \\
+Compute & CPUs are usually enough & GPUs or other accelerators for training, often for inference too \\
+Typical models & Linear and logistic regression, decision trees, gradient boosting, SVMs & CNNs, RNNs, Transformers, autoencoders, diffusion models \\
+Best suited for & Structured, tabular data & Unstructured data: images, audio, text, video \\
+Interpretability & Often easier to explain & Harder; needs post-hoc explanation methods \\
+Engineering & Simpler training and serving & More infrastructure, tuning and monitoring \\
 \end{longtable}
 
+\textbf{The nuance that matters in practice}
+
+\begin{itemize}
+\item On tabular data, gradient-boosted trees remain a strong default and often beat deep networks (see \qref{13.90}); deep learning's advantage is largest on unstructured data.
+\item Pretrained foundation models changed the data argument: fine-tuning or prompting a pretrained network can work with little labeled data, so "deep learning needs huge datasets" is true for training from scratch, not for adaptation.
+\item The two combine: embeddings from a deep model are often used as features in a gradient-boosted model.
+\item The choice is driven by data type, data volume, latency and cost budget, and how much explanation the use case requires, not by which approach is newer.
+\end{itemize}
 
 \section{What is semi-supervised learning, and where is it applied?}\label{q:8.33}
 \index{semisupervised learning@semi-supervised learning}
@@ -1670,7 +1686,6 @@ Semi-supervised & Small amount & Large amount \\
 \textbf{Applications:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Medical imaging:} X-rays, MRI and CT with limited expert labels.
 \item \textbf{Speech recognition:} small transcribed sets with large untranscribed audio.
 \item \textbf{Text classification and NLP:} sentiment, intent and document categorization with few labeled examples.
@@ -1689,67 +1704,44 @@ Semi-supervised & Small amount & Large amount \\
 \section{What is Inductive Logic Programming?}\label{q:8.34}
 \index{inductive logic programming@inductive logic programming}
 
-\subsection*{Inductive Logic Programming (ILP)}
+Inductive Logic Programming (ILP) is a branch of machine learning that learns logical rules, typically logic programs in Prolog or Datalog form, from examples and background knowledge. Given positive examples, negative examples and background facts, it searches for a hypothesis that, together with the background knowledge, entails all positive examples and none of the negative ones.
+
+\textbf{Inputs}
 
 \begin{itemize}
-\item \textbf{Inductive Logic Programming (ILP)} is a branch of \textbf{Artificial Intelligence and Machine Learning} that learns \textbf{logical rules from examples and background knowledge}.
-\item It combines \textbf{machine learning with logic programming}.
-\item ILP uses:
-
-  \begin{itemize}
-  \item \textbf{Positive examples} --- cases the rule should explain.
-  \item \textbf{Negative examples} --- cases the rule should not explain.
-  \item \textbf{Background knowledge} --- existing facts and relationships.
-  \end{itemize}
-\item From these, ILP automatically learns a \textbf{hypothesis (logic program)} that can be used to make predictions on new data.
-\item It is useful in domains such as \textbf{natural language processing, bioinformatics, and software engineering}.
+\item \textbf{Positive examples:} facts the learned rules must explain, such as \texttt{grandparent(ann, carl)}.
+\item \textbf{Negative examples:} facts the rules must not imply.
+\item \textbf{Background knowledge:} known facts and relations, such as \texttt{parent(ann, bob)} and \texttt{parent(bob, carl)}.
 \end{itemize}
 
-\textbf{In simple terms:} ILP \textbf{learns logical rules from examples and existing knowledge, then uses those rules to make predictions on new cases}.
+From these, an ILP system can learn the rule \texttt{grandparent(X, Z) :- parent(X, Y), parent(Y, Z)}. Classic systems include FOIL, Progol and Aleph; newer ones such as Metagol and Popper use meta-interpretive learning or constraint solving to make the search tractable.
 
-\section{How would you differentiate data mining from Machine learning?}\label{q:8.35}
+\textbf{Strengths:} the output is a human-readable program, it learns from very few examples, it uses domain knowledge directly, and it handles relational data and recursion naturally.
+
+\textbf{Limitations:} the hypothesis search is combinatorial and scales poorly, noisy or ambiguous data is hard to handle, and raw perceptual data (images, audio) must first be turned into symbols. That is why ILP is niche in industry.
+
+\textbf{Where it is used:} bioinformatics and drug discovery (learning structure-activity rules for molecules), program synthesis, and research on neuro-symbolic AI, which combines neural perception with learned logical rules for interpretability and data efficiency.
+
+\section{How would you differentiate data mining from machine learning?}\label{q:8.35}
 \index{data mining}
 
-\subsection*{Data Mining vs Machine Learning}
+Data mining is the process of discovering patterns, relationships and anomalies in existing data so that people can understand it and act on it. Machine learning builds models that learn from data in order to predict or decide on new, unseen cases. The two overlap heavily, since data mining uses many ML algorithms, but the goal differs: insight about the data you have versus generalization to data you have not seen.
 
-\subsubsection*{1. Data Mining}
-
-\begin{itemize}
-\item \textbf{Data mining} is the process of discovering \textbf{useful patterns, relationships, trends, and insights} from large datasets.
-\item It focuses on \textbf{extracting valuable information} from existing data.
-\item Common techniques include \textbf{clustering, association rule mining, anomaly detection, and statistical analysis}.
-\item Example: An online store analyzes purchase data to discover that customers who buy \textbf{laptops often buy laptop bags}.
-\end{itemize}
-
-\textbf{In simple terms:} \textbf{Data mining finds useful patterns and insights from data.}
-
-\subsubsection*{2. Machine Learning}
-
-\begin{itemize}
-\item \textbf{Machine Learning (ML)} is a branch of AI where algorithms \textbf{learn patterns from data and use them to make predictions or decisions}.
-\item It focuses on building models that can \textbf{generalize to new, unseen data}.
-\item Common techniques include \textbf{classification, regression, clustering, and reinforcement learning}.
-\item Example: An online store trains a model to \textbf{predict which products a customer is likely to buy}.
-\end{itemize}
-
-\textbf{In simple terms:} \textbf{Machine learning learns from data to make predictions or decisions.}
-
-\subsubsection*{Key Difference}
-
-\begin{longtable}[]{@{}Y{0.500}Y{0.500}@{}}
+\begin{longtable}[]{@{}Y{0.200}Y{0.400}Y{0.400}@{}}
 \toprule
-Data Mining & Machine Learning \\
+Aspect & Data mining & Machine learning \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Discovers patterns and insights & Learns patterns to make predictions/decisions \\
-Mainly focuses on \textbf{understanding data} & Mainly focuses on \textbf{learning and generalization} \\
-Often exploratory & Often predictive \\
-Uses statistical and computational techniques & Uses algorithms that learn from data \\
-Example: Find purchasing patterns & Example: Predict future purchases \\
+Goal & Discover patterns and insights & Predict or decide on new data \\
+Output & Rules, clusters, segments, reports for people & A model that runs in a product or process \\
+Typical techniques & Association rules, clustering, anomaly detection, statistical analysis & Classification, regression, ranking, reinforcement learning \\
+Success measure & Usefulness and validity of the discovered pattern & Performance on held-out data and in production \\
+Example & Customers who buy laptops often buy laptop bags & Predict which products a customer will buy next \\
 \end{longtable}
 
+In practice the boundary is blurry: market-basket analysis that finds the laptop-bag pattern can feed a recommendation model, and the term "data mining" is now used less than "analytics" or "data science". A useful test is what happens to the result: if a person reads it and decides, it is closer to data mining; if software uses it to act on new cases, it is machine learning.
 
 \section{What do you mean by the unreasonable effectiveness of data?}\label{q:8.36}
 \index{unreasonable effectiveness of data}
@@ -1759,7 +1751,7 @@ Example: Find purchasing patterns & Example: Predict future purchases \\
 \textbf{Key ideas}
 
 \begin{itemize}
-\item Evidence from Banko \& Brill (2001): on a word-disambiguation task, simple algorithms' accuracy kept rising with more data, and the ranking of algorithms changed --- data volume mattered more than algorithm choice.
+\item Evidence from Banko \& Brill (2001): on a word-disambiguation task, simple algorithms' accuracy kept rising with more data, and the ranking of algorithms changed, so data volume mattered more than algorithm choice.
 \item Web-scale text (n-gram models for translation, spelling correction, search) captured the messy, long-tailed reality of language better than hand-crafted rules or elaborate grammars.
 \item "Follow the data": instead of building complex theories of the domain, memorize and generalize from huge amounts of examples.
 \end{itemize}
@@ -1768,10 +1760,10 @@ Example: Find purchasing patterns & Example: Predict future purchases \\
 
 \begin{itemize}
 \item It anticipated \textbf{scaling laws} and LLMs: performance improves predictably with more data and compute.
-\item Qualifications today: data \textbf{quality} and deduplication matter as much as quantity (Chinchilla, Phi); diminishing returns follow power laws; labeled data is expensive; and more data can amplify bias.
+\item Qualifications today: data \textbf{quality} and deduplication matter as much as quantity (deduplicating training data, Lee et al.\ 2022; small models trained on curated or synthetic \"textbook-quality\" data in the Phi work); compute-optimal training balances data against model size (Chinchilla); returns diminish along a power law; labeled data is expensive; and more data can amplify bias.
 \end{itemize}
 
-\textbf{Practical takeaway:} before spending weeks tuning a model, ask whether acquiring, labeling or cleaning more representative data would yield a bigger gain --- it often does. Learning curves tell you which regime you are in (see \qref{8.60}).
+\textbf{Practical takeaway:} before spending weeks tuning a model, ask whether acquiring, labeling or cleaning more representative data would yield a bigger gain; it often does. Learning curves tell you which regime you are in (see \qref{8.60}).
 
 \section{What is the No Free Lunch theorem, and what does inductive bias mean in practice?}\label{q:8.37}
 \index{no free lunch theorem@No Free Lunch theorem}
@@ -1811,8 +1803,10 @@ Regularization, priors & Preference for small or sparse weights & Noisy, limited
 
 \textbf{Common misreading:} NFL does not say all algorithms are equally good on your problem, only when averaged over all conceivable problems, most of which look like random noise.
 
-\section{What are the main differences between Structured and Unstructured Data?}\label{q:8.38}
+\section{What are the main differences between structured and unstructured data?}\label{q:8.38}
 \index{structured and unstructured data}
+
+Structured data follows a predefined schema of rows and columns with fixed types, so it can be queried directly with SQL. Unstructured data, such as text, documents, images, audio and video, has no predefined data model, so meaning has to be extracted with parsing, OCR, NLP, computer vision or embeddings before it can be filtered or joined.
 
 \begin{longtable}[]{@{}Y{0.164}Y{0.432}Y{0.404}@{}}
 \toprule
@@ -1826,12 +1820,12 @@ Examples & Relational tables, CRM records, transactions, sensor readings, spread
 Storage & RDBMS (Postgres, MySQL), data warehouses (Snowflake, BigQuery) & Data lakes / object storage (S3, ADLS), document stores, vector DBs \\
 Querying & SQL, easy to filter, aggregate and join & Needs parsing, NLP, CV, OCR or embeddings to extract meaning \\
 Analysis/ML & Classical ML (GBMs, regression) on engineered features & Deep learning, foundation models, embeddings \\
-Volume & Smaller share of enterprise data & Estimated \textasciitilde80--90\% of enterprise data \\
+Volume & Smaller share of enterprise data by volume & Most enterprise data by volume (analyst estimates commonly put it at 80 to 90\%) \\
 Quality control & Schema validation, constraints & Harder: content-level checks, metadata \\
 \end{longtable}
 
 
-\textbf{Semi-structured data} sits in between: JSON, XML, logs, Avro/Parquet with nested fields --- self-describing tags but a flexible schema (stored in document DBs or as VARIANT columns in warehouses).
+\textbf{Semi-structured data} sits in between: JSON, XML, logs, Avro/Parquet with nested fields. It has self-describing tags but a flexible schema (stored in document DBs or as VARIANT columns in warehouses).
 
 \textbf{Why it matters for a Data/AI lead}
 
@@ -1859,7 +1853,6 @@ Quality control & Schema validation, constraints & Harder: content-level checks,
 \textbf{Examples that are difficult to detect:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Post-outcome features:} predicting loan default with \texttt{days\_overdue}, which only takes non-zero values once the customer is already defaulting.
 \item \textbf{Aggregates computed over the whole period:} predicting January behavior with \texttt{customer\_\allowbreak{}total\_\allowbreak{}transactions} calculated over the whole year.
 \item \textbf{Process-generated features:} predicting fraud with \texttt{fraud\_\allowbreak{}investigation\_\allowbreak{}status}, which exists because the transaction was already suspected.
@@ -1881,7 +1874,6 @@ X_train, X_test, y_train, y_test = train_test_split(X, y)
 \textbf{How to prevent it:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Split first}, then do all preprocessing inside a \texttt{Pipeline} so it is fitted only on training folds.
 \item Use \textbf{time-based splits} (\texttt{TimeSeriesSplit}, rolling origin) and \textbf{point-in-time correct} feature joins (feature stores with as-of joins).
 \item Use \textbf{group-aware cross-validation} (\texttt{GroupKFold}) for entity-level data.
@@ -1902,17 +1894,17 @@ scores = cross_val_score(pipe, X, y, cv=TimeSeriesSplit(n_splits=5))   # scaler 
 
 See \qref{10.30} for leakage specific to feature engineering.
 
-\section{What are the different types of bias in Machine Learning?}\label{q:8.40}
+\section{What are the different types of bias in machine learning?}\label{q:8.40}
 \index{bias in machine learning}
 
-"Bias" means two different things in ML. Separate them in an interview.
+"Bias" means two different things in ML, and they should be kept apart: statistical bias, a property of an estimator or model, and data or societal bias, which makes models wrong or unfair for some groups.
 
 \textbf{1. Statistical bias (bias--variance):} systematic error from overly simple assumptions, which leads to underfitting. Also the bias/intercept term in models.
 
 \textbf{2. Data and societal biases}, which cause unfair or wrong models:
 
 \begin{itemize}
-\item \textbf{Selection / sampling bias:} the training data doesn't represent the population (e.g. a loan model trained only on approved applicants is \emph{survivorship} or \emph{reject-inference} bias).
+\item \textbf{Selection / sampling bias:} the training data doesn't represent the population (e.g. a loan model trained only on approved applicants suffers sample-selection bias, sometimes called survivorship bias; \emph{reject inference} is the family of techniques used to correct it, see \qref{8.62}).
 \item \textbf{Historical bias:} the data faithfully reflects past discrimination (hiring data).
 \item \textbf{Measurement bias:} proxies or labels are measured differently across groups (arrests as a proxy for crime).
 \item \textbf{Label / annotator bias:} subjective or inconsistent labeling.
@@ -1980,7 +1972,7 @@ It has no corners, so the contact point is generically off the axes: weights are
 \item Sparsity also needs scaled features; otherwise the penalty zeros out features measured in large units first.
 \end{itemize}
 
-\section{List some ways using which you can improve a model's performance.}\label{q:8.42}
+\section{What are the main ways to improve a model's performance?}\label{q:8.42}
 \index{model improvement}
 
 Work systematically: diagnose first, then pick the lever.
@@ -2017,12 +2009,11 @@ Work systematically: diagnose first, then pick the lever.
 \section{What is active learning, and where is it useful?}\label{q:8.43}
 \index{active learning}
 
-\textbf{Active learning} is a semi-supervised loop in which the model \textbf{chooses which unlabeled examples a human should label next}, so you reach a target accuracy with far fewer labels.
+\textbf{Active learning} is a human-in-the-loop labeling strategy in which the model \textbf{chooses which unlabeled examples a human should label next}, so you reach a target accuracy with far fewer labels. It is a separate paradigm from semi-supervised learning, which uses the unlabeled data directly in training (see \qref{8.33}), and the two combine well: pseudo-label the confident examples and send the uncertain ones to annotators.
 
 \textbf{Loop:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Train on a small labeled seed set.
 \item Score the unlabeled pool.
 \item Select the most informative samples using a query strategy.
@@ -2066,13 +2057,12 @@ Models with \textbf{high capacity and few built-in constraints} relative to the 
 
 \textbf{Controls:} regularization, pruning, early stopping, dropout, cross-validation, more data or augmentation, feature selection and ensembling. The bias--variance tradeoff says to match model capacity to data size and noise.
 
-\section{Can you tell the complete life cycle of a data science project?}\label{q:8.45}
+\section{What is the complete life cycle of a data science project?}\label{q:8.45}
 \index{data science project life cycle}
 
 A typical end-to-end lifecycle (CRISP-DM extended with MLOps):
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Problem framing:} understand the business objective, define success metrics (business KPI and ML metric), constraints (latency, cost, interpretability, regulation), and whether ML is even needed. Agree on a baseline (e.g. the current rule-based system).
 \item \textbf{Data acquisition:} identify sources, access, governance and privacy (PII, consent), and labeling strategy. Check volume, freshness and point-in-time availability.
 \item \textbf{Data understanding / EDA:} distributions, missing values, outliers, leakage risks, class balance, data quality issues. Iterate with domain experts.
@@ -2133,7 +2123,6 @@ There is no universally best algorithm (see \qref{8.37}), so the choice is drive
 \textbf{4. Empirical process:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Start with a trivial baseline (majority class, mean, current rule) and a simple model.
 \item Shortlist two to four model families and evaluate them with cross-validation that mirrors production (stratified, grouped or time-based) on the business metric, for example PR-AUC for rare fraud.
 \item Tune the best one or two; inspect errors per segment; check calibration and latency.
@@ -2149,6 +2138,7 @@ Situation & Sensible first choices \\
 \endlastfoot
 Small tabular data, explanation needed & Regularized logistic or linear regression \\
 Medium to large tabular data & LightGBM, XGBoost or CatBoost \\
+Small tabular data, accuracy first & Gradient boosting, and also a pretrained tabular foundation model such as TabPFN, which is competitive on small tables \\
 Text classification & TF-IDF plus logistic regression, then a fine-tuned encoder or LLM \\
 Images, audio & Pretrained CNN or ViT, fine-tuned \\
 Unlabeled data, find groups & k-means or GMM, HDBSCAN for irregular shapes \\
@@ -2185,7 +2175,7 @@ Rare-event detection without labels & Isolation Forest, autoencoders \\
 \item \textbf{Low quality:} noisy labels, duplicates, or wrong data can lower performance. Quality beats quantity (a key lesson from LLM data curation).
 \item \textbf{Distribution mismatch:} data from a different population, an outdated period, or another domain can pull the model away from what production sees.
 \item \textbf{Bias amplification:} more of a skewed source makes the imbalance worse.
-\item \textbf{Cost:} labeling, storage, compute, privacy and compliance risk all grow; returns are typically diminishing (often roughly logarithmic).
+\item \textbf{Cost:} labeling, storage, compute, privacy and compliance risk all grow; returns diminish: error typically falls as a power law in dataset size towards a floor set by noise (see \qref{8.60}).
 \end{itemize}
 
 \textbf{How to decide in practice:} plot a \textbf{learning curve} (validation score vs. training-set size). If it's still rising, collecting data is worthwhile; if it has flattened, invest in features, model changes or label quality instead (see \qref{8.60} and \qref{8.59}). Targeted collection via active learning or error analysis usually beats collecting more of the same.
@@ -2223,7 +2213,7 @@ Example: tagging a movie as Action + Comedy, or an image containing both a dog a
 
 In AI, an \textbf{ontology} is a formal, explicit model of a domain: the \textbf{concepts} (classes), their \textbf{properties}, the \textbf{relationships} between them, and \textbf{rules/constraints}, expressed in a machine-readable way so software can reason over it.
 
-\textbf{Example (finance):} \texttt{Company} ---\emph{issues}→ \texttt{Invoice}; \texttt{Invoice} \emph{hasAmount} \texttt{Money}; \texttt{Subsidiary} \emph{subClassOf} \texttt{Company}; rule: every \texttt{Invoice} must have exactly one \texttt{Issuer}.
+\textbf{Example (finance):} \texttt{Company} \emph{issues} \texttt{Invoice}; \texttt{Invoice} \emph{hasAmount} \texttt{Money}; \texttt{Subsidiary} \emph{subClassOf} \texttt{Company}; rule: every \texttt{Invoice} must have exactly one \texttt{Issuer}.
 
 \textbf{Building blocks and standards:} classes and hierarchies (is-a), object/data properties, axioms; languages like \textbf{RDF, RDFS, OWL}; queried with \textbf{SPARQL}; validated with SHACL. Well-known ontologies: schema.org, SNOMED CT (medicine), FIBO (finance), Wikidata.
 
@@ -2241,7 +2231,7 @@ In AI, an \textbf{ontology} is a formal, explicit model of a domain: the \textbf
 \item \textbf{Grounding and consistency:} constrains LLM outputs to valid entities and relations; reduces hallucinated or inconsistent facts.
 \item \textbf{Data integration:} a shared vocabulary aligns data from different systems (the semantic layer of a data platform).
 \item \textbf{Explainability and compliance:} rules are explicit and auditable, important in regulated domains.
-\item \textbf{Agents and tools:} an ontology (e.g. Palantir-style) gives agents typed objects and actions to operate on rather than raw tables.
+\item \textbf{Agents and tools:} an ontology that defines typed business objects and the actions allowed on them (as some enterprise data platforms do) gives agents something safer to operate on than raw tables.
 \end{itemize}
 
 \textbf{Tradeoffs:} expensive to design and maintain, requires domain experts, can be rigid. A pragmatic approach is a lightweight ontology for core entities, extended with LLM-assisted extraction and human review.
@@ -2249,7 +2239,7 @@ In AI, an \textbf{ontology} is a formal, explicit model of a domain: the \textbf
 \section{Can AI systems be conscious?}\label{q:8.51}
 \index{machine consciousness}
 
-In an AI interview this usually means: \textbf{can AI systems be conscious, and how should engineers think about the claim?}
+Nobody knows: there is no accepted scientific test for consciousness, and no consensus that any current AI system is conscious. The useful answer separates what the term means, what the main theories imply for AI, and what follows for engineering practice.
 
 \textbf{What the term means:} consciousness is subjective experience, "what it is like" to be something (phenomenal consciousness), as distinct from intelligence or behavior. Chalmers' "hard problem" is explaining why physical processing produces experience at all. Related but different: \textbf{self-awareness}, \textbf{sentience} (capacity to feel), and \textbf{access consciousness} (information available for reasoning and report).
 
@@ -2272,7 +2262,7 @@ In an AI interview this usually means: \textbf{can AI systems be conscious, and 
 \item Model welfare is an emerging research and policy topic; some labs study it precautionarily.
 \end{itemize}
 
-A good interview answer is calibrated: explain the distinctions, note the uncertainty, and tie it back to practical concerns like trust, safety and honest UX.
+The practical stance is calibrated uncertainty: keep the distinctions clear, avoid claims either way that the evidence does not support, and design for trust, safety and honest communication with users.
 
 \section{What is unsupervised learning through compression?}\label{q:8.52}
 \index{unsupervised learning@unsupervised learning}
@@ -2283,7 +2273,7 @@ The idea: \textbf{learning = compression}. A model that can compress data well m
 
 \begin{itemize}
 \item \textbf{Minimum Description Length (MDL) / Kolmogorov complexity:} the best explanation of data is the one that gives the shortest total description (model + data given the model). Regularities are exactly what allow compression.
-\item \textbf{Prediction ⇔ compression:} with arithmetic coding, a model that assigns probability \(p(x)\) can encode \(x\) in about \(-\log_2 p(x)\) bits. So minimizing cross-entropy (next-token prediction) \textbf{is} minimizing compressed size. An LLM's training loss is literally its compression rate in bits per token.
+\item \textbf{Prediction and compression are equivalent:} with arithmetic coding, a model that assigns probability \(p(x)\) can encode \(x\) in about \(-\log_2 p(x)\) bits. So minimizing cross-entropy (next-token prediction) \textbf{is} minimizing compressed size. An LLM's training loss is literally its compression rate in bits per token.
 \item \textbf{Ilya Sutskever's argument:} a good compressor of a dataset X will find the shared structure that also helps with a related task Y, which explains why unsupervised pretraining transfers to downstream tasks.
 \end{itemize}
 
@@ -2297,7 +2287,7 @@ The idea: \textbf{learning = compression}. A model that can compress data well m
 \item Clustering / vector quantization (VQ-VAE codebooks).
 \end{itemize}
 
-\textbf{Evidence:} DeepMind's "Language Modeling Is Compression" (2023) showed LLMs compress images and audio better than PNG/FLAC when used as compressors with arithmetic coding.
+\textbf{Evidence:} DeepMind's "Language Modeling Is Compression" (2023) showed that large language models used with arithmetic coding compress image and audio patches better than PNG and FLAC, despite being trained mainly on text. The paper's own caveat matters: this ignores model size. Once the parameters are counted as part of the compressed output, large models are poor general-purpose compressors, so the result is evidence about what the models learned, not a practical compression method.
 
 \textbf{Caveats:} compressing raw pixels perfectly wastes capacity on irrelevant details (noise, texture), which motivates predicting in latent space (JEPA) instead of reconstructing inputs; and good compression doesn't guarantee representations aligned with the downstream task.
 
@@ -2305,11 +2295,7 @@ The idea: \textbf{learning = compression}. A model that can compress data well m
 \index{generalization gap}
 \index{overfitting}
 
-A lower training loss does not guarantee better test performance, because \textbf{training loss measures fit to the training data}, while \textbf{test performance measures generalization to unseen data}.
-
-\subsection*{Intuition}
-
-Suppose two models:
+Training loss measures fit to the sample the model was trained on; test performance measures generalization to new data from the deployment distribution. A model can buy lower training loss by fitting noise and sample-specific quirks, which raises its error on new data. Overfitting is the main reason, but not the only one: the two numbers can also disagree because they measure different things.
 
 \begin{longtable}[]{@{}lll@{}}
 \toprule
@@ -2322,185 +2308,102 @@ Model A & 0.05 & 0.20 \\
 Model B & 0.15 & 0.12 \\
 \end{longtable}
 
+Formally, training minimizes the empirical risk \(\hat{R}(f)\), while what matters is the expected risk \(R(f)\) (both defined in \qref{8.2}). Nothing prevents \(\hat{R}(f_A) < \hat{R}(f_B)\) together with \(R(f_A) > R(f_B)\): the generalization gap \(R(f) - \hat{R}(f)\) grows with the effective complexity of the learned function relative to the amount of data.
 
-Model A fits the training data better, but its test performance is worse because it has \textbf{overfit}.
-
-\subsection*{Mathematically}
-
-Training minimizes empirical risk:
-
-\[
-\hat{R}(f) = \frac{1}{n}\sum_{i=1}^{n} L(f(x_i), y_i)
-\]
-
-But what we actually care about is the expected/test risk:
-
-\[
-R(f) = \mathbb{E}_{(x,y)\sim P}\left[L(f(x), y)\right]
-\]
-
-A model can have:
-
-\[
-\hat{R}(f_A) < \hat{R}(f_B)
-\]
-
-while:
-
-\[
-R(f_A) > R(f_B)
-\]
-
-because \(f_A\) has learned \textbf{training-specific patterns/noise} rather than general patterns.
-
-\subsection*{Why this happens}
+\textbf{Reasons, from most to least common}
 
 \begin{itemize}
-\item \textbf{Overfitting:} Model memorizes training examples.
-\item \textbf{High variance:} Small changes in data can significantly change the model.
-\item \textbf{Noise fitting:} Model learns random patterns in labels/features.
-\item \textbf{Distribution differences:} Test data may differ from training data.
-\item \textbf{Insufficient regularization:} Model has too much freedom to fit the training set.
+\item \textbf{Overfitting (high variance):} a flexible model memorizes training examples, including label noise; noisy labels are the easiest thing to lower training loss on and the most harmful to test performance (see \qref{8.5}).
+\item \textbf{Unequal comparison of training losses:} the reported training loss often includes the regularization penalty, or is computed with dropout and augmentation active, while test loss is not. A more regularized model can show a higher training loss and still be the better model; compare models on the same held-out data.
+\item \textbf{Loss and metric mismatch:} the model optimizes a surrogate (cross-entropy) while you report a different metric (accuracy, F1, AUC, business cost). Lower log loss can come with worse accuracy at the chosen threshold, and a model can be more accurate yet over-confident, which inflates test log loss.
+\item \textbf{Distribution shift:} test or production data differ from training data (time, population, collection process), so a better fit to the training distribution does not transfer (see \qref{8.62}).
+\item \textbf{Selection on the validation set:} many tuning rounds pick the model that fits validation noise, so its test score drops.
+\item \textbf{Small or noisy test sets:} small differences in test score may be noise rather than a real ranking (see \qref{12.41}).
 \end{itemize}
 
-\subsection*{Key idea}
+\textbf{The modern caveat.} The relationship is not monotonic. Past the interpolation threshold, very large models that drive training loss to near zero can see test error fall again (double descent, see \qref{11.30}), because among all functions that fit the data, the optimizer's implicit bias picks a smooth, low-norm one. Low training loss is therefore neither good nor bad on its own; only held-out performance answers the question.
 
-\begin{quote}
-\textbf{Lower training loss \ensuremath{\neq} better generalization.}
-\end{quote}
+\alsoasked{8.5}
 
 \section{How do you detect overfitting beyond simply comparing train and validation accuracy?}\label{q:8.54}
 \index{overfitting}
 \index{learning curves}
 
-You can detect overfitting using several signals beyond just train vs validation accuracy:
+Look at how the gap behaves, not just its size at one point: track it over training time, over training-set size, across folds, on truly unseen data and under perturbation. Each signal catches a different kind of overfitting.
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Train vs validation loss curves}
-
-  \begin{itemize}
-  \item Training loss keeps decreasing.
-  \item Validation loss starts increasing.
-  \item This is a strong overfitting signal.
-  \end{itemize}
-\item \textbf{Learning curves}Plot performance against training-set size.
-
-  \begin{itemize}
-  \item Large train/validation gap that persists → likely high variance/overfitting.
-  \item Validation performance improves as more data is added → model may be data-limited.
-  \end{itemize}
-\item \textbf{Cross-validation}Train using multiple folds.
-
-  \begin{itemize}
-  \item Large variation in validation performance across folds suggests high variance and possible overfitting.
-  \end{itemize}
-\item \textbf{Performance on truly unseen data}Evaluate on a held-out test set that was never used for hyperparameter tuning.
-
-  \begin{itemize}
-  \item Large drop from validation to test performance can indicate validation-set overfitting.
-  \end{itemize}
-\item \textbf{Regularization sensitivity}Increase dropout, weight decay, data augmentation, or reduce model capacity.
-
-  \begin{itemize}
-  \item If generalization improves substantially, the original model was likely overfitting.
-  \end{itemize}
-\item \textbf{Training-set memorization}Check whether the model performs unusually well on individual training examples but poorly on perturbed or similar unseen examples.
-\item \textbf{Prediction confidence}An overfit classifier may produce \textbf{very high-confidence predictions on incorrect test examples}.
+\item \textbf{Loss curves over training time.} Training loss keeps falling while validation loss bottoms out and rises. Watch validation \emph{loss}, not only accuracy: loss often turns up earlier because the model becomes over-confident on examples it still classifies correctly.
+\item \textbf{Learning curves over training-set size.} A large train/validation gap that persists but narrows as data is added indicates high variance; the model is data-limited (see \qref{8.60}).
+\item \textbf{Cross-validation spread.} Large variation in validation scores across folds means the model is sensitive to which examples it sees, a sign of high variance (see \qref{8.20}).
+\item \textbf{Validation-to-test drop.} A noticeably lower score on an untouched test set than on the validation set signals overfitting to the validation set through repeated tuning.
+\item \textbf{Regularization sensitivity.} If adding weight decay, dropout or augmentation, or reducing capacity, improves validation performance substantially, the original model was overfitting.
+\item \textbf{Perturbation and memorization checks.} Performance on training examples is far higher than on slightly perturbed copies or near-duplicates that were not trained on; or the model reproduces rare training records verbatim (membership-inference tests make this measurable).
+\item \textbf{Confidence and calibration.} An overfit classifier assigns very high confidence to wrong test predictions; reliability diagrams and expected calibration error get worse even when accuracy looks fine (see \qref{12.36}).
+\item \textbf{Slice and time analysis.} The gap is concentrated in small segments or grows on more recent data, which separates overfitting to rare slices from general distribution shift.
 \end{enumerate}
 
 \section{What is the difference between model capacity and model complexity?}\label{q:8.55}
 \index{model capacity}
 \index{model complexity}
 
-\subsection*{Model Capacity vs Model Complexity}
+\textbf{Capacity} is a property of the hypothesis class: the range of functions a model family could represent, set by architecture, parameter count, polynomial degree or tree depth, and measured formally by VC dimension or Rademacher complexity. \textbf{Complexity} is a property of the particular function that training produced: how wiggly or information-rich it actually is, measured by weight norms, effective degrees of freedom, margin, number of non-zero coefficients or description length. Generalization tracks the second more closely than the first.
 
-\textbf{Model capacity} = how much a model is \textbf{capable of learning}.
-
-\textbf{Model complexity} = how \textbf{complicated the particular model/solution actually is}.
-
-\begin{longtable}[]{@{}Y{0.178}Y{0.371}Y{0.451}@{}}
+\begin{longtable}[]{@{}Y{0.200}Y{0.380}Y{0.420}@{}}
 \toprule
 & Capacity & Complexity \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Meaning & Potential ability to represent functions & Complexity of the learned solution \\
-Example & A 100-layer neural network has high capacity & A trained model may use a relatively simple decision boundary \\
-Controlled by & Parameters, architecture, hypothesis class & Architecture + learned weights + regularization \\
-Main concern & Underfitting vs ability to fit data & Overfitting and generalization \\
+Belongs to & The hypothesis class, before training & The learned function, after training \\
+Measured by & Parameter count, depth and width, VC dimension, Rademacher complexity & Weight norms, effective degrees of freedom, margin, sparsity, description length \\
+Controlled by & Architecture and model family & Regularization, early stopping, data augmentation, optimizer, amount of data \\
+Too little & Underfitting: the class cannot express the true pattern & Underfitting: the learned function is too smooth \\
+Too much & Makes overfitting possible, but does not force it & Overfitting: the function fits noise \\
 \end{longtable}
 
+\textbf{Example.} A degree-10 polynomial has more capacity than a degree-2 polynomial. Fitted with a strong L2 penalty, its higher-order coefficients shrink towards zero and the learned curve can be almost as simple as a quadratic: high capacity, low effective complexity. For ridge regression the effective degrees of freedom make this precise, \(\text{df}(\lambda) = \sum_j d_j^2 / (d_j^2 + \lambda)\), which falls from the number of parameters at \(\lambda = 0\) towards zero as \(\lambda\) grows (see \qref{8.56}).
 
-\subsection*{Example}
+\textbf{Why the distinction matters}
 
-Consider polynomial regression:
-
-\[
-y = w_0 + w_1 x + w_2 x^2 + \dots + w_{10} x^{10}
-\]
-
-A degree-10 polynomial has \textbf{higher capacity} than a degree-2 polynomial because it can represent more functions.
-
-But if the learned degree-10 polynomial happens to have small higher-order coefficients:
-
-\[
-w_7 \approx 0,\quad w_8 \approx 0,\quad w_9 \approx 0,\quad w_{10} \approx 0
-\]
-
-the \textbf{effective complexity of the learned solution} may still be low.
+\begin{itemize}
+\item Regularization, early stopping and augmentation lower effective complexity without changing nominal capacity, which is how a large model can generalize well.
+\item Classical bounds based on capacity (VC dimension) are vacuous for modern neural networks, which can fit random labels yet generalize on real data; norm-, margin- and compression-based measures of the learned function explain generalization better (see \qref{8.4}).
+\item In practice: choose enough capacity to fit the signal, then control complexity with regularization and validation, rather than trying to guess the exactly right model size.
+\end{itemize}
 
 \section{Why does regularization reduce variance?}\label{q:8.56}
 \index{regularization}
 \index{biasvariance tradeoff@bias-variance trade-off}
 
-Regularization reduces \textbf{variance} because it prevents the model from becoming overly sensitive to the particular training dataset.
+Regularization reduces variance because it restricts how far the fitted model can move in response to the particular training sample. Variance is the spread of the learned function across different training sets drawn from the same distribution; a penalty pulls every fit towards the same simple solution (for L2, towards zero weights), so fits on different samples end up closer together. The price is some bias, which is why \(\lambda\) is tuned by validation (see \qref{8.6} for the bias-variance decomposition).
 
-\subsection*{Intuition}
-
-A high-variance model learns not only the true pattern but also \textbf{noise and small fluctuations} in the training data.
-
-Regularization adds a constraint or penalty that discourages overly flexible solutions:
-
+\textbf{Ridge regression makes this exact.} Write the design matrix as \(X = U D V^\top\) (singular value decomposition, singular values \(d_j\)) and assume noise variance \(\sigma^2\). Along each principal direction \(v_j\) of the inputs:
 \[
-\text{Loss}_{\text{regularized}} = \text{Training Loss} + \lambda \cdot \text{Complexity Penalty}
+\operatorname{Var}\big(\hat{w}_{\text{OLS}}\big)_j = \frac{\sigma^2}{d_j^2},
+\qquad
+\operatorname{Var}\big(\hat{w}_{\text{ridge}}\big)_j = \frac{\sigma^2 d_j^2}{(d_j^2 + \lambda)^2}
 \]
+and the ridge fit shrinks the least-squares coefficient in that direction by the factor \(d_j^2 / (d_j^2 + \lambda)\).
 
-For example, L2 regularization adds:
+\begin{itemize}
+\item Directions with small \(d_j\) are ones the data barely constrains (little spread in the inputs, or collinear features). Least squares has huge variance there, \(\sigma^2 / d_j^2\); ridge shrinks those directions the most, so most of the variance reduction comes from exactly where the estimate was least reliable.
+\item Directions with large \(d_j\) are almost untouched, so the well-determined signal is kept.
+\item The bias appears as the shrinkage itself: \(\mathbb{E}[\hat{w}_{\text{ridge}}]\) is pulled towards zero by the same factors.
+\item The effective degrees of freedom, \(\text{df}(\lambda) = \sum_j d_j^2 / (d_j^2 + \lambda)\), fall smoothly as \(\lambda\) grows, which is the "less flexible model" intuition in numbers.
+\end{itemize}
 
-\[
-\lambda \sum_i w_i^2
-\]
+\textbf{Other regularizers work the same way in spirit}
 
-This encourages smaller weights.
+\begin{itemize}
+\item \textbf{L1} sets weakly supported coefficients exactly to zero, so the selected model has fewer free parameters to vary (see \qref{8.41}).
+\item \textbf{Early stopping} with gradient descent on a linear model behaves like ridge: directions with small \(d_j\) are learned slowest, so stopping early leaves them shrunk.
+\item \textbf{Dropout, data augmentation and noise injection} force the model to give similar outputs under perturbations of inputs or units, so it cannot depend on idiosyncrasies of individual examples.
+\item \textbf{Bayesian view:} the penalty is a prior that keeps the posterior mode near a fixed point no matter which sample was drawn (see \qref{8.17}).
+\item \textbf{Bagging} reduces variance by averaging rather than penalizing, which is why random forests tolerate deep trees.
+\end{itemize}
 
-\subsection*{Why does that reduce variance?}
-
-Suppose you train the same model on slightly different training datasets:
-
-\begin{diagram}
-\foreach \n/\y in {A/0,B/-13mm,C/-26mm} {
-  \node[store] (d\n) at (0,\y) {Dataset \n};
-  \node[box] (m\n) at (40mm,\y) {Model \n};
-  \draw[flow] (d\n) -- (m\n);
-}
-\node[grouplabel, above=3mm of dA.north west, anchor=south west] (t) {Without regularization};
-\node[note, below=4mm of $(dC)!.5!(mC)$] {Models are very different → high variance};
-\end{diagram}
-
-With regularization:
-
-\begin{diagram}
-\foreach \n/\y in {A/0,B/-13mm,C/-26mm} {
-  \node[store] (d\n) at (0,\y) {Dataset \n};
-  \node[box] (m\n) at (40mm,\y) {Model \n$'$};
-  \draw[flow] (d\n) -- (m\n);
-}
-\node[note, below=4mm of $(dC)!.5!(mC)$] {Models are more similar → lower variance};
-\end{diagram}
-
-The penalty makes the model \textbf{less sensitive to individual training examples}, so changes in the training data cause smaller changes in the learned function.
+\textbf{Pitfalls:} too much regularization underfits; penalties assume scaled features; and on very large datasets the variance term is already small, so heavy regularization mainly adds bias.
 
 \section{What is the difference between generative and discriminative models?}\label{q:8.57}
 \index{generative model@generative model}
@@ -2568,7 +2471,6 @@ Framing means translating a business goal into a precise prediction or decision 
 \textbf{A framing checklist:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Decision first:} what action will change because of the prediction, who takes it and how often? "Predict churn" is not a framing; "each Monday, rank active subscribers by 60-day churn risk so the retention team can call the top 500" is.
 \item \textbf{Target definition:} the exact label, observation window and prediction horizon. What counts as churn: canceled, inactive for 30 days or downgraded? When is the label known?
 \item \textbf{Prediction point and available features:} what is known at the moment of prediction? This defines the point-in-time data you may use and prevents leakage (see \qref{8.39}).
@@ -2673,7 +2575,6 @@ Durability & Gains can disappear when data changes & Better data helps every fut
 \textbf{A data-centric workflow:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Fix the evaluation set first: clean, representative, with slices that matter to the business.
 \item Run error analysis: sample errors, categorize them (label noise, ambiguity, missing coverage, missing feature) and count each category.
 \item Fix the largest category: rewrite label guidelines, relabel, collect targeted examples, add augmentation or features.
@@ -2809,7 +2710,6 @@ Test or production error minus validation error & Mismatch or overfitting to val
 \textbf{Knowing when to stop:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{The model is near the estimated floor:} further gains need new information (new features or data sources, cleaner labels), not more tuning.
 \item \textbf{Marginal gains are below marginal value:} estimate the business value of one more point of the metric and compare it with engineering cost, compute and added complexity.
 \item \textbf{Offline gains no longer translate online:} if the last improvements did not move the A/B test, the offline metric has stopped being a good proxy.
@@ -2858,12 +2758,11 @@ Adversarial behavior & Spammers adapting to the filter & Distribution moves in r
 \end{longtable}
 
 
-\textbf{Why it matters for generalization theory:} the bounds in 8.4 hold only under the i.i.d. assumption. Under shift, low test error on old data says little about future error, and capacity control alone cannot fix it.
+\textbf{Why it matters for generalization theory:} the bounds in \qref{8.4} hold only under the i.i.d. assumption. Under shift, low test error on old data says little about future error, and capacity control alone cannot fix it.
 
 \textbf{Designing evaluation around the real deployment:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Ask how the model will be used: on new customers, on future time periods, in new regions? Build the test set the same way (future time slice, unseen groups, new region).
 \item Compare a random split with the deployment-like split. A large difference reveals how much your random-split score overstates performance.
 \item Use adversarial validation to check whether training and recent production data are distinguishable.

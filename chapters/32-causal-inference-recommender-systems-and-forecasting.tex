@@ -38,13 +38,16 @@ The two frameworks are compatible: graphs are a convenient way to state and chec
 \textbf{The hierarchy of evidence in practice}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Randomized experiments} (A/B tests): randomization makes treatment independent of potential outcomes, so a difference in means estimates the ATE. The gold standard when feasible.
 \item \textbf{Quasi-experiments:} natural experiments, difference-in-differences, regression discontinuity, instrumental variables, synthetic control.
 \item \textbf{Observational adjustment:} matching, weighting, regression, double machine learning, which are valid only if all confounders are measured.
 \end{enumerate}
 
 \textbf{Why it matters for a data leader:} many business questions are causal (did the campaign work, what is the effect of price on demand, which customers should get the retention offer), and answering them with correlational models leads to confident, wrong decisions.
+
+\begin{interviewanswer}
+Causal inference estimates the difference an action makes, not what tends to co-occur with it. Potential outcomes define the estimand (the gap between \(Y(1)\) and \(Y(0)\), of which we only ever see one); causal graphs state the assumptions and tell you what to adjust for. I prefer an experiment, then a quasi-experiment, and use observational adjustment only with stated assumptions and sensitivity checks.
+\end{interviewanswer}
 
 \section{What are confounders, colliders and mediators, and how do you decide which variables to control for?}\label{q:32.2}
 \index{confounders}
@@ -83,13 +86,24 @@ Collider & \(T \rightarrow K \leftarrow Y\) & Both the feature and high spend ma
 
 \textbf{Tools:} draw the DAG with domain experts before analysis; DoWhy and DAGitty can derive valid adjustment sets from a graph.
 
+The backdoor criterion can be checked mechanically: drop the arrows out of the treatment, then test whether the candidate set d-separates treatment and outcome (networkx 3.3 or later):
+
 \begin{minted}{python}
 import networkx as nx
 
 dag = nx.DiGraph([("engagement", "promo"), ("engagement", "spend"),
                   ("promo", "basket_size"), ("basket_size", "spend"), ("promo", "spend")])
-# engagement: confounder (adjust); basket_size: mediator (do not adjust for the total effect)
-print(list(nx.all_simple_paths(dag.to_undirected(), "promo", "spend")))
+
+def satisfies_backdoor(g, t, y, z):
+    if z & nx.descendants(g, t):          # no descendants of the treatment
+        return False
+    g_back = g.copy()
+    g_back.remove_edges_from(list(g.out_edges(t)))
+    return nx.is_d_separator(g_back, {t}, {y}, z)
+
+for z in [set(), {"engagement"}, {"engagement", "basket_size"}]:
+    print(sorted(z), satisfies_backdoor(dag, "promo", "spend", z))
+# [] False; ['engagement'] True; ['basket_size', 'engagement'] False (mediator)
 \end{minted}
 
 \section{What assumptions are needed to estimate causal effects from observational data?}\label{q:32.3}
@@ -134,6 +148,10 @@ Without randomization, causal estimates rest on assumptions that cannot be fully
 
 \textbf{How to present it:} state the assumptions explicitly with the result, say which are most doubtful, and show sensitivity analysis. Executives should understand that an observational estimate is conditional on these assumptions, unlike a well-run experiment.
 
+\begin{interviewanswer}
+Unconfoundedness (all confounders measured), positivity (every kind of unit could get either treatment), and SUTVA (no interference, one well-defined treatment), plus reasonable model specification and no selection on post-treatment variables. Only positivity can be checked directly in the data; for the rest I use a DAG agreed with domain experts, negative controls and a sensitivity analysis.
+\end{interviewanswer}
+
 \section{How do propensity score matching and inverse probability weighting work?}\label{q:32.4}
 \index{propensity score matching}
 \index{inverse probability weighting}
@@ -143,7 +161,6 @@ Both methods use the \textbf{propensity score}, \(e(x) = P(T = 1 \mid X = x)\), 
 \textbf{Steps common to both}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Fit a model of treatment on pre-treatment covariates (logistic regression or gradient-boosted trees, calibrated).
 \item Check \textbf{overlap}: plot propensity distributions for treated and control units; trim units with scores near 0 or 1.
 \end{enumerate}
@@ -153,7 +170,7 @@ Both methods use the \textbf{propensity score}, \(e(x) = P(T = 1 \mid X = x)\), 
 \begin{itemize}
 \item Match each treated unit with one or more control units with similar propensity scores (nearest neighbor, often within a caliper).
 \item Estimate the ATT as the average outcome difference within matched pairs.
-\item Check \textbf{covariate balance} after matching with standardized mean differences (below about 0.1 is a common target).
+\item Check \textbf{covariate balance} after matching with standardized mean differences (below about 0.1 is a common target). The usual convention divides the difference in (matched or weighted) means by the pooled standard deviation \emph{before} matching or weighting, so the yardstick does not move with the adjustment.
 \item Simple to explain, but discards unmatched data and is sensitive to matching choices.
 \end{itemize}
 
@@ -161,7 +178,10 @@ Both methods use the \textbf{propensity score}, \(e(x) = P(T = 1 \mid X = x)\), 
 
 \begin{itemize}
 \item Weight each unit by the inverse probability of the treatment it actually received: treated units by \(1/e(x)\), control units by \(1/(1 - e(x))\). This creates a pseudo-population in which treatment is independent of \(X\).
-\item \(\hat{\tau}_{\text{ATE}} = \frac{1}{n} \sum_i \left[ \frac{T_i Y_i}{e(X_i)} - \frac{(1 - T_i) Y_i}{1 - e(X_i)} \right]\)
+\item The IPW estimate of the ATE:
+\[
+\hat{\tau}_{\text{ATE}} = \frac{1}{n} \sum_i \left[ \frac{T_i Y_i}{e(X_i)} - \frac{(1 - T_i) Y_i}{1 - e(X_i)} \right]
+\]
 \item Uses all data, but extreme weights (scores near 0 or 1) cause high variance. Use stabilized weights, trimming or weight clipping.
 \end{itemize}
 
@@ -182,7 +202,7 @@ e = np.clip(ps_model.predict_proba(X)[:, 1], 0.01, 0.99)       # clip to limit e
 
 ate_ipw = np.mean(t * y / e - (1 - t) * y / (1 - e))
 
-# balance check: standardized mean difference of each covariate after weighting
+# balance check: weighted means, pooled unweighted (pre-weighting) SD as denominator
 w = np.where(t == 1, 1 / e, 1 / (1 - e))
 def smd(col):
     m1 = np.average(col[t == 1], weights=w[t == 1]); m0 = np.average(col[t == 0], weights=w[t == 0])
@@ -200,7 +220,9 @@ Both combine an \textbf{outcome model} and a \textbf{propensity model} so that t
 
 The augmented inverse probability weighted estimator:
 
-\(\hat{\tau} = \frac{1}{n} \sum_i \left[ \hat{\mu}_1(X_i) - \hat{\mu}_0(X_i) + \frac{T_i (Y_i - \hat{\mu}_1(X_i))}{\hat{e}(X_i)} - \frac{(1 - T_i)(Y_i - \hat{\mu}_0(X_i))}{1 - \hat{e}(X_i)} \right]\)
+\[
+\hat{\tau} = \frac{1}{n} \sum_i \left[ \hat{\mu}_1(X_i) - \hat{\mu}_0(X_i) + \frac{T_i (Y_i - \hat{\mu}_1(X_i))}{\hat{e}(X_i)} - \frac{(1 - T_i)(Y_i - \hat{\mu}_0(X_i))}{1 - \hat{e}(X_i)} \right]
+\]
 
 \begin{itemize}
 \item \(\hat{\mu}_1\) and \(\hat{\mu}_0\) predict the outcome under treatment and control; \(\hat{e}\) is the propensity score.
@@ -213,7 +235,6 @@ The augmented inverse probability weighted estimator:
 Chernozhukov et al. (2018) give a general recipe for using ML models in causal estimation without the regularization bias they introduce:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Predict the outcome from covariates, \(\hat{m}(X) \approx E[Y \mid X]\), and the treatment from covariates, \(\hat{e}(X) \approx E[T \mid X]\), with any ML models.
 \item Compute \textbf{residuals}: \(\tilde{Y} = Y - \hat{m}(X)\) and \(\tilde{T} = T - \hat{e}(X)\).
 \item Regress \(\tilde{Y}\) on \(\tilde{T}\); the slope is the treatment effect (in a partially linear model).
@@ -254,7 +275,9 @@ print(f"effect = {theta:.3f} +/- {1.96 * se:.3f}")
 
 \textbf{The estimate}
 
-\(\hat{\tau} = (\bar{Y}_{\text{treated, after}} - \bar{Y}_{\text{treated, before}}) - (\bar{Y}_{\text{control, after}} - \bar{Y}_{\text{control, before}})\)
+\[
+\hat{\tau} = (\bar{Y}_{\text{treated, after}} - \bar{Y}_{\text{treated, before}}) - (\bar{Y}_{\text{control, after}} - \bar{Y}_{\text{control, before}})
+\]
 
 The control group's change estimates what would have happened to the treated group without treatment. Subtracting it removes time trends common to both groups and fixed differences between the groups.
 
@@ -267,7 +290,10 @@ The control group's change estimates what would have happened to the treated gro
 
 \textbf{Regression form}
 
-\(Y_{it} = \alpha_i + \lambda_t + \tau \cdot D_{it} + \varepsilon_{it}\), with unit fixed effects \(\alpha_i\), time fixed effects \(\lambda_t\) and treatment indicator \(D_{it}\). Cluster standard errors by unit, because observations of the same unit over time are correlated.
+\[
+Y_{it} = \alpha_i + \lambda_t + \tau \cdot D_{it} + \varepsilon_{it}
+\]
+with unit fixed effects \(\alpha_i\), time fixed effects \(\lambda_t\) and treatment indicator \(D_{it}\). Cluster standard errors by unit, because observations of the same unit over time are correlated.
 
 \textbf{What can go wrong}
 
@@ -331,7 +357,8 @@ print(model.params["treated:post"], model.conf_int().loc["treated:post"].tolist(
 import numpy as np
 from scipy.optimize import minimize
 
-# Y0_pre: (T_pre, J) donor outcomes before launch; y1_pre: (T_pre,) treated unit before launch
+# Y0_pre (T_pre, J), Y0_post (T_post, J): donor outcomes before and after launch
+# y1_pre (T_pre,), y1_post (T_post,): the treated unit before and after launch
 J = Y0_pre.shape[1]
 loss = lambda w: np.sum((y1_pre - Y0_pre @ w) ** 2)
 res = minimize(loss, np.full(J, 1 / J), bounds=[(0, 1)] * J,
@@ -353,8 +380,7 @@ An instrument \(Z\) affects the treatment \(T\) but affects the outcome \(Y\) on
 Requirements:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Relevance:} \(Z\) is strongly correlated with \(T\) (check the first-stage F-statistic; a common rule of thumb is above 10).
+\item \textbf{Relevance:} \(Z\) is strongly correlated with \(T\). Check the first-stage F-statistic. The classic rule of thumb is F above 10, but Lee, McCrary, Moreira and Porter (2022) show that a conventional 5\% t-test needs F of roughly 104 to be valid; with weaker first stages, use weak-instrument-robust inference (Anderson--Rubin confidence sets or their tF adjustment).
 \item \textbf{Exclusion:} \(Z\) affects \(Y\) only through \(T\) (untestable; argued from domain knowledge).
 \item \textbf{Independence:} \(Z\) is as good as randomly assigned with respect to unmeasured confounders.
 \end{enumerate}
@@ -362,7 +388,6 @@ Requirements:
 \textbf{Estimation: two-stage least squares (2SLS)}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Regress \(T\) on \(Z\) (and covariates), get predicted \(\hat{T}\).
 \item Regress \(Y\) on \(\hat{T}\); the coefficient is the causal effect.
 \end{enumerate}
@@ -451,6 +476,10 @@ value, cost = 40.0, 2.0
 target = uplift * value > cost                     # treat only where expected incremental value beats cost
 \end{minted}
 
+\begin{interviewanswer}
+Uplift modeling predicts how much a treatment changes each person's outcome, the CATE, rather than who will convert, so we target persuadables and avoid sure things and sleeping dogs. I train meta-learners or causal forests on randomized data, evaluate with Qini curves on a held-out experiment, target where uplift times value exceeds cost, and keep a random holdout to measure real incremental impact.
+\end{interviewanswer}
+
 \section{How do you run experiments when users or units interfere with each other?}\label{q:32.10}
 \index{interference in experiments}
 \index{ab testing@A/B testing}
@@ -512,7 +541,6 @@ Marketing measurement asks a causal question: \textbf{how many extra sales did t
 \textbf{Methods}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Randomized holdouts:} withhold a campaign (emails, push notifications, retargeting) from a random group and compare. Cleanest when you control delivery.
 \item \textbf{Platform lift studies:} advertising platforms run randomized conversion lift tests by withholding ads from a control group (often using "ghost ads" to record who would have seen an ad).
 \item \textbf{Geo experiments:} turn spend up or down in randomly chosen regions, and compare with control regions (with DiD or synthetic control). Works when user-level randomization is impossible (TV, out-of-home, privacy restrictions).
@@ -521,7 +549,7 @@ Marketing measurement asks a causal question: \textbf{how many extra sales did t
   \begin{itemize}
   \item \textbf{Adstock:} effects carry over into later periods (geometric decay).
   \item \textbf{Saturation:} diminishing returns as spend increases (Hill or logistic curves).
-  \item \textbf{Bayesian estimation} with priors, which helps with limited data (open-source tools include Meta's Robyn, Google's Meridian and PyMC-Marketing).
+  \item \textbf{Bayesian estimation} with priors, which helps with limited data (open-source tools as of 2025 include Meta's Robyn, Google's Meridian and PyMC-Marketing).
   \item \textbf{Calibration:} use lift and geo experiment results as priors or constraints, because MMM alone is observational and can be confounded (spend often increases when demand is already high).
   \end{itemize}
 \end{enumerate}
@@ -648,6 +676,8 @@ model.fit(user_items)
 ids, scores = model.recommend(userid=42, user_items=user_items[42], N=10, filter_already_liked_items=True)
 \end{minted}
 
+\alsoasked{9.36}
+
 \section{How are two-tower retrieval models trained, and what is sampling bias correction?}\label{q:32.14}
 \index{twotower models@two-tower models}
 \index{sampling bias correction}
@@ -668,7 +698,9 @@ ids, scores = model.recommend(userid=42, user_items=user_items[42], N=10, filter
 \item For a batch of \(B\) pairs, every other item in the batch serves as a negative for each user. A softmax over the \(B\) items gives a sampled softmax loss:
 \end{itemize}
 
-\(\mathcal{L} = -\log \frac{\exp(s(u, i^+) / \tau)}{\sum_{j \in \text{batch}} \exp(s(u, j) / \tau)}\)
+\[
+\mathcal{L} = -\log \frac{\exp(s(u, i^+) / \tau)}{\sum_{j \in \text{batch}} \exp(s(u, j) / \tau)}
+\]
 
 \begin{itemize}
 \item Cheap: the negatives' embeddings are already computed.
@@ -769,7 +801,7 @@ Recent work treats recommendation like language modeling:
 \begin{itemize}
 \item \textbf{Semantic IDs:} instead of an arbitrary ID per item, each item gets a short sequence of discrete codes learned from its content embedding (for example with residual quantization). Similar items share code prefixes.
 \item \textbf{Generative retrieval:} a sequence model reads the user's history (as semantic IDs) and \textbf{generates the semantic ID of the next item} token by token, with beam search producing candidates (as in Google's TIGER). This replaces the ANN index with generation and helps new items, which get meaningful codes from their content.
-\item \textbf{Large sequential models:} Meta's generative recommender work (HSTU) reframes ranking and retrieval as sequential transduction over very long action sequences and reports quality improving with model scale, similar to scaling laws in language models.
+\item \textbf{Large sequential models:} Meta's generative recommender work (HSTU) reframes ranking and retrieval as sequential transduction over very long action sequences; Meta reports quality improving with model scale, similar to scaling laws in language models. This is one company's result on its own data, so treat it as a direction rather than a guarantee.
 \end{itemize}
 
 \textbf{Practical considerations}
@@ -950,6 +982,8 @@ class RankerWithPositionTower(nn.Module):
         return logit                                          # serving: call without position
 \end{minted}
 
+\alsoasked{30.30}
+
 \section{Beyond accuracy, what objectives should a recommender optimize: diversity, novelty, serendipity and fairness?}\label{q:32.20}
 \index{diversity novelty and serendipity@diversity, novelty and serendipity}
 \index{fairness in recommendation}
@@ -1041,6 +1075,11 @@ Basic ranking metrics are covered in \qref{12.17}. At a senior level, the hard p
 import numpy as np
 
 def recall_at_k(recommended, relevant, k=10):
+    hits = [len(set(r[:k]) & rel) / len(rel) for r, rel in zip(recommended, relevant) if rel]
+    return float(np.mean(hits))
+
+def capped_recall_at_k(recommended, relevant, k=10):
+    """Divides by min(|relevant|, k), so a perfect top-k scores 1 even when |relevant| > k."""
     hits = [len(set(r[:k]) & rel) / min(len(rel), k) for r, rel in zip(recommended, relevant) if rel]
     return float(np.mean(hits))
 
@@ -1049,6 +1088,14 @@ def ips_value(logged_rewards, logged_propensity, new_policy_prob):
     w = np.clip(new_policy_prob / logged_propensity, 0, 10)      # clip to limit variance
     return float(np.mean(w * logged_rewards))
 \end{minted}
+
+Report which recall you use: papers mix the standard definition and the capped one, and the numbers are not comparable.
+
+\begin{interviewanswer}
+I evaluate offline with a global time split, full-catalog ranking metrics, strong simple baselines and segment breakdowns. Offline and online disagree because logged data only rewards what the old system showed, offline metrics are proxies, and recommendations change behavior. So I use off-policy estimators on exploration traffic and interleaving, and track how well offline gains have predicted A/B results.
+\end{interviewanswer}
+
+\alsoasked{12.17}
 
 \section{How do you scale embedding tables for recommendation models with billions of IDs?}\label{q:32.22}
 \index{embedding tables}
@@ -1127,7 +1174,7 @@ LLMs are changing recommendation in several ways, from feature generation to con
 \textbf{4. Generative recommendation}
 
 \begin{itemize}
-\item Sequence models over semantic IDs generate the next item directly (see the sequential and generative recommenders question), borrowing architecture and scaling ideas from language models.
+\item Sequence models over semantic IDs generate the next item directly (see \qref{32.16}), borrowing architecture and scaling ideas from language models.
 \end{itemize}
 
 \textbf{5. Explanations}
@@ -1163,7 +1210,6 @@ Most recommenders optimize \textbf{immediate} signals: clicks, watch time in the
 \textbf{Approaches}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Better objectives}
 
   \begin{itemize}
@@ -1184,7 +1230,7 @@ Most recommenders optimize \textbf{immediate} signals: clicks, watch time in the
 \item \textbf{Reinforcement learning and value modeling}
 
   \begin{itemize}
-  \item Model the effect of today's recommendation on future engagement (user state transitions), using off-policy RL methods carefully, since online exploration is costly (see \qref{16.47}).
+  \item Model the effect of today's recommendation on future engagement (user state transitions), using off-policy RL methods carefully, since online exploration is costly (see \qref{16.16}).
   \end{itemize}
 \item \textbf{Guardrail metrics}
 
@@ -1195,11 +1241,13 @@ Most recommenders optimize \textbf{immediate} signals: clicks, watch time in the
 
 \textbf{Leadership angle:} the choice of objective is a product and ethical decision, not only a technical one. Make objective weights explicit, review them with product and policy leaders, and report long-term metrics to executives alongside short-term engagement.
 
+\alsoasked{30.30}
+
 \section{How do ARIMA models work, and what do stationarity and differencing mean?}\label{q:32.25}
 \index{arima@ARIMA}
 \index{stationarity}
 
-\textbf{ARIMA} (autoregressive integrated moving average) models a time series using its own past values and past forecast errors. It remains a standard baseline and a common interview topic, alongside the overall forecasting approach in 28.15.
+\textbf{ARIMA} (autoregressive integrated moving average) models a time series using its own past values and past forecast errors. It remains a standard baseline and a common interview topic, alongside the overall forecasting approach in \qref{28.15}.
 
 \textbf{Stationarity}
 
@@ -1327,6 +1375,10 @@ model.fit(train[features], train["sales"], eval_set=[(valid[features], valid["sa
           callbacks=[lgb.early_stopping(100)], categorical_feature=["store_id", "dept_id"])
 \end{minted}
 
+\begin{interviewanswer}
+For many related series with shared drivers, a global model, usually gradient-boosted trees with lag, calendar, price and promotion features, tends to win and is far easier to operate than millions of local models; that is what the M5 results showed. Local ETS or ARIMA still wins on a few long, regular series. I always benchmark both against seasonal naive in the same backtest and often ensemble them.
+\end{interviewanswer}
+
 \section{What deep learning models and foundation models are used for time-series forecasting?}\label{q:32.28}
 \index{timeseries foundation models@time-series foundation models}
 \index{time series forecasting}
@@ -1354,7 +1406,7 @@ Simple linear models (DLinear and others) & Linear layers on decomposed series &
 
 \begin{itemize}
 \item Pretrained on very large collections of real and synthetic series, then used \textbf{zero-shot} on new series or fine-tuned.
-\item Examples: Google's TimesFM (decoder-only transformer over patches), Amazon's Chronos (scales and quantizes values into tokens and uses a language-model architecture, producing probabilistic forecasts), Salesforce's Moirai, and others.
+\item Examples as of 2025: Google's TimesFM (decoder-only transformer over patches), Amazon's Chronos family (the original scales and quantizes values into tokens and uses a language-model architecture, producing probabilistic forecasts), Salesforce's Moirai, and others. New versions appear every few months, so compare current models on a neutral benchmark such as GIFT-Eval and on your own backtests rather than relying on a fixed list.
 \item \textbf{Useful for:} new products or domains with little history, rapid prototyping, many heterogeneous series without time to build a custom model, and as an extra ensemble member.
 \item \textbf{Limitations:} results versus strong tuned baselines are mixed and domain-dependent; limited support for rich covariates in some models; inference cost; and less transparency.
 \end{itemize}
@@ -1390,7 +1442,9 @@ Decisions need to know \textbf{how uncertain} a forecast is. Inventory, staffing
 \item \textbf{Model-based intervals:} ARIMA and ETS state space models give analytical prediction intervals (which assume their error distributions are correct).
 \item \textbf{Quantile regression:} train models with the \textbf{pinball (quantile) loss} for each quantile needed (for example P10, P50, P90). Gradient-boosted trees and neural networks support this directly.
 
-  \(L_q(y, \hat{y}) = \max\left(q (y - \hat{y}), (q - 1)(y - \hat{y})\right)\)
+  \[
+  L_q(y, \hat{y}) = \max\left(q (y - \hat{y}), (q - 1)(y - \hat{y})\right)
+  \]
 \item \textbf{Distributional models:} predict the parameters of a distribution (DeepAR predicts negative binomial or Gaussian parameters).
 \item \textbf{Simulation and bootstrapping:} resample residuals to generate future paths.
 \item \textbf{Conformal prediction:} wrap any point forecaster and calibrate intervals using errors on recent held-out data. Standard conformal methods assume exchangeable data, which time series violate, so time-series variants (adaptive conformal inference, rolling calibration windows) adjust the interval width as errors change.
@@ -1527,7 +1581,7 @@ from hierarchicalforecast.methods import BottomUp, MinTrace
 
 # Y_hat_df: base forecasts for every level; Y_fitted_df: in-sample fits; S_df, tags: hierarchy structure
 hrec = HierarchicalReconciliation(reconcilers=[BottomUp(), MinTrace(method="mint_shrink")])
-reconciled = hrec.reconcile(Y_hat_df=Y_hat_df, Y_df=Y_fitted_df, S=S_df, tags=tags)
+reconciled = hrec.reconcile(Y_hat_df=Y_hat_df, Y_df=Y_fitted_df, S_df=S_df, tags=tags)
 \end{minted}
 
 \section{How do you forecast intermittent demand?}\label{q:32.32}
@@ -1607,7 +1661,7 @@ Static attributes & Product category, store size, region & Yes \\
 \item \textbf{Plan reliability:} promotion calendars change late; build processes to get the latest plans, and measure accuracy with plans as they were known at forecast time.
 \item \textbf{Promotion effects:} model uplift during the promotion, \textbf{pull-forward} (dips before and after as customers stock up or wait), \textbf{cannibalization} of similar products, and \textbf{halo} effects on complementary products.
 \item \textbf{Holiday effects:} include windows before and after each holiday, and handle moving holidays (Easter, Lunar New Year, Eid) by date, not fixed calendar positions.
-\item \textbf{Price elasticity:} price changes are partly confounded with demand (prices are raised when demand is high); for pricing decisions, causal estimation is needed (see the causal inference questions in this chapter and \qref{28.28}).
+\item \textbf{Price elasticity:} price changes are partly confounded with demand (prices are raised when demand is high); for pricing decisions, causal estimation is needed (see \qref{32.1} to \qref{32.12} and \qref{28.28}).
 \end{itemize}
 
 \textbf{Scenario forecasting}
@@ -1686,7 +1740,6 @@ New product forecasting is a cold-start problem: launches, seasonal fashion item
 \textbf{Approaches}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Analogous products ("looks like")}
 
   \begin{itemize}
@@ -1735,7 +1788,7 @@ from sklearn.neighbors import NearestNeighbors
 # product_emb: embeddings of past products (attributes, text, images); curves: their first 12 weeks of sales
 nn = NearestNeighbors(n_neighbors=5, metric="cosine").fit(product_emb)
 dist, idx = nn.kneighbors(new_product_emb.reshape(1, -1))
-weights = 1 - dist[0]
+weights = 1 / (dist[0] + 1e-6)              # inverse distance; 1 - cosine distance can go negative
 launch_curve = np.average(curves[idx[0]], axis=0, weights=weights)          # analog-based forecast
 launch_curve *= expected_store_count / np.mean(store_counts[idx[0]])        # scale for distribution differences
 \end{minted}
@@ -1748,16 +1801,27 @@ A forecast is only valuable if it improves decisions. Operating a forecasting sy
 
 \textbf{Production pipeline}
 
-\begin{minted}{text}
-data ingestion (sales, prices, promotions, calendars, stock)
-  ─► data validation (missing stores, late feeds, outliers, stockouts flagged)
-  ─► feature building (point-in-time correct)
-  ─► model training on a schedule (for example weekly) + forecasting on a schedule (for example daily)
-  ─► reconciliation across hierarchies ─► business rules (minimums, known closures)
-  ─► publish to planning systems with version, model and data timestamps
-  ─► planner review and overrides (logged with reasons)
-  ─► actuals arrive ─► accuracy tracking ─► alerts and retraining decisions
-\end{minted}
+\begin{diagram}
+\node[io] (ing) {Data ingestion\\[-1pt]{\scriptsize sales, prices, promotions, calendars, stock}};
+\node[box, below=of ing] (val) {Data validation\\[-1pt]{\scriptsize missing stores, late feeds, outliers, stockouts}};
+\node[box, below=of val] (feat) {Feature building\\[-1pt]{\scriptsize point-in-time correct}};
+\node[box, hl, below=of feat] (mod) {Training (e.g.\ weekly)\\[-1pt]{\scriptsize forecasting (e.g.\ daily)}};
+\node[box, below=of mod] (rec) {Reconciliation + business rules\\[-1pt]{\scriptsize minimums, known closures}};
+\node[box, right=14mm of rec] (pub) {Publish to planning systems\\[-1pt]{\scriptsize version, model and data timestamps}};
+\node[box, above=of pub] (plan) {Planner review\\[-1pt]{\scriptsize overrides logged with reasons}};
+\node[box, above=of plan] (acc) {Actuals + accuracy tracking\\[-1pt]{\scriptsize by segment, horizon, level}};
+\node[box, above=of acc] (alert) {Alerts and\\retraining decisions};
+\draw[flow] (ing) -- (val);
+\draw[flow] (val) -- (feat);
+\draw[flow] (feat) -- (mod);
+\draw[flow] (mod) -- (rec);
+\draw[flow] (rec) -- (pub);
+\draw[flow] (pub) -- (plan);
+\draw[flow] (plan) -- (acc);
+\draw[flow] (acc) -- (alert);
+\coordinate (gap) at ($(val.east)!0.5!(acc.west)$);
+\draw[aux] (alert.west) -- (alert.west -| gap) |- (mod.east);
+\end{diagram}
 
 \textbf{Monitoring}
 
@@ -1798,3 +1862,141 @@ def forecast_value_added(df):
 
 print(df.groupby("segment").apply(forecast_value_added))
 \end{minted}
+
+\begin{interviewanswer}
+I run forecasting as a monitored pipeline: validated, point-in-time data, scheduled training and forecasting, reconciliation, publication with versions, and accuracy and bias tracking against naive benchmarks, with a fallback model. Usefulness comes from the process around it: logged planner overrides measured for value added, one consensus number, and uncertainty expressed as decisions such as the stock needed for a 95\% service level.
+\end{interviewanswer}
+
+\section{As a leader, how do you build an experimentation culture and govern experiments across a company?}\label{q:32.37}
+\index{experimentation culture@experimentation culture}
+\index{ab testing@A/B testing}
+\index{overall evaluation criterion@overall evaluation criterion (OEC)}
+
+An experimentation culture means that important product and model decisions are settled by controlled tests against agreed metrics, not by opinion, and that a neutral or negative result is treated as useful information. As a leader I put in place four things: agreed decision metrics (an overall evaluation criterion plus guardrails), decision rules written before tests start, a platform that makes running a trustworthy test cheap (\qref{28.27}), and a review process that protects quality without becoming a bottleneck. Then I make the behaviour visible: leaders asking ``what did the test show?'' and celebrating well-run tests that killed bad ideas.
+
+\textbf{Metrics}
+
+\begin{itemize}
+\item \textbf{Overall evaluation criterion (OEC):} one primary metric, or a small weighted set, agreed per product area, that predicts long-term value and can move within a test's duration; the term comes from Kohavi, Tang and Xu's book \emph{Trustworthy Online Controlled Experiments} (2020).
+\item \textbf{Guardrail metrics:} things that must not get worse, such as latency, crashes, unsubscribes, complaints and revenue; a significant guardrail breach blocks a launch even if the OEC improves.
+\item \textbf{Long-term checks:} where short-term metrics can mislead (more notifications raise clicks this week and uninstalls later), use long-running holdback groups and surrogate metrics validated against long-term outcomes (\qref{32.24}).
+\end{itemize}
+
+\textbf{Decision rules, written before the test}
+
+\begin{longtable}[]{@{}Y{0.36}Y{0.64}@{}}
+\toprule
+Result & Default decision \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+OEC up, guardrails fine & Ship \\
+OEC flat, guardrails fine & Do not ship by default, unless there is a stated reason such as simpler code or a strategic platform change \\
+OEC up, a guardrail breached & Do not ship; fix and retest, or escalate the trade-off to the named decision owner \\
+OEC down & Do not ship; record what was learned \\
+Test invalid (sample ratio mismatch, broken logging) & Discard and rerun; never interpret \\
+\end{longtable}
+
+\textbf{Governance that scales}
+
+\begin{itemize}
+\item \textbf{Self-service with checks built in:} power calculation, sample ratio mismatch detection, guardrail monitoring and standard analysis in the platform, so most tests need no expert review.
+\item \textbf{Review by exception:} an experiment review group (a few experienced analysts and data scientists) reviews high-impact, unusual or disputed tests, for example pricing, tests with interference between users (\qref{32.10}), or results contradicting a guardrail.
+\item \textbf{Ethics and legal:} tests involving pricing, vulnerable users, health, or manipulative design go through the AI and data risk process before launch (\qref{30.58}).
+\item \textbf{A searchable record:} hypothesis, design, results and decision for every test, so the company learns from past tests rather than repeating them.
+\end{itemize}
+
+\textbf{Building the culture}
+
+\begin{itemize}
+\item Start with one or two product areas where tests are cheap and results arrive fast, and publicize decisions the tests changed.
+\item Expect most ideas to fail; companies with large experimentation programmes report that most tested ideas do not improve their target metric. Reward the quality of the test, not only wins.
+\item Make the leadership team use results in its own decisions, including when they contradict a senior opinion.
+\item Train product managers and engineers in basics: one primary metric, no peeking, and why a significant result on one of twenty segments is likely noise.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Too many primary metrics, so every test ``wins'' on something.
+\item Shipping flat results because the team has already built the feature.
+\item A central team that must approve every test, which slows the company and pushes testing underground.
+\item Optimizing short-term metrics until long-term ones fall.
+\end{itemize}
+
+\begin{interviewanswer}
+I set an overall evaluation criterion and guardrail metrics per product area, require decision rules written before each test, and give teams a self-service platform with power analysis, sample ratio checks and standard analysis built in. A small review group looks only at high-impact or unusual tests, sensitive tests go through risk review, and every result is recorded. Then leaders model the behaviour: decisions follow results, and a well-run test that kills an idea counts as a success.
+\end{interviewanswer}
+
+\alsoasked{28.27}
+
+\section{When should you not run an A/B test, and what do you do instead?}\label{q:32.38}
+\index{ab testing@A/B testing}
+\index{quasi-experiments@quasi-experimental methods}
+
+Do not run a randomized test when it would be unethical or illegal, when the traffic is too small to detect an effect that matters within a useful time, when users interfere with each other so that randomizing individuals gives a biased answer, when the change cannot be withheld from a control group, or when the decision does not depend on the result. In those cases use a different design (cluster or switchback randomization), a quasi-experimental method on observational data, a staged rollout with monitoring, or simply decide on judgement and say so.
+
+\textbf{Cases and alternatives}
+
+\begin{longtable}[]{@{}Y{0.3}Y{0.33}Y{0.37}@{}}
+\toprule
+Situation & Example & Alternative \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Ethical or legal limits & Withholding a safety feature; different prices for similar customers where that is unlawful or unfair & Roll out to everyone; evaluate with before--after and difference-in-differences (\qref{32.6}) \\
+Too little traffic & B2B product with a few thousand users; rare outcomes such as churn of large accounts & Larger effects only, better metrics, variance reduction, or qualitative evidence plus a staged launch \\
+Interference between units & Marketplaces, social features, shared inventory & Cluster randomization by region, switchbacks over time (\qref{32.10}) \\
+Cannot hold out a control & Brand campaigns, company-wide policy, a regulatory change & Synthetic control (\qref{32.7}), geo experiments, marketing mix models (\qref{32.11}) \\
+Assignment by a threshold & Eligibility by credit score or age & Regression discontinuity (\qref{32.8}) \\
+Decision is already made & A required compliance change & Do not test; monitor for regressions \\
+Effect is obvious or cost is trivial & Fixing a clear bug & Ship and monitor \\
+Long-term effect is the question & Effect of a feature on retention after a year & Long-term holdback, or validated surrogate metrics (\qref{32.24}) \\
+\end{longtable}
+
+\textbf{Checking whether traffic is enough}
+
+A power calculation before the test answers this. For a conversion rate of 4\% and a relative minimum detectable effect of 5\% (from 4.0\% to 4.2\%), with a two-sided 5\% significance level and 80\% power:
+
+\begin{minted}{python}
+from scipy.stats import norm
+
+
+def n_per_arm(baseline, relative_mde, alpha=0.05, power=0.8):
+    delta = baseline * relative_mde
+    z = norm.ppf(1 - alpha / 2) + norm.ppf(power)
+    return 2 * z**2 * baseline * (1 - baseline) / delta**2
+
+
+n = n_per_arm(0.04, 0.05)
+weekly_visitors = 20_000
+print(f"{n:,.0f} users per arm")
+print(f"{2 * n / weekly_visitors:.1f} weeks at {weekly_visitors:,} visitors per week")
+\end{minted}
+
+This gives about 150,700 users per arm, or roughly 15 weeks at 20,000 visitors a week. If the decision cannot wait that long, the options are to test only bolder changes with larger expected effects, use a more sensitive metric or variance reduction, or decide without a test.
+
+\textbf{What to do when you do not test}
+
+\begin{itemize}
+\item Write down the expected effect and the evidence for it before launch.
+\item Use a staged rollout (by region or percentage) with guardrail monitoring and a rollback plan; staging also creates a natural comparison for a difference-in-differences analysis.
+\item State the uncertainty to decision makers honestly (\qref{32.12}): an observational estimate rests on assumptions a randomized test would not need.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Running an underpowered test and reading ``not significant'' as ``no effect''.
+\item User-level randomization in a marketplace, which can overstate the effect because treated users take supply from control users.
+\item Testing a change because testing is the norm, when no result would change the decision.
+\item Treating observational estimates with the same confidence as experimental ones.
+\end{itemize}
+
+\begin{interviewanswer}
+I do not run a standard A/B test when it would be unethical or unlawful, when traffic cannot detect an effect that matters in a useful time, when units interfere, when no control can be held out, or when the result would not change the decision. Instead I use cluster or switchback designs, quasi-experiments such as difference-in-differences, synthetic control or regression discontinuity, or a staged rollout with monitoring, and I am explicit that those estimates rest on stronger assumptions.
+\end{interviewanswer}
+
+\alsoasked{32.10}

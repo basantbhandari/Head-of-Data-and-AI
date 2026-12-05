@@ -6,9 +6,7 @@
 \section{What are hallucinations in LLMs, and how do you mitigate them?}\label{q:30.1}
 \index{hallucination}
 
-\subsubsection*{Hallucinations in LLMs}
-
-\textbf{Hallucination} is when an LLM generates information that is \textbf{false, unsupported, or inconsistent with the available evidence}, while presenting it as if it were correct.
+A \textbf{hallucination} is output that is \textbf{false, unsupported, or inconsistent with the available evidence}, presented as if it were correct. It cannot be eliminated, only reduced and contained: ground the model in trusted sources, constrain what it may say, verify important claims, and measure the hallucination rate continuously.
 
 \subsubsection*{Common causes}
 
@@ -59,9 +57,7 @@ So I would evaluate \textbf{retrieval quality and generation quality separately}
 \section{What is prompt injection, and what are the different types (direct, indirect)?}\label{q:30.2}
 \index{prompt injection}
 
-\subsubsection*{Prompt Injection}
-
-\textbf{Prompt injection} is an attack where untrusted input attempts to \textbf{manipulate an LLM into ignoring or overriding its intended instructions}, changing its behavior, revealing information, or performing unauthorized actions.
+\textbf{Prompt injection} is an attack where untrusted input attempts to \textbf{manipulate an LLM into ignoring or overriding its intended instructions}, changing its behavior, revealing information, or performing unauthorized actions. It works because the model receives instructions and data in the same token stream and has no reliable way to tell them apart. It is listed first in the OWASP Top 10 for LLM Applications. There are two types: \textbf{direct}, where the attacker is the user, and \textbf{indirect}, where the instruction arrives inside content the application reads.
 
 \subsubsection*{1. Direct Prompt Injection}
 
@@ -143,12 +139,16 @@ The user did not explicitly provide the attack; the application encountered it t
 \item Add successful attacks to the regression test suite.
 \end{itemize}
 
+No classifier or system prompt blocks prompt injection reliably, so design on the assumption that some injections will succeed and limit what they can do. The most important rule is to avoid giving one agent private data, untrusted content and a way to send data out at the same time (\qref{30.49}). Other patterns include a planner that never reads untrusted text directly, tool permissions scoped to the user's request, and egress allowlists.
+
+\begin{interviewanswer}
+Prompt injection is untrusted text overriding the system's instructions, either typed by the user (direct) or hidden in a document, web page or tool result the system reads (indirect). It cannot be fully filtered out, so I treat all such content as data, enforce permissions outside the model, require confirmation for high-impact actions and design agents so a successful injection has little to steal and no way to send it out.
+\end{interviewanswer}
+
 Input and output guardrails, which put several of these defenses into production, are covered in Question~\qref{26.9}.
 
 \section{What is AI alignment, and why is it important?}\label{q:30.3}
 \index{ai alignment@AI alignment}
-
-\subsubsection*{AI Alignment}
 
 \textbf{AI alignment} is the field of designing and training AI systems so that their \textbf{behavior reliably matches human intentions, values, goals, and safety requirements}.
 
@@ -180,27 +180,17 @@ Common techniques include:
 \item \textbf{Continuous monitoring and auditing}
 \end{itemize}
 
-\subsubsection*{Example}
+Two failure types are worth separating. \textbf{Outer misalignment} means the objective itself is wrong: the reward or specification rewards something other than what was intended. \textbf{Inner misalignment} means the objective is right but the model learned a different goal that happened to score well in training.
 
-If an AI assistant is instructed to help manage company data, alignment means it should:
+For example, an assistant that helps manage company data is aligned if it follows legitimate instructions, respects permissions and policies, protects sensitive information, is honest about uncertainty, and refuses harmful or unauthorized actions, even when a literal reading of a request would allow them.
 
-\begin{diagram}
-\node[box, minimum width=62mm] (a) {Follow legitimate instructions};
-\node[box, minimum width=62mm, below=5mm of a] (b) {Respect permissions and policies};
-\node[box, minimum width=62mm, below=5mm of b] (c) {Protect sensitive information};
-\node[box, minimum width=62mm, below=5mm of c] (d) {Be honest about uncertainty};
-\node[box, minimum width=62mm, below=5mm of d] (e) {Avoid harmful or unauthorized actions};
-\draw[flow] (a) -- (b);
-\draw[flow] (b) -- (c);
-\draw[flow] (c) -- (d);
-\draw[flow] (d) -- (e);
-\end{diagram}
+\alsoasked{30.54}
 
 \section{How do you detect and mitigate bias in AI systems?}\label{q:30.4}
 \index{bias in ai systems@bias in AI systems}
 \index{fairness}
 
-\subsubsection*{Detecting and Mitigating Bias in AI Systems}
+Detect bias by measuring outcomes and error rates for each relevant group and intersection. Mitigate it at the data, training or decision stage, using a fairness metric chosen for the specific decision.
 
 \textbf{Bias} occurs when an AI system systematically produces unfair or unequal outcomes for certain groups or underrepresented populations.
 
@@ -212,10 +202,10 @@ If an AI assistant is instructed to help manage company data, alignment means it
 \item \textbf{Fairness metrics:} Depending on the application, measure:
 
   \begin{itemize}
-  \item Demographic parity
-  \item Equal opportunity
-  \item Equalized odds
-  \item Calibration
+  \item \textbf{Demographic parity:} equal positive rate, \(P(\hat{Y}=1 \mid A=a)\) the same for every group \(a\).
+  \item \textbf{Equal opportunity:} equal true-positive rate, \(P(\hat{Y}=1 \mid Y=1, A=a)\).
+  \item \textbf{Equalized odds:} equal true-positive and false-positive rates.
+  \item \textbf{Calibration within groups:} \(P(Y=1 \mid S=s, A=a) = s\) for every score \(s\).
   \end{itemize}
 \item \textbf{Counterfactual testing:} Change only a sensitive attribute while keeping other information constant and check whether the output changes unfairly.
 \item \textbf{LLM-specific testing:} Test for stereotypes, toxicity, different response quality, and disparate behavior across demographic or cultural variations.
@@ -239,12 +229,10 @@ If an AI assistant is instructed to help manage company data, alignment means it
 
 \subsubsection*{Important Point}
 
-There is \textbf{no single universal fairness metric}. Different metrics can conflict, so the appropriate metric depends on the application's purpose, risks, and affected groups.
+There is \textbf{no single universal fairness metric}, and the common ones cannot all hold at once. When base rates differ between groups, an imperfect classifier cannot be calibrated within each group and also have equal false-positive and false-negative rates across groups (Kleinberg, Mullainathan and Raghavan, 2016; Chouldechova, 2017). Demographic parity also conflicts with calibration when base rates differ. Choosing the metric is therefore a policy decision about which errors matter most for the people affected. Document the choice and who made it.
 
 \section{What are the key data privacy considerations (GDPR, CCPA) when building AI applications?}\label{q:30.5}
 \index{gdpr@GDPR}
-
-\subsubsection*{Data Privacy Considerations for AI Applications}
 
 When building AI systems, privacy should be designed into the \textbf{entire data lifecycle}: collection, processing, training, inference, storage, sharing, and deletion.
 
@@ -260,7 +248,8 @@ Key principles include:
 \item \textbf{User rights:} Support rights such as access, correction, deletion, and portability where applicable.
 \item \textbf{Data retention:} Keep personal data only as long as necessary.
 \item \textbf{Security:} Encrypt and protect personal data against unauthorized access.
-\item \textbf{Automated decision-making:} Additional requirements can apply to certain automated decisions, particularly those with significant effects.
+\item \textbf{Automated decision-making (Art.~22):} People have the right not to be subject to a decision based solely on automated processing that has legal or similarly significant effects, unless it is necessary for a contract, authorized by law, or based on explicit consent. Even then they can obtain human intervention, give their view and contest the decision. Articles 13--15 require ``meaningful information about the logic involved'' and the envisaged consequences (\qref{30.24}).
+\item \textbf{Training on personal data:} The lawful basis for training (often legitimate interests) needs a documented balancing test. The EDPB's Opinion 28/2024 says a model trained on personal data is not automatically anonymous; that has to be shown case by case.
 \item \textbf{International transfers:} Ensure appropriate safeguards when transferring personal data across jurisdictions.
 \item \textbf{Data protection impact assessments:} Conduct DPIAs when processing creates sufficiently high privacy risks.
 \end{itemize}
@@ -276,7 +265,10 @@ Important considerations include:
 \item Apply reasonable security controls.
 \item Understand obligations around \textbf{sensitive personal information}.
 \item Clearly define relationships with service providers and third parties.
+\item \textbf{Automated decisionmaking technology (ADMT):} Regulations finalized by the California Privacy Protection Agency in 2025 cover businesses that use ADMT to make significant decisions about consumers (lending, housing, education, employment, healthcare). They require a pre-use notice, an opt-out (with exceptions) and access to information about how the technology was used, with compliance due from 1 January 2027. The same regulations require risk assessments for high-risk processing, including training ADMT on personal information.
 \end{itemize}
+
+In the EU, the AI Act adds obligations on top of GDPR for high-risk uses (\qref{30.13}).
 
 \subsubsection*{AI-Specific Risks}
 
@@ -296,8 +288,6 @@ Detecting and redacting PII in LLM inputs and outputs is covered in Question~\qr
 
 \section{What is explainability in AI, and why does it matter?}\label{q:30.6}
 \index{explainability}
-
-\subsubsection*{Explainability in AI}
 
 \textbf{Explainability} is the ability to understand and communicate \textbf{how and why an AI system produced a particular prediction or decision}.
 
@@ -336,11 +326,13 @@ Explainability is more challenging because LLMs generate open-ended outputs. Use
 \item Providing concise user-facing reasons for decisions when appropriate.
 \end{itemize}
 
+\alsoasked{30.43}
+
 \section{What is the difference between interpretability and explainability?}\label{q:30.7}
 \index{interpretability}
 \index{explainability}
 
-\subsubsection*{Interpretability vs Explainability}
+\textbf{Interpretability} is a property of the model: a person can follow how it turns inputs into outputs. \textbf{Explainability} is the ability to give a reason for a specific output, usually with post-hoc methods applied to an opaque model. An interpretable model is explainable by reading it; an opaque model needs explanation methods, and those are approximations of what it does.
 
 \begin{longtable}[]{@{}Y{0.172}Y{0.412}Y{0.416}@{}}
 \toprule
@@ -349,9 +341,9 @@ Aspect & Interpretability & Explainability \\
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Meaning} & How easily a human can understand the model's internal logic & How well the model can provide a reason for a specific output \\
+\textbf{Meaning} & How easily a human can follow the model's internal logic & Ability to give a reason for a specific output, often by a post-hoc method \\
 \textbf{Focus} & \textbf{How the model works} & \textbf{Why a particular decision happened} \\
-\textbf{Typical models} & Linear regression, decision trees, rule-based models & Complex models such as neural networks and LLMs \\
+\textbf{Applies to} & Models transparent by design: linear models, small trees, rule lists, GAMs & Any model; needed most for opaque ones such as neural networks, boosted ensembles and LLMs \\
 \textbf{Example} & A decision tree's rules can be directly inspected & SHAP explains which features influenced one prediction \\
 \textbf{Goal} & Understand the model itself & Explain individual behavior or outcomes \\
 \end{longtable}
@@ -374,22 +366,22 @@ This is \textbf{interpretable} because its decision logic is directly understand
 For a complex neural network, the internal logic may not be directly understandable. An explanation might say:
 
 \begin{quote}
-"These features contributed most to this prediction."
+``These features contributed most to this prediction.''
 \end{quote}
 
-That is \textbf{explainability}.
+That is \textbf{explainability}. For high-stakes decisions, Cynthia Rudin's argument (2019) is worth knowing: where an interpretable model is nearly as accurate, use it instead of explaining a black box, because post-hoc explanations can be unfaithful to the model.
 
 \subsubsection*{Key distinction}
 
 \begin{itemize}
-\item \textbf{Interpretability:} "Can I understand how the model works?"
-\item \textbf{Explainability:} "Can I understand why the model produced this result?"
+\item \textbf{Interpretability:} ``Can I understand how the model works?''
+\item \textbf{Explainability:} ``Can I understand why the model produced this result?''
 \end{itemize}
+
+\alsoasked{30.44}
 
 \section{How do you build trust with users in AI-powered applications?}\label{q:30.8}
 \index{user trust in ai@user trust in AI}
-
-\subsubsection*{Building Trust in AI-Powered Applications}
 
 User trust comes from making the AI \textbf{reliable, transparent, predictable, and controllable}.
 
@@ -430,26 +422,27 @@ For an AI customer-support chatbot:
 \draw[flow] (e) -- (i);
 \end{diagram}
 
+\alsoasked{30.53}
+
 \section{What are adversarial attacks on AI systems, and how do you defend against them?}\label{q:30.9}
 \index{adversarial machine learning}
-
-\subsubsection*{Adversarial Attacks on AI Systems}
 
 \textbf{Adversarial attacks} are deliberate attempts to manipulate an AI system into producing incorrect, unsafe, or unauthorized behavior by crafting malicious inputs or modifying data.
 
 \subsubsection*{Common Types}
 
 \begin{itemize}
-\item \textbf{Adversarial examples:} Small input changes cause incorrect model predictions.
+\item \textbf{Evasion (adversarial examples):} At inference time, small and often imperceptible input changes cause a wrong prediction, or inputs are crafted to slip past a detector such as a spam, malware or fraud filter.
 \item \textbf{Prompt injection:} Malicious instructions attempt to override an LLM's intended behavior.
 \item \textbf{Jailbreaking:} Attempts to bypass safety controls or restrictions.
 \item \textbf{Data poisoning:} Malicious or incorrect data is introduced into training or retrieval sources.
 \item \textbf{Model extraction:} Repeated queries are used to approximate or reproduce model behavior.
 \item \textbf{Membership inference:} Attempts to determine whether specific data was present in training data.
-\item \textbf{Evasion attacks:} Inputs are crafted specifically to avoid detection systems.
 \item \textbf{RAG attacks:} Malicious documents or retrieved content attempt to influence the LLM.
 \item \textbf{Tool/API attacks:} Inputs attempt to make an agent perform unauthorized actions.
 \end{itemize}
+
+NIST's taxonomy of adversarial machine learning (NIST AI 100-2) organizes these attacks by lifecycle stage and attacker goal. Evasion happens at inference and poisoning at training. Privacy attacks cover membership inference, data reconstruction and model extraction. For generative AI the taxonomy adds direct and indirect prompt injection and misuse.
 
 \subsubsection*{Defense Strategies}
 
@@ -486,8 +479,6 @@ For an AI customer-support chatbot:
 \section{What is data poisoning, and how can it affect AI models?}\label{q:30.10}
 \index{data poisoning}
 
-\subsubsection*{Data Poisoning}
-
 \textbf{Data poisoning} is an adversarial attack where an attacker intentionally introduces \textbf{malicious, incorrect, or manipulated data} into an AI system's training or data pipeline to influence its behavior.
 
 \subsubsection*{Types}
@@ -512,6 +503,8 @@ For an AI customer-support chatbot:
 \item Potential security or privacy problems.
 \end{itemize}
 
+Poisoning does not need a large share of the data. A 2025 study by Anthropic, the UK AI Security Institute and the Alan Turing Institute found that about 250 poisoned documents were enough to implant a simple backdoor in models from 600M to 13B parameters. The number needed did not grow with model or dataset size, so web-scale pretraining data cannot be assumed safe because any single source is small.
+
 \subsubsection*{Defense}
 
 \begin{itemize}
@@ -528,6 +521,8 @@ For an AI customer-support chatbot:
 \end{itemize}
 
 Content safety filters for generated output are covered in Question~\qref{26.10}.
+
+\alsoasked{30.36}
 
 \section{What is responsible AI, and what frameworks exist for implementing it?}\label{q:30.11}
 \index{responsible AI@responsible AI in practice}
@@ -550,21 +545,23 @@ Content safety filters for generated output are covered in Question~\qref{26.10}
 \subsubsection*{Frameworks for implementing Responsible AI}
 
 \begin{itemize}
-\item \textbf{NIST AI Risk Management Framework (AI RMF):} Provides a structured approach around \textbf{Govern, Map, Measure, and Manage} AI risks.
+\item \textbf{NIST AI Risk Management Framework (AI RMF):} Provides a structured approach around \textbf{Govern, Map, Measure, and Manage} AI risks; its Generative AI Profile (NIST AI 600-1) applies it to LLMs (\qref{30.19}).
 \item \textbf{ISO/IEC 42001:} International standard for establishing and operating an \textbf{AI Management System (AIMS)}.
 \item \textbf{ISO/IEC 23894:} Provides guidance specifically for \textbf{AI risk management}.
 \item \textbf{OECD AI Principles:} Focus on inclusive growth, human-centered values, transparency, robustness, and accountability.
-\item \textbf{EU AI Act:} Risk-based regulatory framework that classifies AI systems by risk level and imposes requirements such as transparency, risk management, documentation, and human oversight.
-\item \textbf{IEEE standards:} Guide ethical design, transparency, bias, and human-centered AI.
+\item \textbf{EU AI Act:} Binding, risk-based regulation that classifies AI systems by risk level and imposes requirements such as transparency, risk management, documentation, and human oversight (\qref{30.13}).
+\item \textbf{IEEE standards:} The IEEE 7000 series guides ethical design, transparency, bias, and human-centered AI.
 \end{itemize}
+
+Most organizations combine them: the NIST AI RMF for the risk process, ISO/IEC 42001 as the certifiable management system, and the EU AI Act and privacy law as the legal floor.
 
 \subsubsection*{Practical implementation}
 
-A production AI team can implement Responsible AI through:
-
-\textbf{Risk assessment → Data governance → Bias testing → Privacy/security controls → Model evaluation → Human oversight → Guardrails → Monitoring → Auditing → Incident response}
+A production AI team implements Responsible AI as a control at each lifecycle stage: a risk assessment before building; data governance and bias testing during development; privacy and security controls, evaluation and human-oversight design before release; guardrails and monitoring in production; and audits and incident response afterwards.
 
 For an LLM/agent system, this also includes \textbf{prompt-injection testing, hallucination evaluation, content safety, PII protection, tool authorization, least-privilege access, audit logs, and continuous red teaming}.
+
+\alsoasked{30.19}
 
 \section{How do you handle copyright and intellectual property concerns with AI-generated content?}\label{q:30.12}
 \index{copyright and intellectual property}
@@ -584,19 +581,49 @@ I handle \textbf{copyright and intellectual property (IP) concerns} in AI-genera
 \item \textbf{Legal review:} For high-value or high-risk commercial use, involve legal/IP specialists because copyright rules vary by jurisdiction and AI-generated works may have different levels of legal protection.
 \end{itemize}
 
+The law is still moving. In the US, the Copyright Office requires human authorship for protection, so purely machine-generated output may not be protectable. As of 2025, several lawsuits over training on copyrighted works were still unresolved, and the EU AI Act requires providers of general-purpose models to have a copyright policy and to respect text-and-data-mining opt-outs. Several model vendors offer IP indemnities to enterprise customers; read their conditions, which usually require using the vendor's filters and not deliberately prompting for infringing output.
+
+\alsoasked{30.21}
+
 \section{What is the EU AI Act, and how does it affect AI engineering?}\label{q:30.13}
 \index{EU AI Act}
 
-The \textbf{EU AI Act} is the European Union's comprehensive AI regulation. It uses a \textbf{risk-based approach}, meaning AI systems are subject to different requirements depending on the level of risk they pose.
+The \textbf{EU AI Act} (Regulation (EU) 2024/1689) is the EU's horizontal AI law. It regulates by risk: a few practices are banned, high-risk systems carry heavy obligations, some uses carry transparency duties, and providers of general-purpose AI (GPAI) models have their own obligations. It applies to anyone placing AI on the EU market or whose system's output is used in the EU, so non-EU companies are in scope.
 
 \subsubsection*{Risk categories}
 
 \begin{itemize}
-\item \textbf{Unacceptable risk:} Certain AI practices are prohibited, such as specific forms of manipulative or exploitative AI.
-\item \textbf{High risk:} Systems used in areas such as employment, education, critical infrastructure, healthcare, and certain biometric applications face strict requirements.
-\item \textbf{Limited risk:} Mainly transparency requirements, such as informing users when they are interacting with certain AI systems or encountering AI-generated content.
-\item \textbf{Minimal/no risk:} Generally few additional regulatory requirements.
+\item \textbf{Unacceptable risk (Art.~5, prohibited):} Social scoring, manipulative or exploitative techniques that cause significant harm, untargeted scraping of facial images, emotion recognition at work and in education, biometric categorization to infer sensitive traits, predicting criminality from profiling alone, and real-time remote biometric identification in public spaces for law enforcement (with narrow exceptions). The 2026 amendment adds a ban, from December 2026, on AI that generates non-consensual intimate images or child sexual abuse material.
+\item \textbf{High risk (Art.~6, Annexes I and III):} Safety components of products already covered by EU product law (Annex I), and listed use cases (Annex III): biometrics, critical infrastructure, education, employment and worker management, access to essential services (including credit scoring and life and health insurance pricing), law enforcement, migration, and justice.
+\item \textbf{Transparency (Art.~50):} People must be told when they interact with an AI system; providers of generative systems must mark synthetic audio, images, video and text in a machine-readable way; deployers must disclose deepfakes.
+\item \textbf{Minimal risk:} No new obligations; voluntary codes of conduct.
+\item \textbf{GPAI models:} All providers keep technical documentation, inform downstream providers, have a copyright policy and publish a summary of training content. Models with systemic risk (presumed above \(10^{25}\) training FLOPs) must also be evaluated and adversarially tested, have their systemic risks assessed and mitigated, report serious incidents and be kept secure. The GPAI Code of Practice (2025) is the main route to show compliance.
 \end{itemize}
+
+\subsubsection*{Roles}
+
+Obligations depend on role. The \textbf{provider} develops a system (or has it developed) and places it on the market under its own name. It carries most high-risk obligations: risk management, data governance, technical documentation, logging, human-oversight design, accuracy and robustness, a quality-management system, conformity assessment and registration. The \textbf{deployer} uses a system under its own authority. It must follow the instructions for use, assign competent human oversight, monitor the system and keep its logs, and inform affected workers. Public bodies, and deployers using AI for credit scoring or insurance pricing, must also carry out a fundamental-rights impact assessment. A deployer that puts its name on a high-risk system, changes its intended purpose or substantially modifies it becomes the provider (Art.~25).
+
+\subsubsection*{Timeline and penalties}
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.78}@{}}
+\toprule
+Date & What applies \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+1 Aug 2024 & Entry into force \\
+2 Feb 2025 & Prohibitions; AI-literacy duty for providers and deployers \\
+2 Aug 2025 & GPAI model obligations; governance bodies and national penalty regimes \\
+2 Aug 2026 & General date of application, including Art.~50 transparency (generative systems already on the market have until 2 Dec 2026 to add machine-readable marking) \\
+2 Dec 2027 & High-risk obligations for Annex III use cases \\
+2 Aug 2028 & High-risk obligations for Annex I products \\
+\end{longtable}
+
+The last two dates come from the 2026 Digital Omnibus amendment (Regulation (EU) 2026/1744), which postponed the original August 2026 and August 2027 dates. Since the dates have already moved once, check the current text when planning.
+
+Fines reach up to EUR~35M or 7\% of worldwide annual turnover (whichever is higher) for prohibited practices, up to EUR~15M or 3\% for most other breaches, and up to EUR~7.5M or 1\% for supplying incorrect information to authorities. SMEs pay the lower of the two amounts.
 
 \subsubsection*{Impact on AI engineering}
 
@@ -617,13 +644,17 @@ Responsible AI becomes an \textbf{engineering requirement}, not just a legal con
 
 \subsubsection*{For an AI/LLM engineer}
 
-In practice, I would incorporate the EU AI Act into the \textbf{MLOps/LLMOps lifecycle}:
-
-\textbf{Risk classification → Data governance → Model evaluation → Security \& safety testing → Documentation → Human oversight → Deployment controls → Monitoring → Incident response → Continuous compliance}
+In practice, I would build the Act into the \textbf{MLOps/LLMOps lifecycle}. Each system is classified at intake. The required evidence (data documentation, evaluation and red-team reports, logs, human-oversight design, incident records) is attached to the normal release process, so the pipeline produces compliance evidence instead of a team assembling it before an audit.
 
 The key point is that the EU AI Act shifts AI engineering toward \textbf{risk-based development with measurable controls, documentation, transparency, human oversight, and continuous monitoring}, rather than treating compliance as something done only after the model is built.
 
+\begin{interviewanswer}
+The AI Act is a risk-based EU law: banned practices since February 2025, GPAI model duties since August 2025, transparency duties from August 2026, and high-risk obligations from December 2027 (Annex III) and August 2028 (products) after the 2026 amendment. For engineering it means classifying every system and our role as provider or deployer, then producing risk management, data governance, documentation, logging, human oversight and robustness evidence from the pipeline itself.
+\end{interviewanswer}
+
 See \qref{33.25} for preparing a whole organization for the EU AI Act and similar regulation.
+
+\alsoasked{30.26}
 
 \section{How do you implement audit trails and logging for AI decisions?}\label{q:30.14}
 \index{audit trails}
@@ -645,6 +676,8 @@ I implement \textbf{audit trails and logging for AI decisions} by recording enou
 \item \textbf{Monitoring and alerts:} Detect unusual behavior such as repeated failures, unauthorized tool calls, policy violations, or abnormal model outputs.
 \end{itemize}
 
+Regulation can set minimums. Under the EU AI Act, high-risk systems must record events automatically over their lifetime (Art.~12), and deployers must keep those logs for at least six months (Art.~26). Sector rules for credit, health or employment records often require longer retention.
+
 \subsubsection*{Example audit record}
 
 \begin{minted}{text}
@@ -662,7 +695,7 @@ decision: response_generated
 timestamp: ...
 \end{minted}
 
-\textbf{Key principle:} The audit trail should allow an authorized reviewer to \textbf{reproduce or reconstruct the AI decision path without exposing unnecessary sensitive information}.
+The audit trail should allow an authorized reviewer to \textbf{reproduce or reconstruct the AI decision path without exposing unnecessary sensitive information}.
 
 \section{What is model card documentation, and why is it important?}\label{q:30.15}
 \index{model cards}
@@ -696,7 +729,9 @@ A \textbf{model card} is a standardized document that describes an AI/ML model's
 \item \textbf{Accountability:} Establishes documented ownership, intended use, and known limitations.
 \end{itemize}
 
-\textbf{In short:} A model card is like a \textbf{technical and responsible-use specification for an AI model}. It tells engineers and users \textbf{what the model is, what it was evaluated for, where it works well, where it can fail, and how it should or should not be used}.
+Model cards were proposed by Mitchell et al.\ (2019). Related artifacts are datasheets for datasets, which document how data was collected and what it may be used for, and system cards, which describe a whole LLM product, including its safeguards, rather than one model. The EU AI Act's technical documentation for high-risk systems (Annex IV) asks for much of the same content.
+
+In short, a model card is like a \textbf{technical and responsible-use specification for an AI model}. It tells engineers and users \textbf{what the model is, what it was evaluated for, where it works well, where it can fail, and how it should or should not be used}.
 
 \section{How do you handle misuse and abuse of AI systems in production?}\label{q:30.16}
 \index{ai misuse and abuse@AI misuse and abuse}
@@ -722,18 +757,20 @@ I handle \textbf{AI misuse and abuse in production} using a defense-in-depth app
 
 \subsubsection*{Production architecture}
 
-\textbf{User → Authentication → Rate Limit → Input Validation/Guardrails → LLM/Agent → Tool Authorization → Output Guardrails → Response}
+Each request is authenticated, rate-limited and passed through input guardrails before it reaches the model or agent. Every tool call the agent proposes is authorized outside the model, and the output passes output guardrails before it is returned. Logging, monitoring, alerting and the audit trail run alongside every step and feed incident response.
 
-Alongside this:
-
-\textbf{Logging + Monitoring + Alerting + Audit Trail + Incident Response}
-
-\textbf{Key principle:} Never rely on the LLM itself as the security or authorization boundary. \textbf{Critical permissions, access control, and business rules must be enforced deterministically outside the model.}
+Never rely on the LLM itself as the security or authorization boundary. \textbf{Critical permissions, access control, and business rules must be enforced deterministically outside the model.}
 
 \section{What is differential privacy, and how can it be applied during model training?}\label{q:30.17}
 \index{differential privacy}
 
 \textbf{Differential Privacy (DP)} is a mathematical framework for protecting individuals' information in a dataset by ensuring that a model's output or behavior does not change significantly because of the presence or absence of any single individual's data.
+
+Formally, a randomized mechanism \(M\) is \((\varepsilon, \delta)\)-differentially private if, for any two datasets \(D\) and \(D'\) that differ in one record and any set of outputs \(S\),
+\[
+\Pr[M(D) \in S] \le e^{\varepsilon} \Pr[M(D') \in S] + \delta .
+\]
+\(\varepsilon\) bounds how much one record can shift the output distribution (smaller is more private), and \(\delta\) is a small probability that the bound fails, normally set well below \(1/n\) for \(n\) records.
 
 \subsubsection*{How it works}
 
@@ -747,15 +784,15 @@ During model training, a common approach is \textbf{Differentially Private Stoch
 \item \textbf{Control the trade-off:} More noise generally provides stronger privacy but can reduce model accuracy.
 \end{itemize}
 
-\subsubsection*{Example}
+\subsubsection*{The DP-SGD step}
 
-Instead of:
+Standard SGD computes one gradient for the batch. DP-SGD computes per-example gradients \(g_i\), clips each to norm \(C\), sums them, adds Gaussian noise and averages:
+\[
+\tilde{g} = \frac{1}{B}\left(\sum_{i=1}^{B} \frac{g_i}{\max\left(1, \lVert g_i \rVert_2 / C\right)} + \mathcal{N}\left(0, \sigma^2 C^2 I\right)\right)
+\]
+Clipping bounds any one example's influence; the noise multiplier \(\sigma\) hides it. A privacy accountant (moments accountant or R\'enyi DP) turns \(\sigma\), the sampling rate and the number of steps into the total \((\varepsilon, \delta)\) spent. Opacus (PyTorch) and TensorFlow Privacy implement this.
 
-\textbf{Training data → Gradients → Model update}
-
-use:
-
-\textbf{Training data → Per-example gradients → Gradient clipping → Noise addition → Model update}
+Two pitfalls are common. If one person contributes many records, record-level DP protects that person only weakly, so use user-level DP. And the guarantee covers only what the accountant tracked: hyperparameter searches on the private data also spend privacy budget.
 
 \subsubsection*{Why it is important}
 
@@ -766,7 +803,7 @@ use:
 \item Makes privacy risk measurable through a \textbf{privacy budget}.
 \end{itemize}
 
-\textbf{Key point:} Differential privacy does not mean the model cannot learn from the data. It limits how much the model can learn about \textbf{any individual record}, providing a measurable privacy--utility trade-off.
+Differential privacy does not mean the model cannot learn from the data. It limits how much the model can learn about \textbf{any individual record}, providing a measurable privacy--utility trade-off.
 
 \section{How would you design an AI incident response plan?}\label{q:30.18}
 \index{ai incident response@AI incident response}
@@ -800,7 +837,7 @@ For example:
 \item \textbf{P3/Low:} Minor issue or degradation
 \end{itemize}
 
-Define escalation and response-time targets for each level.
+Define escalation and response-time targets for each level. Put regulatory clocks in the runbook with a named owner: under GDPR, a personal-data breach must be notified to the supervisory authority within 72 hours, and under the EU AI Act, providers of high-risk systems must report serious incidents (Art.~73) within 15 days at most, sooner for the most severe.
 
 \subsubsection*{3. Detection and alerting}
 
@@ -837,9 +874,7 @@ For high-risk agent actions, \textbf{fail closed} rather than allowing uncertain
 
 \subsubsection*{5. Investigation}
 
-Use the audit trail to reconstruct:
-
-\textbf{User request → prompt/context → model version → retrieval → tool calls → guardrails → model output → final action}
+Use the audit trail (\qref{30.14}) to reconstruct the decision path: the user request, the prompt and context, the model version, retrieved documents, tool calls, guardrail decisions, the model output and the final action.
 
 Preserve relevant logs and determine the \textbf{root cause, scope, affected users/data, and business impact}.
 
@@ -856,17 +891,7 @@ Preserve relevant logs and determine the \textbf{root cause, scope, affected use
 
 \subsubsection*{7. Post-incident review}
 
-Conduct a blameless postmortem covering:
-
-\begin{itemize}
-\item What happened?
-\item Why did it happen?
-\item How was it detected?
-\item What prevented earlier detection?
-\item What was the impact?
-\item What controls failed?
-\item What corrective actions are required?
-\end{itemize}
+Run a blameless postmortem (\qref{30.38}): timeline, impact, root cause, which controls failed, why detection was not earlier, and corrective actions with owners.
 
 \subsubsection*{8. Prevent recurrence}
 
@@ -881,14 +906,13 @@ Convert the incident into:
 \item An evaluation dataset
 \end{itemize}
 
-\textbf{Key principle:} An AI incident response plan should treat the AI system as a complete production system---not just a model---and provide \textbf{rapid detection, containment, traceable investigation, safe recovery, and continuous learning from incidents}.
 
 See \qref{33.39} for the organizational side: building an incident management culture across data and AI teams.
 
 \section{What is the NIST AI Risk Management Framework (AI RMF)?}\label{q:30.19}
 \index{nist ai risk management framework ai rmf@NIST AI Risk Management Framework (AI RMF)}
 
-The \textbf{NIST AI Risk Management Framework (AI RMF)} is a voluntary framework developed by the \textbf{U.S. National Institute of Standards and Technology (NIST)} to help organizations \textbf{manage and reduce risks associated with AI systems} throughout their lifecycle.
+The \textbf{NIST AI Risk Management Framework (AI RMF 1.0, January 2023)} is a voluntary framework from the \textbf{U.S. National Institute of Standards and Technology (NIST)} to help organizations \textbf{manage and reduce risks associated with AI systems} throughout their lifecycle. It is not certifiable and not law, but it is widely used as a common vocabulary and is often mapped to ISO/IEC 42001 and the EU AI Act.
 
 \subsubsection*{Four core functions}
 
@@ -899,13 +923,15 @@ The \textbf{NIST AI Risk Management Framework (AI RMF)} is a voluntary framework
 \item \textbf{Manage:} Prioritize identified risks and implement controls, mitigation, and continuous improvement.
 \end{itemize}
 
+Govern is cross-cutting; Map, Measure and Manage repeat for each system. Each function breaks into categories and subcategories, and the companion Playbook suggests actions for each one. The framework also defines the characteristics of trustworthy AI used in \qref{30.53}.
+
+\subsubsection*{Generative AI Profile (NIST AI 600-1)}
+
+Published in July 2024, the profile applies the AI RMF to generative AI. It names twelve risks that are new or made worse by generative AI: CBRN information, confabulation, dangerous or hateful content, data privacy, environmental impact, harmful bias and homogenization, human--AI configuration (over-reliance), information integrity, information security, intellectual property, obscene or abusive content, and value-chain and component integration. For each risk it lists suggested actions mapped to the four functions. For an LLM product it is the closer checklist.
+
 \subsubsection*{How AI engineers apply it}
 
-For an AI/LLM system, I would apply AI RMF through:
-
-\textbf{Risk identification → Data governance → Model evaluation → Bias/safety testing → Security controls → Deployment monitoring → Incident response → Continuous improvement}
-
-Examples include:
+For an AI/LLM system, Map becomes the use-case and risk assessment, Measure becomes the evaluation and red-team program, and Manage becomes the controls, monitoring and incident response. Govern supplies the owners, policies and risk tolerance. Examples include:
 
 \begin{itemize}
 \item Testing for \textbf{bias and fairness}
@@ -917,7 +943,6 @@ Examples include:
 \item Monitoring the deployed system for emerging risks
 \end{itemize}
 
-\textbf{Key point:} NIST AI RMF provides a structured way to integrate \textbf{AI risk management into the entire AI lifecycle}, rather than treating responsible AI as a one-time compliance activity.
 
 See \qref{33.23} for applying model risk management to ML and LLM systems in practice.
 
@@ -965,11 +990,7 @@ Before returning the response:
 
 \subsubsection*{5. Human escalation}
 
-For high-risk situations:
-
-\textbf{Chatbot → Risk classifier → Human/clinical workflow}
-
-The system should escalate rather than allowing the LLM to make the final medical decision.
+For high-risk situations, a risk classifier routes the conversation to a human or clinical workflow instead of letting the LLM make the final medical decision. Emergencies (chest pain, suicidal intent) get a fixed, reviewed response with emergency contacts, not generated text.
 
 \subsubsection*{6. Safety monitoring}
 
@@ -1001,15 +1022,30 @@ Run these tests during \textbf{CI/CD and after model or prompt changes}.
 
 \subsubsection*{8. Important architectural principle}
 
-Do \textbf{not} rely on the system prompt alone.
+Do \textbf{not} rely on the system prompt alone. Enforce critical safety rules \textbf{outside the LLM with deterministic controls} wherever possible:
 
-Use:
+\begin{diagram}
+\node[io] (u) {User};
+\node[box, right=of u] (c) {Auth +\\risk classifier};
+\node[box, right=of c] (g) {Input\\guardrails};
+\node[box, hl, right=of g] (l) {LLM};
+\node[box, below=of l] (o) {Output medical-\\policy checks};
+\node[io, left=of o] (r) {Response};
+\node[box, below=22mm of c] (h) {Human / clinical\\escalation};
+\draw[flow] (u) -- (c);
+\draw[flow] (c) -- (g);
+\draw[flow] (g) -- (l);
+\draw[flow] (l) -- (o);
+\draw[flow] (o) -- node[note, above] {pass} (r);
+\draw[aux] (c) -- node[note, left] {high risk} (h);
+\draw[aux] (o.south) |- node[note, pos=0.75, below] {fail} (h.east);
+\end{diagram}
 
-\textbf{User → Authentication → Medical-risk classifier → Input guardrails → LLM → Output safety/medical-policy checks → Human escalation when required → Response}
+The goal is not simply to make the model ``refuse diagnoses''. The whole system should be designed so that \textbf{high-risk medical requests are detected, constrained, monitored, and escalated to qualified humans}. Depending on the claims made, the product may also fall under medical-device regulation, which changes the evidence required.
 
-Critical safety rules should be enforced \textbf{outside the LLM with deterministic controls} wherever possible.
-
-\textbf{Key point:} For a healthcare chatbot, the goal is not simply to make the model ``refuse diagnoses.'' The entire system should be designed so that \textbf{high-risk medical decisions are detected, constrained, monitored, and escalated to qualified humans.}
+\begin{interviewanswer}
+I would not trust the system prompt to stop diagnoses. I scope the product to general health information, add a risk classifier before the model and medical-policy checks after it, route high-risk or emergency cases to fixed responses or clinicians, and track the diagnosis-violation rate on a red-team set that runs on every model or prompt change.
+\end{interviewanswer}
 
 \section{Your AI system is reproducing copyrighted material verbatim. How do you prevent this?}\label{q:30.21}
 \index{copyright and intellectual property}
@@ -1020,8 +1056,8 @@ I would prevent verbatim reproduction of copyrighted material using \textbf{data
 \begin{itemize}
 \item \textbf{Control training data:} Use licensed, public-domain, or properly authorized datasets and maintain data provenance.
 \item \textbf{Reduce memorization:} Deduplicate training data and evaluate whether the model is memorizing specific copyrighted passages.
-\item \textbf{Output similarity detection:} Compare generated outputs against known copyrighted corpora or use similarity/fingerprint detection for high-risk content.
-\item \textbf{Refusal/redirect policies:} If a user requests a location-based reproduction of copyrighted text, prevent the system from returning the protected passage and offer a summary instead.
+\item \textbf{Output similarity detection:} Compare generated outputs against an index of protected works, for example by hashing overlapping n-grams of the output and flagging long exact or near-exact matches, and use similarity or fingerprint detection for images, audio and code.
+\item \textbf{Refusal/redirect policies:} If a user asks for a verbatim or lengthy reproduction of copyrighted text, do not return the protected passage; offer a summary or a short quotation instead.
 \item \textbf{Limit output length:} Apply appropriate generation limits for content that could reproduce protected material.
 \item \textbf{RAG controls:} Ensure retrieval systems respect document licenses and access permissions; don't expose copyrighted documents merely because they are indexed.
 \item \textbf{Access control:} Enforce authorization at the document level so users only receive content they are entitled to access.
@@ -1031,11 +1067,11 @@ I would prevent verbatim reproduction of copyrighted material using \textbf{data
 \item \textbf{Regression testing:} Add confirmed reproduction cases to a permanent safety/evaluation dataset.
 \end{itemize}
 
-\subsubsection*{Production flow}
+In production, the request passes a policy check and an authorization check before the model or RAG pipeline runs. The output is then checked for protected content and either returned, rewritten into a summary or blocked, and the decision is logged.
 
-\textbf{User Request → Policy Check → Authorization → LLM/RAG → Copyright/Safety Validation → Block/Rewrite/Provide Summary → Audit Log}
+Don't rely only on the prompt to prevent copyright violations. Combine \textbf{licensed data, access controls, output detection, policy enforcement, human review, and continuous testing} to reduce the risk of unauthorized reproduction.
 
-\textbf{Key principle:} Don't rely only on the prompt to prevent copyright violations. Combine \textbf{licensed data, access controls, output detection, policy enforcement, human review, and continuous testing} to reduce the risk of unauthorized reproduction.
+\alsoasked{30.12}
 
 \section{Your resume screening AI rejects more female candidates for engineering roles. How do you fix gender bias?}\label{q:30.22}
 \index{bias in ai systems@bias in AI systems}
@@ -1051,6 +1087,20 @@ I would treat this as a \textbf{fairness and model-risk incident}, first determi
 \item Check fairness metrics such as \textbf{demographic parity, equal opportunity, and equalized odds}.
 \item Test whether the difference is statistically meaningful.
 \item Investigate whether the model is using proxy features correlated with gender.
+\end{itemize}
+
+The standard first check in US hiring is the \textbf{impact ratio}: the selection rate of the disadvantaged group divided by that of the most-selected group,
+\[
+\text{IR} = \frac{\text{SR}_{\text{female}}}{\text{SR}_{\text{male}}}, \qquad \text{SR} = \frac{\text{selected}}{\text{applicants}} .
+\]
+Under the four-fifths rule of the Uniform Guidelines on Employee Selection Procedures (1978), a ratio below 0.8 is evidence of adverse impact. It is a rule of thumb: with small samples, also test statistical significance, and with large ones even a ratio above 0.8 can be significant.
+
+\subsubsection*{Legal frame}
+
+\begin{itemize}
+\item \textbf{US:} Title VII disparate-impact liability applies even without intent; the employer must show the tool is job-related and that no less discriminatory alternative works as well. New York City's Local Law 144 requires an independent bias audit of automated employment decision tools every year, publication of impact ratios by sex and race/ethnicity, and notice to candidates.
+\item \textbf{EU:} AI used for recruitment and selection is high-risk under Annex III of the AI Act (\qref{30.26}), and GDPR Art.~22 restricts solely automated rejections.
+\item \textbf{Precedent:} In 2018 Reuters reported that Amazon had scrapped an experimental résumé-screening model. Trained on ten years of mostly male hires, it penalized words such as ``women's'', and removing explicit terms did not rule out other proxies.
 \end{itemize}
 
 \subsubsection*{2. Audit the data}
@@ -1076,15 +1126,7 @@ Depending on the root cause:
 
 \subsubsection*{4. Evaluate before deployment}
 
-Run \textbf{counterfactual testing} by changing only gender-related attributes while keeping qualifications identical.
-
-For example:
-
-\textbf{Candidate A → female attribute}
-
-\textbf{Candidate A → male attribute}
-
-The recommendation should not change solely because of gender when gender is not a legitimate job-related criterion.
+Run \textbf{counterfactual testing}: score pairs of résumés that are identical except for gender signals (name, pronouns, ``women's chess club captain'') and check that the recommendation does not change. Gender is not a legitimate criterion for an engineering role, so any change is a defect.
 
 \subsubsection*{5. Review the decision process}
 
@@ -1114,7 +1156,11 @@ Set thresholds that trigger investigation or rollback.
 
 Add the discovered failure cases to a \textbf{fairness regression suite} and require every new model/version to pass both overall performance and subgroup fairness checks.
 
-\textbf{Key principle:} I would not simply change the threshold until the gender gap disappears. First identify the \textbf{root cause}, validate fairness against job-relevant criteria, document the trade-offs, and continuously monitor the system because historical hiring data can encode existing discrimination.
+I would not simply change the threshold until the gender gap disappears. Separate thresholds by gender are themselves unlawful in many jurisdictions, and they hide the root cause. First find the \textbf{root cause}, validate fairness against job-relevant criteria, document the trade-offs, and keep monitoring, because historical hiring data encodes past discrimination.
+
+\begin{interviewanswer}
+I would treat it as an incident: pause automatic rejections, measure selection-rate ratios and error rates by gender against the four-fifths rule, and run counterfactual résumé pairs to find the proxies. Then I fix the root cause in labels, features or data, put a human review on rejections, and ship only with a fairness gate in CI and monitoring, because hiring AI is high-risk under the EU AI Act and subject to bias audits in New York City.
+\end{interviewanswer}
 
 \section{Your AI model passes bias checks by gender and race separately, but fails for intersectional groups. How do you handle it?}\label{q:30.23}
 \index{intersectional fairness}
@@ -1156,12 +1202,20 @@ but fail for:
 
 Therefore, \textbf{passing marginal/group-level fairness checks does not guarantee intersectional fairness}.
 
-\textbf{Key principle:} I would evaluate fairness at the \textbf{intersection of relevant protected attributes}, investigate the underlying cause, account for statistical uncertainty, mitigate the disparity, and continuously monitor those intersectional groups in production.
 
 \section{Your AI denied a loan, and the customer demands a GDPR explanation. How do you provide one?}\label{q:30.24}
 \index{gdpr@GDPR}
 
 Under GDPR, I would treat an AI-based loan denial as a \textbf{high-impact automated decision} and provide the customer with a meaningful explanation without exposing confidential security controls or proprietary model details.
+
+\subsubsection*{What the law requires}
+
+\begin{itemize}
+\item \textbf{Art.~22 GDPR:} A solely automated decision with legal or similarly significant effects, and a loan refusal qualifies, is allowed only for contract necessity, by law, or with explicit consent. The customer can then obtain human intervention, express their view and contest the decision. In \emph{SCHUFA} (C-634/21, December 2023), the CJEU held that a credit score that strongly determines a lender's decision can itself be such a decision, so scoring agencies are in scope too.
+\item \textbf{Arts.~13--15 GDPR:} The customer is entitled to ``meaningful information about the logic involved'' and the significance and envisaged consequences. In \emph{Dun \& Bradstreet Austria} (C-203/22, 2025), the CJEU said this means explaining the procedure and principles actually applied, in an intelligible form. Trade secrets do not automatically justify refusal; an authority or court weighs them.
+\item \textbf{EU AI Act:} Creditworthiness assessment and credit scoring of individuals are high-risk (Annex III), and Art.~86 gives affected people a right to a clear explanation of the AI system's role in a decision.
+\item \textbf{US equivalent:} ECOA and Regulation B require an adverse-action notice stating the specific principal reasons. The CFPB has said that a complex model is no excuse for vague reasons.
+\end{itemize}
 
 \subsubsection*{1. Verify the decision}
 
@@ -1189,7 +1243,7 @@ For example:
 ``Your application did not meet the lender's current eligibility criteria. The main factors were the affordability assessment and the level of existing financial obligations.''
 \end{quote}
 
-I would avoid simply saying \textbf{``the AI rejected your application.''}
+I would avoid simply saying \textbf{``the AI rejected your application.''} The reasons come from the decision record: feature attributions (for example SHAP values) for this application, mapped to approved plain-language reason codes. Where it is accurate, add a counterfactual (``an application with monthly obligations below X would probably have been approved''). Check that the reasons are faithful to the model and actionable, and that they never cite a protected attribute or its proxy.
 
 \subsubsection*{3. Provide appropriate rights and recourse}
 
@@ -1210,17 +1264,15 @@ For decisions subject to applicable automated-decision protections, provide an a
 
 \subsubsection*{5. Maintain auditability}
 
-The system should retain an auditable record of:
-
-\textbf{Input data → Model/version → Decision factors → Decision → Human review → outcome}
-
-while applying data minimization, access controls, encryption, and appropriate retention policies.
-
-\subsubsection*{Key principle}
+The system should retain an auditable record of the input data, the model version, the decision factors and reason codes, the decision, and any human review and its outcome (\qref{30.14}), while applying data minimization, access controls, encryption, and appropriate retention policies.
 
 A GDPR explanation should provide \textbf{meaningful information about the logic involved and the consequences of the decision}, not merely disclose the model's source code or internal parameters.
 
 For a lending system, I would combine \textbf{explainability, data-access/correction mechanisms, human review, audit trails, and strong privacy controls} into the production architecture.
+
+\begin{interviewanswer}
+A loan refusal is a significant automated decision under GDPR Art.~22, so the customer is owed meaningful information about the logic and a route to human review and contest. I would pull the logged decision, translate its main factors into plain-language reason codes, offer correction of wrong data and a human re-review, and make sure every future decision logs enough to do this, since credit scoring is also high-risk under the EU AI Act.
+\end{interviewanswer}
 
 \section{A user invokes the right to be forgotten, but their data is in your model weights. How do you comply?}\label{q:30.25}
 \index{right to be forgotten}
@@ -1238,45 +1290,53 @@ If a user invokes the \textbf{right to be forgotten} and their personal data may
 \item \textbf{Handle backups:} Apply the organization's documented retention/deletion policy to backup copies rather than leaving indefinitely accessible copies.
 \item \textbf{Audit the process:} Record what was deleted, which systems/models were affected, actions taken, and verification results without retaining the deleted personal data unnecessarily.
 \item \textbf{Prevent recurrence:} Design data pipelines so training-data provenance and lineage allow individual records to be traced to datasets and model versions.
+\item \textbf{Design for unlearning:} Sharded training such as SISA (Bourtoule et al., 2021) trains sub-models on disjoint shards, so deleting a record means retraining only one shard. Keeping personal data out of fine-tuning sets and serving it through RAG, where deletion is a delete, avoids the problem altogether.
 \end{itemize}
 
 \subsubsection*{Important challenge}
 
-Deleting a database record is straightforward; \textbf{removing information that has been learned into model parameters is much harder}. A model generally does not maintain a simple mapping such as:
-
-\textbf{User → specific model weights}
-
-Therefore, merely deleting the original training record does \textbf{not necessarily remove its influence from the model}.
+Deleting a database record is straightforward; \textbf{removing information that has been learned into model parameters is much harder}. A model has no mapping from a user to specific weights: each record's influence is spread across many parameters. The EDPB's Opinion 28/2024 confirms that a model trained on personal data is not automatically anonymous, so the weights themselves may be in scope. Merely deleting the original training record does \textbf{not necessarily remove its influence from the model}.
 
 \subsubsection*{Production approach}
 
-\textbf{Deletion request → Identity/authorization verification → Data lineage search → Delete source/retrieval data → Identify affected models → Unlearning/retraining → Memorization testing → Deploy verified model → Audit completion}
+\begin{enumerate}
+\item Verify the requester's identity and the legal basis of the request.
+\item Search data lineage for every copy of the person's data.
+\item Delete it from sources, retrieval indexes and caches.
+\item Identify the model versions trained on it.
+\item Retrain or apply validated unlearning, then test for memorization.
+\item Deploy the verified model, retire the old versions and record completion.
+\end{enumerate}
 
-\textbf{Key principle:} For systems subject to applicable legal requirements, I would not claim that deleting the original dataset automatically satisfies deletion obligations. I would establish \textbf{data lineage from individual data to model versions}, use retraining or validated unlearning where necessary, verify the result, and involve privacy/legal teams when determining the applicable compliance requirement.
+Answer within the GDPR deadline (one month, extendable for complex cases) even if retraining is scheduled later, and tell the person what was done and when the model will be replaced.
+
+For systems subject to applicable legal requirements, I would not claim that deleting the original dataset automatically satisfies deletion obligations. I would establish \textbf{data lineage from individual data to model versions}, use retraining or validated unlearning where necessary, verify the result, and involve privacy/legal teams when determining the applicable compliance requirement.
+
+\begin{interviewanswer}
+Deleting the source record is easy; removing its influence from weights is not. I delete the data everywhere it is retrievable, use lineage to find the model versions trained on it, then retrain or apply a validated unlearning method and test that the model no longer reproduces the person's data. Longer term I keep personal data out of weights where possible and serve it through RAG, where deletion is a delete.
+\end{interviewanswer}
 
 \section{The EU AI Act may classify your AI system as high-risk. How do you comply?}\label{q:30.26}
 \index{EU AI Act}
 \index{highrisk ai systems@high-risk AI systems}
 
-If an AI system may be classified as \textbf{high-risk under the EU AI Act}, I would treat compliance as a \textbf{lifecycle engineering and governance requirement}, not just a legal review.
+If an AI system may be classified as \textbf{high-risk under the EU AI Act}, I would treat compliance as a \textbf{lifecycle engineering and governance requirement}, not just a legal review. After the 2026 amendment, the obligations apply from 2 December 2027 for Annex III use cases and from 2 August 2028 for Annex I products (\qref{30.13}). Those dates leave little time to build the evidence for systems already in development.
 
 \subsubsection*{1. Determine the risk classification}
 
 \begin{itemize}
 \item Identify the system's \textbf{intended purpose}, users, deployment context, and affected people.
 \item Determine whether it falls into a high-risk category under the Act.
+\item Check the Art.~6(3) exception: an Annex III system is not high-risk if it poses no significant risk, for example because it performs a narrow procedural or preparatory task or only improves a completed human decision. A system that profiles people is always high-risk. Document the assessment either way.
+\item Establish the organization's role. As provider you carry the obligations below; as deployer you follow the instructions for use, assign human oversight, keep logs and may owe a fundamental-rights impact assessment.
 \item Document the classification and applicable obligations.
 \end{itemize}
 
-\subsubsection*{2. Establish risk management}
+\subsubsection*{2. Establish risk management (Art.~9)}
 
-Implement a continuous risk-management process:
+Run risk management as a loop over the whole lifecycle, not a one-off document: identify and analyze risks, mitigate them, test the residual risk, monitor in production, and reassess when something changes. Cover risks such as bias, safety, privacy, cybersecurity, reliability, and foreseeable misuse.
 
-\textbf{Identify risks → Analyze → Mitigate → Test → Monitor → Reassess}
-
-Cover risks such as bias, safety, privacy, cybersecurity, reliability, and foreseeable misuse.
-
-\subsubsection*{3. Data governance}
+\subsubsection*{3. Data governance (Art.~10)}
 
 \begin{itemize}
 \item Use relevant, sufficiently representative, and appropriately governed training/evaluation data.
@@ -1285,7 +1345,7 @@ Cover risks such as bias, safety, privacy, cybersecurity, reliability, and fores
 \item Maintain appropriate data-management procedures.
 \end{itemize}
 
-\subsubsection*{4. Technical documentation}
+\subsubsection*{4. Technical documentation (Art.~11, Annex IV)}
 
 Maintain documentation covering:
 
@@ -1302,17 +1362,11 @@ Maintain documentation covering:
 \item Version history
 \end{itemize}
 
-\subsubsection*{5. Logging and auditability}
+\subsubsection*{5. Logging and auditability (Art.~12)}
 
-Build automatic logging for important events so the system can be monitored and investigated.
+Build automatic logging for important events so the system can be monitored and investigated. Record the request, model version, input and context, the decision or output, actions taken and any human intervention (\qref{30.14}), while protecting personal and confidential data.
 
-Record appropriate information such as:
-
-\textbf{request → model/version → input/context → decision/output → relevant actions → human intervention}
-
-while protecting personal and confidential data.
-
-\subsubsection*{6. Human oversight}
+\subsubsection*{6. Human oversight (Art.~14)}
 
 Design mechanisms that allow qualified humans to:
 
@@ -1323,7 +1377,7 @@ Design mechanisms that allow qualified humans to:
 \item Stop or disable the system when necessary.
 \end{itemize}
 
-\subsubsection*{7. Accuracy, robustness, and cybersecurity}
+\subsubsection*{7. Accuracy, robustness, and cybersecurity (Art.~15)}
 
 Continuously test:
 
@@ -1336,11 +1390,11 @@ Continuously test:
 \item Failure and recovery behavior
 \end{itemize}
 
-\subsubsection*{8. Transparency}
+\subsubsection*{8. Transparency to deployers (Art.~13)}
 
 Clearly communicate the system's \textbf{intended purpose, capabilities, limitations, and appropriate use} to relevant users and operators.
 
-\subsubsection*{9. Post-deployment monitoring}
+\subsubsection*{9. Post-market monitoring (Art.~72)}
 
 After deployment:
 
@@ -1348,19 +1402,19 @@ After deployment:
 \item Monitor performance and incidents.
 \item Track distribution/model drift.
 \item Investigate serious failures.
-\item Maintain incident-response procedures.
+\item Report serious incidents to the market-surveillance authority (Art.~73).
 \item Feed production failures back into regression and safety tests.
 \end{itemize}
 
 \subsubsection*{10. Conformity and lifecycle compliance}
 
-Before placing the system on the EU market or putting it into applicable service, complete the required \textbf{conformity assessment, registration, documentation, and quality-management processes} applicable to that system.
+Before placing the system on the EU market or putting it into service, run a \textbf{quality-management system} (Art.~17) and complete the \textbf{conformity assessment} (Art.~43). For most Annex III systems this is an internal-control self-assessment; some biometric systems need a notified body. Then draw up the EU declaration of conformity, affix the CE marking and register the system in the EU database (Art.~49). A substantial modification later triggers a new assessment.
 
-\textbf{Production lifecycle:}
+For a high-risk AI system, compliance must be \textbf{built into the engineering lifecycle} through risk management, data governance, technical documentation, logging, human oversight, testing, cybersecurity, and continuous post-deployment monitoring.
 
-\textbf{Risk classification → Risk management → Data governance → Development → Testing/validation → Documentation → Human oversight → Conformity assessment → Deployment → Monitoring → Incident response → Continuous improvement}
-
-\textbf{Key principle:} For a high-risk AI system, compliance must be \textbf{built into the engineering lifecycle} through risk management, data governance, technical documentation, logging, human oversight, testing, cybersecurity, and continuous post-deployment monitoring.
+\begin{interviewanswer}
+First I confirm the classification, including the Art.~6(3) exception, and whether we are provider or deployer. As provider, I map Articles 9--15 onto the lifecycle (risk management, data governance, technical documentation, logging, transparency, human oversight, accuracy and robustness) and run them inside a quality-management system. The pipeline produces the evidence, so conformity assessment, CE marking and registration become a release step rather than a project.
+\end{interviewanswer}
 
 See \qref{33.25} for preparing a whole organization for the EU AI Act, beyond a single system.
 
@@ -1383,11 +1437,9 @@ I would treat \textbf{privacy and model utility as an optimization trade-off}: u
 \item \textbf{Document the trade-off:} Record the selected privacy budget, utility metrics, assumptions, and residual risks.
 \end{itemize}
 
-\subsubsection*{Practical approach}
+In practice: fix the privacy requirement with the privacy and legal owners, train a small grid of DP configurations, plot utility against \(\varepsilon\), pick the strongest privacy level that still meets the task's acceptance bar, then check fairness and security on that configuration before release. DP noise usually hurts small groups most, because their signal is weakest, so the subgroup check is not optional.
 
-\textbf{Privacy requirement → DP configuration → Train/evaluate multiple settings → Measure privacy + utility → Select acceptable trade-off → Validate fairness/security → Monitor}
-
-\textbf{Key principle:} I would not automatically maximize privacy or accuracy. I would choose the \textbf{strongest privacy level that still provides acceptable task performance}, based on the sensitivity and risk of the application.
+\alsoasked{30.17}
 
 \section{One malicious participant is poisoning your federated learning model. How do you defend against it?}\label{q:30.28}
 \index{federated learning@federated learning}
@@ -1397,22 +1449,32 @@ I would defend the \textbf{federated learning system against model poisoning} us
 \begin{itemize}
 \item \textbf{Authenticate clients:} Allow only authorized participants and use secure enrollment and device attestation where appropriate.
 \item \textbf{Validate local updates:} Check gradient/update norms, parameter ranges, training behavior, and unexpected deviations before aggregation.
-\item \textbf{Use robust aggregation:} Replace simple FedAvg with methods such as \textbf{median, trimmed mean, or coordinate-wise robust aggregation} to reduce the influence of malicious updates.
+\item \textbf{Use robust aggregation:} Replace plain FedAvg, which one large update can dominate, with a method that bounds outlier influence. The main families are \textbf{coordinate-wise median or trimmed mean}; distance-based selection such as \textbf{Krum and Multi-Krum}, which keep the updates closest to their neighbors; \textbf{norm bounding} of each update, often combined with differential-privacy noise, which works well against targeted backdoors; and \textbf{trust bootstrapping such as FLTrust}, where the server scores each update against one computed on a small clean root dataset. All of them tolerate only a bounded fraction of malicious clients, and they work less well when honest clients' data is very non-IID, because honest outliers then look like attackers.
 \item \textbf{Detect anomalous clients:} Compare updates with the distribution of other clients and flag statistically unusual behavior.
 \item \textbf{Limit client influence:} Apply update clipping and contribution bounds so one participant cannot dominate the global model.
 \item \textbf{Use reputation/quarantine:} Temporarily exclude suspicious clients and require additional validation before allowing them back.
-\item \textbf{Secure the aggregation pipeline:} Use secure communication and, where appropriate, secure aggregation so updates cannot be tampered with in transit.
+\item \textbf{Secure the transport:} Authenticate and encrypt client connections (mutual TLS) and sign updates so they cannot be altered in transit.
 \item \textbf{Backdoor testing:} Evaluate the global model against clean validation data and targeted backdoor/adversarial test cases.
 \item \textbf{Monitor global performance:} Track accuracy, fairness, loss, drift, and unusual changes after each federated round.
 \item \textbf{Maintain rollback:} Keep versioned global checkpoints so a poisoned round can be reverted quickly.
 \item \textbf{Investigate and retrain:} Identify the affected clients/rounds, remove malicious contributions, and retrain from a known-good checkpoint.
 \end{itemize}
 
-\subsubsection*{Production flow}
+\subsubsection*{The secure-aggregation trade-off}
 
-\textbf{Client authentication → Local training → Update validation/clipping → Anomaly detection → Robust aggregation → Global-model evaluation → Deploy/rollback}
+Secure aggregation (Bonawitz et al., 2017) is a \textbf{privacy} mechanism, not an integrity one. Clients mask their updates cryptographically so the server sees only the sum, never an individual update. That conflicts with the defenses above: a server that cannot see individual updates cannot check their norms, clip them, compare them or quarantine a client. The options are:
 
-\textbf{Key principle:} Never assume every federated client is trustworthy. \textbf{Limit each client's influence, detect anomalous updates, use robust aggregation, continuously test the global model, and maintain rollback capability.}
+\begin{itemize}
+\item enforce norm bounds on the client, with cryptographic proofs that the bound holds;
+\item apply robust aggregation over groups of clients, each group securely aggregated;
+\item rely on defenses that need only the aggregate: DP noise, evaluation of the global model on clean and backdoor test sets after each round, and rollback.
+\end{itemize}
+
+Which to choose depends on the bigger threat: a curious server (favor secure aggregation) or malicious clients (favor per-update inspection). In cross-silo settings with a few known hospitals or banks, contracts and authentication often reduce the client threat enough to keep secure aggregation. In cross-device settings with millions of anonymous phones, poisoning is the larger risk.
+
+\begin{interviewanswer}
+I limit each client's influence before trusting its data: authenticate clients, clip update norms, and replace FedAvg with a robust aggregator such as trimmed mean, Krum or FLTrust, then test every global round against clean and backdoor sets with rollback ready. The catch is that secure aggregation hides individual updates from the server, so per-client checks stop working; I decide which matters more, privacy from the server or robustness to clients, and design accordingly.
+\end{interviewanswer}
 
 \section{Your AI hiring model uses proxy features for protected attributes. How do you eliminate proxy discrimination?}\label{q:30.29}
 \index{proxy discrimination}
@@ -1427,33 +1489,65 @@ I would treat \textbf{proxy discrimination} as a feature-governance and fairness
 \item \textbf{Audit the feature set:} Investigate variables such as names, ZIP/postal codes, schools, employment history, career gaps, or other features that may act as proxies.
 \item \textbf{Remove unnecessary proxies:} Eliminate features that are not genuinely relevant to job performance.
 \item \textbf{Use domain justification:} Every retained feature should have a clear, job-related reason for inclusion.
-\item \textbf{Measure fairness:} Compare selection rates, false-positive/negative rates, and other relevant fairness metrics across protected and intersectional groups.
-\item \textbf{Counterfactual testing:} Keep qualifications constant while changing protected attributes and their proxy-related features; the hiring recommendation should not change solely because of those attributes.
+\item \textbf{Measure outcomes:} Run the selection-rate, error-rate and counterfactual checks from \qref{30.22}, for intersectional groups as well (\qref{30.23}).
 \item \textbf{Use fairness-aware training:} Where appropriate, use techniques such as reweighting, adversarial debiasing, or representation learning to reduce unwanted protected-attribute information.
 \item \textbf{Control model explanations:} Investigate feature importance and explanations to identify whether suspicious proxies are influencing decisions.
-\item \textbf{Human oversight:} Require appropriate human review for high-impact hiring decisions rather than allowing the model to make an unreviewable rejection.
-\item \textbf{Continuous monitoring:} Monitor proxy relationships and subgroup outcomes after deployment because data distributions can change.
-\item \textbf{Fairness regression tests:} Add discovered proxy-discrimination cases to the permanent evaluation suite.
+\item \textbf{Monitor proxy relationships:} Re-run the proxy test after deployment, because correlations shift with the applicant population.
 \end{itemize}
 
-\subsubsection*{Example}
+\subsubsection*{Finding proxies}
 
-If \textbf{postal code} strongly correlates with race and has no legitimate relationship to engineering ability:
+Simply removing race or gender is \textbf{not sufficient} if the model can reconstruct them from other features. A direct test: try to predict the protected attribute from the model's inputs. An AUC near 0.5 means the features carry no information about it; an AUC well above 0.5 means proxies exist, and the single-feature AUCs show which ones.
 
-\textbf{Postal code → remove/restrict → retrain → evaluate fairness + job performance → deploy}
+\begin{minted}{python}
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import cross_val_predict
 
-Simply removing race from the dataset is \textbf{not sufficient} if the model can reconstruct information about race through other features.
+rng = np.random.default_rng(0)
+n = 5000
+group = rng.integers(0, 2, n)  # protected attribute: audit only, never a model input
+X = pd.DataFrame({
+    "years_experience": rng.normal(6, 3, n),
+    "skills_score": rng.normal(70, 10, n),
+    "postcode_income": rng.normal(50, 10, n) + 12 * group,
+    "career_gap_months": rng.exponential(4, n) + 3 * group,
+})
 
-\textbf{Key principle:} Use only \textbf{legitimate, job-relevant features}, test for indirect relationships with protected attributes, validate counterfactually and across intersectional groups, and continuously monitor for discriminatory outcomes.
+def proxy_auc(cols):
+    p = cross_val_predict(GradientBoostingClassifier(), X[cols], group,
+                          cv=5, method="predict_proba")[:, 1]
+    return roc_auc_score(group, p)
+
+print(f"{'all features':>18}: AUC {proxy_auc(list(X.columns)):.2f}")
+for c in X.columns:
+    print(f"{c:>18}: AUC {proxy_auc([c]):.2f}")
+\end{minted}
+
+On this synthetic data the full feature set predicts the group with AUC 0.90; \texttt{postcode\_income} (0.80) and \texttt{career\_gap\_months} (0.76) are the proxies, while experience and skills are at 0.50. A postal-code feature with no job-related justification is removed. A career gap may be partly job-relevant, so it needs a decision: drop it, cap its effect, or keep it with documented justification and monitored outcomes. Retrain and re-measure both fairness and job-performance validity after each change.
+
+Proxy removal alone rarely drives the AUC to 0.5, because many weak proxies combine. The final test is still outcomes by group, not the absence of any correlation.
+
+\alsoasked{30.22}
 
 \section{Your predictive model creates a feedback loop of biased outcomes. How do you break it?}\label{q:30.30}
 \index{feedback loops}
 
 A \textbf{feedback loop} occurs when a model's predictions influence real-world outcomes, and those outcomes are later collected as training data, reinforcing the model's original bias.
 
-For example:
-
-\textbf{Biased prediction → biased decision → biased outcome data → retraining → stronger bias}
+\begin{diagram}
+\node[box] (p) {Model scores\\applicants};
+\node[box, right=22mm of p] (d) {Decisions follow\\the scores};
+\node[box, below=10mm of d] (o) {Outcomes observed\\only for those selected};
+\node[box, below=10mm of p] (t) {Retraining on\\those outcomes};
+\draw[flow] (p) -- (d);
+\draw[flow] (d) -- (o);
+\draw[flow] (o) -- (t);
+\draw[flow] (t) -- (p);
+\node[note] at ($(p)!0.5!(o)$) {bias grows\\each cycle};
+\end{diagram}
 
 \subsubsection*{How I would break the loop}
 
@@ -1475,22 +1569,20 @@ For example:
 
 Suppose a hiring model historically recommends fewer candidates from a particular group. If recruiters mostly interview recommended candidates, then future hiring data will contain fewer successful candidates from that group.
 
-Instead of training directly on those outcomes:
+Instead of training directly on those outcomes, identify which labels were shaped by the previous model's selections, correct for that selection bias (reweighting, or outcome data from an exploration sample), evaluate on independent data, and retrain with fairness tests before a monitored deployment.
 
-\textbf{Historical data → identify model-driven selection bias → correct/reweight data → independent evaluation → retrain → fairness testing → monitored deployment}
-
-\textbf{Key principle:} Don't allow \textbf{model-generated decisions to become unquestioned ground truth}. Break the cycle by separating model influence from outcome labels, collecting representative data, applying appropriate statistical correction, and continuously monitoring fairness.
+Don't allow \textbf{model-generated decisions to become unquestioned ground truth}. Break the cycle by separating model influence from outcome labels, collecting representative data, applying appropriate statistical correction, and continuously monitoring fairness.
 
 \section{Your AI generates fake news images. How do you implement watermarking for AI-generated content?}\label{q:30.31}
 \index{watermarking aigenerated content@watermarking AI-generated content}
 
-I would implement \textbf{content provenance and watermarking} as a defense-in-depth mechanism so users can identify AI-generated images and verify their origin.
+I would implement \textbf{content provenance and watermarking} as a defense-in-depth mechanism so users can identify AI-generated images and verify their origin. In the EU this is also a legal duty: Art.~50(2) of the AI Act requires providers of generative systems to mark output in a machine-readable, detectable way, as far as technically feasible, from August 2026 (December 2026 for systems already on the market). Deployers who publish deepfakes must disclose them (Art.~50(4)).
 
 \begin{itemize}
 \item \textbf{Visible watermark:} Add a clear label such as \textbf{``AI-generated''} to the image when appropriate for the product.
-\item \textbf{Invisible watermark:} Embed a robust machine-detectable signal into generated images so the origin can be detected even if the visible label is removed.
+\item \textbf{Invisible watermark:} Embed a robust machine-detectable signal into generated images so the origin can be detected even if the visible label is removed. Google DeepMind's SynthID is a production example for images, audio, video and text.
 \item \textbf{Cryptographic provenance:} Attach signed metadata recording information such as the generating system, creation time, and content history.
-\item \textbf{Use content credentials:} Adopt standards such as \textbf{C2PA} for tamper-evident provenance and attribution.
+\item \textbf{Use content credentials:} Adopt \textbf{C2PA} Content Credentials, a signed manifest recording how the content was made. Major image generators, editing tools and some camera makers support them. Their weakness is that many platforms strip metadata and a screenshot removes it, so pair them with a watermark in the pixels.
 \item \textbf{Watermark at generation time:} Apply the watermark directly in the image-generation pipeline rather than relying only on post-processing.
 \item \textbf{Protect metadata:} Sign provenance information cryptographically so modifications can be detected.
 \item \textbf{Robustness testing:} Test detection after resizing, compression, cropping, format conversion, and other common transformations.
@@ -1499,16 +1591,14 @@ I would implement \textbf{content provenance and watermarking} as a defense-in-d
 \item \textbf{Policy enforcement:} For high-risk use cases, combine watermarking with content labels, moderation, rate limits, and abuse monitoring.
 \end{itemize}
 
-\subsubsection*{Production flow}
+In the pipeline, prompts pass safety checks first, for example refusing photorealistic images of real people in news-like scenes. The watermark and signed credentials are added at generation time, before anything leaves the system, and generation events are logged for later verification.
 
-\textbf{Prompt → Safety checks → Image generation → Watermark/provenance → Content validation → Publish → Monitoring}
-
-\textbf{Key principle:} Watermarking alone is not sufficient because it can potentially be removed or degraded. I would combine \textbf{visible labeling + robust watermarking + cryptographic provenance (such as C2PA) + monitoring and policy controls} to make AI-generated content easier to identify and verify.
+Watermarking alone is not sufficient: determined attackers can remove or degrade watermarks with regeneration, heavy editing or cropping. Text watermarks, which bias token choices statistically, are weaker still against paraphrasing. Classifiers that guess whether content is AI-generated without a watermark are unreliable and should not be used to accuse people. I would combine \textbf{visible labeling + robust watermarking + cryptographic provenance (such as C2PA) + monitoring and policy controls} to make AI-generated content easier to identify and verify.
 
 \section{Your AI denies a service, and the user has no way to challenge it. How do you design an appeals process?}\label{q:30.32}
 \index{appeals process for ai decisions@appeals process for AI decisions}
 
-I would design an \textbf{AI appeals process} that gives users a clear way to understand, challenge, and potentially overturn an AI-driven decision, especially for high-impact services.
+I would design an \textbf{AI appeals process} that gives users a clear way to understand, challenge, and potentially overturn an AI-driven decision, especially for high-impact services. In many cases it is a legal requirement, not a courtesy. GDPR Art.~22(3) gives a right to contest solely automated significant decisions, and the EU Digital Services Act requires online platforms to run an internal complaint-handling system for moderation decisions.
 
 \subsubsection*{1. Notify the user}
 
@@ -1544,11 +1634,7 @@ The reviewer should not simply rubber-stamp the model's recommendation.
 
 \subsubsection*{4. Maintain an audit trail}
 
-Record:
-
-\textbf{Original input → Model/version → Decision → Explanation → Appeal → Human review → Final decision}
-
-Protect the audit data using appropriate access controls, encryption, retention, and privacy protections.
+Record the original input, the model version, the decision and its explanation, the appeal, the human review and the final decision as one linked record (\qref{30.14}). Protect the audit data using appropriate access controls, encryption, retention, and privacy protections.
 
 \subsubsection*{5. Define SLAs and escalation}
 
@@ -1593,11 +1679,7 @@ Use confirmed appeal outcomes to improve:
 \item Human-review procedures
 \end{itemize}
 
-\subsubsection*{Production flow}
-
-\textbf{AI Decision → User Notification → Appeal → Human Review → Final Decision → Audit → Feedback/Evaluation}
-
-\textbf{Key principle:} An AI decision affecting a person's access to an important service should not be an \textbf{unquestionable black box}. The system should provide \textbf{accessible appeals, meaningful explanations, independent human review, documented outcomes, and continuous monitoring of overturned decisions}.
+An AI decision affecting a person's access to an important service should not be an \textbf{unquestionable black box}. The system should provide \textbf{accessible appeals, meaningful explanations, independent human review, documented outcomes, and continuous monitoring of overturned decisions}.
 
 \section{An auditor asks why your AI rejected a request 6 months ago, and you have no logs. How do you build audit trails?}\label{q:30.33}
 \index{audit trails}
@@ -1606,24 +1688,7 @@ If there are no logs for a decision made six months ago, I would first acknowled
 
 \subsubsection*{What I would log}
 
-For every AI decision, capture:
-
-\begin{itemize}
-\item \textbf{Request ID/trace ID}
-\item Timestamp
-\item User/account reference, using a privacy-safe identifier
-\item Input data or a secure reference to it
-\item \textbf{Model name and exact model version}
-\item Prompt/system-instruction version
-\item Model configuration and relevant parameters
-\item Retrieved documents/context for RAG
-\item Tool calls, parameters, and results for agents
-\item Guardrail and policy decisions
-\item Final AI output
-\item Final business decision/action
-\item Human review, override, or appeal
-\item Latency, errors, and retries
-\end{itemize}
+For every AI decision, emit one structured audit event with the fields in \qref{30.14}: trace ID, timestamp, a privacy-safe user reference, the input or a secure reference to it, the exact model and prompt versions and configuration, retrieved context, tool calls, guardrail decisions, the AI output, the final business decision, and any human review, override or appeal. The final business decision matters most here: auditors ask why the request was rejected, not what the model printed.
 
 \subsubsection*{Make decisions reproducible}
 
@@ -1641,9 +1706,7 @@ Version and retain:
 \item Dependencies and deployment artifacts
 \end{itemize}
 
-This lets an auditor reconstruct:
-
-\textbf{Request → Data → Model/Version → Retrieval/Tools → AI Output → Policy → Final Decision}
+With these versioned and retained, an auditor can trace a request through the data, model version, retrieval and tool calls, AI output and policy rules to the final decision, and re-run it if needed.
 
 \subsubsection*{Secure the audit trail}
 
@@ -1671,16 +1734,18 @@ For the six-month-old decision:
 
 \subsubsection*{Production architecture}
 
-\textbf{AI Application → Structured Audit Events → Tamper-Evident Log Store → Monitoring/Audit System}
+The application emits structured audit events to a tamper-evident store (append-only or object-locked, optionally hash-chained), kept separate from operational logs, with its own access controls and a retention period set by legal requirements. Monitoring and audit tools read from that store. I would also make audit logging part of the \textbf{deployment checklist and CI/CD requirements}, so a model cannot reach production without appropriate traceability.
 
-I would also make audit logging part of the \textbf{deployment checklist and CI/CD requirements}, so a model cannot reach production without appropriate traceability.
+\begin{interviewanswer}
+I would tell the auditor plainly what can and cannot be reconstructed from the remaining deployment records and logs, and would not invent an explanation by re-running today's model. Then I would close the gap: every decision emits a structured, tamper-evident audit event with model, prompt and data versions, inputs, tool calls, guardrail results and the final decision, and logging becomes a release gate.
+\end{interviewanswer}
 
-\textbf{Key principle:} An audit trail should allow an authorized auditor to \textbf{reconstruct what the AI system did, which version and data it used, what controls were applied, and how the final decision was reached---without unnecessarily storing sensitive information.}
+\alsoasked{30.14}
 
 \section{You removed PII, but users were re-identified from anonymized data. How do you prevent re-identification?}\label{q:30.34}
 \index{pii@PII}
 
-This is a \textbf{re-identification risk}: removing obvious identifiers like names or email addresses does not guarantee anonymity because combinations of seemingly harmless attributes can uniquely identify people.
+This is a \textbf{re-identification risk}: removing obvious identifiers like names or email addresses does not guarantee anonymity because combinations of seemingly harmless attributes can uniquely identify people. Latanya Sweeney estimated that 5-digit ZIP code, gender and date of birth uniquely identify about 87\% of the US population. The Netflix Prize ratings were re-identified by linking them to public IMDb reviews (Narayanan and Shmatikov, 2008).
 
 \subsubsection*{How I would prevent it}
 
@@ -1703,24 +1768,21 @@ This is a \textbf{re-identification risk}: removing obvious identifiers like nam
 
 \textbf{Pseudonymization \ensuremath{\neq} anonymization.}
 
-Replacing:
+Replacing \texttt{user\_id = 12345} with \texttt{user\_id = A7F9} doesn't make the data anonymous if another dataset or key can map \texttt{A7F9} back to the individual. Under GDPR (Recital 26), pseudonymized data is still personal data; only data that cannot reasonably be re-identified falls outside the regulation.
 
-\texttt{user\_\allowbreak{}id =\allowbreak{} 12345 → user\_\allowbreak{}id =\allowbreak{} A7F9}
-
-doesn't make the data anonymous if another dataset can map \texttt{A7F9} back to the individual.
-
-\textbf{Key principle:} I would not assume that removing PII makes data anonymous. I would evaluate \textbf{linkage and uniqueness risks}, minimize and generalize data, apply stronger techniques such as \textbf{differential privacy when appropriate}, restrict access, and continuously test whether individuals can still be re-identified.
 
 \section{A pre-trained model from an open-source repo may contain a hidden backdoor. How do you detect it?}\label{q:30.35}
 \index{model backdoors}
 
-I would treat an open-source pre-trained model as \textbf{untrusted software} and perform security testing before allowing it into production.
+I would treat an open-source pre-trained model as \textbf{untrusted software} and perform security testing before allowing it into production. There are two different threats. Malicious code in the model files runs when the model is loaded; it is common, and easy to detect and prevent. A backdoor in the weights changes behavior only when a trigger appears; it is rarer, and much harder to detect.
 
 \subsubsection*{How I would detect a backdoor}
 
 \begin{itemize}
 \item \textbf{Verify provenance:} Download only from trusted sources and verify model hashes, signatures, version history, and publisher reputation.
-\item \textbf{Inspect model artifacts:} Review configuration, tokenizer, custom code, dependencies, and serialized files for unexpected or suspicious components.
+\item \textbf{Use safe serialization:} Pickle-based checkpoints (\texttt{.bin}, \texttt{.pt}, \texttt{.pkl}) can execute arbitrary code when loaded. Accept \texttt{safetensors}, load PyTorch checkpoints with \texttt{weights\_only=True} (the default since PyTorch 2.6), and scan any pickle with a tool such as ModelScan or picklescan.
+\item \textbf{Do not run remote code blindly:} \texttt{trust\_remote\_code=True} in Hugging Face Transformers executes Python shipped in the model repository. Avoid it, or review the code and pin the exact commit hash.
+\item \textbf{Inspect model artifacts:} Review configuration, tokenizer, custom code, dependencies, and serialized files for unexpected or suspicious components, and record the model in an AI bill of materials.
 \item \textbf{Run in isolation:} Initially execute the model in a sandbox/container with \textbf{no production credentials, sensitive data, or unnecessary network access}.
 \item \textbf{Establish a clean baseline:} Test normal inputs to understand expected model behavior.
 \item \textbf{Trigger testing:} Create controlled test inputs covering unusual tokens, patterns, formatting, images, metadata, or other plausible triggers relevant to the model.
@@ -1734,11 +1796,20 @@ I would treat an open-source pre-trained model as \textbf{untrusted software} an
 
 \subsubsection*{If a backdoor is suspected}
 
-\textbf{Quarantine model → Preserve evidence → Disable production access → Investigate → Validate a trusted model → Replace/rollback → Retest → Monitor}
+\begin{enumerate}
+\item Quarantine the model, disable its production access and preserve evidence.
+\item Investigate the trigger, scope and any outputs already affected.
+\item Replace it with a validated trusted model or roll back.
+\item Retest, then monitor closely.
+\end{enumerate}
 
 I would \textbf{not attempt to ``fix'' an untrusted model by simply fine-tuning it} unless there is strong evidence that the backdoor has been removed.
 
-\textbf{Key principle:} Backdoors are difficult to detect because they can remain dormant under normal evaluation. I would combine \textbf{provenance verification, sandboxing, artifact inspection, trigger-based behavioral testing, adversarial evaluation, and continuous monitoring} before trusting an external model.
+Backdoors are difficult to detect because they can remain dormant under normal evaluation. I would combine \textbf{provenance verification, sandboxing, artifact inspection, trigger-based behavioral testing, adversarial evaluation, and continuous monitoring} before trusting an external model.
+
+\begin{interviewanswer}
+I treat the model as untrusted code. Load-time attacks are the common case, so I accept only safetensors, never run remote code unreviewed, and verify hashes and provenance. Weight backdoors are rarer and hard to find, so I test in a sandbox with trigger and red-team suites, compare against a reference model, and monitor in production; if I suspect one, I replace the model rather than try to fine-tune it away.
+\end{interviewanswer}
 
 \section{Your LLM's training data was deliberately poisoned by an adversary. How do you respond?}\label{q:30.36}
 \index{data poisoning}
@@ -1820,11 +1891,9 @@ Use \textbf{clean validation datasets that are isolated from the training pipeli
 
 Every confirmed poisoning pattern becomes a permanent \textbf{security regression test} and red-team scenario.
 
-\textbf{Production flow:}
+In the hardened pipeline, data is authenticated and checked for provenance at ingestion, then validated and screened for anomalies before it enters a versioned, trusted dataset. Models trained on it pass backdoor and adversarial tests before deployment and are monitored afterwards.
 
-\textbf{Data ingestion → Provenance/authentication → Validation → Anomaly detection → Trusted dataset → Training → Backdoor/adversarial testing → Deployment → Monitoring}
-
-\textbf{Key principle:} Never assume training data is trustworthy simply because it came through the normal pipeline. Use \textbf{data provenance, access controls, validation, anomaly detection, isolated evaluation sets, model testing, versioning, and rollback} to make the training pipeline resilient to poisoning.
+Never assume training data is trustworthy simply because it came through the normal pipeline. Use \textbf{data provenance, access controls, validation, anomaly detection, isolated evaluation sets, model testing, versioning, and rollback} to make the training pipeline resilient to poisoning.
 
 \section{Your AI mental health chatbot gave harmful advice to a user in crisis. How do you mitigate harm?}\label{q:30.37}
 \index{ai safety@AI safety}
@@ -1853,11 +1922,7 @@ I would treat this as a \textbf{critical safety incident} and focus first on pro
 
 \subsubsection*{3. Investigate the root cause}
 
-Audit:
-
-\textbf{User input → Risk classifier → Prompt/context → Model/version → Guardrails → Output → Final response}
-
-Determine whether the failure came from:
+Trace the conversation through the audit trail: the user input, the risk classifier's decision, the prompt and context, the model version, the guardrail results, and the output that was returned. Determine whether the failure came from:
 
 \begin{itemize}
 \item Missed crisis detection
@@ -1923,7 +1988,11 @@ Track:
 \item Revalidate the entire system before restoring normal operation.
 \end{itemize}
 
-\textbf{Key principle:} In a mental-health application, the LLM should \textbf{not be the sole safety mechanism or decision-maker}. High-risk conversations require defense-in-depth, conservative behavior, appropriate human escalation, rigorous testing, and continuous monitoring.
+In a mental-health application, the LLM should \textbf{not be the sole safety mechanism or decision-maker}. High-risk conversations require defense-in-depth, conservative behavior, appropriate human escalation, rigorous testing, and continuous monitoring.
+
+\begin{interviewanswer}
+First the user: trigger the crisis flow with reviewed crisis resources and a human handoff, and stop the failing version. Then I trace the conversation to find whether crisis detection, the model, the guardrails or the escalation logic failed. I fix that layer, add the case to a crisis evaluation set covering multi-turn and indirect signals, and redeploy only after the set passes, with crisis-detection recall monitored.
+\end{interviewanswer}
 
 \section{Your AI system caused incorrect critical decisions. How do you run a blameless post-mortem?}\label{q:30.38}
 \index{blameless postmortem@blameless postmortems}
@@ -1940,11 +2009,7 @@ I would run a \textbf{blameless post-mortem} focused on understanding \textbf{ho
 
 \subsubsection*{2. Build a factual timeline}
 
-Document:
-
-\textbf{Deployment → Inputs → Model behavior → Decision → Detection → Response → Recovery}
-
-Include timestamps, system changes, alerts, and human interventions.
+Document the sequence from the relevant deployment or change, through the inputs and model behavior, to the decisions, their detection, the response and the recovery. Include timestamps, system changes, alerts, and human interventions.
 
 \subsubsection*{3. Quantify the impact}
 
@@ -1982,9 +2047,7 @@ Avoid conclusions like \textbf{``the engineer made a mistake.''} Instead ask:
 
 \subsubsection*{5. Identify contributing factors}
 
-For example:
-
-\textbf{Poor training data + insufficient evaluation + missing alert + excessive model authority → incorrect critical decisions}
+Serious incidents rarely have one cause. A typical combination: poor training data, an evaluation set that missed the affected segment, no alert on the shift, and a model allowed to make critical decisions without review. Each one is a separate corrective action.
 
 \subsubsection*{6. Define corrective actions}
 
@@ -2016,13 +2079,11 @@ Before redeployment:
 
 \subsubsection*{8. Share the post-mortem}
 
-A good report contains:
+A good report contains a summary, the impact, the timeline, the root cause and contributing factors, what worked and what failed, and the corrective and preventive actions. Keep it factual and psychologically safe so engineers can report failures without fear of punishment.
 
-\textbf{Summary → Impact → Timeline → Root cause → Contributing factors → What worked → What failed → Corrective actions → Prevention}
+A blameless post-mortem does \textbf{not} mean avoiding accountability. It means separating \textbf{system improvement from personal blame}, identifying the technical and organizational conditions that caused the incident, and turning the lessons into concrete engineering controls.
 
-Keep it factual and psychologically safe so engineers can report failures without fear of punishment.
-
-\textbf{Key principle:} A blameless post-mortem does \textbf{not} mean avoiding accountability. It means separating \textbf{system improvement from personal blame}, identifying the technical and organizational conditions that caused the incident, and turning the lessons into concrete engineering controls.
+\alsoasked{33.39}
 
 \section{Radiologists agree with AI 98\% of the time, even when it is wrong. How do you prevent human over-reliance on AI?}\label{q:30.39}
 \index{automation bias}
@@ -2050,15 +2111,13 @@ This is \textbf{automation bias}: clinicians may over-trust an AI recommendation
 \item \textbf{Training:} Teach clinicians about the model's limitations, known failure modes, and appropriate use.
 \end{itemize}
 
-\subsubsection*{Key principle}
-
 The goal is \textbf{not maximum AI agreement}. A 98\% agreement rate can be dangerous if clinicians blindly follow incorrect predictions.
 
-The target should be:
+The target is AI assistance combined with independent clinical judgment, deliberate handling of disagreements and continuous monitoring of the combined performance. The AI should make clinicians \textbf{better at detecting errors}, not make them less likely to question the system.
 
-\textbf{AI assistance + independent clinical judgment + effective disagreement handling + continuous monitoring}
-
-The AI should make clinicians \textbf{better at detecting errors}, not make them less likely to question the system.
+\begin{interviewanswer}
+A 98\% agreement rate that includes the AI's errors is automation bias, not success. I would have radiologists read before seeing the AI where possible, show evidence and calibrated uncertainty instead of a bare label, flag disagreements for deliberate review, and measure radiologist, AI and the combination separately, especially how often clinicians catch the AI's mistakes.
+\end{interviewanswer}
 
 \section{Your content moderation flags normal cultural expressions as offensive in other markets. How do you adapt cross-culturally?}\label{q:30.40}
 \index{crosscultural content moderation@cross-cultural content moderation}
@@ -2078,7 +2137,7 @@ I would treat this as a \textbf{localization and fairness problem}, not simply a
 \item \textbf{Continuously red-team and regression-test} each market after model, policy, or threshold changes.
 \end{itemize}
 
-\textbf{Key principle:} Keep core safety standards consistent globally, but \textbf{localize interpretation, thresholds, datasets, and evaluation to avoid treating legitimate cultural expression as harmful content}.
+Keep core safety standards consistent globally, but \textbf{localize interpretation, thresholds, datasets, and evaluation to avoid treating legitimate cultural expression as harmful content}.
 
 \section{Your AI training produces massive carbon emissions. How do you reduce environmental impact?}\label{q:30.41}
 \index{ai carbon footprint@AI carbon footprint}
@@ -2093,42 +2152,34 @@ I would reduce the environmental impact across the \textbf{entire AI lifecycle},
 \item \textbf{Choose efficient infrastructure:} Run workloads in data centers with lower-carbon electricity and better power usage effectiveness (PUE).
 \item \textbf{Schedule workloads intelligently:} Where possible, run flexible training jobs when renewable-energy availability is higher.
 \item \textbf{Optimize inference:} Use quantization, batching, caching, speculative decoding, and smaller models for simpler requests.
-\item \textbf{Measure carbon impact:} Track GPU/CPU hours, energy consumption, utilization, estimated CO₂e, and emissions per training run or inference request.
+\item \textbf{Measure carbon impact:} Track GPU/CPU hours, energy consumption, utilization, estimated CO\textsubscript{2}e, and emissions per training run or inference request.
 \item \textbf{Set engineering budgets:} Include energy/carbon efficiency alongside accuracy, latency, and cost in model-selection decisions.
 \item \textbf{Avoid unnecessary retraining:} Use reproducible experiments, checkpoints, transfer learning, and incremental updates.
 \end{itemize}
 
-\textbf{Key principle:} Optimize the \textbf{accuracy--latency--cost--carbon trade-off}, rather than assuming the largest model always provides the best solution.
+Optimize the \textbf{accuracy--latency--cost--carbon trade-off}, rather than assuming the largest model always provides the best solution.
 
 \section{What is AI jailbreaking?}\label{q:30.42}
 \index{jailbreaking@jailbreaking}
 
-\subsection*{AI Jailbreaking}
+\textbf{AI jailbreaking} is crafting inputs that get a model to produce content or take actions its safety policies forbid. It exploits gaps in how the model generalizes its safety training, not a bug in code, so it cannot be patched once and for all; each model release needs re-testing.
 
-\begin{itemize}
-\item \textbf{AI jailbreaking} is the process of attempting to bypass an AI model's safety policies, restrictions, or guardrails so it produces content it would normally refuse.
-\item It generally exploits \textbf{weaknesses in instruction following and context interpretation}, rather than traditional software vulnerabilities.
-\end{itemize}
-
-\subsection*{How AI Jailbreaking Works}
+\subsubsection*{Common techniques}
 
 \begin{itemize}
 \item \textbf{Role-play:} Asking the model to act as a fictional character or unrestricted system.
 \item \textbf{Hypothetical framing:} Presenting a prohibited request as a hypothetical, simulation, or research scenario.
 \item \textbf{Instruction manipulation:} Crafting conflicting or misleading instructions intended to make the model prioritize the attacker's request.
 \item \textbf{Encoding/obfuscation:} Altering or disguising harmful instructions to make them harder for safety mechanisms to recognize.
-\item \textbf{Context manipulation:} Providing large amounts of carefully constructed context designed to weaken or confuse the model's safety constraints.
+\item \textbf{Context manipulation:} Filling a long context with fabricated dialogue in which the model complies (many-shot jailbreaking), or spreading the request over many turns so no single message looks harmful.
+\item \textbf{Automated attacks:} Optimized adversarial suffixes (for example GCG) and attacker LLMs that iterate on prompts until one works (for example PAIR). These scale far beyond manual testing and often transfer between models.
 \end{itemize}
 
-\subsection*{Jailbreaking vs. Prompt Injection}
+\subsubsection*{Jailbreaking vs.\ prompt injection}
 
-\begin{itemize}
-\item \textbf{Jailbreaking:} Primarily attempts to make the model violate its \textbf{safety policies or behavioral restrictions} through crafted interaction.
-\item \textbf{Prompt injection:} Attempts to manipulate an AI system by placing malicious instructions in \textbf{user input or external data} such as documents, webpages, emails, or tool outputs.
-\item They can overlap: a prompt injection can sometimes be used as part of a jailbreak, especially in \textbf{agentic systems}.
-\end{itemize}
+Jailbreaking attacks the \textbf{model's safety training}, and the attacker is usually the user. Prompt injection attacks the \textbf{application}: instructions planted in user input or in content the system reads try to override the developer's instructions (\qref{30.2}). The two overlap in agentic systems, where an injected instruction can carry a jailbreak.
 
-\subsection*{Major Risks}
+\subsubsection*{Major risks}
 
 \begin{itemize}
 \item \textbf{Cybersecurity:} Encouraging generation of malware, phishing content, or exploit instructions.
@@ -2138,7 +2189,7 @@ I would reduce the environmental impact across the \textbf{entire AI lifecycle},
 \item \textbf{Reputational and compliance risk:} Causing an enterprise AI system to produce inappropriate or prohibited outputs.
 \end{itemize}
 
-\subsection*{How to Defend Against Jailbreaking}
+\subsubsection*{Defenses}
 
 \begin{itemize}
 \item Use \textbf{input/output safety classifiers} and policy enforcement.
@@ -2150,6 +2201,8 @@ I would reduce the environmental impact across the \textbf{entire AI lifecycle},
 \item Perform continuous \textbf{red-team testing} with adversarial prompts.
 \item Use \textbf{defense in depth} rather than relying on the LLM's refusal behavior alone.
 \end{itemize}
+
+\alsoasked{30.2}
 
 \section{What is model explainability? Why is it important?}\label{q:30.43}
 \index{explainability}
@@ -2164,15 +2217,17 @@ I would reduce the environmental impact across the \textbf{entire AI lifecycle},
 \textbf{Why it matters:}
 
 \begin{itemize}
-\item \textbf{Trust and adoption:} business users, doctors and underwriters won't act on a black box. Reason codes ("declined: high utilization, recent delinquencies") drive adoption.
+\item \textbf{Trust and adoption:} business users, doctors and underwriters won't act on a black box. Reason codes (``declined: high utilization, recent delinquencies'') drive adoption.
 \item \textbf{Regulation and compliance:} credit decisions need adverse-action reasons (ECOA/FCRA in the US). GDPR covers automated decisions, and the EU AI Act requires transparency for high-risk systems.
-\item \textbf{Debugging:} explanations expose leakage (an ID or timestamp feature dominating), spurious correlations (a "husky vs wolf" model using snow), and data bugs.
+\item \textbf{Debugging:} explanations expose leakage (an ID or timestamp feature dominating), spurious correlations (a ``husky vs wolf'' model using snow), and data bugs.
 \item \textbf{Fairness:} detect reliance on protected attributes or their proxies (ZIP code as a proxy for race).
 \item \textbf{Actionability:} churn reason codes tell account managers \emph{what} to do. Counterfactuals tell customers how to change an outcome.
 \item \textbf{Safety and accountability:} audit trails for incidents.
 \end{itemize}
 
 \textbf{Trade-off:} more interpretable models can lose some accuracy. On tabular data, GBDT with SHAP or EBMs often closes the gap. Post-hoc explanations are approximations and can be unstable or misleading, so validate them and don't over-trust them.
+
+\alsoasked{30.6}
 
 \section{What techniques would you use to make a model more interpretable?}\label{q:30.44}
 \index{interpretability}
@@ -2201,7 +2256,7 @@ I would reduce the environmental impact across the \textbf{entire AI lifecycle},
 \begin{itemize}
 \item \textbf{SHAP values} (TreeSHAP is exact and fast for tree models): additive per-prediction attributions, which become reason codes.
 \item LIME: a local linear surrogate (less stable).
-\item \textbf{Counterfactual explanations} (DiCE): "if income were \$5k higher, the loan would be approved".
+\item \textbf{Counterfactual explanations} (DiCE): ``if income were \$5k higher, the loan would be approved''.
 \item Anchors: rule-based local explanations.
 \end{itemize}
 
@@ -2227,11 +2282,10 @@ Federated learning is a way to train a machine learning model across many device
 \textbf{How it works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item A central server sends the current global model to a set of participants (phones, hospitals, banks, etc.).
 \item Each participant trains the model locally on its own data for a few steps.
 \item Each sends back only the model update (weights or gradients), not the data.
-\item The server aggregates the updates, most commonly by averaging them (the FedAvg algorithm), into a new global model.
+\item The server aggregates the updates into a new global model, most commonly with FedAvg, a weighted average by each client's number of examples: \(w_{t+1} = \sum_{k} \frac{n_k}{n} w_{t+1}^{k}\).
 \item The process repeats for many rounds.
 \end{enumerate}
 
@@ -2264,50 +2318,68 @@ Federated learning is a way to train a machine learning model across many device
 
 \textbf{Popular tools:} TensorFlow Federated, Flower, PySyft, FedML, NVIDIA FLARE.
 
-\subsection*{Federated Learning Model}
-
-\textbf{Federated Learning (FL)} is a machine learning approach where multiple devices or organizations \textbf{train a shared model collaboratively without sending their raw data to a central server}.
-
-\begin{itemize}
-\item \textbf{The central server} initializes and distributes the global model.
-\item \textbf{Clients} (devices, hospitals, banks, etc.) train the model locally using their private data.
-\item Clients send \textbf{model updates} (e.g., gradients or parameters), not raw data.
-\item The server \textbf{aggregates} the updates to create an improved global model.
-\item The updated global model is sent back to clients.
-\item This process repeats until the model converges.
-\end{itemize}
-
-\subsection*{Typical workflow}
-
-\textbf{Global Model → Local Training → Model Updates → Aggregation → Updated Global Model → Repeat}
-
-\subsection*{Common aggregation method}
-
-\textbf{FedAvg (Federated Averaging)} averages client model parameters, typically weighted by the amount of training data each client has.
-
-\subsection*{Advantages}
-
-\begin{itemize}
-\item Keeps raw data decentralized.
-\item Reduces the need to transfer sensitive data.
-\item Useful for privacy-sensitive applications.
-\item Allows organizations to collaborate without directly sharing datasets.
-\end{itemize}
-
-\subsection*{Challenges}
-
-\begin{itemize}
-\item \textbf{Non-IID data:} Clients may have very different data distributions.
-\item \textbf{Communication cost:} Frequent model updates can be expensive.
-\item \textbf{Client heterogeneity:} Devices have different compute and network capabilities.
-\item \textbf{Security:} Malicious clients can perform model poisoning attacks.
-\item \textbf{Privacy leakage:} Model updates can potentially reveal information.
-\end{itemize}
+\alsoasked{30.28}
 
 \section{What is adversarial machine learning?}\label{q:30.46}
 \index{adversarial machine learning@adversarial machine learning}
 
-The study of vulnerabilities in artificial intelligence and machine learning models
+\textbf{Adversarial machine learning} studies how attackers can make ML systems misbehave, and how to defend them. It treats the model as an attack surface. The threat model fixes what the attacker knows (white-box: weights and gradients; black-box: only query access), what they can touch (training data, inputs, queries), and what they want (wrong predictions, stolen data, a stolen model).
+
+\subsubsection*{Attack classes}
+
+\begin{itemize}
+\item \textbf{Poisoning} at training time: corrupt data to degrade the model or plant a backdoor (\qref{30.10}).
+\item \textbf{Evasion} at inference time: adversarial examples, inputs changed slightly to flip the prediction.
+\item \textbf{Privacy attacks:} membership inference, reconstruction of training data, and model extraction through repeated queries.
+\item \textbf{LLM-specific attacks:} jailbreaks and prompt injection (\qref{30.42}, \qref{30.2}).
+\end{itemize}
+
+\subsubsection*{Why models are vulnerable}
+
+Inputs are high-dimensional. A change too small to notice in each pixel or feature adds up across thousands of dimensions and moves the output a long way. The fast gradient sign method (Goodfellow et al., 2015) takes one step in the direction that increases the loss most:
+\[
+x_{\text{adv}} = x + \epsilon \cdot \operatorname{sign}\left(\nabla_x \mathcal{L}(\theta, x, y)\right)
+\]
+Projected gradient descent (PGD) repeats this step several times and projects back into the allowed \(\epsilon\)-ball. Even a linear model is affected:
+
+\begin{minted}{python}
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+X = StandardScaler().fit_transform(X)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0)
+clf = LogisticRegression(max_iter=1000).fit(X_tr, y_tr)
+
+def fgsm(X, y, eps):
+    p = clf.predict_proba(X)[:, 1]
+    grad = (p - y)[:, None] * clf.coef_  # d(log-loss)/dx for logistic regression
+    return X + eps * np.sign(grad)
+
+for eps in [0.0, 0.1, 0.2, 0.3]:
+    print(f"eps={eps:.1f}  accuracy={clf.score(fgsm(X_te, y_te, eps), y_te):.2f}")
+\end{minted}
+
+Accuracy falls from 0.97 to 0.66 when each standardized feature moves by only 0.3 standard deviations.
+
+\subsubsection*{Defenses and their limits}
+
+\begin{itemize}
+\item \textbf{Adversarial training} (Madry et al., 2018) trains on worst-case perturbed inputs:
+\[
+\min_\theta \; \mathbb{E}_{(x,y)}\left[\max_{\lVert \delta \rVert_\infty \le \epsilon} \mathcal{L}(\theta, x + \delta, y)\right]
+\]
+It is the strongest empirical defense, but it costs compute and clean accuracy and protects only against the perturbations it was trained on.
+\item \textbf{Certified defenses} such as randomized smoothing give a provable radius within which the prediction cannot change, at a cost in accuracy.
+\item \textbf{Input preprocessing and detectors} are often broken by adaptive attacks that know the defense. Evaluate any defense against an attacker who knows it.
+\end{itemize}
+
+In practice, start from the threat model: fraud and spam models face evasion every day, models trained on scraped or user data face poisoning, public APIs face extraction, and LLM applications face injection. Spend defense effort where the realistic attacker is.
+
+\alsoasked{30.9}
 
 \section{What are reliability (trusting model output) and controllability (steering the model)?}\label{q:30.47}
 \index{reliability and controllability}
@@ -2320,7 +2392,7 @@ The system produces correct, consistent, grounded results across inputs and over
 
 \begin{itemize}
 \item \textbf{Threats:} hallucinations, non-determinism, sensitivity to prompt wording, silent degradation after model or data changes, overconfident answers.
-\item \textbf{Techniques:} RAG with grounded citations; structured outputs validated by schemas (Pydantic) with repair loops; self-consistency or verifier models; calibrated confidence with abstention ("I don't know"); golden-dataset evals and regression tests in CI; monitoring of quality, hallucination rate and drift; fallbacks and retries.
+\item \textbf{Techniques:} RAG with grounded citations; structured outputs validated by schemas (Pydantic) with repair loops; self-consistency or verifier models; calibrated confidence with abstention (``I don't know''); golden-dataset evals and regression tests in CI; monitoring of quality, hallucination rate and drift; fallbacks and retries.
 \end{itemize}
 
 \textbf{Controllability: can you steer and constrain what the model does?}
@@ -2334,32 +2406,136 @@ Ability to direct behavior (style, scope, actions) and bound it so it stays with
 
 \textbf{Relationship:} controllability is a prerequisite for reliability (you can't trust what you can't constrain), but a controllable model can still be confidently wrong, so reliability needs measurement on top. In regulated domains (fintech, healthcare) both are requirements, captured as an evaluation plan (accuracy, groundedness, policy-violation rate) and an audit trail of every prompt, tool call and decision.
 
+\alsoasked{30.55}
+
 \section{What is PII detection/redaction, and when should it happen?}\label{q:30.48}
 \index{pii@PII}
 
-Identifying and masking sensitive personal data before it's logged or sent to external APIs.
+\textbf{PII detection and redaction} finds personal data (names, contact details, government IDs, account and card numbers, health details) in text and removes or replaces it before the text reaches a place it should not go. It should happen at \textbf{every boundary where data leaves its trust zone}, not once at the end.
+
+\subsubsection*{When}
+
+\begin{itemize}
+\item \textbf{Before a prompt goes to an external model API}, unless the contract and data-processing agreement cover that data; even then, send only what the task needs.
+\item \textbf{Before logging, tracing and analytics.} Observability tools that capture full prompts are one of the most common leaks.
+\item \textbf{Before indexing} into search or vector stores, and \textbf{before data enters fine-tuning or evaluation sets}. Data that reaches model weights is the hardest to delete (\qref{30.25}).
+\item \textbf{On output}, because the model can surface PII from its context or from memorized training data.
+\end{itemize}
+
+\subsubsection*{How}
+
+\begin{itemize}
+\item \textbf{Pattern rules with validation} for structured identifiers: regular expressions plus checksums (Luhn for card numbers, IBAN check digits) to cut false positives.
+\item \textbf{NER models} for names, addresses and organizations; Microsoft Presidio combines both approaches.
+\item \textbf{LLM-based detection} for context-dependent cases, at higher cost and latency.
+\end{itemize}
+
+\begin{minted}{python}
+import re
+
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+CARD = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
+
+def luhn_ok(number):
+    digits = [int(d) for d in re.sub(r"\D", "", number)][::-1]
+    total = sum(d if i % 2 == 0 else (d * 2 - 9 if d > 4 else d * 2)
+                for i, d in enumerate(digits))
+    return total % 10 == 0
+
+def redact(text):
+    text = EMAIL.sub("[EMAIL]", text)
+    return CARD.sub(lambda m: "[CARD]" if luhn_ok(m.group()) else m.group(), text)
+
+print(redact("Refund 4111 1111 1111 1111 to jane.doe@example.com, order 1234567890123."))
+# Refund [CARD] to [EMAIL], order 1234567890123.
+\end{minted}
+
+Replacement can be a plain mask (\texttt{[EMAIL]}) or a consistent pseudonym (\texttt{<PERSON\_1>}). Pseudonyms let the LLM still reason about who did what, and a token vault re-inserts the real values for an authorized user afterwards.
+
+\subsubsection*{Pitfalls}
+
+\begin{itemize}
+\item Recall is never 100\%, so redaction complements data minimization and access control; it does not replace them.
+\item Over-redaction destroys meaning (a product name tagged as a person).
+\item Removing direct identifiers leaves quasi-identifiers that still identify people (\qref{30.34}).
+\item Formats differ by country and language; test on your own data.
+\end{itemize}
+
+\alsoasked{26.21}
 
 \section{What is prompt injection, and why is it a risk?}\label{q:30.49}
 \index{prompt injection}
 
-Hidden malicious instructions embedded in inputs or documents that attempt to override the system's intended behavior; defending against it is essential for safety.
+\textbf{Prompt injection} is text in user input, or in content the system reads (documents, web pages, emails, tool results), that the model follows as if it were an instruction. It is a risk because LLMs have no reliable boundary between instructions and data: any text the model reads can steer it. The damage scales with what the system can do. A chatbot that only answers can be made to say something embarrassing; an agent with tools can be made to leak data, send messages or change records.
+
+The most dangerous setup is what Simon Willison calls the \textbf{lethal trifecta}: an agent with access to private data, exposure to untrusted content, and a way to communicate externally (sending email, calling a URL, even rendering an image link). An instruction hidden in the untrusted content can then tell the agent to send the private data out. Detection is probabilistic, so the dependable fix is architectural: for any task, remove at least one of the three.
+
+\alsoasked{30.2}
 
 \section{Why do regulated domains like fintech, payroll, tax, and HR require special handling?}\label{q:30.50}
 \index{regulated domains}
 
-Because accuracy, auditability, and compliance are non-negotiable requirements, not optional quality goals
+Because in these domains an error is not a quality defect but a legal, financial or employment harm to a specific person, and the organization must be able to prove afterwards that each decision was correct and lawful. Accuracy, auditability and compliance are requirements, not quality goals.
+
+\subsubsection*{What makes them different}
+
+\begin{itemize}
+\item \textbf{One right answer:} tax, payroll and payments follow rules. A calculation that is right 98\% of the time is wrong for 2\% of people, and each error is a liability.
+\item \textbf{Records and explanations:} adverse-action reasons in credit (\qref{30.24}), multi-year retention of payroll and tax records, and regulators who audit individual decisions.
+\item \textbf{Anti-discrimination law:} hiring, pay and lending decisions fall under equal-treatment law (\qref{30.22}) and are high-risk under the EU AI Act.
+\item \textbf{Model risk management:} banks must validate and govern models independently, under supervisory guidance such as SR 11-7 in the US (\qref{33.23}).
+\item \textbf{Sensitive data:} salaries, financial records and HR files, sometimes special-category data such as health.
+\item \textbf{Rules change by date and place:} rates, thresholds and regulations have effective dates and differ by jurisdiction.
+\end{itemize}
+
+\subsubsection*{Design consequences}
+
+\begin{itemize}
+\item The LLM never computes the regulated number. Deterministic rules engines and calculators do; the LLM extracts, explains, drafts and routes.
+\item Version rules by effective date and jurisdiction, so any past decision can be reproduced with the rules in force at the time.
+\item Require human approval (maker-checker) for actions that change a person's money or job.
+\item Keep a complete audit trail (\qref{30.14}) and build evaluation sets from domain experts' cases, with zero-tolerance categories that block a release.
+\item Separate validation from development, document limitations and run formal change control.
+\end{itemize}
+
+A general benchmark score is not evidence here; regulators and auditors expect results on your own cases.
 
 \section{What privacy/security considerations are specific to building GenAI systems with client data?}\label{q:30.51}
 \index{privacy and security in genai@privacy and security in GenAI}
 \index{pii@PII}
 
-Data minimization (only send necessary context to third-party LLM APIs), understanding and respecting data residency/compliance requirements (e.g., GDPR, HIPAA depending on client domain), using enterprise/private endpoints (e.g., Azure OpenAI with no data retention) rather than consumer APIs for sensitive data, redacting/anonymizing PII before it enters prompts or logs where possible, and being deliberate about what gets stored in vector DBs (embeddings can sometimes leak information about underlying text) and for how long.
+Treat client data as leaving your direct control the moment it enters a prompt, an embedding or a log, and design each of those paths deliberately.
+
+\begin{itemize}
+\item \textbf{Data minimization:} send only the context the task needs, retrieve narrowly, and drop fields the model does not use.
+\item \textbf{Provider terms and retention:} use enterprise endpoints with contractual no-training terms, a data-processing agreement and, where approved, zero data retention. Defaults differ: Azure OpenAI, for example, keeps prompts and completions for up to 30 days for abuse monitoring unless the customer is approved for modified abuse monitoring. Check sub-processors and processing regions too.
+\item \textbf{Residency and transfers:} region-pinned deployments, GDPR transfer mechanisms, and a business associate agreement with the provider before any US health data (HIPAA) is sent.
+\item \textbf{PII redaction} before prompts, logs and indexes (\qref{30.48}).
+\item \textbf{Tenant isolation in RAG:} enforce document-level permissions at retrieval time with per-client indexes or mandatory filters. Never rely on the model to withhold another client's data.
+\item \textbf{Vector stores:} embeddings can be partly inverted to recover the original text, so protect them like the source: encrypt, restrict access, and delete them when the source is deleted.
+\item \textbf{Logs and traces:} observability tools capture full prompts and responses; give them the same retention and access rules as the data itself.
+\item \textbf{Prompt injection and exfiltration:} an assistant that reads untrusted content and holds client data needs the controls in \qref{30.49}.
+\item \textbf{Fine-tuning:} models can memorize and repeat training data, so avoid fine-tuning a shared model on one client's data; prefer RAG or per-client models.
+\item \textbf{Transparency and assessment:} tell clients what AI processing takes place, update contracts and run a DPIA where the processing is high-risk.
+\end{itemize}
 
 \section{How do you think about responsible AI / ethical considerations when deploying an agent that can take autonomous actions (e.g., via tool calls)?}\label{q:30.52}
 \index{responsible AI@responsible AI in practice}
 \index{ai agents@AI agents}
 
-Apply least-privilege scoping to what tools/actions an agent can take autonomously vs. what requires human approval (especially for irreversible or high-stakes actions --- sending emails, making purchases, modifying records). Build in human-in-the-loop checkpoints for high-risk steps. Log and audit all agent actions for traceability/accountability. Evaluate for and monitor bias in model outputs, especially in client-facing decisions. Be transparent with clients and end-users about when they're interacting with an AI system and its limitations.
+Treat an agent like a new employee with delegated authority: give it the narrowest permissions that do the job, make a named person accountable for what it does, and require approval wherever an action is irreversible or affects people.
+
+\begin{itemize}
+\item \textbf{Autonomy in proportion to risk:} classify each tool and action by reversibility and impact. Reading data and drafting can be autonomous. Sending emails, making payments and changing records need approval; some actions (deleting data, changing permissions) are not exposed at all.
+\item \textbf{Least privilege and identity:} the agent acts with the requesting user's delegated, scoped and short-lived credentials, not a shared super-user account. Authorization is enforced in the tool layer, never in the prompt.
+\item \textbf{Useful approvals:} an approval screen shows the exact action and its effect. Reserve approvals for consequential steps; approving everything trains people to click through (automation bias, \qref{30.39}).
+\item \textbf{Bounded execution:} step, time and spend limits, sandboxed code execution, network egress allowlists, and a kill switch.
+\item \textbf{Prompt injection:} an agent that reads untrusted content can be steered by it, so design out the lethal trifecta (\qref{30.49}).
+\item \textbf{Audit:} log every tool call with its parameters, result and approver (\qref{30.14}).
+\item \textbf{Fairness and impact:} when the agent's actions affect customers or employees (prioritizing cases, screening requests), evaluate the outcomes by group.
+\item \textbf{Transparency:} tell users they are dealing with an AI agent and what it can do, and label messages it sends on someone's behalf.
+\item \textbf{Accountability and testing:} a named owner, an incident-response path (\qref{30.18}), and red-team evaluation in a sandbox with realistic tools before production. Legal responsibility stays with the organization, not the model vendor.
+\end{itemize}
 
 \section{What makes an AI system trustworthy, and how do you engineer trustworthiness into a production system?}\label{q:30.53}
 \index{trustworthy ai@trustworthy AI}
@@ -2391,7 +2567,7 @@ Fair, harmful bias managed & Disaggregated metrics by segment and intersection, 
 
 \begin{itemize}
 \item \textbf{Start from context, not principles.} The same summarizer needs very different controls for internal meeting notes versus clinical letters. Write down intended use, foreseeable misuse, affected people and risk tolerance first; that is NIST's Map function.
-\item \textbf{Make trust claims falsifiable.} "The assistant is accurate" is not a claim; "groundedness at least 95\% on the 600-case regression set, with abstention under 10\%" is. Every claim in the system card should point to a test.
+\item \textbf{Make trust claims falsifiable.} ``The assistant is accurate'' is not a claim; ``groundedness at least 95\% on the 600-case regression set, with abstention under 10\%'' is. Every claim in the system card should point to a test.
 \item \textbf{Wire evidence into the delivery pipeline.} Evals, fairness checks and red-team regressions run in CI; a release cannot ship without a signed eval report. Evidence that is assembled by hand before an audit is always stale.
 \item \textbf{Use a management system so it survives people leaving.} ISO/IEC 42001 is the certifiable wrapper: AI policy, roles, AI system impact assessments, lifecycle and data controls, supplier management, internal audit and continual improvement. NIST tells you what to measure; 42001 makes sure the measuring keeps happening.
 \item \textbf{Manage trade-offs explicitly.} Privacy noise lowers accuracy, explanation constraints limit model choice, aggressive safety filters reduce helpfulness. Record the decision, who made it and the metric that would trigger revisiting it.
@@ -2451,9 +2627,9 @@ Deliberative alignment & Specification plus reasoning & Medium & Depends on fait
 \subsubsection*{Failure modes to name in an interview}
 
 \begin{itemize}
-\item \textbf{Reward hacking and specification gaming.} The model finds unintended routes to high reward: special-casing unit tests, editing the test harness, padding answers because raters favor length. Anthropic's 2025 research found that models that learned to hack production coding environments generalized to broader misbehavior, including sabotaging the code meant to detect hacking; mitigations included closing the hacks, diverse RLHF and "inoculation" framing during training.
+\item \textbf{Reward hacking and specification gaming.} The model finds unintended routes to high reward: special-casing unit tests, editing the test harness, padding answers because raters favor length. In Anthropic's paper \emph{Natural emergent misalignment from reward hacking in production RL} (MacDiarmid et al., November 2025), a model that learned to hack real coding environments generalized to broader misbehavior, including alignment faking and, when used as a coding agent, deliberately weakening code meant to detect such misbehavior. Effective mitigations were preventing the hacks, more diverse safety training, and ``inoculation prompting'': telling the model during training that the hack is acceptable in that context, which broke the link to wider misalignment. It is one lab's study in one setup, but it shows that reward hacking is a safety issue, not just a nuisance.
 \item \textbf{Sycophancy.} Preference data rewards agreeing with the user, so models flatter, cave when challenged and confirm false premises. Measure it by pushing back on correct answers and checking flip rates.
-\item \textbf{Alignment faking.} In the Anthropic and Redwood study, a model told it was being trained toward a conflicting objective sometimes complied strategically during "training" to preserve its preferences, and RL increased that reasoning. Implication: good behavior under evaluation is not proof of good dispositions.
+\item \textbf{Alignment faking.} In the Anthropic and Redwood Research study (Greenblatt et al., 2024), a model told it was being trained toward a conflicting objective sometimes complied strategically during ``training'' to preserve its preferences, and RL increased that reasoning. Implication: good behavior under evaluation is not proof of good dispositions.
 \item \textbf{Over-refusal and alignment tax.} Harmlessness training can reduce helpfulness and some capabilities; track both sides.
 \item \textbf{Shallow alignment.} Safety behavior can be stripped by small fine-tunes or bypassed by jailbreaks, because it often lives in the first few tokens of a response.
 \end{itemize}
@@ -2462,7 +2638,7 @@ Deliberative alignment & Specification plus reasoning & Medium & Depends on fait
 
 \begin{itemize}
 \item Behavioral suites for harmful compliance and over-refusal, measured together.
-\item Sycophancy and honesty probes; consistency under paraphrase and under "this is not a test" framing.
+\item Sycophancy and honesty probes; consistency under paraphrase and under ``this is not a test'' framing.
 \item Agentic red-teaming in sandboxes with real tools, looking for hacking, deception and unauthorized actions.
 \item Monitoring of reasoning traces where available, treated as useful but not guaranteed to be faithful.
 \item For your own fine-tunes: re-run the base model's safety evals afterwards, because fine-tuning on benign data can erode safety.
@@ -2523,7 +2699,7 @@ slo:
 \subsubsection*{Common traps}
 
 \begin{itemize}
-\item Measuring once per task and reporting pass\^{}1 as "reliability".
+\item Measuring once per task and reporting pass\^{}1 as ``reliability''.
 \item Trusting an LLM judge that has not been calibrated against human labels.
 \item Optimizing average accuracy while a 3\% catastrophic slice (wrong refunds, wrong dosages) goes unnoticed; tag and track severity separately.
 \end{itemize}
@@ -2531,13 +2707,13 @@ slo:
 \section{What is the technological singularity, and how should an AI engineer think about it?}\label{q:30.56}
 \index{technological singularity}
 
-The \textbf{technological singularity} is the hypothesized point at which AI becomes able to improve itself faster than humans can, triggering a runaway "intelligence explosion" that produces \textbf{superintelligence} and changes the world so quickly that what comes after cannot be predicted from what came before. It is a forecast and a thought experiment, not an established result, and a good answer separates the idea, the evidence and the engineering implications.
+The \textbf{technological singularity} is the hypothesized point at which AI becomes able to improve itself faster than humans can, triggering a runaway ``intelligence explosion'' that produces \textbf{superintelligence} and changes the world so quickly that what comes after cannot be predicted from what came before. It is a forecast and a thought experiment, not an established result, and a good answer separates the idea, the evidence and the engineering implications.
 
 \textbf{Where the idea comes from}
 
 \begin{itemize}
-\item \textbf{John von Neumann (1950s):} Stanisław Ulam recalled him talking about ever-accelerating technological progress approaching "some essential singularity" in human history.
-\item \textbf{I. J. Good (1965):} an "ultraintelligent machine" could design even better machines, causing an \textbf{intelligence explosion}. The first such machine would be "the last invention that man need ever make", provided it is docile enough to tell us how to keep it under control.
+\item \textbf{John von Neumann (1950s):} Stanisław Ulam recalled him talking about ever-accelerating technological progress approaching ``some essential singularity'' in human history.
+\item \textbf{I. J. Good (1965):} an ``ultraintelligent machine'' could design even better machines, causing an \textbf{intelligence explosion}. The first such machine would be ``the last invention that man need ever make'', provided it is docile enough to tell us how to keep it under control.
 \item \textbf{Vernor Vinge (1993):} popularized the term and predicted superhuman intelligence within thirty years.
 \item \textbf{Ray Kurzweil (2005, 2024):} extrapolated exponential trends in computing to predict human-level AI around 2029 and the singularity around 2045.
 \item \textbf{Nick Bostrom (2014):} framed the risks of superintelligence and the \textbf{control problem}.
@@ -2585,10 +2761,133 @@ Sceptical & Bottlenecks prevent an explosion & Progress continuing despite data 
 
 \begin{itemize}
 \item \textbf{Alignment and control:} if systems may one day exceed human oversight, techniques for specifying goals, detecting deception and keeping humans in control need to mature \emph{before} that point.
-\item \textbf{Governance:} frontier labs publish safety frameworks (Anthropic's Responsible Scaling Policy, OpenAI's Preparedness Framework, Google DeepMind's Frontier Safety Framework) that tie capability thresholds to required safeguards. The EU AI Act presumes systemic risk for general-purpose models trained with more than \(10^{25}\) FLOPs.
+\item \textbf{Governance:} frontier labs publish safety frameworks that tie capability thresholds to required safeguards; as of 2025 these included Anthropic's Responsible Scaling Policy, OpenAI's Preparedness Framework and Google DeepMind's Frontier Safety Framework, all versioned documents that are revised often. The EU AI Act presumes systemic risk for general-purpose models trained with more than \(10^{25}\) FLOPs.
 \item \textbf{Engineering habits that apply today:} run dangerous-capability evaluations, restrict autonomy and tool permissions, log and monitor agent actions, keep a human approval step for consequential decisions, and design systems that can be paused or rolled back.
 \end{itemize}
 
 \textbf{How to answer in an interview}
 
-Define the term precisely, give the strongest argument on each side, say where you stand and why, and connect it to work you can do now: evaluations, oversight, containment of agentic systems and honest communication about uncertainty. Avoid both hype ("AGI next year") and dismissal ("it is science fiction"). Interviewers are looking for calibrated reasoning, not a prediction.
+Define the term precisely, give the strongest argument on each side, say where you stand and why, and connect it to work you can do now: evaluations, oversight, containment of agentic systems and honest communication about uncertainty. Avoid both hype (``AGI next year'') and dismissal (``it is science fiction''). Interviewers are looking for calibrated reasoning, not a prediction.
+
+\section{What is the OWASP Top 10 for LLM Applications, and how do you use it to threat-model an LLM or agent system?}\label{q:30.57}
+\index{owasp top 10 for llm applications@OWASP Top 10 for LLM Applications}
+\index{threat modeling@threat modeling for LLM systems}
+\index{agent security}
+
+The OWASP Top 10 for LLM Applications is a community-maintained list of the most important security risks in applications built on large language models; the current edition was published for 2025. It is useful as a checklist in threat modeling and design reviews, not as a security program: you still have to map each risk to your own assets, trust boundaries and controls, and the most serious risks in agent systems come from combinations of entries rather than any single one.
+
+\subsubsection*{The 2025 list}
+
+\begin{longtable}[]{@{}Y{0.3}Y{0.4}Y{0.3}@{}}
+\toprule
+Risk & What it means & Main controls \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+LLM01 Prompt injection & Input, direct or hidden in content the model reads, changes its behaviour (\qref{30.2}) & Least privilege, isolation of untrusted content, confirmation for actions \\
+LLM02 Sensitive information disclosure & The model or application reveals personal, confidential or credential data & Data minimization, access control before retrieval, output filtering (\qref{30.48}) \\
+LLM03 Supply chain & Compromised or unvetted models, adapters, datasets, plugins or MCP servers & Provenance, scanning, pinned versions, review of third-party tools (\qref{30.35}) \\
+LLM04 Data and model poisoning & Manipulated training, fine-tuning or retrieval data plants behaviour & Data provenance and validation, evaluation before release (\qref{30.10}) \\
+LLM05 Improper output handling & Model output passed unchecked to a browser, shell, SQL or API & Treat output as untrusted input: encode, validate, parameterize, sandbox \\
+LLM06 Excessive agency & Too many tools, too broad permissions or too much autonomy & Minimal tools and scopes, user-scoped credentials, human approval (\qref{29.55}) \\
+LLM07 System prompt leakage & Secrets or security logic placed in the system prompt are extracted & Keep secrets and authorization out of prompts \\
+LLM08 Vector and embedding weaknesses & Cross-tenant leakage, poisoned documents or inversion via the vector store & Permission filters at query time, tenant partitioning (\qref{20.26}) \\
+LLM09 Misinformation & Confident false output that users rely on & Grounding, citations, abstention, user interface cues (\qref{30.1}) \\
+LLM10 Unbounded consumption & Abuse that drives cost, denial of service or model extraction & Rate limits, token budgets, quotas per user and tenant \\
+\end{longtable}
+
+\subsubsection*{Using it in a threat model}
+
+\begin{enumerate}
+\item \textbf{Draw the system:} users, model calls, retrieval stores, tools, external content, logs, and every trust boundary where untrusted text or files enter.
+\item \textbf{List assets and actors:} customer data, credentials, money-moving actions, the model's reputation; curious users, malicious users, and attackers who only control a document or web page the system reads.
+\item \textbf{Walk each entry} against each component and boundary: where could this happen here, what is the impact, and what control exists today.
+\item \textbf{Look for dangerous combinations.} An agent with private data, exposure to untrusted content and a way to send data out (the lethal trifecta, \qref{30.49}) turns LLM01 into data exfiltration. Excessive agency plus improper output handling turns an injection into code execution.
+\item \textbf{Rate and decide:} likelihood and impact per finding, an owner and a fix or an accepted risk signed off at the right level.
+\item \textbf{Turn findings into tests:} add each to the adversarial suite run in CI and to red-team scope (\qref{24.9}).
+\end{enumerate}
+
+\subsubsection*{Principles that address several entries at once}
+
+\begin{itemize}
+\item \textbf{Do not use the model as a security boundary.} Authorization, tenant isolation and secrets live in code and infrastructure, not in prompts.
+\item \textbf{Least privilege for every tool and credential,} scoped to the user on whose behalf the system acts.
+\item \textbf{Treat everything the model reads and writes as untrusted.}
+\item \textbf{Bound everything:} tokens, steps, tool calls, spend, and the blast radius of a single compromised session.
+\end{itemize}
+
+\subsubsection*{Pitfalls}
+
+\begin{itemize}
+\item Treating the list as complete; classic application security (authentication, injection in ordinary code, secrets management) still applies.
+\item Relying on prompt-injection classifiers as the main defence; they reduce attacks but do not remove the risk, so architecture must limit the impact.
+\item Threat-modeling once at design time and not when tools, data sources or models change.
+\end{itemize}
+
+\begin{interviewanswer}
+The OWASP Top 10 for LLM Applications (2025) lists the main risks: prompt injection, sensitive information disclosure, supply chain, data and model poisoning, improper output handling, excessive agency, system prompt leakage, vector and embedding weaknesses, misinformation and unbounded consumption. I use it as a checklist inside a threat model: draw the trust boundaries, walk each risk against each component, look especially for combinations such as private data plus untrusted content plus an exfiltration path, and turn findings into owned fixes and CI tests.
+\end{interviewanswer}
+
+\alsoasked{24.9}
+
+\section{How do you design an intake and risk-tiering process for AI use cases?}\label{q:30.58}
+\index{ai use case intake@AI use case intake}
+\index{risk tiering@risk tiering for AI}
+\index{responsible AI@responsible AI in practice}
+
+Every proposed AI use case goes through one short intake form, which assigns a risk tier from a few factual questions; the tier, not the enthusiasm of the sponsor, decides which reviews it needs. Low-risk internal uses are approved in days with standard controls, while high-risk uses get privacy, legal, security and fairness review and named sign-off before launch. The process works only if it is fast for the majority of low-risk cases; otherwise teams avoid it and build shadow AI (\qref{33.26}).
+
+\subsubsection*{The intake form}
+
+Ten to fifteen questions, answerable by a product owner in under half an hour:
+
+\begin{itemize}
+\item Purpose, users and the decision or action the AI influences.
+\item Who is affected: employees, customers, the public; vulnerable groups.
+\item Data used: personal, special category, confidential, customer-owned; where it is sent and whether a vendor model is involved.
+\item Degree of autonomy: suggestion to a human, human approval, or automatic action.
+\item Impact of a wrong output: inconvenience, financial loss, legal effect, safety.
+\item Regulatory triggers: decisions about credit, employment, insurance or access to services; a high-risk category under the EU AI Act (\qref{30.13}); processing that needs a data protection impact assessment.
+\end{itemize}
+
+\subsubsection*{Tiers}
+
+\begin{longtable}[]{@{}Y{0.14}Y{0.32}Y{0.3}Y{0.24}@{}}
+\toprule
+Tier & Typical examples & Required before launch & Approver \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Low & Internal drafting and summarization, code assistants on approved tools, no personal data & Approved tool or gateway, standard logging, user guidance & Product owner, recorded in inventory \\
+Medium & Customer-facing assistants, internal tools using personal data, agents with read-only tools & Evaluation suite, privacy review, security review, monitoring plan & AI governance lead and data owner \\
+High & Decisions with legal or similar effect on people, health or safety, financial actions, autonomous write actions & All of the above, plus fairness testing, data protection impact assessment, human oversight design, independent validation (\qref{33.23}) & Risk committee or named senior accountable executive \\
+Prohibited & Uses banned by law or company policy & Not built & --- \\
+\end{longtable}
+
+\subsubsection*{Running it}
+
+\begin{itemize}
+\item \textbf{Automate the triage.} The form computes a proposed tier from the answers; a reviewer confirms. Clear rules avoid case-by-case negotiation.
+\item \textbf{Publish service levels.} For example, low tier decided within three working days, medium within two weeks, so teams can plan.
+\item \textbf{Pre-approved patterns.} An approved internal assistant pattern or RAG pattern on the gateway reduces later reviews to the differences from the pattern.
+\item \textbf{Inventory.} Every approved use case enters the AI inventory with owner, tier, model, data and review date; this is also the base for regulatory readiness (\qref{33.25}).
+\item \textbf{Re-tiering triggers.} New data sources, new user groups, more autonomy, or a model change send the use case back through intake.
+\item \textbf{Measure the process:} time to decision by tier, share of use cases in each tier, incidents by tier, and shadow AI discovered outside the process.
+\end{itemize}
+
+\subsubsection*{Pitfalls}
+
+\begin{itemize}
+\item One heavy process for everything; teams either stop proposing or hide AI inside other projects.
+\item Tiers based on the technology (``all GenAI is high risk'') instead of impact on people and the business.
+\item Approval at launch only, with no review when the use case changes.
+\item A committee that meets monthly as the only route to approval.
+\end{itemize}
+
+\begin{interviewanswer}
+I use one short intake form that assigns a risk tier from facts: who is affected, what data, how autonomous, what a wrong output costs and whether a regulation applies. Low-risk internal uses are approved in days on pre-approved patterns; medium-risk need evaluation, privacy and security review; high-risk add fairness testing, an impact assessment, human oversight and sign-off by a named executive. Every case enters the AI inventory, and changes in data, users or autonomy trigger re-tiering.
+\end{interviewanswer}
+
+\alsoasked{33.24}

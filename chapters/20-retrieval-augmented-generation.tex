@@ -6,43 +6,15 @@
 \section{What is Retrieval-Augmented Generation (RAG), and why is it important?}\label{q:20.1}
 \index{retrieval-augmented generation@retrieval-augmented generation (RAG)}
 
-\textbf{Retrieval-Augmented Generation (RAG)} is an AI architecture that combines a \textbf{retrieval system} (which finds relevant information from external sources) with a \textbf{large language model (LLM)} (which generates natural language responses). Instead of relying only on what the model learned during training, RAG allows the model to access up-to-date or domain-specific information at the time of answering.
+\textbf{Retrieval-Augmented Generation (RAG)} combines a \textbf{retrieval system}, which finds relevant information in external sources, with a \textbf{large language model (LLM)}, which writes the answer. Instead of relying only on what the model learned during training, the system retrieves current or organization-specific content at question time and puts it in the prompt, so the answer can be grounded in, and cite, the organization's own documents. It matters because it is the cheapest reliable way to give a general model private, changing and auditable knowledge without retraining it.
 
-\subsection*{How RAG Works}
-
-A typical RAG pipeline looks like this:
+\subsection*{How it works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{User asks a question}
-
-  \begin{itemize}
-  \item Example: "What is our company's vacation policy?"
-  \end{itemize}
-\item \textbf{Retrieve relevant information}
-
-  \begin{itemize}
-  \item The system searches a knowledge source such as:
-
-    \begin{itemize}
-    \item Internal documents
-    \item PDFs
-    \item Databases
-    \item Wikis
-    \item Documentation
-    \item Websites
-    \end{itemize}
-  \end{itemize}
-\item \textbf{Augment the prompt}
-
-  \begin{itemize}
-  \item The retrieved information is added to the user's question.
-  \end{itemize}
-\item \textbf{Generate the answer}
-
-  \begin{itemize}
-  \item The LLM uses both the user's query and the retrieved context to produce a response grounded in the retrieved information.
-  \end{itemize}
+\item \textbf{The user asks a question}, for example ``What is our company's vacation policy?''
+\item \textbf{Retrieve:} the system searches a knowledge source (internal documents, PDFs, wikis, databases, documentation) for the most relevant passages.
+\item \textbf{Augment:} the retrieved passages are added to the prompt together with the question and instructions to answer from them.
+\item \textbf{Generate:} the LLM answers from that context, ideally citing the passages it used.
 \end{enumerate}
 
 \begin{diagram}
@@ -57,9 +29,9 @@ A typical RAG pipeline looks like this:
 \draw[flow] (llm) -- (a);
 \end{diagram}
 
-\subsection*{Why RAG Is Important}
+The components (parser, chunker, embedding model, index, retriever, reranker, context builder, LLM) and how each fails are covered in \qref{20.2}.
 
-RAG addresses several limitations of standalone language models.
+\subsection*{Why it is important}
 
 \begin{longtable}[]{@{}Y{0.493}Y{0.507}@{}}
 \toprule
@@ -69,90 +41,25 @@ Without RAG & With RAG \\
 \bottomrule
 \endlastfoot
 Relies only on training data & Uses current external knowledge \\
-Knowledge can become outdated & Can access the latest information \\
-More likely to hallucinate & Grounds answers in retrieved documents \\
-Limited to general knowledge & Can answer organization-specific questions \\
-Retraining is needed to update knowledge & Simply update the knowledge base \\
+Knowledge has a cutoff date & New documents are searchable as soon as they are indexed \\
+More likely to invent facts & Answers are grounded in retrieved text \\
+Only general knowledge & Can answer organization-specific questions \\
+Updating knowledge needs retraining & Updating knowledge means updating the index \\
+No sources & Answers can cite the documents used \\
+Everything the model knows is visible to every user & Retrieval can be filtered by the user's permissions (see \qref{20.26}) \\
 \end{longtable}
 
+Example: a support assistant asked ``What is the warranty period for Product X?'' would, without RAG, guess from old training data. With RAG it retrieves the warranty section of the current product manual and answers ``Product X has a 3-year limited warranty covering manufacturing defects'' with a link to the manual.
 
-\subsection*{Key Benefits}
+Typical uses are enterprise knowledge assistants, customer support, legal and policy search, technical documentation Q\&A, research assistants and code assistants.
 
-\begin{itemize}
-\item \textbf{Reduces hallucinations:} Because answers are based on retrieved documents, the model is less likely to invent facts.
-\item \textbf{Keeps information current:} New documents can be indexed without retraining the model.
-\item \textbf{Supports private data:} Organizations can use internal documents without exposing them during model training.
-\item \textbf{Improves transparency:} Systems can often cite the documents used to generate an answer.
-\item \textbf{Cost-effective:} Updating a document store is generally much cheaper and faster than fine-tuning a large model.
-\end{itemize}
-
-\subsection*{Example}
-
-Imagine a customer support chatbot.
-
-\textbf{Without RAG}
+\subsection*{Limits and alternatives}
 
 \begin{itemize}
-\item User: "What is the warranty period for Product X?"
-\item Model: May answer based on outdated training data or guess.
-\end{itemize}
-
-\textbf{With RAG}
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item Searches the latest product manual.
-\item Retrieves the warranty section.
-\item Answers:
-
-  \begin{quote}
-  "Product X includes a 3-year limited warranty covering manufacturing defects," based on the current documentation.
-  \end{quote}
-\end{enumerate}
-
-\subsection*{Common Components of a RAG System}
-
-\begin{itemize}
-\item \textbf{Embedding model:} Converts text into numerical vectors.
-\item \textbf{Vector database:} Stores embeddings for efficient similarity search (e.g., documents split into chunks).
-\item \textbf{Retriever:} Finds the most relevant chunks for a query.
-\item \textbf{LLM:} Generates the final response using the retrieved context.
-\item \textbf{Optional reranker:} Reorders retrieved results to improve relevance before generation.
-\end{itemize}
-
-\subsection*{Typical Use Cases}
-
-\begin{itemize}
-\item Enterprise knowledge assistants
-\item Customer support chatbots
-\item Legal document search
-\item Medical information systems
-\item Research assistants
-\item Code assistants
-\item Technical documentation Q\&A
-\end{itemize}
-
-\subsection*{RAG vs. Fine-Tuning}
-
-\begin{longtable}[]{@{}Y{0.407}Y{0.593}@{}}
-\toprule
-RAG & Fine-Tuning \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-Adds external knowledge & Changes the model's learned parameters \\
-Easy to update & Requires retraining to incorporate new knowledge \\
-Best for factual, changing information & Best for changing the model's behavior, style, or specialized reasoning \\
-Lower cost & Higher computational cost \\
-\end{longtable}
-
-
-Many production AI systems use \textbf{both}:
-
-\begin{itemize}
-\item \textbf{Fine-tuning} to teach the model how to respond (tone, format, task-specific behavior).
-\item \textbf{RAG} to provide accurate, current, and organization-specific information.
+\item \textbf{RAG is bounded by retrieval:} if the right passage is not retrieved, the model cannot use it, and most RAG quality work is search work (see \qref{20.15}).
+\item \textbf{It reduces hallucination but does not remove it:} the model can still ignore or misread the context, so grounding needs measuring (see \qref{20.11}, \qref{20.24}).
+\item \textbf{Fine-tuning} solves a different problem: it changes the model's behavior (format, style, task skill), not its access to current facts. RAG is cheaper to \emph{update}, but adds retrieval latency and longer prompts on every call. Many systems use both (see \qref{20.19}).
+\item \textbf{Long context:} when the whole corpus is small enough to fit in the context window, putting it all in the prompt with prompt caching can be simpler than building retrieval (see \qref{18.39}).
 \end{itemize}
 
 \section{Explain the architecture of a basic RAG system and its key components.}\label{q:20.2}
@@ -213,7 +120,6 @@ Generator (LLM) & Answer using only the supplied context & Any instruction-follo
 Evaluation and monitoring & Measure retrieval and answer quality, latency, cost & Golden set, traces, LLM judges (see \qref{20.11}) & Silent regressions \\
 \end{longtable}
 
-
 \textbf{The prompt the LLM actually sees}
 
 \begin{minted}{text}
@@ -270,11 +176,9 @@ Proposition / LLM-based & An LLM rewrites text into self-contained statements & 
 Contextual chunking & Adds document and section context to each chunk before embedding (see \qref{20.39}) & Chunks that are ambiguous on their own & Extra LLM cost at ingestion \\
 \end{longtable}
 
-
 \textbf{Practical rules}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Respect structure first.} Split on headings and sections, keep tables whole (or split by rows with the header repeated), keep code functions intact.
 \item \textbf{Make each chunk self-describing.} Prepend the document title and section path ("HR Policy \textgreater{} Leave \textgreater{} Carry-over") so the chunk still makes sense in isolation.
 \item \textbf{Attach metadata} at chunk time: document ID, version, page, section, date, ACLs. You cannot add these later without re-ingesting.
@@ -361,89 +265,47 @@ Fixed-size chunking cuts every N tokens with overlap and is a simple baseline, r
 \index{embedding model selection}
 \index{retrieval-augmented generation@retrieval-augmented generation (RAG)}
 
-\subsection*{How to Choose an Embedding Model for RAG}
+Choose the embedding model by \textbf{measuring retrieval quality on your own queries and documents}, then trade that against latency, cost, language coverage and operational constraints. Public leaderboards only shortlist candidates; the general selection checklist is in \qref{19.7}, and this answer covers what is specific to a RAG system.
 
-I would evaluate an embedding model based on \textbf{retrieval quality, domain fit, language support, performance, and cost}.
+\textbf{What to compare}
+
+\begin{longtable}[]{@{}Y{0.25}Y{0.75}@{}}
+\toprule
+Criterion & What to check \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Retrieval quality & Recall@K, MRR and nDCG@K on a labeled set of real queries (see \qref{20.42}); recall@K of the first stage matters most, because a reranker cannot recover what was not retrieved \\
+Domain fit & Legal, medical, scientific, code or internal jargon; general models can degrade badly on unseen terminology \\
+Languages & Multilingual coverage, and cross-lingual retrieval if queries and documents can be in different languages \\
+Input length & The model's maximum input must exceed your chunk size, or chunks are silently truncated \\
+Dimensions & Storage and search cost grow with dimension; models with Matryoshka training let you truncate vectors (see \qref{19.29}) \\
+Latency and throughput & Query-embedding latency on the critical path; documents per second for ingestion and re-indexing \\
+Cost and deployment & API price versus self-hosting (GPU, memory, operations); data-residency rules may exclude hosted APIs \\
+Usage conventions & Required query and document prefixes or instructions, and the similarity metric the model was trained for \\
+\end{longtable}
+
+\textbf{Selection process}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Retrieval quality}
-
-  \begin{itemize}
-  \item Evaluate how well the model retrieves the correct chunks for real user queries.
-  \item Measure metrics such as \textbf{Recall@K, Precision@K, MRR, and nDCG}.
-  \end{itemize}
-\item \textbf{Domain fit}
-
-  \begin{itemize}
-  \item General-purpose models work well for common text.
-  \item For specialized domains such as \textbf{legal, medical, scientific, or code}, choose a model that performs well on that domain.
-  \end{itemize}
-\item \textbf{Multilingual support}
-
-  \begin{itemize}
-  \item If the RAG system handles multiple languages, choose a strong multilingual embedding model.
-  \item Test cross-lingual retrieval if queries and documents can use different languages.
-  \end{itemize}
-\item \textbf{Embedding dimensions}
-
-  \begin{itemize}
-  \item Higher dimensions can potentially capture more information but increase \textbf{storage and search costs}.
-  \item Choose the smallest dimension that provides acceptable retrieval quality.
-  \end{itemize}
-\item \textbf{Latency and throughput}
-
-  \begin{itemize}
-  \item For real-time RAG, benchmark:
-
-    \begin{itemize}
-    \item Embedding latency
-    \item Documents processed per second
-    \item Query throughput
-    \end{itemize}
-  \item Larger models generally require more computation.
-  \end{itemize}
-\item \textbf{Context length}
-
-  \begin{itemize}
-  \item Check how much text the model can embed in one request.
-  \item This matters when your chunks are relatively large.
-  \end{itemize}
-\item \textbf{Cost and deployment}
-
-  \begin{itemize}
-  \item Compare API pricing versus self-hosting.
-  \item Consider GPU/CPU requirements, memory usage, and operational complexity.
-  \end{itemize}
-\item \textbf{Similarity compatibility}
-
-  \begin{itemize}
-  \item Check whether the model is designed for \textbf{cosine similarity, dot product, or another distance metric}.
-  \item Configure the vector database accordingly.
-  \end{itemize}
+\item Shortlist three to five models from public benchmarks and your constraints (language, licence, hosting).
+\item Embed the same chunks with each and evaluate retrieval on your golden set, both alone and inside the full pipeline with hybrid search and reranking.
+\item Check latency, ingestion throughput and cost at your expected volume.
+\item Pick the best quality-cost trade-off, and record the model version with every stored vector.
 \end{enumerate}
 
-\subsection*{Practical Selection Process}
+\textbf{RAG-specific points}
 
-\begin{diagram}
-\node[io] (c) {Candidate models};
-\node[box, below=of c] (b) {Benchmark on your dataset};
-\node[box, below=of b] (m) {Measure Recall@K / MRR / nDCG};
-\node[box, below=of m] (l) {Check latency + cost};
-\node[box, below=of l] (t) {Test multilingual / domain performance};
-\node[io, hl, below=of t] (ch) {Choose best quality-cost trade-off};
-\draw[flow] (c) -- (b);
-\draw[flow] (b) -- (m);
-\draw[flow] (m) -- (l);
-\draw[flow] (l) -- (t);
-\draw[flow] (t) -- (ch);
-\end{diagram}
+\begin{itemize}
+\item \textbf{The gap often shrinks in the full pipeline.} With hybrid search and a cross-encoder reranker, differences between good embedding models are usually smaller than differences in chunking and parsing, so do not spend weeks on this choice before those are fixed (see \qref{20.3}).
+\item \textbf{Switching later is expensive:} every stored vector is tied to the model, so a change means re-embedding the corpus and a side-by-side index rebuild (see \qref{19.9}, \qref{20.16}).
+\item \textbf{Fine-tuning is an option} when no off-the-shelf model handles your jargon (see \qref{19.17}).
+\end{itemize}
 
-\subsection*{Important Interview Point}
+\textbf{Pitfall:} choosing a model from a leaderboard score alone. Benchmarks such as MTEB average over many tasks and domains that may not resemble your queries (see \qref{19.13}).
 
-\textbf{Don't choose an embedding model solely based on benchmark scores.} Build a representative evaluation dataset containing real queries and known relevant documents, then compare candidate models on \textbf{retrieval quality, latency, cost, language/domain performance, and infrastructure requirements}.
-
-For a production RAG system, \textbf{retrieval quality on your actual data is usually the most important criterion.} See \qref{19.7} for the general embedding-model selection checklist and 19.13 for benchmarking embedding quality.
+\alsoasked{19.7}
 
 \section{Explain agentic RAG. When does iterative retrieval beat single-shot retrieval?}\label{q:20.6}
 \index{agentic rag@agentic RAG}
@@ -505,7 +367,6 @@ Vague or underspecified questions & First results reveal the right terminology f
 Research-style tasks & Coverage matters more than speed \\
 \end{longtable}
 
-
 \textbf{When single-shot is better}
 
 \begin{itemize}
@@ -548,7 +409,6 @@ Fails on & Error codes, SKUs, rare names, negation, numbers & "reset password" v
 Needs & Embedding model, ANN index & Inverted index, tokenizer & Two indexes and fusion \\
 Domain shift & Can degrade badly on unseen jargon & Robust to new terms & Robust \\
 \end{longtable}
-
 
 Example: "How do I fix \texttt{ERR\_\allowbreak{}CONNECTION\_\allowbreak{}RESET} on gateway v3.2?" BM25 finds the page containing that exact code; dense search returns generic network troubleshooting. Conversely "my laptop will not connect to the office" is easy for dense search and hard for BM25.
 
@@ -630,7 +490,6 @@ Accuracy & Good semantic match, misses fine detail & Better at negation, wrong e
 Role & First-stage retrieval & Second-stage reranking \\
 \end{longtable}
 
-
 The key reason a cross-encoder is more accurate: attention runs \textbf{across} query and passage tokens, so it can see that "Q3 revenue fell" does not answer "did Q3 revenue rise?" even though both embed close together. A bi-encoder compresses each text into one vector before they ever meet.
 
 \textbf{Why it improves RAG}
@@ -688,7 +547,6 @@ A \textbf{multi-hop} question needs facts that live in different places, where f
 \textbf{Approach}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Decompose} the question into sub-questions with an LLM (see \qref{20.20}). Keep dependencies explicit: sub-question 2 uses the answer to sub-question 1.
 \item \textbf{Retrieve per sub-question} with hybrid search and reranking, each with its own top-K.
 \item \textbf{Extract the bridge fact} from hop 1 (an entity, date, ID) and use it to form the hop 2 query.
@@ -735,7 +593,6 @@ Structured data via SQL (see \qref{20.14}) & Hops are joins over tables, not tex
 Long-context model over a small set of whole documents & The relevant documents are few and known \\
 \end{longtable}
 
-
 \textbf{Evaluation:} build a dedicated set of 2- to 4-hop questions with gold evidence for each hop. Track per-hop retrieval recall as well as final-answer accuracy; multi-hop failures usually come from a missed second hop, not from the final generation.
 
 \textbf{Pitfalls:} errors compound across hops (90 percent per hop gives roughly 73 percent over three hops), latency grows with each step, and decomposition can invent sub-questions the user did not ask. Cap the number of hops and keep the original question in every prompt.
@@ -744,7 +601,7 @@ Long-context model over a small set of whole documents & The relevant documents 
 \index{lost in the middle}
 \index{retrieval-augmented generation@retrieval-augmented generation (RAG)}
 
-\textbf{Lost in the middle} is the finding (Liu et al., 2023) that LLMs use information at the \textbf{start and end} of a long context more reliably than information in the \textbf{middle}; accuracy follows a U-shape as the position of the relevant passage moves. The general long-context version is covered in \qref{18.21} and context rot in 18.43. In RAG it matters because the retriever controls both \textbf{how many} chunks go into the prompt and \textbf{in what order}, so you can design around it.
+\textbf{Lost in the middle} is the finding (Liu et al., ``Lost in the Middle: How Language Models Use Long Contexts'', TACL 2024) that LLMs use information at the \textbf{start and end} of a long context more reliably than information in the \textbf{middle}; accuracy follows a U-shape as the position of the relevant passage moves. Newer long-context models show a weaker effect, but the size of the effect differs by model and context length, so test it on the model you use. The general long-context version is covered in \qref{18.21} and context rot in \qref{18.43}. In RAG it matters because the retriever controls both \textbf{how many} chunks go into the prompt and \textbf{in what order}, so you can design around it.
 
 \textbf{How it shows up in RAG}
 
@@ -754,15 +611,11 @@ Long-context model over a small set of whole documents & The relevant documents 
 \item Faithfulness drops as top-K grows, while context recall rises.
 \end{itemize}
 
-\begin{minted}{text}
-Prompt position:  [chunk 1] [chunk 2] ... [chunk 8] ... [chunk 14] [chunk 15] [question]
-Model attention:   strong     good   ...    weak   ...    good       strong
-\end{minted}
+With 15 chunks followed by the question, chunks 1 and 15 are used most reliably and chunks around position 8 least.
 
 \textbf{Mitigations, in order of payoff}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Send fewer, better chunks.} Retrieve broadly (top 50 to 100), rerank, and pass only the top 3 to 8. This is the single most effective fix.
 \item \textbf{Order deliberately.} Put the strongest evidence first, and if many chunks are needed, place the second strongest at the end next to the question (a "sandwich" order). Some frameworks offer a long-context reorder step that does this.
 \item \textbf{Remove noise.} Deduplicate, drop chunks below a reranker threshold, and apply contextual compression (see \qref{20.33}).
@@ -803,7 +656,6 @@ Generation & Citation accuracy & Do the cited sources support the claims they ar
 System & Abstention quality, latency, cost per answer & Does it refuse when it should, within budget? & Unanswerable test cases, traces \\
 \end{longtable}
 
-
 \textbf{Definitions}
 
 \[
@@ -832,11 +684,9 @@ Faithful but low relevance & Answered a different question & Query understanding
 Faithful, relevant, still wrong & Corpus is wrong or stale & Data quality, freshness (see \qref{20.16}) \\
 \end{longtable}
 
-
 \textbf{How to run it}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Build a golden set of a few hundred real questions with gold answers and gold source chunks, including unanswerable and multi-hop cases (see \qref{20.42} and \qref{24.16}).
 \item Compute retrieval metrics without any LLM: they are cheap, fast and deterministic, so run them on every change.
 \item Use an LLM judge for faithfulness and relevance, calibrated against a sample of human labels (see \qref{24.7}). Frameworks such as RAGAS, TruLens and DeepEval implement these metrics.
@@ -849,98 +699,77 @@ Faithful, relevant, still wrong & Corpus is wrong or stale & Data quality, fresh
 \section{Explain Self-RAG. How does the model decide when to retrieve?}\label{q:20.12}
 \index{selfrag@Self-RAG}
 
-\subsection*{Self-RAG}
+\textbf{Self-RAG} (Asai et al., 2023) is a \textbf{fine-tuned language model} that decides for itself when to retrieve and then critiques its own evidence and output. It is trained to emit special \textbf{reflection tokens} alongside normal text; at inference, retrieval fires when the probability of the \texttt{Retrieve} token exceeds a threshold, and candidate continuations are ranked by how strongly the model's own critique tokens say they are relevant, supported and useful. It is not a prompting trick: a general LLM does not ``decide to retrieve'' this way unless it has been trained to.
 
-\textbf{Self-RAG (Self-Reflective Retrieval-Augmented Generation)} is a RAG approach where the model \textbf{learns to decide whether it needs external information, retrieves when necessary, and evaluates the retrieved information and its own generated response}.
+\textbf{The reflection tokens}
 
-Unlike standard RAG, which usually retrieves for every query:
-
-\begin{diagram}
-\node[io] (q) {Query};
-\node[box, right=of q] (r) {Retrieve};
-\node[box, hl, right=of r] (g) {Generate};
-\draw[flow] (q) -- (r);
-\draw[flow] (r) -- (g);
-\end{diagram}
-
-Self-RAG makes retrieval \textbf{adaptive}:
-
-\begin{diagram}
-\node[io] (q) {Query};
-\node[box, hl, below=of q] (m) {Model decides:\\[-1pt]{\scriptsize ``Do I need retrieval?''}};
-\node[box] (g1) at ([xshift=-30mm, yshift=-14mm]m.south) {Generate};
-\node[box] (r) at ([xshift=30mm, yshift=-14mm]m.south) {Retrieve};
-\node[box, below=of r] (e) {Evaluate evidence};
-\node[box, below=of e] (g2) {Generate / revise};
-\draw[flow] (q) -- (m);
-\draw[flow] (m.west) -| node[note, above, pos=.3] {no} (g1.north);
-\draw[flow] (m.east) -| node[note, above, pos=.3] {yes} (r.north);
-\draw[flow] (r) -- (e);
-\draw[flow] (e) -- (g2);
-\end{diagram}
-
-\subsection*{How Does It Decide When to Retrieve?}
-
-The model is trained to produce special \textbf{reflection signals/tokens} that indicate actions such as:
-
-\begin{itemize}
-\item \textbf{Retrieve} --- external information is needed.
-\item \textbf{No retrieval} --- the model can answer reliably from its existing knowledge.
-\item \textbf{Relevant} --- the retrieved passage is useful.
-\item \textbf{Supported} --- the generated claim is supported by the evidence.
-\item \textbf{Useful} --- the response adequately answers the question.
-\end{itemize}
-
-For example:
-
-\begin{diagram}
-\node[io] (q) {Question\\[-1pt]{\scriptsize ``What is the capital of France?''}};
-\node[box, below=of q] (m) {Model\\[-1pt]{\scriptsize no retrieval needed}};
-\node[io, below=of m] (a) {Answer: Paris};
-\draw[flow] (q) -- (m);
-\draw[flow] (m) -- (a);
-\end{diagram}
-
-But:
-
-\begin{diagram}
-\node[io] (q) {Question\\[-1pt]{\scriptsize ``What was Apple's revenue in the latest quarter?''}};
-\node[box, below=of q] (m) {Model: retrieve};
-\node[box, below=of m] (s) {Search current information};
-\node[box, below=of s] (e) {Evaluate retrieved evidence};
-\node[io, below=of e] (g) {Generate grounded answer};
-\draw[flow] (q) -- (m);
-\draw[flow] (m) -- (s);
-\draw[flow] (s) -- (e);
-\draw[flow] (e) -- (g);
-\end{diagram}
-
-\subsection*{Why Self-RAG Is Useful}
-
-\begin{itemize}
-\item \textbf{Reduces unnecessary retrieval}, improving latency and cost.
-\item \textbf{Improves factual accuracy} by retrieving when knowledge is insufficient.
-\item \textbf{Evaluates retrieved evidence} rather than blindly trusting it.
-\item \textbf{Reduces hallucinations} by checking whether generated claims are supported.
-\item \textbf{Allows iterative correction} when the initial evidence or answer is inadequate.
-\end{itemize}
-
-\subsection*{Self-RAG vs Traditional RAG}
-
-\begin{longtable}[]{@{}ll@{}}
+\begin{longtable}[]{@{}Y{0.18}Y{0.30}Y{0.52}@{}}
 \toprule
-Traditional RAG & Self-RAG \\
+Token & Values & Question it answers \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Usually always retrieves & Retrieves conditionally \\
-Fixed pipeline & Adaptive pipeline \\
-Doesn't inherently evaluate evidence & Reflects on retrieved evidence \\
-Less control over generation & Can critique and revise its answer \\
-Simpler & More complex \\
+\texttt{Retrieve} & yes, no, continue & Is retrieval needed before the next segment? \\
+\texttt{ISREL} & relevant, irrelevant & Is this retrieved passage relevant to the input? \\
+\texttt{ISSUP} & fully, partially, no support & Is the generated segment supported by the passage? \\
+\texttt{ISUSE} & 1 to 5 & How useful is the response overall? \\
 \end{longtable}
 
+\textbf{How it is trained}
+
+\begin{enumerate}
+\item A \textbf{critic model} is trained on reflection labels produced by a strong LLM.
+\item The critic, together with a retriever, annotates a large instruction-following corpus offline: where retrieval would help, which passages are relevant, which segments are supported.
+\item The \textbf{generator} is trained with the ordinary next-token objective on this augmented corpus, with the reflection tokens added to its vocabulary. At inference no separate critic is needed.
+\end{enumerate}
+
+\textbf{How it decides at inference}
+
+\begin{itemize}
+\item \textbf{When to retrieve:} before each segment the model predicts \texttt{Retrieve}. If the normalized probability of ``yes'' exceeds a threshold \(\delta\), it retrieves \(K\) passages; otherwise it keeps generating. Lowering \(\delta\) retrieves more often.
+\item \textbf{Which evidence to use:} it generates one candidate segment per passage in parallel and scores each as the segment's likelihood plus a weighted sum of critique scores,
+\[
+S = \sum_{G \in \{\mathrm{IsRel}, \mathrm{IsSup}, \mathrm{IsUse}\}} w_G \, s_G ,
+\]
+where \(s_G\) is the normalized probability of the most desirable value of token \(G\). The best-scoring segments are kept (a segment-level beam search).
+\item \textbf{Tunable behavior:} raising the weight on \texttt{ISSUP} favors well-supported, citable output over fluency, without retraining.
+\end{itemize}
+
+\begin{diagram}
+\node[io] (q) {Input +\\output so far};
+\node[box, hl, right=of q] (m) {Predict\\\texttt{Retrieve}};
+\node[box, right=of m] (r) {Retrieve \(K\)\\passages};
+\node[box, right=of r] (g) {One candidate\\per passage};
+\node[box, below=10mm of g] (c) {Score with\\\texttt{ISREL}, \texttt{ISSUP}, \texttt{ISUSE}};
+\node[box, below=10mm of m] (n) {Generate\\without retrieval};
+\node[io, below=10mm of c] (o) {Best segment};
+\draw[flow] (q) -- (m);
+\draw[flow] (m) -- node[note, above] {\(p > \delta\)} (r);
+\draw[flow] (r) -- (g);
+\draw[flow] (g) -- (c);
+\draw[flow] (m) -- node[note, right] {\(p \le \delta\)} (n);
+\draw[flow] (c) -- (o);
+\end{diagram}
+
+\textbf{How the same idea is used in production}
+
+Few teams train their own Self-RAG model. The same adaptive behavior usually comes from:
+\begin{itemize}
+\item a \textbf{tool-calling LLM with a search tool}, which decides whether to call it (agentic RAG, see \qref{20.6});
+\item a \textbf{router or classifier} that decides whether a query needs retrieval at all (chit-chat, formatting requests);
+\item \textbf{CRAG-style graders} that check retrieved passages and trigger a re-query or fallback (see \qref{20.6});
+\item a \textbf{post-generation groundedness check}, which plays the role of \texttt{ISSUP} (see \qref{20.24}).
+\end{itemize}
+
+\textbf{Trade-offs and pitfalls}
+
+\begin{itemize}
+\item \textbf{Skipping retrieval is risky in enterprise settings:} the model may be confident and wrong about facts that changed after training or are specific to your organization. For organization-specific assistants, retrieve by default and use adaptivity only to skip obviously non-factual turns.
+\item \textbf{Training cost and lock-in:} the behavior lives in a fine-tuned model, so it must be retrained when you change the base model.
+\item \textbf{Latency:} parallel candidates per passage multiply generation work.
+\item Self-critique is only as good as its training; measure faithfulness independently rather than trusting the model's own \texttt{ISSUP} scores (see \qref{20.11}).
+\end{itemize}
 
 \section{What is GraphRAG, how do knowledge graphs differ from flat text chunks, and when would you use it over traditional RAG?}\label{q:20.13}
 \index{graphrag@GraphRAG}
@@ -964,7 +793,6 @@ Good at & "What does the policy say about X?" & "Which suppliers of products in 
 Global questions & Poor ("What are the main themes in 10,000 support tickets?") & Good with community summaries \\
 Cost & Low & High extraction, storage and maintenance cost \\
 \end{longtable}
-
 
 \textbf{How GraphRAG works (the Microsoft GraphRAG pattern)}
 
@@ -1038,113 +866,52 @@ Other variants: graph-enhanced retrieval over an existing enterprise knowledge g
 \index{structured data in rag@structured data in RAG}
 \index{texttosql@text-to-SQL}
 
-\subsection*{Handling Structured Data in RAG}
+Do not treat structured data as ordinary text. \textbf{Tables inside documents} are parsed with their structure intact and indexed with a summary; \textbf{databases} are queried with \textbf{text-to-SQL} (or a semantic-layer API) rather than by embedding rows, because questions about numbers need exact filters, joins and aggregates that similarity search cannot do. Many questions need both: the numbers from SQL and the explanation from documents. For a data organization, the hard part is not generating SQL but making sure the SQL uses the \textbf{governed definitions} and runs \textbf{safely}.
 
-For structured data, I don't treat everything like ordinary text. I choose the retrieval method based on the \textbf{data format and question type}.
-
-\subsection*{1. Tables}
-
-For tables in PDFs, Excel, or documents:
+\textbf{1. Tables inside documents}
 
 \begin{itemize}
-\item Extract the table while preserving \textbf{rows, columns, headers, and relationships}.
-\item Convert it into a structured representation such as JSON or Markdown.
-\item Store useful metadata such as table name, document, page, and columns.
-\item Embed meaningful textual representations for semantic retrieval.
-\item For numerical or exact queries, use \textbf{structured filtering/calculation} rather than relying only on embeddings.
+\item Extract tables with rows, columns and headers preserved, and store them as Markdown, HTML or JSON together with document, page and table metadata (see \qref{20.28}).
+\item Embed a short natural-language summary of each table for retrieval and pass the full table to the LLM; raw table text embeds poorly.
+\item Split large tables by row groups with the header repeated in every chunk.
+\item If users need totals or filters over these tables, load them into a database and answer with SQL instead.
 \end{itemize}
 
-\begin{diagram}
-\node[io] (t) {Table};
-\node[box, right=of t] (te) {Table\\extraction};
-\node[box, right=of te] (sr) {Structured\\representation};
-\node[box, right=of sr] (me) {Metadata +\\embeddings};
-\node[box, below=14mm of t] (vs) {Vector / hybrid\\search};
-\node[box, right=of vs] (rt) {Relevant\\table};
-\node[box, hl, right=of rt] (llm) {LLM};
-\draw[flow] (t) -- (te);
-\draw[flow] (te) -- (sr);
-\draw[flow] (sr) -- (me);
-\draw[flow] (me.south) -- ++(0,-5mm) -| (vs.north);
-\draw[flow] (vs) -- (rt);
-\draw[flow] (rt) -- (llm);
-\end{diagram}
+\textbf{2. Databases: text-to-SQL done properly}
 
-\subsection*{2. SQL Databases}
+\begin{enumerate}
+\item \textbf{Ground the model in a semantic or metrics layer.} ``Revenue'' must mean the one governed definition (net of refunds, in reporting currency), not whatever the model infers from column names. Point the model at certified metrics, views and documented joins rather than raw tables (see \qref{29.50}, \qref{4.42}).
+\item \textbf{Retrieve the schema, do not paste it.} A large warehouse has thousands of tables. Embed table and column descriptions and retrieve the few relevant ones per question, together with sample values and join keys.
+\item \textbf{Use verified examples.} Retrieve a few question-to-SQL pairs that analysts have checked and include them as few-shot examples; this is often the biggest accuracy gain.
+\item \textbf{Validate before running.} Parse the SQL, allow only \texttt{SELECT}, restrict it to an allowlist of schemas, and add a row \texttt{LIMIT}.
+\item \textbf{Run it safely.} Execute under a \textbf{read-only role} with the user's row- and column-level security, a query timeout and a cost cap (bytes scanned or credits), on a replica or warehouse sized for ad hoc load.
+\item \textbf{Check and explain the result.} Feed errors back for one or two repair attempts; show the SQL and the definition used, so the user can verify the number; abstain when the question cannot be mapped to governed data.
+\end{enumerate}
 
-For databases, I generally use \textbf{Text-to-SQL} rather than embedding every database row.
-
-\begin{diagram}
-\node[io] (q) {User question};
-\node[box, hl, right=of q] (l1) {LLM};
-\node[box, right=of l1] (sg) {SQL generation};
-\node[store, right=of sg] (db) {SQL\\database};
-\node[box, below=16mm of q] (qr) {Query results};
-\node[box, hl, right=of qr] (l2) {LLM};
-\node[io, right=of l2] (a) {Final answer};
-\draw[flow] (q) -- (l1);
-\draw[flow] (l1) -- (sg);
-\draw[flow] (sg) -- (db);
-\draw[flow] (db.south) -- ++(0,-4mm) -| (qr.north);
-\draw[flow] (qr) -- (l2);
-\draw[flow] (l2) -- (a);
-\end{diagram}
-
-For example:
-
-\begin{quote}
-"What was our total revenue in Q2?"
-\end{quote}
-
-The system generates an appropriate SQL query, executes it, and gives the result to the LLM to explain.
-
-\subsection*{3. Combine SQL + Vector RAG}
-
-Many production systems need both approaches:
+\textbf{3. Combine SQL and document retrieval}
 
 \begin{diagram}
 \node[io] (q) {User query};
-\node[box, below=of q] (r) {Router};
-\node[box, below left=10mm and 4mm of r.south, anchor=north east] (vs) {Vector search};
-\node[box, below right=10mm and 4mm of r.south, anchor=north west] (sql) {SQL};
-\node[store, below=of vs] (docs) {Documents};
-\node[store] (sd) at (sql |- docs) {Structured\\data};
-\node[box, anchor=north] (c) at ([yshift=-8mm]r |- docs.south) {Context};
+\node[box, hl, below=of q] (r) {Router};
+\node[box, below left=10mm and 4mm of r.south, anchor=north east] (vs) {Hybrid search\\over documents};
+\node[box, below right=10mm and 4mm of r.south, anchor=north west] (sql) {Text-to-SQL over\\semantic layer};
+\node[box, anchor=north] (c) at ([yshift=-30mm]r.south) {Context\\[-1pt]{\scriptsize rows labeled as data + cited passages}};
 \node[box, hl, below=of c] (llm) {LLM};
-\node[io, below=of llm] (a) {Final answer};
 \draw[flow] (q) -- (r);
 \draw[flow] (r.west) -| (vs.north);
 \draw[flow] (r.east) -| (sql.north);
-\draw[flow] (vs) -- (docs);
-\draw[flow] (sql) -- (sd);
-\draw[flow] (docs.south) |- (c.west);
-\draw[flow] (sd.south) |- (c.east);
+\draw[flow] (vs) -- (vs |- c.north);
+\draw[flow] (sql) -- (sql |- c.north);
 \draw[flow] (c) -- (llm);
-\draw[flow] (llm) -- (a);
 \end{diagram}
 
-For example:
+For ``Why did revenue fall in Q2?'', SQL returns the revenue figures by region and the document retriever finds the board report that explains the drop; the LLM combines them, keeping the numbers exactly as returned. Routing between the two is covered in \qref{20.44}.
 
-\begin{quote}
-"Why did revenue decrease in Q2?"
-\end{quote}
+\textbf{Small lookup tables are an exception:} embedding rows (one text per product, customer or supplier) works well for fuzzy entity lookup, such as finding the product a user describes in their own words, as long as the exact attributes are then fetched by ID.
 
-\begin{itemize}
-\item \textbf{SQL} retrieves the actual revenue numbers.
-\item \textbf{Vector RAG} retrieves financial reports explaining the change.
-\item The LLM combines both sources into the answer.
-\end{itemize}
+\textbf{Evaluation:} measure text-to-SQL by \textbf{execution accuracy} on a gold set of questions with checked answers (compare result sets, not SQL strings), broken down by question type, plus the rate of safe abstentions.
 
-\subsection*{Important Considerations}
-
-\begin{itemize}
-\item \textbf{Schema awareness:} Give the LLM relevant table/schema information rather than the entire database.
-\item \textbf{Query validation:} Validate generated SQL before execution.
-\item \textbf{Access control:} Enforce database permissions and row-level security.
-\item \textbf{Exact calculations:} Let SQL/database engines perform aggregation rather than asking the LLM to calculate from retrieved text.
-\item \textbf{Metadata:} Preserve table names, column names, timestamps, and source information.
-\item \textbf{Hybrid retrieval:} Combine structured filtering with semantic search when appropriate.
-\end{itemize}
+\textbf{Pitfalls:} letting the LLM do arithmetic over rows pasted into the prompt; querying raw tables whose meaning only the data team knows; running generated SQL with a powerful service account; and showing a number without the query and definition behind it.
 
 \section{What are the common failure modes of RAG systems, and how do you tell whether a failure is in retrieval or generation?}\label{q:20.15}
 \index{rag failure modes@RAG failure modes}
@@ -1175,13 +942,11 @@ Generation & Prior knowledge used instead of context & Plausible answer, no supp
 Generation & Reasoning failure & Arithmetic or multi-hop mistakes & Stronger model, tools, decomposition \\
 \end{longtable}
 
-
 \textbf{The diagnosis procedure}
 
 Trace every request end to end (query, rewritten query, candidates with scores, reranked list, final prompt, answer), then for each failing case ask, in order:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Is the answer in the corpus at all?} If not, it is a content gap, not a RAG bug.
 \item \textbf{Was it parsed and chunked correctly?} Look at the actual chunk text.
 \item \textbf{Is the right chunk in the first-stage candidates?} If not: retrieval recall problem.
@@ -1205,23 +970,23 @@ Trace every request end to end (query, rewritten query, candidates with scores, 
 }
 \end{diagram}
 
-\textbf{The oracle-context test} separates retrieval from generation cleanly: run the generator with the \textbf{gold} chunks instead of the retrieved ones. If accuracy is high with gold context and low with retrieved context, fix retrieval; if it is low even with gold context, fix generation.
+\textbf{The oracle-context test} separates retrieval from generation: for each failing case, run the generator with the \textbf{gold} chunks instead of the retrieved ones. Combined with whether \textbf{all} gold chunks were retrieved (one hit is not enough for multi-hop questions), it gives four buckets: gold missing but oracle correct is a retrieval failure; gold retrieved and oracle correct means the extra retrieved chunks confused the model (context construction); gold retrieved and oracle wrong is a generation failure; gold missing and oracle wrong is a joint failure that needs both fixed.
 
 \begin{minted}{python}
 def attribute_failures(cases, retrieve, generate, judge, k=5):
     """cases: dicts with question, gold_chunk_ids, gold_chunks, gold_answer."""
-    counts = {"retrieval": 0, "generation": 0, "ok": 0}
+    counts = {"ok": 0, "retrieval": 0, "context": 0, "generation": 0, "both": 0}
     for c in cases:
         hits = retrieve(c["question"], k=k)
-        recalled = bool(set(h["id"] for h in hits) & set(c["gold_chunk_ids"]))
-        correct_rag = judge(generate(c["question"], hits), c["gold_answer"])
-        correct_oracle = judge(generate(c["question"], c["gold_chunks"]), c["gold_answer"])
-        if correct_rag:
+        if judge(generate(c["question"], hits), c["gold_answer"]):
             counts["ok"] += 1
-        elif not recalled and correct_oracle:
-            counts["retrieval"] += 1
+            continue
+        recalled = set(c["gold_chunk_ids"]) <= {h["id"] for h in hits}
+        oracle_ok = judge(generate(c["question"], c["gold_chunks"]), c["gold_answer"])
+        if oracle_ok:
+            counts["context" if recalled else "retrieval"] += 1
         else:
-            counts["generation"] += 1
+            counts["generation" if recalled else "both"] += 1
     return counts
 \end{minted}
 
@@ -1317,8 +1082,9 @@ Index vs source document count drift & Missed deletions or additions \\
 Share of answers citing superseded versions & User-visible staleness \\
 \end{longtable}
 
+\textbf{What interviewers look for:} deletions and permission changes handled explicitly, versioning with rollback, blue/green re-indexing for model changes, and a measured freshness SLA agreed with the business (minutes for support content, a day for policies).
 
-\textbf{What interviewers look for:} deletions and permission changes handled explicitly, versioning with rollback, blue/green re-indexing for model changes, and a measured freshness SLA agreed with the business (minutes for support content, a day for policies). See \qref{19.33} for the vector-index side.
+\alsoasked{19.33}
 
 \section{How do you budget and optimize the latency and cost of a RAG pipeline in production?}\label{q:20.17}
 \index{rag latency and cost@RAG latency and cost}
@@ -1326,7 +1092,7 @@ Share of answers citing superseded versions & User-visible staleness \\
 
 Start from an \textbf{end-to-end budget}, split it across stages, measure p50 and p95 per stage, and optimize the biggest contributor first. In most RAG systems the LLM dominates both latency and cost; retrieval is usually tens of milliseconds unless the index or reranker is badly configured.
 
-\textbf{An illustrative latency budget (interactive assistant, p95 target 3 seconds to full answer)}
+\textbf{An illustrative latency budget (interactive assistant with streaming, p95 target about 3 seconds to the first token)}
 
 \begin{longtable}[]{@{}Y{0.336}Y{0.168}Y{0.496}@{}}
 \toprule
@@ -1340,11 +1106,10 @@ Query embedding & 10-50 ms & Local or nearby model, cache \\
 Hybrid retrieval with filters & 20-100 ms & HNSW tuning, pre-filtering, sharding, keep index in memory \\
 Reranking 50-100 candidates & 30-300 ms & Fewer candidates, shorter passages, smaller or distilled model, GPU \\
 LLM time to first token & 300-1500 ms & Fewer input tokens, prompt caching, smaller model, closer region \\
-LLM generation & 1-5 s & Shorter answers, streaming, smaller model \\
+LLM generation after the first token & 1-5 s, streamed & Shorter answers, smaller model \\
 \end{longtable}
 
-
-These numbers are orders of magnitude, not benchmarks; measure your own.
+The stages up to the first token add up to roughly 3 seconds at their worst; the rest of the answer streams afterwards, so users perceive the first-token time, not the total. Without streaming, the full-answer p95 would be closer to 5 to 8 seconds, and the budget would have to come from fewer stages or smaller models. These numbers are orders of magnitude, not benchmarks; measure your own.
 
 \textbf{Cost per query} is roughly
 
@@ -1357,13 +1122,11 @@ plus the ingestion cost (parsing, embedding, contextualization) amortized over t
 \textbf{Optimization levers}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Shrink the context:} rerank and send 3 to 6 chunks instead of 20; compress (see \qref{20.33}). This cuts cost, time to first token and often improves accuracy.
 \item \textbf{Route by difficulty:} a small, fast model for simple lookups, a large model only for complex or high-value questions; skip query rewriting and agent loops when not needed (see \qref{20.6}).
-\item \textbf{Cache at several levels:} query embeddings, retrieval results, and full answers for frequent questions (semantic cache with care about permissions and freshness); use provider \textbf{prompt caching} for the static system prompt and instructions (see \qref{18.36}, \qref{29.27}).
+\item \textbf{Cache at several levels:} query embeddings, retrieval results, and full answers for frequent questions (semantic cache keyed on permissions and document versions, see \qref{27.18}); use provider \textbf{prompt caching} for the static system prompt and instructions (see \qref{18.36}, \qref{29.27}).
 \item \textbf{Parallelize:} run dense and keyword retrieval, and independent sub-queries, concurrently.
 \item \textbf{Tune the index:} approximate search (HNSW, IVF), right-sized \texttt{ef\_search}, metadata pre-filters to shrink the search space, quantization to keep the index in memory (see \qref{19.26}, \qref{19.27}). For very large corpora, partition by tenant or domain and use hierarchical retrieval (find documents, then chunks).
-\item \textbf{Stream} the answer so perceived latency is time to first token, not total time.
 \item \textbf{Limit output length} with instructions and \texttt{max\_tokens}; long answers are slow and expensive.
 \item \textbf{Batch and schedule ingestion} work (embedding, contextualization) off-peak, and only re-embed changed chunks.
 \end{enumerate}
@@ -1384,75 +1147,55 @@ plus the ingestion cost (parsing, embedding, contextualization) amortized over t
 \index{metadata filtering}
 \index{retrieval-augmented generation@retrieval-augmented generation (RAG)}
 
-\subsection*{Metadata Filtering in RAG}
+\textbf{Metadata filtering} restricts retrieval to chunks whose structured attributes (date, source, department, document type, language, version, permissions) match conditions, so similarity search only ranks content that is allowed and in scope. It does three jobs in RAG: \textbf{security} (only chunks the user may read), \textbf{correctness} (the current version, the right product, year or jurisdiction, which embeddings cannot distinguish) and \textbf{precision} (less noise in the context). The RAG-specific difficulty is that most filters must be \textbf{inferred from a natural-language question}, and a wrong filter silently removes the right answer. How metadata is stored and indexed in the vector database is covered in \qref{19.14}.
 
-\textbf{Metadata filtering} restricts retrieval results using information associated with each document or chunk, such as \textbf{date, source, department, document type, language, access permissions, or version}.
+\textbf{Where the filters come from}
 
-Instead of searching the entire knowledge base:
+\begin{longtable}[]{@{}Y{0.22}Y{0.40}Y{0.38}@{}}
+\toprule
+Source & Examples & How to apply \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Identity and session & Tenant, groups, clearance & Always a hard filter, built in code from the authenticated user, never from the query text (see \qref{20.26}) \\
+Application context & The product page or support queue the user is in & Hard filter or strong boost \\
+Defaults & \texttt{status = active}, latest version & Hard filter, unless the user asks for history \\
+The question itself & ``the 2026 marketing budget'', ``for the UK entity'' & Extracted by an LLM or rules (\textbf{self-query}); usually better as a boost or with a fallback \\
+\end{longtable}
 
-\begin{diagram}
-\node[io] (q) {User query};
-\node[box, right=of q] (v) {Vector search\\across everything};
-\node[io, right=of v] (r) {Many results};
-\draw[flow] (q) -- (v);
-\draw[flow] (v) -- (r);
-\end{diagram}
+\textbf{Self-query extraction}
 
-you first narrow the search space:
+An LLM turns the question into a semantic query plus structured filters against a declared schema of allowed fields and values:
 
-\begin{diagram}
-\node[io] (q) {User query};
-\node[box, hl, right=of q] (f) {Metadata\\filter};
-\node[box, right=of f] (s) {Relevant\\subset};
-\node[box, right=of s] (v) {Vector / hybrid\\search};
-\node[io, right=of v] (r) {Top-K\\results};
-\draw[flow] (q) -- (f);
-\draw[flow] (f) -- (s);
-\draw[flow] (s) -- (v);
-\draw[flow] (v) -- (r);
-\end{diagram}
-
-\subsection*{Example}
-
-Suppose a company has documents from multiple departments and years.
-
-User asks:
-
-\begin{quote}
-"What is the 2026 marketing budget?"
-\end{quote}
-
-Metadata could be:
-
-\begin{minted}{text}
-department = "Marketing"
-year = 2026
-document_type = "Budget"
+\begin{minted}{json}
+{"query": "marketing budget",
+ "filters": {"department": "Marketing", "year": 2026, "document_type": "Budget"}}
 \end{minted}
 
-The retriever searches only that subset instead of the entire document collection.
+Validate the output against the schema (unknown fields or values are dropped), and log it, because extraction errors look like retrieval failures.
 
-\subsection*{Common Metadata Filters}
-
-\begin{itemize}
-\item \textbf{Date/year} --- retrieve only recent or historical information.
-\item \textbf{Department} --- HR, Finance, Engineering, etc.
-\item \textbf{Document type} --- policy, report, invoice, manual.
-\item \textbf{Source} --- SharePoint, database, website, internal wiki.
-\item \textbf{Language} --- English, Nepali, etc.
-\item \textbf{Version} --- retrieve only the latest approved version.
-\item \textbf{Access permissions} --- ensure users retrieve only documents they are authorized to access.
-\end{itemize}
-
-\subsection*{Why It Improves RAG}
+\textbf{Hard versus soft filters}
 
 \begin{itemize}
-\item \textbf{Higher retrieval precision} --- removes obviously irrelevant documents.
-\item \textbf{Lower latency} --- searches a smaller candidate space.
-\item \textbf{Better freshness} --- can prioritize or restrict results by date/version.
-\item \textbf{Better security} --- prevents unauthorized documents from entering the LLM context.
-\item \textbf{Less context noise} --- gives the LLM more focused evidence.
+\item A \textbf{hard filter} excludes everything that does not match. It is right for permissions, tenant and document status, and dangerous for inferred values: if the extractor reads ``last year'' as 2025 but the budget was filed under fiscal year 2026, the correct document can never be retrieved.
+\item A \textbf{soft filter} (boost) raises the score of matching chunks but keeps others eligible. Use it for inferred dates, departments and document types.
+\item A middle ground: apply the inferred filter, and if it returns few or low-scoring results, retry without it.
 \end{itemize}
+
+\textbf{Pre-filtering and recall}
+
+Filtering is not free. Post-filtering (search, then drop non-matching hits) can return far fewer than K results when the filter is selective; filtered ANN search keeps K results but can lose recall or slow down for very selective filters, depending on the index (see \qref{19.31}). Index the fields you filter on, and test recall on queries with selective filters.
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Metadata that is missing or inconsistent across sources (``HR'', ``Human Resources'', blank) makes filters drop good documents; normalize values at ingestion.
+\item Filter values taken from the user's prompt for security decisions; any user can then widen their own access.
+\item Applying filters to the vector index but not to the keyword index or the citation endpoint (see \qref{20.7}).
+\end{itemize}
+
+\alsoasked{19.14}
 
 \section{Compare RAG vs fine-tuning. When would you use each?}\label{q:20.19}
 \index{RAG vs fine-tuning@RAG vs fine-tuning}
@@ -1541,8 +1284,9 @@ The LLM writes a hypothetical answer passage, and you embed \textbf{that} instea
 Q: "What causes overfitting?"
 HyDE passage: "Overfitting occurs when a model learns noise and patterns specific to the
 training data, so it generalizes poorly. Causes include excessive model capacity..."
-──> embed the passage ──> vector search
 \end{minted}
+
+The passage, not the question, is embedded and used as the vector-search query.
 
 \begin{itemize}
 \item Good for vocabulary mismatch and zero-shot domains with no fine-tuned embeddings.
@@ -1577,7 +1321,6 @@ Decomposition & Several sub-questions & Multi-hop, comparisons & Several retriev
 Multi-query & Several paraphrases & Recall on ambiguous phrasing & N retrievals; more noise to rerank \\
 Step-back & A broader conceptual question & Questions needing principles or background & Extra retrieval; may add generic content \\
 \end{longtable}
-
 
 \textbf{Practical guidance}
 
@@ -1662,7 +1405,6 @@ Chunk or page & Good default & Chunk may contain the claim among other text \\
 Sentence or span (quote) & Easiest to verify, best for audit & Needs offsets and extractive quoting \\
 \end{longtable}
 
-
 \textbf{Metrics:} citation precision (cited sources that support the claim) and citation recall (claims that carry a supporting citation). Both can be scored with an LLM judge on a sample.
 
 \textbf{Pitfalls}
@@ -1677,176 +1419,99 @@ Sentence or span (quote) & Easiest to verify, best for audit & Needs offsets and
 \index{scaling rag@scaling RAG}
 \index{retrieval-augmented generation@retrieval-augmented generation (RAG)}
 
-To scale a \textbf{RAG system to millions of documents}, I would focus on \textbf{distributed ingestion, scalable vector search, efficient retrieval, and incremental updates}.
+At millions of documents the bottlenecks move from the model to the \textbf{data pipeline and the index}: ingestion throughput, re-embedding cost, index memory, filtered-search recall and keeping everything in sync. Scale it by making ingestion distributed and incremental, sizing and sharding the index deliberately, narrowing every search with filters and partitions, and keeping the expensive stages (reranking, the LLM) on a small candidate set. Vector-database mechanics at billion scale are covered in \qref{19.15}.
 
-\subsection*{1. Distributed document ingestion}
+\textbf{Size it first}
 
-\begin{itemize}
-\item Process documents asynchronously using \textbf{Kafka, SQS, or similar queues}.
-\item Use distributed workers for parsing, chunking, and embedding.
-\item Process documents in batches rather than synchronously.
-\item Make the pipeline idempotent so failed jobs can be safely retried.
-\end{itemize}
+A corpus of 1 to 10 million documents at 10 to 50 chunks each gives roughly \(10^7\) to \(5 \times 10^8\) vectors. At 1,024 dimensions in float32 that is about 4\,KB per vector, so 100 million vectors need about 400\,GB of raw vectors before index overhead. That number drives the choice of quantization, sharding and hardware (see \qref{19.12}, \qref{19.37}). Avoid needlessly small chunks: halving chunk size doubles the vector count.
 
-\subsection*{2. Efficient chunking and indexing}
+\textbf{1. Ingestion as a distributed, incremental pipeline}
 
 \begin{itemize}
-\item Avoid creating unnecessarily small chunks, which can cause billions of vectors.
-\item Store metadata such as \texttt{document\_id}, \texttt{source}, \texttt{timestamp}, \texttt{tenant}, and \texttt{access\_control}.
-\item Use \textbf{incremental indexing} so only new or modified documents are processed.
+\item Queue-driven workers (Kafka, SQS or similar) for parsing, chunking and embedding, with batching for embedding throughput and idempotent, retryable jobs keyed on deterministic chunk IDs.
+\item Process only what changed: new documents are indexed, edited ones re-chunked with only changed chunks re-embedded (content hashes), deleted ones removed from every index, unchanged ones skipped (see \qref{20.16}).
+\item Budget the \textbf{full re-index}: an embedding-model or chunking change means re-embedding the whole corpus, which at this scale takes days and real money. Plan it as a blue/green rebuild.
 \end{itemize}
 
-\subsection*{3. Scalable vector database}
-
-Use a vector database/search engine that supports:
+\textbf{2. The index}
 
 \begin{itemize}
-\item Horizontal scaling and sharding
-\item Distributed indexes
-\item Approximate nearest-neighbor search such as \textbf{HNSW}
-\item Metadata filtering
-\item Replication and fault tolerance
+\item A search engine or vector database with horizontal sharding, replicas, approximate nearest-neighbor search (HNSW, IVF), filtered search and hybrid (BM25 plus dense) retrieval (see \qref{20.7}).
+\item Compression to fit memory: scalar or binary quantization with rescoring of the top candidates (see \qref{19.12}).
+\item Keep original documents in object storage and only chunk text, vectors and metadata in the search system.
 \end{itemize}
 
-Examples include OpenSearch, Elasticsearch, Milvus, Weaviate, and Pinecone.
-
-\subsection*{4. Hybrid retrieval}
-
-For millions of documents, combine:
+\textbf{3. Narrow every search}
 
 \begin{itemize}
-\item \textbf{Vector search} for semantic similarity
-\item \textbf{BM25/keyword search} for exact terms
+\item \textbf{Partition} by tenant, region or domain so a query touches one partition, not the whole corpus.
+\item \textbf{Filter} by permissions, document type, date and version inside the search (see \qref{20.18}).
+\item \textbf{Hierarchical retrieval} for very large corpora: find the relevant documents first (by summary or title), then the chunks within them.
+\item \textbf{Route} queries to the right source or index (see \qref{20.44}).
 \end{itemize}
 
-Then use score fusion or reranking to improve precision.
+\textbf{4. Keep the expensive stages small}
 
-\subsection*{5. Reduce the search space}
+Retrieve 50 to 100 candidates, rerank them, and send 5 to 10 chunks to the LLM. The reranker and LLM cost depend on the candidate count, not the corpus size, so they do not grow with the corpus.
 
-Don't search every vector blindly.
-
-Use:
+\textbf{5. Operate it}
 
 \begin{itemize}
-\item Metadata filters
-\item Tenant/document permissions
-\item Document type
-\item Date/version filters
-\item Namespace partitioning
-\item Query routing
+\item Cache query embeddings and frequent results (keyed by permissions and index version).
+\item Monitor p50, p95 and p99 latency per stage, index lag, recall on a golden set and cost per query (see \qref{20.17}, \qref{20.43}).
+\item Re-check recall as the corpus grows: ANN parameters tuned at 1 million vectors may lose recall at 100 million.
 \end{itemize}
 
-For example:
+\textbf{Pitfalls:} one global index with only a tenant filter for very uneven tenants; forgetting that deletions must reach every shard and the keyword index; and discovering the cost of a full re-embedding only when the embedding model needs replacing.
 
-\begin{diagram}
-\node[store] (m) {Millions of documents};
-\node[box, below=of m] (f) {Metadata / permission filtering};
-\node[box, below=of f] (c) {Candidate retrieval};
-\node[box, below=of c] (t1) {Top 50--100 documents};
-\node[box, hl, below=of t1] (rr) {Reranking};
-\node[box, below=of rr] (t2) {Top 5--10 chunks};
-\node[box, below=of t2] (llm) {LLM};
-\draw[flow] (m) -- (f);
-\draw[flow] (f) -- (c);
-\draw[flow] (c) -- (t1);
-\draw[flow] (t1) -- (rr);
-\draw[flow] (rr) -- (t2);
-\draw[flow] (t2) -- (llm);
-\end{diagram}
-
-\subsection*{6. Optimize latency}
-
-\begin{itemize}
-\item Cache frequent queries and embeddings.
-\item Parallelize keyword and vector retrieval.
-\item Limit \texttt{Top-K}.
-\item Rerank only a small candidate set.
-\item Use connection pooling.
-\item Monitor p50/p95/p99 latency.
-\item Keep retrieval services close to the vector database.
-\end{itemize}
-
-\subsection*{7. Separate storage from retrieval}
-
-Keep original documents in cheap object storage such as S3 and store only the information needed for retrieval in the search system:
-
-\begin{diagram}
-\node[store] (os) {Object\\storage};
-\node[box, right=of os] (d) {Documents};
-\node[box, hl, right=of d] (dp) {Distributed\\processing};
-\node[box, right=of dp] (ce) {Chunks + embeddings\\+ metadata};
-\node[store, below=16mm of os] (ix) {Distributed vector /\\hybrid index};
-\node[box, right=of ix] (r) {Retriever};
-\node[box, right=of r] (rr) {Reranker};
-\node[box, right=of rr] (llm) {LLM};
-\draw[flow] (os) -- (d);
-\draw[flow] (d) -- (dp);
-\draw[flow] (dp) -- (ce);
-\draw[flow] (ce.south) -- ++(0,-5mm) -| (ix.north);
-\draw[flow] (ix) -- (r);
-\draw[flow] (r) -- (rr);
-\draw[flow] (rr) -- (llm);
-\end{diagram}
-
-\subsection*{8. Handle updates efficiently}
-
-Don't rebuild the entire index whenever a document changes.
-
-Use:
-
-\begin{minted}{text}
-New document → index
-Updated document → re-chunk + re-embed affected chunks
-Deleted document → remove chunks
-Unchanged document → skip
-\end{minted}
+\alsoasked{19.15}
 
 \section{What is parent-child chunking, and how does it improve retrieval?}\label{q:20.23}
 \index{parentchild chunking@parent-child chunking}
 \index{chunking!fixed-size, semantic and recursive}
 
-\subsection*{Parent-Child Chunking}
+\textbf{Parent-child chunking} (also called small-to-big retrieval) indexes \textbf{small child chunks} for search but gives the LLM the \textbf{larger parent section} they belong to. It removes the chunk-size dilemma: small chunks embed sharply and match precise questions, while the parent supplies the surrounding definitions, conditions and exceptions that the answer needs (see \qref{20.34}).
 
-\textbf{Parent-child chunking} stores documents at two levels:
+\textbf{How it works}
 
-\begin{itemize}
-\item \textbf{Parent chunk:} A larger section containing broader context.
-\item \textbf{Child chunk:} Smaller, more focused pieces used for precise retrieval.
-\item The \textbf{child chunks are indexed for search}, while the corresponding \textbf{parent chunk is provided to the LLM} as context.
-\end{itemize}
-
-\subsection*{Example}
+\begin{enumerate}
+\item Split each document into parents (sections, or blocks of about 1,000 to 2,000 tokens) and split each parent into children (paragraphs or a few sentences, about 100 to 300 tokens).
+\item Embed and keyword-index only the children; store each child's \texttt{parent\_id}.
+\item Store the parents in a document store or key-value store keyed by \texttt{parent\_id}; they are not embedded.
+\item At query time, retrieve and rerank children, map them to their parents, deduplicate, and pass the parents to the LLM.
+\end{enumerate}
 
 \begin{diagram}
-\node[io] (d) {Document};
-\node[box, hl, below left=10mm and 6mm of d.south, anchor=north east] (p1) {Parent: ``Company leave policy''};
-\node[box, hl, below right=10mm and 6mm of d.south, anchor=north west] (p2) {Parent: ``Employee benefits''};
-\node[box, anchor=north west] (c1) at ([xshift=6mm, yshift=-6mm]p1.south west) {Child: annual leave rules};
-\node[box, below=3mm of c1.south west, anchor=north west] (c2) {Child: sick leave rules};
-\node[box, below=3mm of c2.south west, anchor=north west] (c3) {Child: parental leave rules};
-\node[box, anchor=north west] (c4) at ([xshift=6mm, yshift=-6mm]p2.south west) {Child: health insurance};
-\node[box, below=3mm of c4.south west, anchor=north west] (c5) {Child: retirement benefits};
-\draw[flow] (d.south) -- ++(0,-4mm) -| (p1.north);
-\draw[flow] (d.south) -- ++(0,-4mm) -| (p2.north);
-\foreach \c in {c1,c2,c3} \draw[flow] ([xshift=3mm]p1.south west) |- (\c.west);
-\foreach \c in {c4,c5} \draw[flow] ([xshift=3mm]p2.south west) |- (\c.west);
+\node[io] (q) {Query};
+\node[box, right=of q] (s) {Search child\\chunks};
+\node[box, right=of s] (m) {Map to\\\texttt{parent\_id}};
+\node[box, right=of m] (dd) {Merge and\\deduplicate};
+\node[box, hl, right=of dd] (llm) {LLM gets\\parent sections};
+\node[store, below=8mm of m] (ps) {Parent store};
+\draw[flow] (q) -- (s);
+\draw[flow] (s) -- (m);
+\draw[flow] (m) -- (dd);
+\draw[flow] (dd) -- (llm);
+\draw[aux] (ps) -- (m);
 \end{diagram}
 
-If the user asks:
+Example: the question ``How many sick days can an employee take?'' matches the child chunk on sick leave sharply, and the LLM receives the whole leave-policy section, including the clause that contractors are excluded.
 
-\begin{quote}
-"How many sick days can an employee take?"
-\end{quote}
-
-The \textbf{sick-leave child chunk} may be retrieved because it closely matches the query, but the system can pass its \textbf{parent chunk} to the LLM to provide additional surrounding context.
-
-\subsection*{Why it improves retrieval}
+\textbf{Design decisions}
 
 \begin{itemize}
-\item \textbf{Higher precision:} Small child chunks contain focused information, making semantic matching more accurate.
-\item \textbf{Better context:} The larger parent chunk gives the LLM surrounding information needed to understand the retrieved content.
-\item \textbf{Reduces irrelevant retrieval:} You don't need to search using large chunks containing many unrelated topics.
-\item \textbf{Balances precision and context:} Child chunks optimize \textbf{retrieval}, while parent chunks optimize \textbf{generation}.
+\item \textbf{Merging children:} if several retrieved children share a parent, send the parent once and rank it by its best (or summed) child score. Some implementations promote to the parent only when enough of its children are retrieved, and otherwise send the children alone.
+\item \textbf{Parent size limits:} a parent that is too large brings back the noise and token cost you wanted to avoid. Cap the parent size, and for very long sections send a window of neighboring children instead of the whole parent (sentence-window retrieval).
+\item \textbf{Ranking:} rerank on the children (precise) or on the parents (what the LLM will actually see); test both on your evaluation set.
+\item \textbf{Citations:} cite the child span for precision, with the parent as context.
+\end{itemize}
+
+\textbf{Trade-offs and pitfalls}
+
+\begin{itemize}
+\item Extra storage and a lookup step, and two chunking parameters to tune instead of one.
+\item The token budget fills faster: five parents of 1,500 tokens are 7,500 tokens; send fewer parents than you would send children.
+\item Parents must be versioned and deleted together with their children, or the LLM receives stale text for a fresh match (see \qref{20.16}).
 \end{itemize}
 
 \section{Your RAG system retrieves the right context but still gives wrong or hallucinated answers. How do you diagnose, measure and fix it?}\label{q:20.24}
@@ -1885,7 +1550,6 @@ Reasoning beyond the model & Arithmetic over tables: give it a calculator or SQL
 Decoding & Lower temperature for factual tasks; enough \texttt{max\_tokens} to avoid truncated answers \\
 Answering when it should not & Explicit \texttt{answerable} field; abstain when the top reranker score is low \\
 \end{longtable}
-
 
 \textbf{Step 4: verify after generation}
 
@@ -2031,7 +1695,6 @@ Namespace / partition per tenant & Strong; built into many vector databases & Mo
 Shared index with tenant filter & Depends on never forgetting the filter & Cheapest & Many small tenants, internal use \\
 \end{longtable}
 
-
 Enforce the tenant filter in a retrieval service or data-access layer, not in each caller, so it cannot be skipped. See \qref{19.11} for vector-database specifics.
 
 \textbf{4. Keep permissions fresh}
@@ -2063,16 +1726,24 @@ Enforce the tenant filter in a retrieval service or data-access layer, not in ea
 \index{domainspecific jargon@domain-specific jargon}
 \index{retrieval-augmented generation@retrieval-augmented generation (RAG)}
 
+Jargon fails because general embedding models have never seen your acronyms, product names and internal codes, so they map them to vague or wrong neighbors. Fix it in order of cost: \textbf{add keyword search} so exact terms match, \textbf{expand queries with a domain glossary}, \textbf{rerank}, and only then \textbf{fine-tune} the embedding model or reranker on your own query-document pairs. Measure each step on a test set of real jargon-heavy questions.
+
+\begin{enumerate}
+\item \textbf{Build a test set first.} Collect real questions that use the jargon, with the passages that answer them (see \qref{20.42}), and measure recall@K before changing anything.
+\item \textbf{Hybrid search.} BM25 matches acronyms, part numbers and internal names exactly, which dense retrieval smooths over; it is the cheapest and usually largest fix (see \qref{20.7}). Check the tokenizer: codes such as \texttt{ERR-4012} must not be split into meaningless pieces.
+\item \textbf{A domain glossary.} Map acronyms, abbreviations, aliases and old product names to canonical terms, and use it for query expansion (``PTO'' $\to$ ``paid time off'') and for adding definitions to chunks at ingestion. Business glossaries and data catalogs are good sources.
+\item \textbf{LLM query rewriting.} A rewriter prompted with the glossary can expand or clarify jargon; without the glossary it guesses, and may guess wrong for internal terms (see \qref{20.20}).
+\item \textbf{Contextual chunks.} Keep terms with their definitions and prepend document and section titles, so a chunk about ``the MRB process'' says which process it is (see \qref{20.39}).
+\item \textbf{Rerank} a larger candidate set with a cross-encoder; fine-tune the reranker on domain pairs if off-the-shelf models plateau (see \qref{20.8}).
+\item \textbf{Fine-tune or switch the embedding model} when the above is not enough: train on domain query-passage pairs, including synthetic queries and hard negatives (see \qref{19.17}). This needs re-embedding the corpus, so it comes last.
+\end{enumerate}
+
+\textbf{Pitfalls}
+
 \begin{itemize}
-\item \textbf{Improve chunking:} Use domain-aware chunking so technical terms and their surrounding context stay together.
-\item \textbf{Expand queries:} Use query expansion or an LLM to add synonyms, abbreviations, acronyms, and domain-specific terminology.
-\item \textbf{Build a domain glossary:} Map jargon, abbreviations, product names, and aliases to their canonical terms.
-\item \textbf{Use domain-specific embeddings:} Choose or fine-tune an embedding model that performs well on the target domain.
-\item \textbf{Hybrid search:} Combine \textbf{vector search + BM25/keyword search} so exact technical terms are not lost by semantic retrieval.
-\item \textbf{Fine-tune retrieval:} Create domain-specific query--document pairs and fine-tune the embedding/reranking model.
-\item \textbf{Add a reranker:} Retrieve a larger candidate set, then use a cross-encoder/reranker trained or tuned for the domain.
-\item \textbf{Use metadata:} Filter by product, department, document type, version, or other domain-specific attributes.
-\item \textbf{Evaluate with domain queries:} Build a test set containing real jargon-heavy questions and measure retrieval recall, precision, and answer accuracy.
+\item Over-expansion: adding every synonym can pull in unrelated documents; weight expansion terms lower than the user's own words.
+\item Ambiguous acronyms (``ARR'' as revenue or as a medical term); resolve with the user's department or application context.
+\item Letting the glossary go stale; give it an owner and update it from failed queries in production (see \qref{20.43}).
 \end{itemize}
 
 \section{How do you handle PDFs, tables, images and scanned documents in a RAG pipeline?}\label{q:20.28}
@@ -2152,29 +1823,60 @@ A newer option is to skip parsing and embed \textbf{page images} with vision-bas
 \index{conflicting sources}
 \index{retrieval-augmented generation@retrieval-augmented generation (RAG)}
 
+Resolve conflicts mainly \textbf{before generation}, with metadata and source governance: mark which documents are authoritative and current, filter out superseded versions, and rank the remaining evidence by authority and date as well as relevance. What survives and still conflicts should be \textbf{shown to the user as a conflict}, with both sources cited, rather than silently resolved by the model. Every detected conflict is also a content problem to send back to the document owners.
+
+\textbf{1. Make authority and validity explicit at ingestion}
+
 \begin{itemize}
-\item \textbf{Establish source priority:} Define a hierarchy, e.g., approved policy \textgreater{} official documentation \textgreater{} internal wiki \textgreater{} older documents.
-\item \textbf{Use document freshness:} Prefer the latest valid version when documents contain time-sensitive information.
-\item \textbf{Add metadata:} Store \texttt{source}, \texttt{version}, \texttt{effective\_date}, \texttt{owner}, \texttt{authority}, and \texttt{last\_updated}.
-\item \textbf{Detect contradictions:} During retrieval, compare claims from multiple sources instead of blindly combining them.
-\item \textbf{Use a reranker:} Rank evidence based on relevance \textbf{and authority/freshness}, not relevance alone.
-\item \textbf{Resolve at retrieval time:} Filter out outdated or superseded documents before they reach the LLM.
-\item \textbf{Require evidence:} Prompt the LLM to cite the supporting source and avoid choosing between conflicting claims without evidence.
-\item \textbf{Expose uncertainty:} If two authoritative sources genuinely conflict, the system should say there is a conflict rather than inventing a resolution.
-\item \textbf{Create a source-governance process:} Assign document owners who can mark sources as deprecated, superseded, or authoritative.
-\item \textbf{Audit conflicts:} Log conflicting retrievals and use them to improve the knowledge base and retrieval rules.
+\item Store \texttt{source}, \texttt{owner}, \texttt{version}, \texttt{status} (draft, active, superseded), \texttt{effective\_from}, \texttt{effective\_to} and an \texttt{authority} tier on every chunk.
+\item Define a source hierarchy with the business, for example: approved policy, then official documentation, then team wiki, then email and chat.
+\item Give document owners a way to mark content as superseded or deprecated, and remove or demote it from the index (see \qref{20.16}).
 \end{itemize}
 
-\textbf{Typical approach:}
+\textbf{2. Resolve at retrieval}
 
-\texttt{Retrieve → Detect conflicting claims → Rank by authority + version + date → Select valid evidence → Generate with citations}
+\begin{itemize}
+\item Filter to \texttt{status = active} and to documents effective at the date the question is about.
+\item Rank by relevance combined with authority and recency, for example as a boost after reranking, so an approved policy outranks an older wiki page that matches the wording better.
+\item Keep only the newest version when several versions of the same document are retrieved (see \qref{20.25}).
+\end{itemize}
+
+\textbf{3. Handle what remains at generation}
+
+\begin{itemize}
+\item Show version, date and authority with each source in the prompt, and instruct the model to prefer the latest authoritative source and to state any conflict it sees.
+\item For high-stakes answers, run a contradiction check: compare the key claims from the top sources with an NLI model or LLM judge, and if two authoritative sources disagree, answer with both views and their sources, or escalate to a human.
+\end{itemize}
+
+\begin{diagram}
+\node[box] (r) {Retrieve};
+\node[box, right=of r] (f) {Filter superseded\\and out-of-date};
+\node[box, right=of f] (k) {Rank by relevance,\\authority, date};
+\node[box, hl, below=10mm of k] (c) {Conflict\\check};
+\node[io, left=of c] (a) {Answer with\\citations};
+\node[io, left=of a] (s) {State conflict,\\cite both};
+\draw[flow] (r) -- (f);
+\draw[flow] (f) -- (k);
+\draw[flow] (k) -- (c);
+\draw[flow] (c) -- node[note, above] {none} (a);
+\draw[flow] (c.south) -- ++(0,-4mm) -| node[note, below, pos=.25] {genuine conflict} (s.south);
+\end{diagram}
+
+\textbf{4. Close the loop}
+
+Log detected conflicts with the sources involved and send them to the content owners; a recurring conflict means two documents need to be reconciled, which no retrieval rule can fix.
+
+\textbf{Pitfalls:} relying on ``prefer the newest'' alone (a newer draft or an unofficial copy beats the approved policy); letting the model pick a winner without saying so; and having no owner who can retire outdated content.
 
 \section{How do you choose between RAG frameworks (LlamaIndex, LangChain, Haystack) and managed RAG services, or build your own?}\label{q:20.30}
 \index{langchain@LangChain}
+\index{llamaindex@LlamaIndex}
+\index{haystack@Haystack}
+\index{RAG frameworks}
 
 Frameworks and managed services speed up the first version; the question is how much control you will need once you are tuning retrieval, enforcing permissions and debugging failures in production. A common path is to prototype with a framework or managed service, then keep the framework only where it adds value and own the critical pieces (ingestion, retrieval, prompts, evaluation) in your own code.
 
-\textbf{The main options}
+\textbf{The main options} (as of 2026; frameworks and managed services change quickly, so re-check before choosing)
 
 \begin{longtable}[]{@{}Y{0.307}Y{0.207}Y{0.262}Y{0.224}@{}}
 \toprule
@@ -2183,19 +1885,17 @@ Option & Focus & Strengths & Watch-outs \\
 \endhead
 \bottomrule
 \endlastfoot
-LlamaIndex & Data ingestion, indexing and query engines for RAG & Many data connectors and parsers, index abstractions, advanced retrieval patterns out of the box & Abstractions can hide what is sent to the model; version churn \\
-LangChain / LangGraph & General LLM orchestration; LangGraph for stateful agent workflows & Huge integration ecosystem, agent graphs, LangSmith tracing & Many layers of abstraction; harder to debug simple pipelines \\
+LlamaIndex & Data ingestion, indexing and query engines for RAG & Many data connectors and parsers, index abstractions, advanced retrieval patterns out of the box & Abstractions can hide what is sent to the model; frequent API changes \\
+LangChain / LangGraph & General LLM orchestration; LangGraph for stateful agent workflows & Huge integration ecosystem, agent graphs, LangSmith tracing & Abstraction layers can make simple pipelines harder to debug; major versions have moved older APIs into separate packages \\
 Haystack (deepset) & Explicit, typed pipelines for search and RAG & Clear component model, production orientation & Smaller ecosystem \\
 DSPy & Programming and optimizing LLM pipelines & Automatic prompt and few-shot optimization against a metric (see \qref{18.44}) & Different mental model; needs a good evaluation set \\
 Managed services (for example Amazon Bedrock Knowledge Bases, Azure AI Search with its RAG features, Google Vertex AI Search) & Ingestion, chunking, indexing, retrieval as a service & Fast to launch, security and scaling handled, integrates with cloud IAM & Limited control over chunking, ranking and prompts; lock-in; cost at scale \\
 Build your own on a search engine or vector database & Full control & Transparent, tunable, no framework churn & More engineering and maintenance \\
 \end{longtable}
 
-
 \textbf{Decision criteria}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Control needed:} if you will tune chunking, hybrid weights, rerankers and prompts per document type, you need code you own.
 \item \textbf{Team skills:} a small team without search experience benefits most from a managed service.
 \item \textbf{Security and compliance:} data residency, private networking, permission-aware retrieval connected to your identity provider.
@@ -2235,7 +1935,7 @@ Keep a thin internal interface (for example \texttt{retrieve(\allowbreak{}query,
 \index{hybrid search}
 \index{reranking}
 
-A production RAG system is a \textbf{search system plus a generation layer plus the operational machinery around them}: continuous ingestion with permissions and versions, hybrid retrieval with reranking, a grounded and cited generation step, guardrails, and evaluation and observability throughout. The basic pipeline in 20.2 is the core; this is what surrounds it in production. For the full interview-style system design, see \qref{29.3} and \qref{29.49}.
+A production RAG system is a \textbf{search system plus a generation layer plus the operational machinery around them}: continuous ingestion with permissions and versions, hybrid retrieval with reranking, a grounded and cited generation step, guardrails, and evaluation and observability throughout. The basic pipeline in \qref{20.2} is the core; this is what surrounds it in production. For the full interview-style system design, see \qref{29.3} and \qref{29.49}.
 
 \begin{diagram}
 \node[io] (so) {Sources};
@@ -2300,7 +2000,6 @@ A production RAG system is a \textbf{search system plus a generation layer plus 
 \textbf{Stage by stage}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Ingestion:} connectors per source; layout-aware parsing (see \qref{20.28}); chunking by structure with document and section context (see \qref{20.3}, \qref{20.39}); metadata including version, date and ACLs; embeddings and a keyword index over the same chunks; incremental updates and deletions (see \qref{20.16}).
 \item \textbf{Query understanding:} rewrite follow-up questions into standalone queries (see \qref{20.40}), extract filters (date, product, region), and route between fast single-shot, agentic, SQL or graph paths (see \qref{20.6}, \qref{20.44}).
 \item \textbf{Hybrid retrieval:} dense and BM25 run in parallel with the \textbf{same} permission and metadata filters; fuse with Reciprocal Rank Fusion (see \qref{20.7}).
@@ -2327,14 +2026,13 @@ Abstention & Reranker threshold plus \texttt{answerable} field & Wrong answers c
 Index changes & Blue/green rebuild with evaluation gate & Safe embedding or chunking upgrades \\
 \end{longtable}
 
-
 \textbf{What interviewers look for:} the ingestion side treated as seriously as the query side, explicit permission handling, evaluation and observability built in from day one, and justified choices rather than a list of components.
 
 \section{Why can naive vector search produce poor results?}\label{q:20.32}
 \index{vector search}
 \index{retrieval-augmented generation@retrieval-augmented generation (RAG)}
 
-Naive vector search = embed the query, take top-k by cosine similarity, stuff into the prompt. It often underperforms because:
+Naive vector search (embed the query, take the top \(k\) chunks by cosine similarity, put them in the prompt) often underperforms because \textbf{semantic similarity is not the same as relevance}, and a single dense retriever with a fixed \(k\) has no way to handle exact terms, metadata or redundancy. The main reasons:
 
 \begin{itemize}
 \item \textbf{Similarity \ensuremath{\neq} relevance:} "how to cancel a subscription" and "how to start a subscription" embed close together but answer different questions.
@@ -2347,10 +2045,12 @@ Naive vector search = embed the query, take top-k by cosine similarity, stuff in
 \item \textbf{Redundancy:} near-duplicates fill the context with the same information.
 \end{itemize}
 
-\textbf{Fixes:} hybrid search (BM25 + dense), cross-encoder reranking, query rewriting/HyDE/multi-query, structure-aware chunking with metadata, domain-adapted embeddings, metadata filters, MMR for diversity, and measuring recall@k on a labeled set.
+The fixes map one to one: hybrid search for exact terms (\qref{20.7}), cross-encoder reranking for similar-but-wrong passages (\qref{20.8}), query transformation for asymmetry (\qref{20.20}), structure-aware and contextual chunking (\qref{20.3}, \qref{20.39}), metadata filters (\qref{20.18}), MMR for redundancy (\qref{20.25}), and a reranker score threshold instead of a fixed \(k\). Which ones matter for your system should come from measuring recall@\(k\) on a labeled set.
+
+\alsoasked{20.36}
 
 \section{What is contextual compression?}\label{q:20.33}
-\index{contextual compression@contextual compression}
+\index{contextual compression}
 
 \textbf{Contextual compression} shrinks retrieved documents to only what is relevant to the current query before they reach the LLM.
 
@@ -2374,7 +2074,7 @@ Naive vector search = embed the query, take top-k by cosine similarity, stuff in
 \item Abstractive summaries can hallucinate and lose exact wording needed for citations.
 \end{itemize}
 
-\textbf{Production tip:} start with cheap filtering and reranking; add LLM compression only when context budgets are tight, and judge it by faithfulness and correctness, not just token savings. LangChain implements this as \texttt{ContextualCompressionRetriever} wrapping a base retriever with a compressor.
+\textbf{Production tip:} start with cheap filtering and reranking; add LLM compression only when context budgets are tight, and judge it by faithfulness and correctness, not just token savings. Frameworks package the pattern as a retriever wrapper that applies a compressor to the base retriever's results (in LangChain 1.x, \texttt{ContextualCompressionRetriever} lives in the \texttt{langchain-classic} package).
 
 \section{How do you choose chunk size, and what happens if chunks are too small or too large?}\label{q:20.34}
 \index{chunk size}
@@ -2399,11 +2099,9 @@ Cost & Many more vectors to store and search & More input tokens per query; may 
 Citations & Precise but out of context & Coarse; hard to point at the supporting sentence \\
 \end{longtable}
 
-
 \textbf{How to choose}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Respect structure first:} split on headings, sections, paragraphs, table row groups and code functions, with a maximum size, rather than on raw token counts (see \qref{20.3}).
 \item \textbf{Consider the query mix:} factoid lookups favor smaller chunks; "explain" and "compare" questions favor larger ones. Mixed workloads often need small-to-big retrieval.
 \item \textbf{Check the limits:} stay well inside the embedding model's maximum input; make sure chunk size multiplied by top-K fits the context budget with room for instructions and the answer.
@@ -2439,26 +2137,27 @@ print(pd.DataFrame(results).sort_values("recall_at_k", ascending=False))
 \index{grounding}
 \index{retrieval-augmented generation@retrieval-augmented generation (RAG)}
 
-You can't fully stop a model from using its priors, but you can constrain it strongly and detect violations.
+You cannot fully stop a model from using its pretrained knowledge, but you can make answering from it rare, detectable and visible. The most common cause is a \textbf{retrieval miss}: when the context does not contain the answer, the model fills the gap from memory. So the main levers are to improve retrieval, give the model an explicit and easy way to abstain, and check every claim against the retrieved text. The general grounding toolkit (prompt, citations, verification) is in \qref{20.24}; this answer covers what is specific to prior knowledge.
 
 \begin{itemize}
-\item \textbf{Prompting:} "Answer only from the context below. If it isn't there, say you don't have enough information." Delimit context clearly, require \textbf{citations} (chunk IDs) for each claim, and include few-shot examples of abstaining.
-\item \textbf{Fix retrieval first:} most prior-knowledge answers happen when retrieval misses. Improve recall (hybrid, reranking, query rewriting) and abstain when the top relevance score is below a threshold.
-\item \textbf{Structured output:} e.g. \texttt{\{"answer":\allowbreak{}\ .\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}\ "citations":\allowbreak{}\ [.\allowbreak{}.\allowbreak{}.\allowbreak{}],\allowbreak{}\ "answerable":\allowbreak{}\ bool\}}; reject answers without valid citations.
-\item \textbf{Verification:} an NLI model or LLM judge checks each claim against the cited chunks; unsupported answers are regenerated, trimmed or replaced with a refusal.
-\item \textbf{Model choice/tuning:} pick models that follow grounding instructions well; fine-tune on context-grounded QA including unanswerable examples; use low temperature.
-\item \textbf{Monitor:} track faithfulness on sampled traffic; keep "answer not in docs" cases in the eval set.
+\item \textbf{Make abstention a first-class output.} A structured response with an \texttt{answerable} field and per-claim source IDs, plus few-shot examples where the right answer is ``the documents do not say''. A model that has no easy way to decline will answer from memory.
+\item \textbf{Abstain on weak retrieval.} If the top reranker score is below a tuned threshold, do not call the generator at all; return ``no relevant documents found'' with the closest results (see \qref{20.8}).
+\item \textbf{Detect correct-but-unfaithful answers.} An answer can be true and still not come from the context. A faithfulness check flags claims that the cited chunks do not entail even when they are correct, which is exactly the prior-knowledge case (see \qref{20.11}).
+\item \textbf{Watch for knowledge conflicts.} When the documents contradict what the model learned in training (a changed policy or a new price), models sometimes side with their prior. Test these cases explicitly with questions whose answer in your documents differs from the public or older answer.
+\item \textbf{Tune the model if needed.} Models differ in how well they follow grounding instructions; choose on your own tests, and if necessary fine-tune on context-grounded QA that includes unanswerable and counterfactual examples. Use low temperature.
 \end{itemize}
 
-\textbf{Tradeoff:} stricter grounding raises refusal rates. Tune per use case (strict for legal/finance, looser for general assistants) and route abstentions to search results or a human.
+\textbf{Trade-off:} stricter grounding raises the refusal rate. Tune it per use case (strict for legal and finance, looser for general assistants) and route abstentions to search results or a human.
+
+\alsoasked{20.24}
 
 \section{Your embeddings retrieve semantically similar but factually incorrect documents. How do you improve retrieval?}\label{q:20.36}
-\index{embeddings@embeddings}
+\index{retrieval precision}
+\index{hard negatives}
 
 This is the gap between \textbf{semantic similarity} and \textbf{factual relevance}: embeddings place "Q3 revenue rose 5\%" near "Q3 revenue fell 5\%", and an old policy near the current one. Fixes, roughly in order of payoff:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Hybrid retrieval:} add BM25/sparse search so exact entities, numbers, IDs and dates count; fuse with RRF.
 \item \textbf{Cross-encoder reranking:} rerank the top 50--100 candidates with a model that reads query and passage together and can catch negation, wrong entity or wrong period.
 \item \textbf{Metadata filtering:} filter by date, version, product, jurisdiction or tenant before (or during) vector search; mark superseded documents and drop them.
@@ -2485,31 +2184,24 @@ More context is not free. Likely reasons:
 \item \textbf{Instruction drift:} long contexts push system instructions far from the question, weakening grounding behavior.
 \end{itemize}
 
-\textbf{Fixes}
-
-\begin{itemize}
-\item Retrieve more broadly (top-50) but \textbf{rerank} and pass only the top 3--8 to the model.
-\item Order chunks by relevance, putting the best near the start (or the end, next to the question).
-\item Deduplicate and filter by metadata (date, version).
-\item Use contextual compression: extract only the relevant sentences.
-\item Repeat the key instructions after the context.
-\item Tune \emph{k} empirically: plot answer accuracy and faithfulness against \emph{k} on an eval set --- the curve usually peaks and then declines.
-\end{itemize}
+\textbf{Fixes:} retrieve broadly but rerank and send only the top few chunks, order them deliberately, remove duplicates and superseded versions, and repeat key instructions after the context; these mitigations are detailed in \qref{20.10}. Then \textbf{tune \(k\) empirically}: plot answer accuracy and faithfulness against \(k\) on an evaluation set. The curve usually rises, peaks and then declines, and the peak, not the largest \(k\) the context window allows, is the setting to use. Check for silent truncation by logging the final prompt's token count.
 
 \textbf{Takeaway:} optimize for \textbf{precision of context}, not volume; retrieval recall matters, but the generator needs a short, clean, well-ordered context.
+
+\alsoasked{20.10}
 
 \section{What is the Open Knowledge Format (OKF), and how does it relate to RAG?}\label{q:20.38}
 \index{open knowledge format okf@Open Knowledge Format (OKF)}
 
-The \textbf{Open Knowledge Format (OKF)} is an open specification, published by Google Cloud in 2026, for packaging an organization's \textbf{curated knowledge so that both AI agents and humans can use it}, as plain Markdown files with YAML front matter. It formalizes the ``LLM wiki'' idea popularized by Andrej Karpathy: instead of only retrieving raw document chunks at query time, you maintain a curated, linked, human-readable knowledge base that agents read and help keep up to date. OKF and RAG solve different problems and work well together: OKF is a \textbf{format for curated knowledge}, while RAG is a \textbf{method for retrieving knowledge into a prompt}.
+The \textbf{Open Knowledge Format (OKF)} is an open specification, introduced by Google Cloud in June 2026, for packaging an organization's \textbf{curated knowledge so that both AI agents and humans can use it}, as plain Markdown files with YAML front matter. It formalizes the ``LLM wiki'' idea popularized by Andrej Karpathy: instead of only retrieving raw document chunks at query time, you maintain a curated, linked, human-readable knowledge base that agents read and help keep up to date. OKF and RAG solve different problems and work well together: OKF is a \textbf{format for curated knowledge}, while RAG is a \textbf{method for retrieving knowledge into a prompt}.
 
-\textbf{What OKF looks like (early versions, still evolving)}
+\textbf{What OKF looks like (as of v0.3, still evolving)}
 
 \begin{itemize}
 \item Each \textbf{concept} (a table, a metric, a business term, a process) is a Markdown file: human-readable prose plus structured metadata in the front matter, such as title, description, ownership, relationships and provenance.
 \item A folder of these files is a \textbf{bundle}. Because it is just Markdown, it is readable in any editor, diffable in Git and reviewable in a pull request, so knowledge can be versioned and governed like code.
-\item The front matter requires very little (a type is the main mandatory field); the producer decides which types and sections to use.
-\item It is deliberately a \textbf{format, not a platform}: no proprietary runtime, account or SDK is needed, and it is not tied to a particular cloud, database, model provider or agent framework. Google provided reference tooling, for example an agent that drafts concept documents for BigQuery tables, and its Knowledge Catalog can ingest OKF bundles and serve them to agents.
+\item The front matter requires very little: \texttt{type} is the only required field, and the producer decides which types and sections to use. Version 0.2 added optional fields for \textbf{provenance, trust, freshness, lifecycle and attestation}, so consumers can tell how a concept was produced, whether it was verified and whether it is still current.
+\item It is deliberately a \textbf{format, not a platform}: no proprietary runtime, account or SDK is needed, and it is not tied to a particular cloud, database, model provider or agent framework. Google provided reference tooling, for example an agent that drafts concept documents for BigQuery tables and agent skills that write and read bundles, and its Knowledge Catalog can ingest OKF bundles and serve them to agents.
 \end{itemize}
 
 \begin{minted}{text}
@@ -2519,7 +2211,7 @@ okf-bundle/
   glossary/active_customer.md   ---  type: term, definition, related: [...] ---
 \end{minted}
 
-The specification was at an early version (v0.1 at launch) and is still changing, so check the current spec before relying on specific fields.
+The specification moves quickly: v0.1 at launch in June 2026, v0.2 (trust signals) a month later and v0.3 (conformance rules, versioning policy) in November 2026, when the project also moved from Google's GitHub organization to a standalone \texttt{open-knowledge-format} organization. Check the current spec before relying on specific fields.
 
 \textbf{OKF vs RAG}
 
@@ -2619,7 +2311,6 @@ LLM-generated context (contextual retrieval) & An LLM reads the whole document a
 Late chunking & Run a long-context embedding model over the whole document, then pool token embeddings per chunk span & One long forward pass per document & Context flows into every chunk vector; no LLM call; needs a long-context embedding model \\
 \end{longtable}
 
-
 \textbf{Contextual retrieval in practice}
 
 \begin{minted}{text}
@@ -2629,8 +2320,8 @@ for each document:
                        Give a short context to situate this chunk within the document
                        for search retrieval. Answer only with the context.")
         index_text = context + "\n\n" + chunk
-        embed(index_text) ──> vector index
-        bm25(index_text)  ──> keyword index
+        vector_index.add(embed(index_text))
+        keyword_index.add(index_text)
     store the original chunk text for display and generation
 \end{minted}
 
@@ -2762,7 +2453,6 @@ Email and chat ingestion & An inbound email crafted to be retrieved later \\
 Poisoned facts & A page optimized to rank for "refund policy" with false terms \\
 \end{longtable}
 
-
 Research on poisoning attacks (for example PoisonedRAG) showed that a handful of crafted passages in a large corpus can control answers for targeted questions, because they are written to be highly similar to the target query.
 
 \textbf{Defenses at ingestion (control what gets in)}
@@ -2806,7 +2496,7 @@ Research on poisoning attacks (for example PoisonedRAG) showed that a handful of
 \index{RAG evaluation}
 \index{synthetic evaluation data}
 
-Most teams start a RAG project with documents but no labeled query-to-passage pairs. You can bootstrap a useful retrieval test set in a few days by combining \textbf{real questions}, \textbf{synthetic questions generated from the corpus}, and \textbf{LLM-assisted relevance judgements checked by humans}. The goal is a set that is small (a few hundred queries), representative and trusted enough to compare chunking, embedding and retrieval options. Broader golden-dataset practice is in 24.16.
+Most teams start a RAG project with documents but no labeled query-to-passage pairs. You can bootstrap a useful retrieval test set in a few days by combining \textbf{real questions}, \textbf{synthetic questions generated from the corpus}, and \textbf{LLM-assisted relevance judgements checked by humans}. The goal is a set that is small (a few hundred queries), representative and trusted enough to compare chunking, embedding and retrieval options. Broader golden-dataset practice is in \qref{24.16}.
 
 \textbf{Step 1: collect real questions}
 
@@ -2840,7 +2530,6 @@ def synth_questions(chunks, llm, per_chunk=2):
 \textbf{Step 3: label relevance for real questions by pooling}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Run several retrievers (BM25, two embedding models, hybrid) and take the union of their top 10 for each question.
 \item Have an LLM judge grade each candidate (relevant, partially relevant, not relevant).
 \item Have domain experts review a sample, and all disagreements, to calibrate the judge.
@@ -2920,11 +2609,9 @@ Latency and cost per answer & Efficiency drift \\
 Query topic mix shifting & New use cases the system was not designed for \\
 \end{longtable}
 
-
 \textbf{Turning signals into fixes}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Sample weekly} 50 to 100 failed or low-scoring conversations and label the root cause (see \qref{20.15}).
 \item \textbf{Cluster unanswered queries} by topic; many are \textbf{content gaps}, which you fix by asking document owners to write or update content, not by tuning retrieval. Report these to the business; they are valuable in their own right.
 \item \textbf{Prioritize by volume times impact,} not by the most interesting technical problem.
@@ -2997,7 +2684,6 @@ Cons & Copies data, permissions and freshness must be replicated & Latency of th
 Best for & Document-like content that changes slowly & Live operational data, systems with complex permissions, structured records \\
 \end{longtable}
 
-
 Most real systems are hybrid: documents in a unified index, live structured data through tools.
 
 \textbf{Routing options}
@@ -3027,3 +2713,178 @@ Most real systems are hybrid: documents in a unified index, live structured data
 \end{itemize}
 
 \textbf{Pitfalls:} one giant router prompt that grows with every new source; inconsistent freshness between copied and live sources; and adding sources without owners, which quietly degrades quality as content rots. Agentic RAG (see \qref{20.6}) generalizes routing into multi-step tool use when one routing decision is not enough.
+
+\section{How do you make the business case for a RAG assistant, and who owns it once it is live?}\label{q:20.45}
+\index{business case@AI business case}
+\index{enterprise rag platform@enterprise RAG platform}
+
+Tie the case to one measurable outcome, such as tickets resolved without an agent or hours of search time saved, and compare its value with the full cost: build, run cost per query, evaluation, and the content work that is usually forgotten. Once the assistant is live, split ownership: a product owner owns the outcome metric, the platform team owns retrieval and operations, and named content owners in the business own the correctness and freshness of the documents. Set stop and scale criteria before launch.
+
+\textbf{Value}
+
+\begin{itemize}
+\item \textbf{Deflection:} $\text{value} = \text{resolved conversations} \times \text{cost of a human-handled case}$, counting only conversations that did not lead to a ticket within a set window.
+\item \textbf{Time saved:} $\text{users} \times \text{searches per week} \times \text{minutes saved} \times \text{loaded cost per minute} \times r$, where $r < 1$ is the share of saved time that turns into useful work. Measure minutes saved in a timed study; do not assume them.
+\item \textbf{Quality and risk:} fewer wrong answers to customers, faster onboarding, consistent policy answers. Count these only where a metric exists.
+\end{itemize}
+
+\textbf{Cost}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.73}@{}}
+\toprule
+Item & What it includes \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Build & Engineering time for ingestion, retrieval, interface, evaluation and security review \\
+Run & Per query: embedding, retrieval, reranking and LLM tokens (\qref{20.17}); plus hosting and observability \\
+Content & Cleaning, deduplicating and rewriting source documents, and keeping them current; often the largest recurring cost \\
+Evaluation & Golden sets, judge calls, human review of samples \\
+Support & On-call, connector maintenance, model upgrades and the regression testing they require \\
+\end{longtable}
+
+The unit metric that combines both sides is \textbf{cost per resolved query}: total monthly cost divided by queries that ended in a resolution. Compare it with the cost of the same resolution through the existing channel.
+
+\textbf{Illustrative example.} A support assistant receives 60{,}000 questions a month. A staggered rollout shows that 3{,}000 of them would otherwise have become tickets, at \$6 per handled ticket, so the value is \$18{,}000 a month. Costs are \$600 in model and retrieval calls, \$2{,}000 for hosting and evaluation, and half an engineer plus a part-time content owner at about \$9{,}000. Net value is about \$6{,}400 a month and the cost per resolved query is about \$3.90 against \$6 for a ticket. The case works, but only while deflection stays above roughly 1{,}930 tickets a month, which is the number to monitor.
+
+\textbf{Measuring honestly}
+
+\begin{itemize}
+\item Use a \textbf{holdout or staggered rollout} by team or region, so deflection is measured against a comparable group rather than estimated from thumbs-up clicks.
+\item Track adoption (weekly active users, repeat use), answer acceptance, escalation rate, groundedness from sampled evaluation, and the rate of unanswerable questions, which measures content gaps (\qref{20.43}).
+\end{itemize}
+
+\textbf{Ownership after launch}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.73}@{}}
+\toprule
+Role & Owns \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Product owner & Outcome metric, roadmap, decision to expand or stop \\
+Platform team & Connectors, retrieval quality, latency, cost, evaluation tooling, security \\
+Content owners (business) & Correct, current source documents; closing gaps found in unanswered queries \\
+Risk, legal, privacy & Which sources and data classes are allowed, retention, disclaimers \\
+\end{longtable}
+
+Without named content owners, quality decays as documents go stale, and the engineering team ends up tuning retrieval to work around content problems it cannot fix.
+
+\textbf{Stop and scale criteria.} Agree on them up front, for example: stop or rethink if weekly active users stay below a target after eight weeks, or if cost per resolved query exceeds the human channel for two months; expand to new sources or teams only when the first use case meets its metric. Build the shared platform after one or two use cases have proved value, not before (see \qref{29.49} for the platform design).
+
+\textbf{Pitfalls:} counting queries answered as value, ignoring content costs, claiming time saved without measurement, and launching to the whole company at once, which removes the comparison group.
+
+\begin{interviewanswer}
+I tie the case to one outcome, such as tickets deflected or measured time saved, and compare it with full cost including content upkeep and evaluation, using cost per resolved query against the existing channel as the unit metric. I measure with a staggered rollout, not feedback clicks. After launch a product owner owns the metric, the platform team owns retrieval and cost, and named business content owners own document quality, with stop and scale criteria agreed before launch.
+\end{interviewanswer}
+
+\alsoasked{33.7}
+
+\section{How do you handle personal and regulated data in a RAG corpus, including erasure requests?}\label{q:20.46}
+\index{pii@PII}
+\index{gdpr@GDPR}
+\index{right to be forgotten}
+
+Decide at ingestion what may enter the corpus, and keep lineage from every source record to everything derived from it: chunks, vectors, keyword index entries, caches, traces and evaluation sets. Then enforce access at retrieval time, and an erasure or correction request can be propagated and verified instead of hunted for. Treat embeddings as personal data when the text they encode is personal, because text can be partly reconstructed from them (\qref{19.36}).
+
+\textbf{At ingestion}
+
+\begin{itemize}
+\item \textbf{Classify sources} (public, internal, personal, special category such as health) and exclude what the use case does not need. Data minimization is cheaper than any downstream control.
+\item \textbf{Redact or pseudonymize} personal fields where the answers do not need them, using pattern and entity detectors (\qref{30.48}). Where the answer must contain them (an HR assistant answering about the user's own contract), keep them, and rely on access control instead.
+\item \textbf{Record lineage:} source ID and version on every chunk, plus the data classes detected, so you can find every derived item from the source ID.
+\end{itemize}
+
+\textbf{Where the data ends up, and what erasure must touch}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.73}@{}}
+\toprule
+Artifact & Erasure action \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Source system & Deleted or corrected by its owner; this event triggers the rest \\
+Chunk store and keyword index & Delete all chunks with that source ID \\
+Vector index & Delete vectors by chunk ID; schedule compaction, since deleted vectors may persist as tombstones in graph indexes until rebuilt (\qref{19.33}) \\
+Answer and semantic caches & Invalidate entries whose answers cited the deleted chunks; key caches by source version \\
+Traces and logs & Short retention by default; scrub or expire records that contain the retrieved text \\
+Evaluation and golden sets & Remove or replace examples built from the record \\
+Backups & Expire within a documented retention period, and re-apply deletions after any restore \\
+\end{longtable}
+
+Verify each erasure: after the job runs, query by the subject's identifiers and check that nothing is retrieved, cached or logged. Keep an auditable record of the request and its completion, without storing the deleted data itself.
+
+\textbf{At query time}
+
+\begin{itemize}
+\item \textbf{Permission-aware retrieval:} filter by the user's entitlements before ranking, never by asking the model to hide content (\qref{20.26}).
+\item \textbf{Output checks} for personal data in answers, for use cases that should never return it.
+\end{itemize}
+
+\textbf{Residency and processors.} Embedding and LLM calls send the text to a processor. Check the region, retention and training terms of each API, and self-host or use regional endpoints where the data must stay in a jurisdiction. Include the vector store and the observability tool, which also hold copies of the text.
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Deleting the source document but not its chunks, vectors or cached answers, so the assistant keeps quoting it.
+\item Full-text traces kept indefinitely for debugging, which quietly become the largest store of personal data in the system.
+\item Assuming embeddings are anonymous.
+\item Copying production documents into evaluation sets without tracking them.
+\end{itemize}
+
+\begin{interviewanswer}
+I control what enters the corpus by classifying and minimizing sources and redacting fields the answers do not need, and I record lineage from each source record to its chunks, vectors, caches, traces and evaluation examples. Erasure then deletes along that lineage, invalidates cached answers, compacts the index and is verified by searching for the subject. Retrieval filters by the user's permissions, embeddings are treated as personal data, and every API and store holding the text is checked for region and retention.
+\end{interviewanswer}
+
+\alsoasked{4.36}
+
+\section{How do you build RAG when users and documents are in different languages?}\label{q:20.47}
+\index{multilingual prompting}
+\index{retrieval-augmented generation@retrieval-augmented generation (RAG)}
+
+Use a multilingual embedding model so a query in one language can retrieve passages in another, add keyword search with a language-specific analyzer for each document language, rerank with a multilingual cross-encoder, and have the model answer in the user's language while citing the original passages. Translate queries or documents only where measurement shows the multilingual model is weak, and evaluate retrieval separately for each language pair.
+
+\textbf{Retrieval options}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.37}Y{0.36}@{}}
+\toprule
+Approach & Strengths & Weaknesses \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Multilingual embeddings (one shared space) & One index; no translation step; handles mixed-language documents & Weaker on low-resource languages; may favor documents in the query's language \\
+Translate the query into each document language & Reuses monolingual indexes and BM25; good for a few languages & Extra latency and cost per query; translation errors on names and jargon \\
+Translate documents into a pivot language at ingestion & One monolingual index; cost paid once & Expensive for large or changing corpora; citations point to translations, not originals \\
+\end{longtable}
+
+\textbf{Keyword search needs per-language analysis.} Use separate fields or indexes with the right analyzer per language: stemming and stop words differ, German and Dutch need compound splitting, and Chinese, Japanese and Thai need word segmentation because they do not separate words with spaces. Detect the language of each chunk at ingestion and store it as metadata, which also allows language filters.
+
+\textbf{Fusion and reranking.} Results from several languages and retrievers have incomparable raw scores, so combine them with reciprocal rank fusion (\qref{20.7}) and rerank the merged list with a multilingual cross-encoder.
+
+\textbf{Generation}
+
+\begin{itemize}
+\item State the answer language explicitly (``answer in the language of the question'') rather than letting the model follow the language of the retrieved passages.
+\item Cite the original passage, and optionally show a translation of the quoted sentence, so users and reviewers can check it.
+\item Budget context per language: tokenizers often need more tokens per word for non-English text, so the same number of chunks can fill more of the window (\qref{18.28}).
+\end{itemize}
+
+\textbf{Evaluation}
+
+\begin{itemize}
+\item Build test queries for each language pair that matters (for example Spanish queries over English policies), including names, product terms and domain jargon.
+\item Report recall@k per pair and per language, not one average; low-resource languages are usually where quality drops.
+\item Check for language bias: whether equally relevant passages are ranked lower when they are in a different language from the query.
+\end{itemize}
+
+\textbf{Leadership trade-offs.} Every supported language adds evaluation sets, content owners and support load. Prioritize languages by user volume and business risk, and state openly which languages are supported at what quality level, instead of implying uniform quality.
+
+\begin{interviewanswer}
+I start with a multilingual embedding model for cross-lingual retrieval, add BM25 with the right analyzer per document language, fuse with reciprocal rank fusion and rerank with a multilingual cross-encoder. The model answers in the user's language and cites the original passages. I translate queries or documents only where per-language evaluation shows a gap, and I report recall for each language pair, because averages hide the weak languages.
+\end{interviewanswer}
+
+\alsoasked{18.28}

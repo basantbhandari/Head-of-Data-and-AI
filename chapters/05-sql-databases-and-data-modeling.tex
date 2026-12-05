@@ -6,44 +6,32 @@
 \section{What are NoSQL databases? Mention different types of NoSQL databases.}\label{q:5.1}
 \index{nosql@NoSQL}
 
+NoSQL (``not only SQL'') databases store data in non-relational models (documents, key-value pairs, wide columns or graphs) instead of fixed tables joined by keys. They trade some of the relational model's guarantees (joins, multi-row transactions, a fixed schema) for flexible schemas, horizontal scaling and predictable low latency on specific access patterns.
+
+\begin{longtable}[]{@{}Y{0.18}Y{0.30}Y{0.24}Y{0.28}@{}}
+\toprule
+Type & Data model & Examples & Typical use \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Document & JSON or BSON documents, nested fields, queried by field & MongoDB, Couchbase, Firestore & Product catalogs, user profiles, content with varying attributes \\
+Key-value & Opaque value looked up by key & Redis, DynamoDB, Memcached & Caches, sessions, feature serving, counters \\
+Wide-column & Rows grouped by partition key, with sorted clustering columns & Cassandra, ScyllaDB, Bigtable, HBase & High write throughput, time series, event logs at scale \\
+Graph & Nodes and edges with properties & Neo4j, Amazon Neptune & Relationship-heavy queries: fraud rings, recommendations, knowledge graphs \\
+\end{longtable}
+
+Search engines (Elasticsearch, OpenSearch), time-series databases and vector databases are often grouped with them.
+
+\textbf{Practical points}
+
 \begin{itemize}
-\item \textbf{NoSQL (Not Only SQL) databases} are databases designed to store and retrieve data using flexible, non-relational data models rather than the traditional relational table-and-row structure.
-\item They are commonly used for \textbf{large-scale, distributed, high-throughput applications} where flexible schemas and horizontal scalability are important.
+\item Design starts from the queries, not the entities: in Cassandra or DynamoDB the partition key decides which queries are cheap, and a query the key does not support may need a second table.
+\item Most NoSQL stores relax consistency or transactions across partitions; check what is guaranteed per key and across keys (see \qref{4.3}).
+\item PostgreSQL with \texttt{JSONB} covers many ``we need a document store'' cases; choose a NoSQL store for a scale or access pattern that a relational database handles poorly, not for schema flexibility alone.
 \end{itemize}
 
-\subsection*{Types of NoSQL databases}
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Document databases}
-
-  \begin{itemize}
-  \item Store data as documents, commonly JSON/BSON.
-  \item Examples: \textbf{MongoDB, CouchDB}
-  \end{itemize}
-\item \textbf{Key-Value databases}
-
-  \begin{itemize}
-  \item Store data as key-value pairs.
-  \item Examples: \textbf{Redis, Amazon DynamoDB}
-  \end{itemize}
-\item \textbf{Wide-Column databases}
-
-  \begin{itemize}
-  \item Store data in column families and are optimized for distributed workloads.
-  \item Examples: \textbf{Apache Cassandra, Google Bigtable}
-  \end{itemize}
-\item \textbf{Graph databases}
-
-  \begin{itemize}
-  \item Store entities as nodes and relationships as edges.
-  \item Examples: \textbf{Neo4j, Amazon Neptune}
-  \end{itemize}
-\end{enumerate}
-
-\textbf{In short:}
-
-\textbf{NoSQL = flexible, scalable databases designed for non-relational data models.}
+\alsoasked{6.24}
 
 \section{Explain SQL injection.}\label{q:5.2}
 \index{sql injection@SQL injection}
@@ -109,73 +97,127 @@ SQL injection happens when untrusted input is concatenated into a query and gets
 \index{clustered index}
 \index{nonclustered index@non-clustered index}
 
+A \textbf{clustered index} stores the table's rows themselves in index-key order: the leaf level of the index \emph{is} the table, so a table can have only one. A \textbf{non-clustered (secondary) index} is a separate structure holding the indexed columns plus a locator that points back to the row, and a table can have many.
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+ & Clustered & Non-clustered \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+What the leaf level holds & The full rows & Index key plus a row locator (and any \texttt{INCLUDE} columns) \\
+Number per table & One & Many \\
+Best for & Range scans and ordered reads on the key; lookups by primary key & Selective lookups on other columns; covering specific queries \\
+Cost & Inserts out of key order cause page splits; changing the key moves the row & Extra storage and write cost per index; a lookup back to the table unless covering \\
+\end{longtable}
+
+\textbf{Engine differences matter more than the textbook definition:}
+
 \begin{itemize}
-\item \textbf{Clustered Index:}
-
-  \begin{itemize}
-  \item Determines the \textbf{physical order of rows} in a table based on the index key.
-  \item A table can generally have \textbf{only one clustered index} because the data can have only one physical ordering.
-  \item Efficient for \textbf{range queries and sequential data retrieval}.
-  \item Example: An index on \texttt{employee\_id} where table rows are stored in employee ID order.
-  \end{itemize}
-\item \textbf{Non-Clustered Index:}
-
-  \begin{itemize}
-  \item Creates a \textbf{separate index structure} containing the indexed values and pointers/references to the actual table rows.
-  \item A table can have \textbf{multiple non-clustered indexes}.
-  \item Useful for quickly searching different columns.
-  \item Example: Separate indexes on \texttt{email}, \texttt{department}, and \texttt{last\_name}.
-  \end{itemize}
+\item \textbf{SQL Server:} the primary key is clustered by default; a table without a clustered index is a heap. Non-clustered indexes point to the clustering key (or a row ID on heaps).
+\item \textbf{MySQL InnoDB:} every table is clustered on its primary key (or a hidden row ID). Secondary indexes store the \textbf{primary key value}, not a physical pointer, so a secondary lookup is two B-tree searches and a wide primary key makes every secondary index larger.
+\item \textbf{PostgreSQL:} tables are heaps and every index is secondary, pointing to a tuple ID. \texttt{CLUSTER} reorders a table once but the order is not maintained afterwards.
+\item \textbf{Oracle:} heap tables by default; index-organized tables are the clustered equivalent.
+\item \textbf{Cloud warehouses} have no B-tree indexes; clustering keys and sort order serve the same purpose by enabling block pruning (see \qref{5.48}).
 \end{itemize}
 
-\textbf{In short:}
+\begin{minted}{sql}
+-- SQL Server
+CREATE TABLE orders (
+    order_id    BIGINT IDENTITY PRIMARY KEY CLUSTERED,   -- rows stored in order_id order
+    customer_id BIGINT NOT NULL,
+    created_at  DATETIME2 NOT NULL,
+    amount      DECIMAL(12, 2)
+);
 
-\textbf{Clustered index = determines the physical order of table data.}
+CREATE NONCLUSTERED INDEX ix_orders_customer
+    ON orders (customer_id, created_at) INCLUDE (amount);  -- covering index
+\end{minted}
 
-\textbf{Non-clustered index = separate lookup structure pointing to the table data.}
+\textbf{Choosing a clustering key:} narrow, unique, immutable and ever-increasing (an identity or a time-ordered ID). A random UUIDv4 primary key in InnoDB or SQL Server inserts into random pages, causing page splits, fragmentation and a cold buffer cache; a sequential integer or a time-ordered UUIDv7 avoids that.
+
+\begin{interviewanswer}
+A clustered index stores the rows themselves in key order, so there is one per table; a non-clustered index is a separate structure with keys and pointers back to the rows, and there can be many. The details are engine-specific: InnoDB always clusters on the primary key and its secondary indexes store that key, while PostgreSQL has only heap tables and secondary indexes.
+\end{interviewanswer}
 
 \section{What are some common problems with ORMs?}\label{q:5.4}
 \index{orm@ORM}
 
+An ORM (object-relational mapper such as SQLAlchemy, Django ORM, Hibernate or Entity Framework) maps tables to classes so application code works with objects instead of SQL. It saves a lot of boilerplate for ordinary create-read-update-delete work, but it hides the SQL that actually runs, and most ORM problems come from that: queries that are inefficient, too many, or different from what the developer assumed.
+
+\textbf{Common problems:}
+
 \begin{itemize}
-\item \textbf{Performance overhead:} ORMs can generate inefficient SQL compared with carefully optimized raw SQL.
-\item \textbf{N+1 query problem:} Loading related objects incorrectly can cause many unnecessary database queries.
-\item \textbf{Complex queries:} Advanced joins, aggregations, window functions, or database-specific features can be difficult to express efficiently through an ORM.
-\item \textbf{Less control over SQL:} Developers may have less visibility and control over the exact queries being executed.
-\item \textbf{Abstraction limitations:} ORM abstractions can hide important database behavior and make performance problems harder to diagnose.
-\item \textbf{Migration issues:} Schema migrations can become complicated, especially with large production databases.
-\item \textbf{Memory usage:} ORMs may load more objects into application memory than necessary.
-\item \textbf{Learning curve:} Developers need to understand both the ORM and the underlying database to use it effectively.
+\item \textbf{The N+1 query problem.} Loading a list of parent objects and then touching a lazy-loaded relationship on each one issues one query for the list plus one per row. It is invisible in development and slow in production.
+\item \textbf{Over-fetching.} Loading whole entities (every column, sometimes related objects too) when a report needs two columns; memory grows with the identity map.
+\item \textbf{Poor bulk operations.} Inserting or updating row by row through objects is orders of magnitude slower than a bulk \texttt{INSERT}, \texttt{COPY} or a single set-based \texttt{UPDATE}.
+\item \textbf{Leaky abstraction for advanced SQL.} Window functions, upserts, recursive CTEs, \texttt{LATERAL} joins and engine-specific features are awkward or impossible to express, so developers pull data into Python and do in a loop what the database would do in one statement.
+\item \textbf{Hidden transactions and stale state.} Implicit sessions, autoflush and caching can make it unclear when data is written or why an object shows old values.
+\item \textbf{Risky generated migrations.} Auto-generated schema changes can lock large tables (adding a column with a default on old MySQL versions, building an index without \texttt{CONCURRENTLY} in PostgreSQL) or drop data on a rename.
 \end{itemize}
 
-\textbf{In short:} ORMs improve developer productivity and maintainability, but they can introduce \textbf{performance overhead, inefficient queries, and reduced control over database operations}.
+\begin{minted}{python}
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+# N+1: one query for customers, then one per customer on .orders access
+for c in session.scalars(select(Customer)):
+    total = sum(o.amount for o in c.orders)
+
+# Two queries in total: customers, then all their orders in one IN (...)
+stmt = select(Customer).options(selectinload(Customer.orders))
+for c in session.scalars(stmt):
+    total = sum(o.amount for o in c.orders)
+\end{minted}
+
+\textbf{How to use an ORM safely:}
+
+\begin{itemize}
+\item Log the generated SQL in development and assert on query counts in tests for hot endpoints.
+\item Choose the loading strategy per query (eager loading for lists, lazy only where it is genuinely rare).
+\item Use the ORM's bulk APIs or its SQL expression layer for set-based work, and parameterized raw SQL for complex analytical queries; an ORM is not a reason to avoid SQL (and its parameterization is a real defense against injection, see \qref{5.2}).
+\item Review generated migrations like code, and run them with online-migration tooling on large tables.
+\end{itemize}
+
+In data engineering the question rarely arises: transformations are written in SQL (dbt) or DataFrame APIs, and ORMs belong in the application services that produce the data.
+
+\begin{interviewanswer}
+ORMs speed up ordinary CRUD work but hide the SQL, which leads to N+1 queries, over-fetching, slow row-by-row bulk work, awkward advanced SQL and risky generated migrations. I keep them for application CRUD, watch the generated queries and query counts, and drop to set-based SQL for bulk and analytical work.
+\end{interviewanswer}
 
 \section{What is the difference between MySQL and SQL?}\label{q:5.5}
 \index{mysql@MySQL}
 
+\textbf{SQL} is a language: the ISO/IEC standard (9075) for defining, querying and changing relational data. \textbf{MySQL} is a product: an open-source relational database management system, owned by Oracle, that implements its own dialect of SQL along with storage, indexing, transactions, replication and user management. MariaDB is a community fork of MySQL.
+
+No database implements the standard exactly, so SQL written for one engine often needs changes for another. Typical differences between MySQL and PostgreSQL:
+
+\begin{longtable}[]{@{}Y{0.28}Y{0.36}Y{0.36}@{}}
+\toprule
+Feature & MySQL & PostgreSQL \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Quoting identifiers & Backticks: \texttt{\textasciigrave{}order\textasciigrave{}} & Double quotes: \texttt{"order"} (standard) \\
+\texttt{\textbar{}\textbar{}} operator & Logical OR by default & String concatenation (standard) \\
+Upsert & \texttt{INSERT ... ON DUPLICATE KEY UPDATE} & \texttt{INSERT ... ON CONFLICT ... DO UPDATE}, \texttt{MERGE} (15+) \\
+\texttt{FULL OUTER JOIN} & Not supported; emulate with \texttt{UNION} & Supported \\
+Transactional DDL & No; DDL commits implicitly & Yes; DDL can be rolled back \\
+CTEs and window functions & Since 8.0 & Long supported \\
+\end{longtable}
+
+\textbf{Practical points:}
+
 \begin{itemize}
-\item \textbf{SQL (Structured Query Language):}
-
-  \begin{itemize}
-  \item A \textbf{standard language} used to interact with relational databases.
-  \item Used for creating, querying, updating, and managing data.
-  \item Examples of SQL commands: \texttt{SELECT}, \texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}, \texttt{CREATE}.
-  \end{itemize}
-\item \textbf{MySQL:}
-
-  \begin{itemize}
-  \item A \textbf{relational database management system (RDBMS)} that uses SQL to manage and interact with databases.
-  \item It provides additional features such as storage engines, indexing, transactions, user management, and replication.
-  \end{itemize}
+\item In an interview, the useful follow-up is how you choose an engine, not the definition. MySQL is common in web applications and has mature replication tooling; PostgreSQL is a frequent default for new services because of its standards compliance, extensions (PostGIS, pgvector) and richer SQL.
+\item For data teams, dialect differences show up when migrating pipelines between engines or warehouses. Tools such as SQLGlot can transpile between dialects, and dbt macros can hide the differences, but behavior differences (NULL handling, integer division, time zones) still need tests.
 \end{itemize}
 
-\textbf{In short:}
-
-\textbf{SQL = language}
-
-\textbf{MySQL = database system that uses SQL}
-
-Other RDBMSs that use SQL include \textbf{PostgreSQL, Oracle Database, Microsoft SQL Server, and SQLite}.
+\begin{interviewanswer}
+SQL is the standard query language for relational data; MySQL is one relational database system that implements its own dialect of it, like PostgreSQL, SQL Server or Oracle do. The dialects differ enough (quoting, upserts, joins, transactional DDL) that moving SQL between engines needs testing.
+\end{interviewanswer}
 
 \section{What are the various subsets in SQL?}\label{q:5.6}
 \index{sql sublanguages ddl dml dcl tcl@SQL sublanguages (DDL, DML, DCL, TCL)}
@@ -231,57 +273,55 @@ SQL commands are grouped into DDL for structure (\texttt{CREATE}, \texttt{ALTER}
 \section{What is RDBMS?}\label{q:5.7}
 \index{relational databases@relational databases}
 
+A relational database management system (RDBMS) is software that stores data as \textbf{tables} (relations) of rows and typed columns, links tables through keys, and lets users query and change the data declaratively with SQL while it guarantees integrity and transactions. PostgreSQL, MySQL, SQL Server, Oracle and SQLite are the common examples; distributed SQL databases (Spanner, CockroachDB, YugabyteDB) and cloud warehouses are relational too.
+
+\textbf{What the system provides beyond storing tables:}
+
 \begin{itemize}
-\item \textbf{RDBMS (Relational Database Management System)} is software used to \textbf{store, organize, manage, and retrieve data in relational databases}.
-\item Data is stored in \textbf{tables consisting of rows and columns}.
-\item Tables can be connected using \textbf{relationships}, typically through primary keys and foreign keys.
-\item RDBMSs usually use \textbf{SQL} to create, query, and manage data.
-\item They support important features such as \textbf{transactions, constraints, indexing, concurrency control, and data integrity}.
+\item \textbf{Integrity:} primary keys, foreign keys, \texttt{UNIQUE}, \texttt{NOT NULL} and \texttt{CHECK} constraints enforced on every write (see \qref{5.18} and \qref{5.19}).
+\item \textbf{Transactions:} ACID guarantees, so a group of changes is applied completely or not at all and survives crashes (see \qref{5.30}).
+\item \textbf{Concurrency control:} locking or MVCC, so many users can read and write at once with defined isolation (see \qref{5.45}).
+\item \textbf{Query optimization:} you state \emph{what} you want; a cost-based optimizer chooses indexes, join algorithms and order (see \qref{5.46}).
+\item \textbf{Recovery and operations:} a write-ahead log for crash recovery, backups, replication and access control.
 \end{itemize}
 
-\textbf{Examples:} MySQL, PostgreSQL, Oracle Database, Microsoft SQL Server, and SQLite.
+\textbf{Internally}, a statement passes through a parser, an optimizer and an executor; data lives in fixed-size pages cached in a buffer pool, indexes (usually B-trees) speed up access, and every change is first written to the log so it can be replayed after a failure.
 
-\textbf{In short:}
+\textbf{When to choose one:} an RDBMS is the default for a system of record with structured, related data and correctness requirements (orders, payments, accounts). Other models fit specific access patterns: document, key-value, wide-column or graph stores (see \qref{5.1}), and columnar warehouses for analytics, which keep the relational model but change the storage layout (see \qref{5.11}).
 
-\textbf{RDBMS = software that manages structured data stored in related tables.}
+\begin{interviewanswer}
+An RDBMS stores data in related tables and manages it through SQL, enforcing constraints, ACID transactions and concurrency control, with an optimizer choosing how to execute each query. It is the default for transactional systems of record such as orders and payments.
+\end{interviewanswer}
 
 \section{What is the "SELECT" statement?}\label{q:5.8}
 \index{select sql@SELECT (SQL)}
 
-\begin{itemize}
-\item \textbf{\texttt{SELECT}} is an SQL statement used to \textbf{retrieve data from one or more database tables}.
-\item It can be used with clauses such as \texttt{WHERE}, \texttt{ORDER BY}, \texttt{GROUP BY}, \texttt{HAVING}, and \texttt{JOIN}.
-\item It does \textbf{not normally modify} the data.
-\end{itemize}
-
-Example:
+\texttt{SELECT} is the SQL statement that reads data: it returns a result set (a table) computed from one or more tables, views or subqueries, and it does not change stored data.
 
 \begin{minted}{sql}
 SELECT name, email
 FROM users
-WHERE age >= 18;
+WHERE age >= 18
+ORDER BY name;
 \end{minted}
 
-This retrieves the \textbf{name and email} of users whose age is 18 or above.
+\textbf{Points that matter in practice:}
 
-\textbf{In short:} \texttt{SELECT} is used to \textbf{query and retrieve data from a database}.
+\begin{itemize}
+\item \textbf{The result is a set (strictly, a multiset) with no inherent order.} Without \texttt{ORDER BY} the database may return rows in any order, and the order can change between runs or versions.
+\item \textbf{\texttt{SELECT *} in production code} breaks when columns are added or reordered, reads unneeded data, and in columnar warehouses costs money: BigQuery on-demand pricing bills by the columns scanned. List the columns.
+\item \textbf{Reads are not always side-effect free:} \texttt{SELECT ... FOR UPDATE} takes row locks, \texttt{SELECT ... INTO} creates a table in some dialects, and calling a function with side effects inside a query runs it.
+\item \textbf{It is declarative:} you state the result you want; the optimizer decides how to compute it (see \qref{5.46}).
+\end{itemize}
+
+The clauses that can follow \texttt{SELECT}, and the order in which they are logically evaluated, are covered in \qref{5.9}.
+
+\alsoasked{5.9}
 
 \section{What are the most common clauses used with a SQL SELECT query?}\label{q:5.9}
 \index{select sql@SELECT (SQL)}
 
-\subsection*{\texorpdfstring{Common SQL \texttt{SELECT} Clauses}{Common SQL SELECT Clauses}}
-
-\begin{itemize}
-\item \textbf{\texttt{FROM}} --- Specifies the table(s) from which to retrieve data.
-\item \textbf{\texttt{WHERE}} --- Filters rows based on a condition.
-\item \textbf{\texttt{JOIN}} --- Combines data from multiple tables.
-\item \textbf{\texttt{GROUP BY}} --- Groups rows for aggregate calculations.
-\item \textbf{\texttt{HAVING}} --- Filters grouped results.
-\item \textbf{\texttt{ORDER BY}} --- Sorts the result.
-\item \textbf{\texttt{LIMIT}} --- Restricts the number of rows returned.
-\end{itemize}
-
-Example:
+The common clauses are \texttt{FROM} and \texttt{JOIN} (sources), \texttt{WHERE} (row filter), \texttt{GROUP BY} (grouping for aggregates), \texttt{HAVING} (group filter), \texttt{ORDER BY} (sort) and \texttt{LIMIT}/\texttt{OFFSET} (row count; \texttt{TOP} in SQL Server, \texttt{FETCH FIRST} in the standard). The point interviewers probe is that they are \textbf{evaluated in a different order from the one in which they are written}.
 
 \begin{minted}{sql}
 SELECT department, COUNT(*) AS employee_count
@@ -293,24 +333,51 @@ ORDER BY employee_count DESC
 LIMIT 10;
 \end{minted}
 
-\textbf{In short:}
+\textbf{Logical evaluation order:}
 
-\texttt{SELECT → FROM → WHERE → GROUP BY → HAVING → ORDER BY → LIMIT} is a common query structure.
+\begin{enumerate}
+\item \texttt{FROM} and \texttt{JOIN}: build the input rows.
+\item \texttt{WHERE}: keep rows where the condition is true.
+\item \texttt{GROUP BY}: form groups.
+\item \texttt{HAVING}: keep groups where the condition is true.
+\item \texttt{SELECT}: compute output expressions, including window functions; then \texttt{DISTINCT}.
+\item \texttt{ORDER BY}: sort.
+\item \texttt{LIMIT} / \texttt{OFFSET}: cut the result.
+\end{enumerate}
+
+\textbf{Consequences:}
+
+\begin{itemize}
+\item \textbf{A \texttt{SELECT} alias cannot be used in \texttt{WHERE}} in standard SQL, because \texttt{WHERE} runs first; it can be used in \texttt{ORDER BY}. Some engines relax this (Snowflake and DuckDB accept aliases in \texttt{WHERE}), which makes such SQL non-portable.
+\item \textbf{\texttt{WHERE} versus \texttt{HAVING}:} filter rows in \texttt{WHERE} (cheaper, before aggregation) and only aggregate conditions in \texttt{HAVING}.
+\item \textbf{Window functions cannot be filtered in \texttt{WHERE}}, because they are computed in the \texttt{SELECT} step; use a subquery, a CTE or \texttt{QUALIFY} (see \qref{5.22}).
+\item \textbf{\texttt{LIMIT} without \texttt{ORDER BY}} returns an arbitrary subset, and \texttt{OFFSET} pagination gets slower the deeper you page; keyset pagination (\texttt{WHERE id \textgreater{} last\_seen ORDER BY id}) scales better.
+\end{itemize}
+
+This is the \emph{logical} order that defines the result. The optimizer is free to execute differently, for example by pushing filters into scans or below joins, as long as the result is the same.
+
+\begin{interviewanswer}
+The main clauses are \texttt{FROM}/\texttt{JOIN}, \texttt{WHERE}, \texttt{GROUP BY}, \texttt{HAVING}, \texttt{ORDER BY} and \texttt{LIMIT}. They are evaluated logically as FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT, which is why a \texttt{SELECT} alias or a window function cannot be used in \texttt{WHERE}.
+\end{interviewanswer}
 
 \section{What is OLTP?}\label{q:5.10}
 \index{oltp@OLTP}
 
+OLTP (online transaction processing) is the workload of systems that run a business's day-to-day operations: many concurrent users making small, fast reads and writes, such as placing an order, taking a payment or updating an account, each as a short ACID transaction.
+
+\textbf{Characteristics:}
+
 \begin{itemize}
-\item \textbf{OLTP (Online Transaction Processing)} is a type of database system designed to handle \textbf{frequent, real-time business transactions}.
-\item It focuses on \textbf{fast inserts, updates, deletes, and short queries}.
-\item OLTP systems typically support \textbf{many concurrent users and transactions}.
-\item They emphasize \textbf{data consistency, integrity, and transaction reliability}.
-\item Common examples include \textbf{banking systems, e-commerce orders, payment systems, and payroll systems}.
+\item \textbf{Short transactions touching few rows}, mostly point lookups and updates by key through B-tree indexes.
+\item \textbf{High concurrency and low latency:} thousands of transactions per second with millisecond response times; tail latency (p99) matters as much as throughput.
+\item \textbf{Normalized schemas} (usually 3NF) so each fact is written once and updates stay consistent (see \qref{5.33}).
+\item \textbf{Strong guarantees:} durability of every committed write, constraints, isolation levels and row-level locking or MVCC (see \qref{5.30} and \qref{5.45}).
+\item \textbf{Typical engines:} PostgreSQL, MySQL, SQL Server, Oracle, and distributed SQL databases for global scale.
 \end{itemize}
 
-\textbf{In short:}
+\textbf{Why a data team cares:} OLTP databases are the sources of most analytical data. Extract from them with change data capture or from read replicas, never with heavy queries on the primary, and treat their schemas as upstream contracts that can change with the product (see \qref{5.11}).
 
-\textbf{OLTP = fast, reliable processing of day-to-day transactions in real time.}
+\alsoasked{5.11}
 
 \section{What are the differences between OLAP and OLTP?}\label{q:5.11}
 \index{olap@OLAP}
@@ -416,7 +483,7 @@ Syntax & Support & Notes \\
 \bottomrule
 \endlastfoot
 \texttt{-{}- text} & SQL standard, all major engines & MySQL requires a space or control character after the two hyphens \\
-\texttt{/* text */} & All major engines & PostgreSQL allows nesting block comments; most others do not \\
+\texttt{/* text */} & All major engines & The standard allows nested block comments; PostgreSQL and SQL Server support nesting, MySQL and Oracle do not \\
 \texttt{\# text} & MySQL and MariaDB only & Not portable; avoid in shared code \\
 \texttt{/*+ hint */} & Oracle, MySQL and some others & Not ignored: read as an optimizer hint \\
 \end{longtable}
@@ -438,146 +505,250 @@ SQL comments are text the parser skips: \texttt{-{}-} comments to the end of the
 \section{What do you mean by Denormalization?}\label{q:5.13}
 \index{denormalization}
 
-\textbf{Denormalization} is the process of \textbf{intentionally adding redundant data to a database} to improve query performance and reduce the need for complex joins.
+Denormalization is deliberately storing redundant or pre-joined data so that reads need fewer joins and less computation, accepting extra storage and extra work to keep the copies consistent. It is the opposite trade-off to normalization (see \qref{5.33}): normalization optimizes for correct writes, denormalization for fast and simple reads.
+
+\textbf{Common techniques:}
 
 \begin{itemize}
-\item \textbf{Purpose:} Improve read/query performance.
-\item \textbf{Redundancy:} Some data may be stored in multiple places.
-\item \textbf{Fewer joins:} Related information can be accessed more quickly.
-\item \textbf{Trade-off:} Requires more storage and can make updates more complex.
-\item Common in \textbf{OLAP/data warehouses} where fast analytical queries are important.
+\item \textbf{Flattened dimensions:} copying category and department names into the product dimension of a star schema (see \qref{5.21}).
+\item \textbf{Redundant columns:} storing \texttt{customer\_name} on \texttt{orders}, or a precomputed \texttt{order\_total} on the order header.
+\item \textbf{Summary tables and materialized views:} daily revenue per store computed once and read by every dashboard.
+\item \textbf{Wide ``one big table'' models} that join a fact to all its dimensions for a BI tool.
+\item \textbf{Nested data:} order lines stored as an array of structs inside the order row (BigQuery \texttt{ARRAY<STRUCT>}, Parquet nested types), which removes a join entirely.
 \end{itemize}
 
-\textbf{Example:} Instead of joining \texttt{Customers} and \texttt{Orders} every time, an order table may also store the customer's name to make frequent queries faster.
+\begin{minted}{sql}
+-- A denormalized read model rebuilt by the pipeline, not edited by hand
+CREATE OR REPLACE TABLE mart.orders_wide AS
+SELECT o.order_id, o.order_date, o.amount,
+       c.customer_id, c.customer_name, c.segment,
+       p.product_name, p.category
+FROM orders o
+JOIN customers c ON c.customer_id = o.customer_id
+JOIN products  p ON p.product_id  = o.product_id;
+\end{minted}
 
-\textbf{In short:} Denormalization = \textbf{adding controlled redundancy to improve read performance.}
+\textbf{Where it fits:} analytical stores, where data is written in batches and read many times, and where columnar compression makes repeated values cheap. In OLTP systems use it sparingly, for proven hot read paths, because every copy must be updated in the same transaction or by a trigger or event.
+
+\textbf{Costs and pitfalls:} update anomalies when a copy is missed, more storage and wider rows in row stores, slower and more complex writes, and harder schema changes. The safe pattern is to keep the normalized data as the source of truth and generate the denormalized tables from it with a reproducible pipeline, so they can always be rebuilt.
+
+\begin{interviewanswer}
+Denormalization adds controlled redundancy, such as flattened dimensions, copied columns or summary tables, to make reads faster and simpler at the cost of storage and consistency work on writes. I use it for analytical read models built by a pipeline from a normalized source of truth, and only sparingly in OLTP.
+\end{interviewanswer}
 
 \section{What's an Index?}\label{q:5.14}
 \index{index sql@index (SQL)}
 
-An \textbf{index} in a database is a data structure that \textbf{speeds up data retrieval} from a table, similar to an index in a book.
+An index is an auxiliary data structure, kept in sync with a table, that lets the database find rows matching a condition without scanning the whole table, much as a book's index points to pages. Most indexes are \textbf{B-trees}: balanced, sorted trees that find a key in O(log n) page reads and return ranges in order, so they also serve \texttt{ORDER BY} and range predicates.
+
+\begin{minted}{sql}
+-- PostgreSQL examples
+CREATE INDEX idx_orders_customer_date ON orders (customer_id, created_at);  -- composite
+CREATE INDEX idx_orders_open ON orders (created_at) WHERE status = 'open';  -- partial
+CREATE INDEX idx_users_email_lower ON users (lower(email));                  -- expression
+CREATE INDEX idx_orders_cover ON orders (customer_id) INCLUDE (amount);      -- covering
+\end{minted}
+
+\textbf{Index types beyond the B-tree:}
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.78}@{}}
+\toprule
+Type & Used for \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Hash & Equality lookups only \\
+GIN (PostgreSQL) & Values containing many keys: arrays, \texttt{JSONB}, full-text search \\
+GiST, SP-GiST & Geometric and range data, nearest-neighbor search \\
+BRIN & Very large tables whose physical order follows a column (time-ordered logs); tiny and cheap \\
+Bitmap (Oracle) & Low-cardinality columns in read-mostly tables \\
+Vector (HNSW, IVF) & Approximate nearest-neighbor search over embeddings, for example with pgvector (see Chapter~\ref{ch:19}) \\
+\end{longtable}
+
+\textbf{Design rules:}
 
 \begin{itemize}
-\item \textbf{Faster queries:} Helps the database find rows without scanning the entire table.
-\item \textbf{Commonly created on:} Columns frequently used in \texttt{WHERE}, \texttt{JOIN}, and \texttt{ORDER BY}.
-\item \textbf{Trade-off:} Indexes require additional storage and can slow down \texttt{INSERT}, \texttt{UPDATE}, and \texttt{DELETE} operations.
-\item \textbf{Types:} Clustered and non-clustered indexes are common concepts; databases may also support B-tree, hash, and other index types.
+\item \textbf{Composite indexes follow the leftmost-prefix rule:} an index on \texttt{(customer\_id, created\_at)} serves filters on \texttt{customer\_id} alone or on both, but not on \texttt{created\_at} alone. Put equality columns first and the range or sort column last.
+\item \textbf{Covering indexes} (all needed columns in the index, via \texttt{INCLUDE}) let the engine skip the table lookup entirely.
+\item \textbf{Index for the real query workload}, verified with \texttt{EXPLAIN} (see \qref{5.46}), and drop unused indexes (\texttt{pg\_stat\_user\_indexes} shows scan counts).
 \end{itemize}
 
-\textbf{Example:} An index on \texttt{user\_id} allows the database to find a specific user much faster than scanning every row.
+\textbf{Costs:} every index slows \texttt{INSERT}, \texttt{UPDATE} and \texttt{DELETE}, uses storage and memory, and must be maintained; an index can even make a read slower when it matches many rows (see \qref{5.37}). Columnar cloud warehouses mostly do without B-tree indexes and rely on partition and block pruning instead (see \qref{5.48}). Clustered versus non-clustered storage is covered in \qref{5.3} and using indexes to fix slow queries in \qref{5.27}.
 
-\textbf{In short:} An index \textbf{improves database query performance by providing a faster way to locate data}.
+\begin{interviewanswer}
+An index is a separate sorted structure, usually a B-tree, that lets the database find matching rows in logarithmic time instead of scanning the table. I design composite indexes around the actual queries (equality columns first, then range), use covering and partial indexes where they help, and weigh every index against its write and storage cost.
+\end{interviewanswer}
 
 \section{What is the DISTINCT statement? What is its use?}\label{q:5.15}
 \index{distinct sql@DISTINCT (SQL)}
 
-\textbf{\texttt{DISTINCT}} is a SQL keyword used with \texttt{SELECT} to \textbf{remove duplicate values from the query result}.
-
-\begin{itemize}
-\item Returns \textbf{unique values}.
-\item Can be applied to one or multiple columns.
-\item Does \textbf{not modify the actual data} in the table.
-\end{itemize}
-
-Example:
+\texttt{DISTINCT} removes duplicate rows from a query's result. It applies to the \textbf{whole select list}, not to the first column: \texttt{SELECT DISTINCT city, country} returns each distinct (city, country) pair once. It does not change stored data.
 
 \begin{minted}{sql}
-SELECT DISTINCT city
-FROM customers;
+SELECT DISTINCT city FROM customers;                      -- each city once
+SELECT COUNT(DISTINCT customer_id) FROM orders;           -- number of distinct buyers
+SELECT DISTINCT ON (customer_id) customer_id, order_id    -- PostgreSQL only:
+FROM orders ORDER BY customer_id, created_at DESC;        -- latest order per customer
 \end{minted}
 
-If multiple customers are from Kathmandu, the result will contain \textbf{Kathmandu only once}.
+\textbf{How it works and what it costs:} the engine either sorts the rows and drops adjacent duplicates or builds a hash table of seen rows (a hash aggregate). On distributed engines rows are first shuffled by value so duplicates meet on the same worker. On large inputs this costs memory, spills and network traffic.
 
-\textbf{In short:} \texttt{DISTINCT} is used to \textbf{retrieve unique, non-duplicate values} from a query result.
+\textbf{Points worth knowing:}
+
+\begin{itemize}
+\item \textbf{NULLs are treated as equal} for \texttt{DISTINCT}, so all NULLs collapse into one row, unlike \texttt{=} (see \qref{5.47}).
+\item \textbf{\texttt{COUNT(DISTINCT x)} is expensive at scale}; for dashboards, approximate versions based on HyperLogLog (\texttt{APPROX\_COUNT\_DISTINCT} and equivalents) are much cheaper with an error of about one or two percent.
+\item \textbf{\texttt{DISTINCT} hiding a bad join is a red flag.} If a join fans out and produces duplicates, adding \texttt{DISTINCT} masks the symptom, costs a deduplication step, and can still be wrong for aggregates. Fix the join grain instead.
+\item \textbf{\texttt{DISTINCT} is not deduplication by key.} To keep one row per key with the latest values, rank rows with \texttt{ROW\_NUMBER()} (see \qref{5.44}).
+\end{itemize}
+
+\begin{interviewanswer}
+\texttt{DISTINCT} removes duplicate result rows across all selected columns, implemented with a sort or hash aggregate, which is costly on large or distributed data. I use it for genuine value lists, not to paper over join fan-out, and use \texttt{ROW\_NUMBER()} when I need one row per key.
+\end{interviewanswer}
 
 \section{What is a "Trigger" in SQL?}\label{q:5.16}
 \index{triggers sql@triggers (SQL)}
 
-A \textbf{Trigger} in SQL is a special database program that \textbf{automatically executes when a specific event occurs} on a table or database.
+A trigger is a procedure that the database runs automatically when a specified event happens on a table (or, for event triggers, on the database), without the application calling it. Typical events are \texttt{INSERT}, \texttt{UPDATE} and \texttt{DELETE}; some engines also support DDL and login events.
+
+\textbf{Kinds of trigger:}
 
 \begin{itemize}
-\item \textbf{Events:} \texttt{INSERT}, \texttt{UPDATE}, or \texttt{DELETE}.
-\item \textbf{Automatic:} It runs automatically without being explicitly called.
-\item \textbf{Common uses:} Auditing, validation, maintaining related data, and enforcing business rules.
-\item \textbf{Types:} \texttt{BEFORE} and \texttt{AFTER} triggers are commonly supported, depending on the database.
+\item \textbf{Timing:} \texttt{BEFORE} (can validate or modify the incoming row), \texttt{AFTER} (sees the completed change; used for audit and side effects), \texttt{INSTEAD OF} (replaces the action, typically to make a view updatable).
+\item \textbf{Granularity:} \textbf{row-level} (once per affected row) or \textbf{statement-level} (once per statement, however many rows).
 \end{itemize}
 
-\textbf{Example:} When a new employee is inserted, a trigger can automatically record the action in an audit table.
+\begin{minted}{sql}
+-- PostgreSQL: record every salary change in an audit table
+CREATE TABLE salary_audit (
+    employee_id INT,
+    old_salary  NUMERIC,
+    new_salary  NUMERIC,
+    changed_at  TIMESTAMPTZ DEFAULT now()
+);
 
-\textbf{In short:} A trigger is \textbf{automatically executed SQL logic that responds to database events}.
+CREATE FUNCTION log_salary_change() RETURNS trigger AS $$
+BEGIN
+    INSERT INTO salary_audit (employee_id, old_salary, new_salary)
+    VALUES (OLD.id, OLD.salary, NEW.salary);
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_salary_audit
+AFTER UPDATE OF salary ON employees
+FOR EACH ROW
+WHEN (OLD.salary IS DISTINCT FROM NEW.salary)
+EXECUTE FUNCTION log_salary_change();
+\end{minted}
+
+\textbf{Good uses:} audit trails, maintaining \texttt{updated\_at} columns, enforcing invariants that constraints cannot express, and keeping a small derived table in sync inside the same transaction.
+
+\textbf{Pitfalls:}
+
+\begin{itemize}
+\item \textbf{Hidden logic:} behavior that is not visible in application code surprises developers and is easy to forget during migrations.
+\item \textbf{Performance:} row-level triggers run for every row, so bulk loads and backfills slow down sharply; triggers that fire other triggers cascade.
+\item \textbf{Not always fired:} \texttt{TRUNCATE}, bulk-load paths and replication can bypass row triggers depending on the engine and options.
+\item \textbf{Testing and portability:} trigger code is engine-specific and harder to unit-test and version than application code.
+\end{itemize}
+
+\textbf{Modern alternative for data teams:} to feed downstream systems or build history, \textbf{change data capture} that reads the database's write-ahead log (for example Debezium) is usually better than triggers that write to outbox or audit tables: no extra write load in the transaction and a complete, ordered change stream (see \qref{7.11}).
+
+\begin{interviewanswer}
+A trigger is code the database runs automatically before, after or instead of an insert, update or delete, per row or per statement. It is useful for audit columns and invariants inside a transaction, but it hides logic and slows bulk writes, so for feeding downstream systems I prefer log-based change data capture.
+\end{interviewanswer}
 
 \section{What's the difference between a natural join and a cross join?}\label{q:5.17}
 \index{natural join}
 \index{cross join}
 
-\begin{itemize}
-\item \textbf{Natural Join:} Automatically joins two tables based on columns with the \textbf{same name and compatible data types}. It returns rows where those common columns have matching values.
-\item \textbf{Cross Join:} Produces the \textbf{Cartesian product} of two tables, combining every row from the first table with every row from the second table. It does not require a join condition.
-\end{itemize}
+A \textbf{natural join} joins two tables on \emph{every} column that has the same name in both, with an implicit equality condition and one copy of each shared column in the output. A \textbf{cross join} has no join condition at all: it returns the \textbf{Cartesian product}, every row of the first table paired with every row of the second, so tables of 3 and 4 rows give $3 \times 4 = 12$ rows.
 
-\textbf{Example:}
+\begin{minted}{sql}
+-- employees(emp_id, name, dept_id), departments(dept_id, dept_name)
+SELECT * FROM employees NATURAL JOIN departments;         -- joins on dept_id implicitly
+SELECT * FROM employees JOIN departments USING (dept_id); -- the same, but explicit
 
-\begin{itemize}
-\item Table A has 3 rows, and Table B has 4 rows.
-\item \texttt{CROSS JOIN} → \textbf{3 × 4 = 12 rows}.
-\item \texttt{NATURAL JOIN} → Only matching rows based on common column names.
-\end{itemize}
+-- every store paired with every date: a grid for reporting zero-sales days
+SELECT s.store_id, d.calendar_date
+FROM stores s
+CROSS JOIN dim_date d
+WHERE d.calendar_date BETWEEN DATE '2026-01-01' AND DATE '2026-01-31';
+\end{minted}
 
-\textbf{In short:}
+\textbf{Why natural joins are avoided in production:} the join condition depends on column names, not on intent. If someone later adds a column such as \texttt{updated\_at} or \texttt{name} to both tables, the natural join silently starts matching on it too and returns far fewer rows, with no error. Use explicit \texttt{ON} or \texttt{USING}.
 
-\textbf{NATURAL JOIN = joins on matching common columns.}
+\textbf{When a cross join is right:} building grids and spines (stores by dates, products by months) so that missing combinations appear as explicit zeros, generating test data, or pairing rows with a one-row parameter table. Keep at least one side small; the output grows multiplicatively.
 
-\textbf{CROSS JOIN = combines every possible pair of rows.}
+\textbf{The accidental cross join} is the more common problem: a missing or wrong join condition (or old comma-style \texttt{FROM a, b} without a \texttt{WHERE}) multiplies rows, inflates sums and can run a warehouse query for hours. Watch for output row counts far larger than either input in the query profile.
+
+\begin{interviewanswer}
+A natural join implicitly joins on all columns with the same name, while a cross join returns every combination of rows, the Cartesian product. I avoid natural joins because a renamed or added column silently changes them, and use cross joins deliberately for small grids such as stores by dates.
+\end{interviewanswer}
 
 \section{What is a UNIQUE constraint?}\label{q:5.18}
 \index{unique constraint@UNIQUE constraint}
 
-A \textbf{\texttt{UNIQUE} constraint} in SQL ensures that \textbf{all values in a column or combination of columns are unique}, preventing duplicate values.
-
-\begin{itemize}
-\item Prevents duplicate data.
-\item Can be applied to one or multiple columns.
-\item A table can have \textbf{multiple \texttt{UNIQUE} constraints}.
-\item \texttt{NULL} Handling depends on the database system.
-\item Commonly used for fields such as email addresses, usernames, or employee IDs.
-\end{itemize}
-
-Example:
+A \texttt{UNIQUE} constraint guarantees that no two rows have the same value in a column, or the same combination of values in a set of columns. The database enforces it on every insert and update, normally through a unique index, and rejects a violating write with an error.
 
 \begin{minted}{sql}
 CREATE TABLE users (
-    id INT,
-    email VARCHAR(255) UNIQUE
+    user_id  BIGINT PRIMARY KEY,
+    email    VARCHAR(255) NOT NULL UNIQUE,                 -- single column
+    tenant   VARCHAR(50)  NOT NULL,
+    username VARCHAR(50)  NOT NULL,
+    CONSTRAINT uq_tenant_username UNIQUE (tenant, username) -- composite
 );
 \end{minted}
 
-\textbf{In short:} \texttt{UNIQUE} ensures that \textbf{duplicate values are not allowed} in the specified column(s).
+\textbf{\texttt{UNIQUE} versus \texttt{PRIMARY KEY}:} a table has one primary key, which is unique and \texttt{NOT NULL} and identifies the row; it can have many unique constraints, which may allow NULLs. A typical design uses a surrogate primary key and a \texttt{UNIQUE} constraint on the natural business key (see \qref{5.28}).
+
+\textbf{NULL handling differs by engine:} because NULL is not equal to NULL, the standard, PostgreSQL, MySQL and Oracle allow many rows with NULL in a unique column; SQL Server allows only one NULL unless you use a filtered unique index. PostgreSQL 15+ offers \texttt{UNIQUE NULLS NOT DISTINCT} to treat NULLs as equal.
+
+\textbf{Practical points:}
+
+\begin{itemize}
+\item A unique constraint is what makes concurrent upserts safe: \texttt{INSERT ... ON CONFLICT} needs it to detect the conflict atomically (see \qref{5.31}).
+\item \textbf{Cloud warehouses do not enforce it.} Snowflake, BigQuery and Redshift accept \texttt{UNIQUE} and \texttt{PRIMARY KEY} declarations as metadata only (the optimizer may use them), so duplicates load silently. Enforce uniqueness with pipeline tests such as dbt's \texttt{unique} test and deduplicate before loading (see \qref{5.44}).
+\item Case and whitespace matter: \texttt{UNIQUE(email)} treats \texttt{A@x.com} and \texttt{a@x.com} as different; use a unique index on \texttt{lower(email)} or a case-insensitive type.
+\end{itemize}
+
+\begin{interviewanswer}
+A \texttt{UNIQUE} constraint makes the database reject duplicate values in a column or column combination, enforced through a unique index; unlike a primary key there can be several and they may allow NULLs, with engine-specific NULL rules. In cloud warehouses it is not enforced, so I back it with data tests.
+\end{interviewanswer}
 
 \section{What is a FOREIGN KEY in SQL?}\label{q:5.19}
 \index{foreign key@foreign key}
 
-A \textbf{FOREIGN KEY} in SQL is a column or set of columns that \textbf{references a primary key or unique key in another table}. It is used to establish a relationship between tables and maintain \textbf{referential integrity}.
-
-\begin{itemize}
-\item Links two related tables.
-\item Prevents invalid references to non-existent records.
-\item A table can have multiple foreign keys.
-\item A foreign key can reference another table's \texttt{PRIMARY KEY} or suitable \texttt{UNIQUE} key.
-\end{itemize}
-
-Example:
+A foreign key is a column, or set of columns, whose values must match a primary key or unique key in another (or the same) table. It enforces \textbf{referential integrity}: you cannot insert an order for a customer that does not exist, or delete a customer that still has orders, unless you say what should happen to them.
 
 \begin{minted}{sql}
 CREATE TABLE orders (
-    order_id INT PRIMARY KEY,
-    customer_id INT,
-    FOREIGN KEY (customer_id) REFERENCES customers(customer_id)
+    order_id    BIGINT PRIMARY KEY,
+    customer_id BIGINT NOT NULL,
+    CONSTRAINT fk_orders_customer
+        FOREIGN KEY (customer_id) REFERENCES customers (customer_id)
+        ON DELETE RESTRICT          -- refuse to delete a customer that has orders
 );
+CREATE INDEX idx_orders_customer ON orders (customer_id);   -- PostgreSQL does not add this
 \end{minted}
 
-Here, \texttt{customer\_id} in \texttt{orders} references \texttt{customer\_id} in \texttt{customers}.
+\textbf{Referential actions} decide what happens when the referenced row is deleted or its key updated: \texttt{RESTRICT} or \texttt{NO ACTION} (reject; the default), \texttt{CASCADE} (delete or update the child rows too), \texttt{SET NULL} or \texttt{SET DEFAULT}. Use \texttt{CASCADE} carefully: one delete can remove large amounts of data across several tables.
 
-\textbf{In short:} A foreign key \textbf{links tables and ensures that related data remains valid and consistent}.
+\textbf{Practical points:}
+
+\begin{itemize}
+\item \textbf{Index the foreign key column.} The database checks child rows on every parent delete or key update; without an index that is a full scan and long locks. MySQL InnoDB creates the index automatically; PostgreSQL and SQL Server do not.
+\item \textbf{Writes cost more:} each child insert checks the parent, and loads must happen in dependency order (parents first) unless constraints are deferred (\texttt{DEFERRABLE INITIALLY DEFERRED} in PostgreSQL checks them at commit).
+\item \textbf{Across services or shards} foreign keys cannot span databases; integrity then becomes an application or pipeline responsibility.
+\item \textbf{In cloud warehouses} foreign keys are informational only. Enforce relationships with tests (dbt \texttt{relationships}) and map missing parents to an explicit ``Unknown'' dimension member instead of a NULL key (see \qref{5.47}).
+\end{itemize}
+
+\begin{interviewanswer}
+A foreign key requires values in one table to exist as a key in another, so the database prevents orphaned rows, with actions such as \texttt{RESTRICT} or \texttt{CASCADE} defining what happens on parent deletes. I index foreign key columns, and in warehouses, where they are not enforced, I replace them with relationship tests.
+\end{interviewanswer}
 
 \section{How to display the current date in SQL?}\label{q:5.20}
 \index{current date sql@current date (SQL)}
@@ -834,36 +1005,7 @@ Window functions compute a value per row over a related set of rows defined by \
 \index{rank denserank and rownumber@RANK, DENSE\_RANK and ROW\_NUMBER}
 \index{window functions sql@window functions (SQL)}
 
-All three are \textbf{window ranking functions} used with \texttt{OVER(ORDER BY ...)}, but they differ in how they handle \textbf{ties} and \textbf{numbering}.
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{\texttt{ROW\_NUMBER()}}
-
-\begin{itemize}
-\item Assigns a \textbf{unique, sequential number} to every row, regardless of ties
-\item No two rows ever get the same number --- even if their values are identical, order is broken arbitrarily (or by additional tiebreaker columns)
-\end{itemize}
-
-\textbf{\texttt{RANK()}}
-
-\begin{itemize}
-\item Assigns the \textbf{same rank to tied rows}
-\item \textbf{Skips} the next rank(s) after a tie (leaves gaps)
-\end{itemize}
-
-\textbf{\texttt{DENSE\_RANK()}}
-
-\begin{itemize}
-\item Also assigns the \textbf{same rank to tied rows}
-\item \textbf{Does NOT skip} ranks after a tie --- ranks stay consecutive
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Example:}
-
-Sales data:
+All three are window functions that number rows in the order given by \texttt{OVER (... ORDER BY ...)}; they differ only in how they treat \textbf{ties}. \texttt{ROW\_NUMBER()} gives every row a different number, \texttt{RANK()} gives tied rows the same rank and then skips numbers, and \texttt{DENSE\_RANK()} gives tied rows the same rank without gaps.
 
 \begin{longtable}[]{@{}ll@{}}
 \toprule
@@ -878,18 +1020,15 @@ Carol & 500 \\
 Dave & 400 \\
 \end{longtable}
 
-
 \begin{minted}{sql}
 SELECT
     employee,
     sales,
     ROW_NUMBER() OVER (ORDER BY sales DESC) AS row_num,
-    RANK() OVER (ORDER BY sales DESC) AS rank_num,
+    RANK()       OVER (ORDER BY sales DESC) AS rank_num,
     DENSE_RANK() OVER (ORDER BY sales DESC) AS dense_rank_num
 FROM sales_table;
 \end{minted}
-
-\textbf{Result:}
 
 \begin{longtable}[]{@{}lllll@{}}
 \toprule
@@ -904,31 +1043,38 @@ Carol & 500 & 3 & 3 & 2 \\
 Dave & 400 & 4 & 4 & 3 \\
 \end{longtable}
 
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Key differences to notice:}
-
 \begin{itemize}
-\item \textbf{\texttt{ROW\_NUMBER()}} --- Alice and Bob (tied at 700) get different numbers: 1 and 2
-\item \textbf{\texttt{RANK()}} --- Alice and Bob both get rank 1, but Carol jumps to rank \textbf{3} (rank 2 is skipped)
-\item \textbf{\texttt{DENSE\_RANK()}} --- Alice and Bob both get rank 1, and Carol gets rank \textbf{2} (no gap)
+\item \textbf{\texttt{ROW\_NUMBER()}:} Alice and Bob tie at 700 but get 1 and 2. Which of them gets 1 is arbitrary unless the \texttt{ORDER BY} includes a tie-breaker.
+\item \textbf{\texttt{RANK()}:} both get 1 and Carol gets 3, because two rows rank above her (``1st, 1st, 3rd'', as in sports).
+\item \textbf{\texttt{DENSE\_RANK()}:} both get 1 and Carol gets 2; the ranks count distinct values.
 \end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
 \textbf{When to use which:}
 
 \begin{itemize}
-\item \textbf{\texttt{ROW\_NUMBER()}} --- when you need strictly unique row identifiers (e.g., pagination, picking "top 1 per group")
-\item \textbf{\texttt{RANK()}} --- when ties should share a rank, and you want the ranking to reflect how many rows came before (e.g., competition-style ranking: "1st, 1st, 3rd")
-\item \textbf{\texttt{DENSE\_RANK()}} --- when ties should share a rank, but you want no gaps in the ranking sequence (e.g., grouping into rank tiers)
+\item \textbf{\texttt{ROW\_NUMBER()}:} exactly one row per group, such as deduplication or ``latest record per key'' (see \qref{5.44}), and pagination. Add tie-breaker columns so the result is deterministic.
+\item \textbf{\texttt{RANK()}:} competition-style rankings where ties share a place and the next place reflects how many rows came before.
+\item \textbf{\texttt{DENSE\_RANK()}:} ``top N distinct values'', for example the employees with the three highest salary levels, where ties must not use up slots.
 \end{itemize}
+
+\textbf{Top-N per group} combines them with \texttt{PARTITION BY}; the choice of function decides whether ties can return more than N rows:
+
+\begin{minted}{sql}
+SELECT *
+FROM (
+  SELECT e.*, DENSE_RANK() OVER (PARTITION BY department ORDER BY salary DESC) AS r
+  FROM employees e
+) t
+WHERE r <= 3;      -- all employees at the top three salary levels in each department
+\end{minted}
+
+\begin{interviewanswer}
+All three number rows in window order; \texttt{ROW\_NUMBER} is always unique, \texttt{RANK} gives ties the same rank and leaves gaps (1, 1, 3), and \texttt{DENSE\_RANK} gives ties the same rank without gaps (1, 1, 2). I use \texttt{ROW\_NUMBER} with a tie-breaker for deduplication and \texttt{RANK} or \texttt{DENSE\_RANK} when ties must be kept.
+\end{interviewanswer}
 
 \section{Explain OLTP vs. OLAP.}\label{q:5.24}
 \index{olap@OLAP}
 \index{oltp@OLTP}
-\alsoasked{5.11}
 
 OLTP (Online Transaction Processing) systems handle the live operations of a business: a high volume of short reads and writes, such as an order placed or a payment taken, on a normalized, row-oriented database that guarantees ACID transactions. OLAP (Online Analytical Processing) systems handle analysis: fewer but much heavier queries that aggregate large amounts of historical data, on a denormalized (star or snowflake) and usually columnar store such as a cloud data warehouse.
 
@@ -937,6 +1083,8 @@ When this is asked as "explain", the interviewer usually wants to hear how the t
 \begin{interviewanswer}
 OLTP runs the business with fast, small, consistent transactions; OLAP analyzes it with large aggregations over history. Data flows from OLTP into OLAP through ETL or CDC, so the two workloads are kept apart and each is optimized for its own job.
 \end{interviewanswer}
+
+\alsoasked{5.11}
 
 \section{What are the types of Slowly Changing Dimensions (SCD)?}\label{q:5.25}
 \index{slowly changing dimensions scd@slowly changing dimensions (SCD)}
@@ -1040,358 +1188,369 @@ SCD types are policies for handling changes to dimension attributes: Type 0 keep
 \section{What is a "Factless Fact Table"?}\label{q:5.26}
 \index{factless fact table@factless fact table}
 
-A \textbf{Factless Fact Table} is a fact table in a data warehouse that contains \textbf{no measurable, numeric facts} --- only \textbf{foreign keys} linking to dimension tables. Instead of storing a metric (like sales amount or quantity), it simply records that an \textbf{event or relationship occurred}.
+A factless fact table is a fact table with \textbf{no numeric measures}, only foreign keys to dimensions (and perhaps a degenerate key). Each row records that an event happened, or that a relationship or condition existed, and analysis is done by \textbf{counting rows} rather than summing a measure.
 
-\textbf{Why it's useful:}
+\textbf{Two kinds:}
 
-Normally, a fact table exists to store measurable data (e.g., \texttt{sales\_amount}, \texttt{quantity\_sold}). But sometimes what you need to track isn't a \emph{number} --- it's the fact that something \emph{happened}, or that two things are \emph{related}. That's where factless fact tables come in.
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Two Main Types}
-
-\textbf{1. Event Tracking}
-
-\begin{itemize}
-\item Records that an \textbf{event occurred} at a specific point involving certain dimensions
-\item No numeric measure needed --- the row's existence \emph{is} the fact
-\end{itemize}
-
-Example: \textbf{Student Attendance}
+\textbf{1. Event tracking.} The existence of the row is the fact, as in student attendance:
 
 \begin{longtable}[]{@{}lll@{}}
 \toprule
-StudentID & ClassID & DateID \\
+student\_key & class\_key & date\_key \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-101 & CS101 & 2024-01-10 \\
-102 & CS101 & 2024-01-10 \\
+101 & CS101 & 20240110 \\
+102 & CS101 & 20240110 \\
 \end{longtable}
 
+``How many students attended CS101 on 10 January?'' is \texttt{COUNT(*)} with filters. Other examples: training completions, logins, page views without a value.
 
-\begin{itemize}
-\item There's no "amount" or "quantity" --- just the fact that a student attended a class on a date
-\item To answer "How many students attended CS101 on Jan 10?" --- you \textbf{count the rows}
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{2. Coverage / Relationship Tracking}
-
-\begin{itemize}
-\item Records a \textbf{relationship or condition} that exists between dimensions, even if no event happened
-\item Often used to capture what \emph{could} happen or \emph{didn't} happen (important for "what's missing" analysis)
-\end{itemize}
-
-Example: \textbf{Promotions Coverage}
+\textbf{2. Coverage.} The table records what \emph{could} have happened, which is what makes ``what did not happen'' questions answerable. A promotion coverage table lists which products were on promotion in which store on which day, whether or not they sold:
 
 \begin{longtable}[]{@{}llll@{}}
 \toprule
-ProductID & StoreID & PromotionID & DateID \\
+product\_key & store\_key & promotion\_key & date\_key \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-501 & 10 & P1 & 2024-01-01 \\
-502 & 10 & P1 & 2024-01-01 \\
+501 & 10 & P1 & 20240101 \\
+502 & 10 & P1 & 20240101 \\
 \end{longtable}
 
+\begin{minted}{sql}
+-- Promoted products that did not sell: coverage minus the sales fact (an anti-join)
+SELECT c.product_key, c.store_key, c.date_key
+FROM fact_promotion_coverage c
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM fact_sales s
+    WHERE s.product_key = c.product_key
+      AND s.store_key   = c.store_key
+      AND s.date_key    = c.date_key
+);
+\end{minted}
+
+\textbf{Design points:}
 
 \begin{itemize}
-\item This tracks which products were \textbf{eligible} for a promotion in a store, regardless of whether they were actually sold
-\item Useful for analysis like "Which promoted products did NOT sell?" --- by comparing this table against actual sales fact tables
+\item The grain is the combination of dimension keys; declare it explicitly like any fact table (see \qref{5.39}).
+\item Some designers add a constant column (\texttt{attendance\_count = 1}) so BI tools that expect a measure can \texttt{SUM} it.
+\item Coverage tables can grow large (every product by store by day), so generate them only for the combinations the business asks about, and partition them by date.
+\item Insurance policy coverage, eligibility (which customers could receive an offer) and room or resource availability are other common coverage cases.
 \end{itemize}
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Key characteristics:}
-
-\begin{itemize}
-\item Contains only \textbf{foreign keys} (no measures/metrics)
-\item The \textbf{grain} (level of detail) is defined by the combination of dimension keys
-\item Analysis is typically done by \textbf{counting rows} rather than summing/averaging a measure
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Common use cases:}
-
-\begin{itemize}
-\item Student class attendance
-\item Employee training completion
-\item Promotion/product eligibility tracking
-\item Insurance policy coverage (what's covered, not claims amounts)
-\item Website visit logs (page views without a "value" per view)
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Why it matters:}
-
-Factless fact tables let you analyze \textbf{absence} and \textbf{coverage} --- questions like "what didn't happen" or "what could have happened but didn't" --- which are hard to answer using only fact tables that store numeric measures.
-
-\textbf{In short:} it's a fact table that tracks the \textbf{occurrence of events or existence of relationships}, without any quantitative measure attached.
+\begin{interviewanswer}
+A factless fact table holds only dimension keys and no measures: each row records an event, such as attendance, or a coverage condition, such as a product being on promotion. You analyze it by counting rows, and coverage tables let you answer ``what did not happen'' by anti-joining them with the real fact table.
+\end{interviewanswer}
 
 \section{How do you optimize a slow SQL query?}\label{q:5.27}
 \index{query optimization sql@query optimization (SQL)}
 
-Optimizing a slow SQL query is usually a step-by-step diagnostic process --- you need to first understand \emph{why} it's slow before applying fixes. Here's a structured approach:
+Measure first, then fix the actual bottleneck. Read the execution plan to see where time and rows go, compare estimated with actual row counts, fix the cause (missing access path, stale statistics, non-sargable predicate, too much data read, a join that explodes), and measure again. Guessing at indexes or rewrites without a plan wastes time and sometimes makes things worse.
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{1. Diagnose First --- Use EXPLAIN / EXPLAIN ANALYZE}
+\textbf{1. Diagnose with the plan} (see \qref{5.46}): \texttt{EXPLAIN ANALYZE} in PostgreSQL and MySQL, the actual execution plan in SQL Server, the query profile in Snowflake, BigQuery or Databricks. Look for:
 
 \begin{itemize}
-\item Run \texttt{EXPLAIN} (or \texttt{EXPLAIN ANALYZE} in Postgres/MySQL) to see the \textbf{query execution plan}
-\item Look for:
-
-  \begin{itemize}
-  \item \textbf{Full table scans} (bad --- means no index is being used)
-  \item \textbf{Nested loop joins} on large tables (can be slow)
-  \item \textbf{High cost estimates} or actual row counts far off from estimated ones
-  \item Steps consuming the most time/resources
-  \end{itemize}
+\item \textbf{Estimated versus actual rows:} a large gap means the optimizer chose the join type or order on wrong information.
+\item \textbf{Unexpected full scans on selective predicates}, such as reading a whole table to return a few rows. A full scan is the right plan for low-selectivity filters and the normal access path in columnar warehouses; what matters is whether the engine reads far more data than the result needs.
+\item \textbf{Spills} (sorts or hashes written to disk), \textbf{exploding joins} (output rows far above input rows) and \textbf{skewed tasks} on distributed engines.
 \end{itemize}
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+\textbf{2. Typical causes and fixes:}
 
-\textbf{2. Indexing}
-
-\begin{itemize}
-\item \textbf{Add indexes} on columns used in \texttt{WHERE}, \texttt{JOIN}, \texttt{ORDER BY}, and \texttt{GROUP BY} clauses
-\item Use \textbf{composite indexes} when queries filter on multiple columns together
-\item Avoid \textbf{over-indexing} --- too many indexes slow down writes (\texttt{INSERT}/\texttt{UPDATE}/\texttt{DELETE})
-\item Check for \textbf{unused indexes} and remove them (they add overhead without benefit)
-\item Consider \textbf{covering indexes} (an index that contains all columns needed by the query, avoiding a lookup into the actual table)
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{3. Rewrite the Query}
-
-\begin{itemize}
-\item \textbf{Avoid \texttt{SELECT *}} --- only fetch the columns you actually need
-\item \textbf{Avoid functions on indexed columns} in \texttt{WHERE} clauses (e.g., \texttt{WHERE YEAR(\allowbreak{}date\_\allowbreak{}col) =\allowbreak{} 2024} prevents index usage --- rewrite as a range: \texttt{WHERE date\_\allowbreak{}col \textgreater{}=\allowbreak{} \textquotesingle{}2024-\allowbreak{}01-\allowbreak{}01\textquotesingle{} AND date\_\allowbreak{}col \textless{} \textquotesingle{}2025-\allowbreak{}01-\allowbreak{}01\textquotesingle{}})
-\item \textbf{Replace subqueries with JOINs} where possible (subqueries, especially correlated ones, can be much slower)
-\item \textbf{Use \texttt{EXISTS} instead of \texttt{IN}} for large subquery result sets (often faster, especially with NULLs involved)
-\item \textbf{Avoid unnecessary \texttt{DISTINCT} or \texttt{ORDER BY}} if not needed --- they add sorting overhead
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{4. Optimize Joins}
-
-\begin{itemize}
-\item Ensure \textbf{join columns are indexed} on both sides
-\item \textbf{Join smaller result sets first} if the query planner isn't already doing this well
-\item Avoid \textbf{cross joins} or accidental Cartesian products from missing join conditions
-\item Consider \textbf{denormalization} for frequently joined, read-heavy tables (trade storage for speed)
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{5. Filter Early, Filter Smart}
-
-\begin{itemize}
-\item Apply \textbf{\texttt{WHERE} filters before \texttt{JOIN}s} where possible so fewer rows are processed downstream
-\item Use \textbf{partition pruning} if the table is partitioned (e.g., by date) --- make sure your \texttt{WHERE} clause aligns with the partition key
-\item Avoid filtering on \textbf{computed/derived columns} unless they're indexed or materialized
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{6. Limit Data Volume}
-
-\begin{itemize}
-\item Use \textbf{\texttt{LIMIT}} when you don't need the full result set (e.g., pagination)
-\item \textbf{Aggregate at the source} if possible, rather than pulling raw rows and aggregating in the application layer
-\item Consider \textbf{archiving old data} or using \textbf{table partitioning} to reduce the working dataset size
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{7. Database/Infrastructure-Level Fixes}
-
-\begin{itemize}
-\item \textbf{Update table statistics} (\texttt{ANALYZE TABLE} in MySQL, \texttt{ANALYZE} in Postgres) so the query planner has accurate data for choosing the best plan
-\item Check for \textbf{table bloat} or fragmentation and run maintenance (\texttt{VACUUM}, \texttt{OPTIMIZE TABLE}, etc.)
-\item Ensure adequate \textbf{hardware resources} (memory for caching, disk I/O speed)
-\item Consider \textbf{caching} frequent query results (e.g., Redis, materialized views) if data doesn't need to be real-time
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{8. Materialized Views / Pre-Aggregation}
-
-\begin{itemize}
-\item For expensive, frequently-run aggregation queries, consider \textbf{materialized views} that pre-compute and store results, refreshed periodically
-\item Useful for dashboards/reports where slightly stale data is acceptable
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Quick Diagnostic Checklist}
-
-\begin{longtable}[]{@{}Y{0.313}Y{0.343}Y{0.343}@{}}
+\begin{longtable}[]{@{}Y{0.30}Y{0.32}Y{0.38}@{}}
 \toprule
-Symptom & Likely Cause & Fix \\
+Symptom & Likely cause & Fix \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Full table scan & Missing index & Add index on filtered/joined columns \\
-Slow joins & Missing index on join keys, bad join order & Index join columns, rewrite query \\
-Slow aggregation & Large unfiltered dataset & Filter earlier, pre-aggregate, add indexes \\
-Query plan looks fine but still slow & Stale statistics & Run \texttt{ANALYZE}/update stats \\
-High CPU/memory usage & Poor query design, no caching & Rewrite query, add caching layer \\
+Many rows read for a selective filter & No usable index, or the predicate is not sargable & Add or adjust an index; rewrite the predicate against the raw column \\
+Large estimate errors, bad join choice & Stale or missing statistics, correlated columns & \texttt{ANALYZE}, extended statistics \\
+Output rows far above input rows & Join on a non-unique key, missing condition & Fix the join grain; aggregate before joining \\
+Sort or hash spills & Too little memory for the input & Reduce rows and columns earlier; tune memory settings \\
+Whole warehouse table scanned & Filter does not match partitioning or clustering & Filter on the partition or clustering column; recluster (see \qref{5.48}) \\
+Fast alone, slow in production & Locking, contention or plan caching & Check waits and locks; parameter-sensitive plans \\
 \end{longtable}
 
+\textbf{3. Rewrites that help, and the ones that do not:}
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+\begin{itemize}
+\item \textbf{Make predicates sargable:} \texttt{WHERE YEAR(\allowbreak{}order\_date) = 2024} hides the column from an index or from pruning; write a range, \texttt{order\_date \textgreater{}= \textquotesingle{}2024-01-01\textquotesingle{} AND order\_date \textless{} \textquotesingle{}2025-01-01\textquotesingle{}}.
+\item \textbf{Read less:} select only needed columns (decisive in columnar stores), filter early, and use \texttt{UNION ALL} instead of \texttt{UNION} when duplicates are impossible (see \qref{5.35}).
+\item \textbf{Subqueries versus joins:} modern optimizers plan \texttt{IN} and \texttt{EXISTS} as the same semi-join and decorrelate most subqueries, so a rewrite alone rarely helps. A naive rewrite of \texttt{IN} into a \texttt{JOIN} can even \textbf{duplicate rows} when the joined key is not unique. Check the plan before and after.
+\item \textbf{Prefer \texttt{NOT EXISTS} over \texttt{NOT IN}}, for correctness: a single NULL in the subquery makes \texttt{NOT IN} return no rows (see \qref{5.47}).
+\item \textbf{Avoid \texttt{DISTINCT} as a fix for join duplicates}; it costs a deduplication and hides the real problem (see \qref{5.15}).
+\end{itemize}
 
-\textbf{In short:} Start by reading the execution plan to find the actual bottleneck, then apply targeted fixes --- indexing, query rewriting, better joins, and reducing data volume --- rather than guessing. Optimization should always be \textbf{measured before and after} the change to confirm it actually helped.
+\textbf{4. Structural fixes:}
+
+\begin{itemize}
+\item \textbf{Indexes} on OLTP engines: composite indexes matching filter and sort order, covering indexes for hot queries, and removing unused ones that slow writes (see \qref{5.14}); remember an index can also make a query slower (see \qref{5.37}).
+\item \textbf{Partitioning and clustering} in warehouses and lakehouses, so filters prune files and blocks.
+\item \textbf{Precomputation:} materialized views, summary tables or incremental models for expensive aggregations that dashboards run repeatedly.
+\item \textbf{Maintenance:} up-to-date statistics, \texttt{VACUUM} for bloated PostgreSQL tables, and compaction of small files in lakehouse tables.
+\item \textbf{Capacity} (a bigger warehouse, more memory) last, after the query reads only what it needs.
+\end{itemize}
+
+\textbf{5. Verify:} compare duration, rows and bytes read, and cost before and after, on production-like data volumes. A fix that only works on a small sample is not a fix.
+
+\begin{interviewanswer}
+I start from the execution plan or query profile, compare estimated and actual rows, and find where data volume or time explodes. Then I apply the targeted fix (a sargable predicate, the right index or partition filter, fresh statistics, a corrected join grain or precomputation) and measure again on realistic data.
+\end{interviewanswer}
 
 \section{What is a Surrogate Key vs. a Natural Key?}\label{q:5.28}
 \index{surrogate key}
 \index{natural key}
 
-\textbf{A Natural Key has a real-world business meaning (like an SSN or email). A Surrogate Key is a system-generated unique ID (like an auto-incrementing integer) that has no inherent business meaning, making it more stable for database changes.}
+A \textbf{natural key} is an identifier that exists in the business domain and has meaning outside the database: an email address, an ISBN, a country code, an account number from a source system. A \textbf{surrogate key} is a meaningless identifier generated by the database or pipeline, such as an identity integer, a UUID or a hash, used only to identify rows.
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+ & Natural key & Surrogate key \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Meaning & Business meaning; visible to users & None; internal only \\
+Stability & Can change (email, renamed codes, re-used IDs) & Never changes \\
+Size & Often wide or composite & Narrow (an 8-byte integer) \\
+Uniqueness across sources & Collisions when merging systems & Generated to be unique in the target \\
+Privacy & May be personal data (email, national ID) & Not personal data by itself \\
+\end{longtable}
+
+\textbf{In a warehouse, dimensions need surrogate keys.} A Type 2 slowly changing dimension holds several versions of the same customer, so the natural key \texttt{customer\_id} is no longer unique; each version gets its own surrogate key, and facts store the surrogate key of the version valid when the event happened (see \qref{5.25}). Surrogate keys also absorb source changes (a CRM migration that re-keys customers), let you integrate several sources with overlapping IDs, and allow special members such as \texttt{-1} for ``Unknown''.
+
+\begin{minted}{sql}
+CREATE TABLE dim_customer (
+    customer_sk  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,  -- surrogate
+    customer_id  VARCHAR(40) NOT NULL,      -- natural (business) key from the source
+    source       VARCHAR(20) NOT NULL,
+    email        VARCHAR(255),
+    valid_from   TIMESTAMP NOT NULL,
+    valid_to     TIMESTAMP NOT NULL,
+    UNIQUE (source, customer_id, valid_from)  -- natural key still enforced
+);
+\end{minted}
+
+\textbf{Ways to generate surrogate keys:}
+
+\begin{itemize}
+\item \textbf{Identity or sequence integers:} compact and fast to join, but need a central generator, so parallel or multi-region loads must coordinate.
+\item \textbf{UUIDs:} generated anywhere without coordination; random UUIDv4 values fragment B-tree indexes, while time-ordered UUIDv7 values insert in order.
+\item \textbf{Hash keys:} a hash of the natural key and source (as in Data Vault and many dbt projects, see \qref{5.38}) is deterministic, so independent loads produce the same key without lookups, at the cost of wider keys and a tiny collision risk.
+\end{itemize}
+
+\textbf{Rules of thumb:} keep the natural key as a column with a uniqueness constraint or test, so duplicates are still caught; do not expose surrogate keys to users or other systems as identifiers; and in OLTP, a natural key can be the primary key when it is truly immutable and compact (a currency code), but a surrogate is the safer default.
+
+\begin{interviewanswer}
+A natural key comes from the business, such as an email or account number, and can change or collide; a surrogate key is a meaningless generated ID that never changes. Warehouse dimensions use surrogate keys, which Type 2 history requires, while keeping the natural key as an enforced or tested business key.
+\end{interviewanswer}
 
 \section{What is a "Common Table Expression" (CTE)?}\label{q:5.29}
 \index{common table expression cte@common table expression (CTE)}
 
-A \textbf{Common Table Expression (CTE)} is a \textbf{temporary, named result set} defined within a SQL query using the \texttt{WITH} clause, which you can reference like a table within that query. It exists only for the duration of the query and doesn't persist afterward.
-
-\textbf{Basic syntax:}
+A Common Table Expression (CTE) is a named subquery defined in a \texttt{WITH} clause at the start of a statement and referenced like a table in the rest of that statement. It exists only for that one statement. CTEs make long queries readable as a sequence of named steps, can be referenced several times, and in their recursive form can traverse hierarchies and graphs.
 
 \begin{minted}{sql}
-WITH cte_name AS (
-    SELECT column1, column2
-    FROM table_name
-    WHERE condition
-)
-SELECT *
-FROM cte_name
-WHERE another_condition;
-\end{minted}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Why use a CTE?}
-
-\begin{itemize}
-\item \textbf{Improves readability} --- breaks complex queries into logical, named steps instead of deeply nested subqueries
-\item \textbf{Reusability within the query} --- you can reference the same CTE multiple times in the main query without repeating the logic
-\item \textbf{Supports recursion} --- CTEs can be recursive, which is essential for hierarchical data (e.g., org charts, category trees)
-\item \textbf{Easier debugging} --- you can test/run the CTE portion on its own to verify intermediate results
-\end{itemize}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Example 1: Simple CTE}
-
-Instead of a nested subquery:
-
-\begin{minted}{sql}
-SELECT * FROM (
+WITH dept_avg AS (                       -- step 1: average salary per department
     SELECT department, AVG(salary) AS avg_salary
     FROM employees
     GROUP BY department
-) dept_avg
-WHERE avg_salary > 50000;
-\end{minted}
-
-You can write it more clearly with a CTE:
-
-\begin{minted}{sql}
-WITH dept_avg AS (
-    SELECT department, AVG(salary) AS avg_salary
-    FROM employees
-    GROUP BY department
-)
-SELECT *
-FROM dept_avg
-WHERE avg_salary > 50000;
-\end{minted}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Example 2: Multiple CTEs}
-
-You can chain multiple CTEs together:
-
-\begin{minted}{sql}
-WITH high_earners AS (
-    SELECT * FROM employees WHERE salary > 80000
 ),
-dept_counts AS (
-    SELECT department, COUNT(*) AS emp_count
-    FROM high_earners
-    GROUP BY department
+high_paying AS (                         -- step 2: builds on step 1
+    SELECT department
+    FROM dept_avg
+    WHERE avg_salary > 50000
 )
-SELECT * FROM dept_counts;
+SELECT e.name, e.department, e.salary
+FROM employees e
+JOIN high_paying h USING (department);
 \end{minted}
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\textbf{Example 3: Recursive CTE} (for hierarchical data)
-
-Used to traverse hierarchies like an org chart:
+\textbf{Recursive CTEs} have an anchor member and a recursive member joined by \texttt{UNION ALL}; the recursive part runs repeatedly on the previous iteration's rows until it returns none:
 
 \begin{minted}{sql}
 WITH RECURSIVE employee_hierarchy AS (
-    -- Anchor member: top-level manager
-    SELECT employee_id, name, manager_id, 1 AS level
+    SELECT employee_id, name, manager_id, 1 AS level      -- anchor: the top manager
     FROM employees
     WHERE manager_id IS NULL
 
     UNION ALL
 
-    -- Recursive member: employees reporting to previous level
-    SELECT e.employee_id, e.name, e.manager_id, eh.level + 1
+    SELECT e.employee_id, e.name, e.manager_id, h.level + 1  -- next level down
     FROM employees e
-    JOIN employee_hierarchy eh ON e.manager_id = eh.employee_id
+    JOIN employee_hierarchy h ON e.manager_id = h.employee_id
+    WHERE h.level < 20                                     -- guard against cycles in bad data
 )
 SELECT * FROM employee_hierarchy;
 \end{minted}
 
-This builds out the full reporting chain, level by level.
+A self-join walks one level of such a hierarchy; a recursive CTE walks any depth (see \qref{5.32}). Bill-of-materials explosion, category trees and generating date series are other common uses.
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+\textbf{CTE versus subquery versus temporary table:}
 
-\textbf{CTE vs. Subquery vs. Temp Table}
-
-\begin{longtable}[]{@{}Y{0.173}Y{0.304}Y{0.208}Y{0.315}@{}}
+\begin{longtable}[]{@{}Y{0.20}Y{0.27}Y{0.23}Y{0.30}@{}}
 \toprule
-Aspect & CTE & Subquery & Temp Table \\
+ & CTE & Subquery & Temporary table \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Readability & High (named, structured) & Lower (nested) & High \\
-Reusability in query & Yes (can reference multiple times) & No (must repeat) & Yes \\
-Persistence & Only during query execution & Only during query execution & Persists in session/transaction \\
-Supports recursion & Yes & No & No (not directly) \\
-Performance & Similar to subquery (not materialized in most DBs*) & Similar to CTE & Can be indexed, may be faster for reuse across queries \\
+Readability & High: named steps, top to bottom & Lower when nested & High \\
+Reuse & Within one statement & None; repeat it & Across statements in a session \\
+Recursion & Yes & No & No \\
+Statistics and indexes & No & No & Yes; can be indexed and analyzed \\
+Evaluation & Engine-dependent (see below) & Inlined & Materialized once \\
 \end{longtable}
 
+\textbf{Performance depends on the engine:}
+
+\begin{itemize}
+\item \textbf{PostgreSQL before version 12} always materialized CTEs, which acted as an optimization fence: filters from the outer query were not pushed inside. From 12, a non-recursive, side-effect-free CTE referenced once is inlined like a subquery; \texttt{AS MATERIALIZED} or \texttt{AS NOT MATERIALIZED} overrides the choice.
+\item \textbf{Many warehouses inline CTEs}, so a CTE referenced three times may be computed three times. If it is expensive, check the plan, and materialize it as a temporary table or an intermediate model when needed.
+\item \textbf{SQL Server} always inlines CTEs.
+\end{itemize}
+
+\textbf{In dbt projects} the convention of import CTEs, logical CTEs and a final \texttt{SELECT} is a readability standard, not a performance feature.
+
+\begin{interviewanswer}
+A CTE is a named subquery in a \texttt{WITH} clause, scoped to one statement, that makes complex SQL readable as steps and supports recursion for hierarchies. Whether it is inlined or materialized depends on the engine, so for expensive CTEs referenced several times I check the plan and materialize when needed.
+\end{interviewanswer}
 
 \section{Explain ACID properties in detail.}\label{q:5.30}
 \index{acid properties@ACID properties}
 
-\textbf{ACID ensures reliable transactions: Atomicity (all or nothing), Consistency (follows database rules, correct), Isolation (transactions don't interfere), and Durability (committed data survives crashes).}
+ACID is the set of guarantees a database gives for a \textbf{transaction}, a group of reads and writes treated as one unit: \textbf{Atomicity} (all of it happens or none of it), \textbf{Consistency} (it moves the database from one valid state to another), \textbf{Isolation} (concurrent transactions do not see each other's intermediate states, to a degree set by the isolation level) and \textbf{Durability} (once committed, it survives crashes). Each property has a specific mechanism and a cost, and the senior answer is about those.
+
+\begin{minted}{sql}
+-- Transfer 100 between accounts: both updates or neither
+BEGIN;
+UPDATE accounts SET balance = balance - 100
+WHERE account_id = 1 AND balance >= 100;      -- application checks 1 row was updated
+UPDATE accounts SET balance = balance + 100
+WHERE account_id = 2;
+COMMIT;                                       -- or ROLLBACK on any error
+\end{minted}
+
+\textbf{Atomicity.} If anything fails before \texttt{COMMIT} (an error, a constraint violation, a crash, a deadlock victim), every change in the transaction is undone. Engines implement it with a log: changes are recorded in a write-ahead log (WAL, redo log) and old values are kept as undo records or, under MVCC, as older row versions, so recovery can roll back uncommitted work and replay committed work. Savepoints allow partial rollback inside a transaction.
+
+\textbf{Consistency.} A committed transaction leaves all \emph{declared} rules satisfied: primary and foreign keys, \texttt{UNIQUE}, \texttt{NOT NULL}, \texttt{CHECK} constraints and triggers. Rules that are not declared (``balances never go negative across a customer's accounts'') are the application's job, so this is the one ACID property the database cannot guarantee alone. It is not the ``C'' of the CAP theorem, which means all replicas returning the latest write (see \qref{4.3}).
+
+\textbf{Isolation.} Concurrent transactions behave as if they ran one after another, but only fully so under the Serializable level. Most databases default to Read Committed, which allows non-repeatable reads, lost updates and write skew unless the application prevents them. Engines implement isolation with locks, MVCC snapshots or both; isolation levels, anomalies and MVCC are covered in \qref{5.45}.
+
+\textbf{Durability.} When \texttt{COMMIT} returns, the change is in the log on stable storage: the database forces the log to disk (\texttt{fsync}) before acknowledging, and replays it after a crash. That costs latency on every commit; group commit batches several transactions per flush. Settings that relax it, such as PostgreSQL's \texttt{synchronous\_commit = off} or MySQL's \texttt{innodb\_flush\_log\_at\_trx\_commit = 2}, trade a window of possible loss for speed. Surviving the loss of the whole machine needs replication, and only \textbf{synchronous} replication guarantees that a committed transaction exists on another node.
+
+\begin{longtable}[]{@{}Y{0.15}Y{0.31}Y{0.27}Y{0.27}@{}}
+\toprule
+Property & Guarantee & Mechanism & Cost or pitfall \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Atomicity & All or nothing & WAL plus undo or row versions & Long transactions hold locks and log space \\
+Consistency & Declared constraints hold after commit & Constraint checks, triggers & Undeclared invariants are the application's job \\
+Isolation & Controlled visibility of concurrent work & Locks, MVCC snapshots & Weak defaults allow anomalies; Serializable needs retries \\
+Durability & Committed data survives crashes & Log flush before acknowledgment, replication & Commit latency; asynchronous replicas can lose recent commits on failover \\
+\end{longtable}
+
+\textbf{ACID beyond one database:}
+
+\begin{itemize}
+\item \textbf{Across services}, there is no shared transaction. Two-phase commit coordinates several resources but blocks when the coordinator fails and is rarely used in microservices. The usual patterns are \textbf{sagas} (a sequence of local transactions with compensating actions) and the \textbf{transactional outbox} (write the business change and an outgoing event in one local transaction, then publish the event asynchronously).
+\item \textbf{Distributed SQL databases} (Spanner, CockroachDB, YugabyteDB) provide ACID transactions across nodes using consensus replication, at the cost of cross-node commit latency.
+\item \textbf{Lakehouse tables} (Delta Lake, Iceberg, Hudi) bring atomic, isolated commits to files in object storage through a transaction log and optimistic concurrency: a write either appears completely in a new table snapshot or not at all (see \qref{4.32} and \qref{4.33}). Guarantees are per table; multi-table transactions are limited.
+\item \textbf{Many NoSQL stores} offer ACID only per key or per partition and trade broader guarantees for availability and scale (``BASE''; see \qref{5.1}).
+\end{itemize}
+
+\begin{interviewanswer}
+ACID means a transaction is all-or-nothing (atomicity, via the write-ahead log and undo), leaves declared constraints satisfied (consistency), is protected from concurrent transactions to the level chosen (isolation, via locks or MVCC), and survives crashes once committed (durability, via log flushes and replication). In practice the important points are that default isolation is weaker than serializable, durability costs commit latency, and across services you need sagas or an outbox instead of a database transaction.
+\end{interviewanswer}
 
 \section{What is an "Upsert"?}\label{q:5.31}
 \index{upsert@upsert}
 
-\textbf{A portmanteau of "Update" and "Insert." It checks if a record exists; if it does, it updates the record; if it doesn't, it inserts a new one. This is often handled by the~\texttt{MERGE}~statement in SQL.}
+An upsert (``update or insert'') writes a row by key: if a row with that key exists it is updated, otherwise a new row is inserted. The important part is doing it \textbf{atomically}, so that two concurrent writers cannot both decide the row is missing and insert duplicates or fail.
+
+\textbf{Syntax by engine:}
+
+\begin{minted}{sql}
+-- PostgreSQL and SQLite: requires a unique index or constraint on the conflict target
+INSERT INTO inventory (sku, qty, updated_at)
+VALUES ('A-1', 5, CURRENT_TIMESTAMP)
+ON CONFLICT (sku) DO UPDATE
+SET qty = inventory.qty + EXCLUDED.qty,
+    updated_at = EXCLUDED.updated_at;
+
+-- MySQL 8.0.19+ (row alias; older versions use VALUES(qty))
+INSERT INTO inventory (sku, qty) VALUES ('A-1', 5) AS new
+ON DUPLICATE KEY UPDATE qty = inventory.qty + new.qty;
+
+-- Standard MERGE: SQL Server, Oracle, Snowflake, BigQuery, Databricks, PostgreSQL 15+
+MERGE INTO inventory t
+USING staged_inventory s ON t.sku = s.sku
+WHEN MATCHED THEN UPDATE SET qty = s.qty
+WHEN NOT MATCHED THEN INSERT (sku, qty) VALUES (s.sku, s.qty);
+\end{minted}
+
+\textbf{Concurrency is the senior point:}
+
+\begin{itemize}
+\item The naive pattern ``\texttt{SELECT}, then \texttt{INSERT} or \texttt{UPDATE}'' in application code is a race: two requests both see no row and both insert, producing a duplicate or a unique-key error.
+\item \texttt{INSERT ... ON CONFLICT} (PostgreSQL, SQLite) and \texttt{ON DUPLICATE KEY UPDATE} (MySQL) are the race-free single-row forms for OLTP, because the unique index arbitrates the conflict.
+\item \texttt{MERGE} is designed for set-based synchronization, and its concurrency behavior varies: in PostgreSQL concurrent \texttt{MERGE} statements can still fail with unique violations, and SQL Server needs a \texttt{HOLDLOCK} hint (serializable range locks) to make it safe under concurrency.
+\end{itemize}
+
+\textbf{Upserts in data pipelines:}
+
+\begin{itemize}
+\item \texttt{MERGE} is the standard way to apply an incremental batch or CDC feed to a target table, and the basis of SCD Type 2 loads (see \qref{5.41}).
+\item \textbf{Deduplicate the source first}: two source rows for one key make \texttt{MERGE} fail or apply in arbitrary order (see \qref{5.44}).
+\item Deletes need their own branch: \texttt{WHEN NOT MATCHED BY SOURCE THEN DELETE} (SQL Server, Databricks, PostgreSQL 17+) or a delete flag from CDC.
+\item Upserts make loads \textbf{idempotent}: re-running the same batch produces the same table, which is what makes retries safe (see \qref{7.14}).
+\item On lakehouse formats a \texttt{MERGE} rewrites every file that contains a matched row, so partition or cluster the target by the merge key's natural locality (often date) and prune the target in the \texttt{ON} condition.
+\end{itemize}
+
+\begin{interviewanswer}
+An upsert inserts a row or updates it if the key already exists. For single-row OLTP writes I use the atomic native form, \texttt{INSERT ... ON CONFLICT} or \texttt{ON DUPLICATE KEY UPDATE}, backed by a unique index; for batch loads I use \texttt{MERGE} on a deduplicated source, which also makes reruns idempotent.
+\end{interviewanswer}
 
 \section{What is a "Self-Join" and when would you use it?}\label{q:5.32}
 \index{selfjoin@self-join}
 
-\textbf{A self-join is when a table is joined with itself. It is commonly used for hierarchical data, such as a table where an~\texttt{employee\_id}~is linked to a~\texttt{manager\_id}~in the same table.}
+A self-join joins a table to itself, using two aliases so each copy can play a different role. It is used when rows of one table relate to other rows of the same table.
+
+\begin{minted}{sql}
+-- 1) Hierarchy: each employee with their manager's name (one level)
+SELECT e.name AS employee, m.name AS manager
+FROM employees e
+LEFT JOIN employees m ON e.manager_id = m.employee_id;   -- LEFT keeps the CEO
+
+-- 2) Pairs within a table: customers who share an email (possible duplicates)
+SELECT a.customer_id, b.customer_id AS other_id, a.email
+FROM customers a
+JOIN customers b
+  ON a.email = b.email
+ AND a.customer_id < b.customer_id;   -- each pair once, no row paired with itself
+\end{minted}
+
+\textbf{Typical uses:} parent-child hierarchies (employee and manager, category and parent category), finding pairs or near-duplicates, comparing an entity's rows with each other (orders by the same customer within seven days), and graph-like questions such as friends of friends (see \qref{5.36}).
+
+\textbf{Pitfalls and alternatives:}
+
+\begin{itemize}
+\item \textbf{Row explosion:} joining a table to itself on a non-selective condition is quadratic. Use \texttt{a.id \textless{} b.id} to avoid mirrored pairs and self-matches, and block on a selective key first (same email, same postcode) before fuzzy comparison.
+\item \textbf{Previous or next row comparisons} used to be written as self-joins on \texttt{id = id - 1} or on a ``latest earlier row'' subquery; \texttt{LAG} and \texttt{LEAD} window functions do this in one pass and are far cheaper (see \qref{5.22}).
+\item \textbf{Arbitrary depth:} a self-join walks exactly one level of a hierarchy; for the full chain use a recursive CTE (see \qref{5.29}).
+\item \textbf{Inner versus outer:} an inner self-join drops rows without a match, such as the top of the hierarchy; use \texttt{LEFT JOIN} when every row must appear.
+\end{itemize}
+
+\begin{interviewanswer}
+A self-join joins a table to itself under two aliases, for example employees to their managers or customers to other customers with the same email. I watch for quadratic blow-up, use \texttt{LAG}/\texttt{LEAD} for previous-row comparisons and recursive CTEs for hierarchies of unknown depth.
+\end{interviewanswer}
 
 \section{What is Data Normalization and its levels (1NF, 2NF, 3NF)?}\label{q:5.33}
 \index{normalization@normalization}
@@ -1403,7 +1562,7 @@ Three terms carry the definitions:
 \begin{itemize}
 \item \textbf{Candidate key:} a minimal set of columns that uniquely identifies a row. A table can have several; one is chosen as the primary key.
 \item \textbf{Partial dependency:} a non-key column that depends on only part of a composite candidate key. With key \texttt{(order\_id, product\_id)}, \texttt{product\_name} depends on \texttt{product\_id} alone.
-\item \textbf{Transitive dependency:} a non-key column that depends on the key only through another non-key column, as in \texttt{key → X → Y}.
+\item \textbf{Transitive dependency:} a non-key column that depends on the key only through another non-key column, as in \texttt{key} $\rightarrow$ \texttt{X} $\rightarrow$ \texttt{Y}.
 \end{itemize}
 
 \begin{longtable}[]{@{}Y{0.12}Y{0.44}Y{0.44}@{}}
@@ -1416,7 +1575,7 @@ Form & Rule & What it removes \\
 \textbf{1NF} & Every column holds a single, atomic value, and rows are unique (on one or several columns) & Repeating groups and lists packed into one cell \\
 \textbf{2NF} & In 1NF, and every non-key column depends on the \emph{whole} of every candidate key & Partial dependencies (only possible with a composite key) \\
 \textbf{3NF} & In 2NF, and no non-key column depends on another non-key column & Transitive dependencies \\
-\textbf{BCNF} & For every dependency \texttt{X → Y}, X is a superkey & The remaining 3NF exception for prime attributes \\
+\textbf{BCNF} & For every dependency \texttt{X} $\rightarrow$ \texttt{Y}, X is a superkey & The remaining 3NF exception for prime attributes \\
 \end{longtable}
 
 The example below takes one table through each step.
@@ -1468,7 +1627,7 @@ These are partial dependencies, so split the table:
 \item \texttt{orders(\allowbreak{}order\_\allowbreak{}id,\allowbreak{} order\_\allowbreak{}date,\allowbreak{} customer\_\allowbreak{}id,\allowbreak{} customer\_\allowbreak{}name,\allowbreak{} customer\_\allowbreak{}city)}, key \texttt{order\_id}
 \end{itemize}
 
-\textbf{3NF:} \texttt{orders} still has a transitive dependency: \texttt{order\_\allowbreak{}id → customer\_\allowbreak{}id → customer\_\allowbreak{}name,\allowbreak{} customer\_\allowbreak{}city}. A non-key column (\texttt{customer\_name}) depends on another non-key column (\texttt{customer\_id}), not directly on the key. If Asha moves city, every one of her orders has to be updated (an update anomaly). Move the customer columns into their own table:
+\textbf{3NF:} \texttt{orders} still has a transitive dependency: \texttt{order\_id} $\rightarrow$ \texttt{customer\_id} $\rightarrow$ \texttt{customer\_\allowbreak{}name,\allowbreak{} customer\_\allowbreak{}city}. A non-key column (\texttt{customer\_name}) depends on another non-key column (\texttt{customer\_id}), not directly on the key. If Asha moves city, every one of her orders has to be updated (an update anomaly). Move the customer columns into their own table:
 
 \begin{itemize}
 \item \texttt{orders(\allowbreak{}order\_\allowbreak{}id,\allowbreak{} order\_\allowbreak{}date,\allowbreak{} customer\_\allowbreak{}id)}, with \texttt{customer\_id} as a foreign key
@@ -1477,20 +1636,20 @@ These are partial dependencies, so split the table:
 
 Every non-key column now depends on "the key, the whole key, and nothing but the key."
 
-\textbf{Note on direction:} the standard way to write a transitive dependency is \texttt{key → X → Y}. Y depends on X, and X depends on the key, so Y depends on the key only through X. 3NF is broken when X is a non-key column. Here it is \texttt{order\_\allowbreak{}id → customer\_\allowbreak{}id → customer\_\allowbreak{}city}.
+\textbf{Note on direction:} the standard way to write a transitive dependency is \texttt{key} $\rightarrow$ \texttt{X} $\rightarrow$ \texttt{Y}. Y depends on X, and X depends on the key, so Y depends on the key only through X. 3NF is broken when X is a non-key column. Here it is \texttt{order\_id} $\rightarrow$ \texttt{customer\_id} $\rightarrow$ \texttt{customer\_city}.
 
 \subsubsection*{BCNF (Boyce--Codd Normal Form)}
 
-\textbf{Rule:} for every non-trivial functional dependency \texttt{X → Y}, X must be a superkey. 3NF has an exception: it allows \texttt{X → Y} when Y is part of some candidate key (a "prime" attribute). BCNF removes that exception.
+\textbf{Rule:} for every non-trivial functional dependency \texttt{X} $\rightarrow$ \texttt{Y}, X must be a superkey. 3NF has an exception: it allows \texttt{X} $\rightarrow$ \texttt{Y} when Y is part of some candidate key (a "prime" attribute). BCNF removes that exception.
 
 \textbf{Example that is in 3NF but not BCNF:} \texttt{course\_\allowbreak{}tutor(\allowbreak{}student,\allowbreak{} course,\allowbreak{} tutor)}. The rules are:
 
 \begin{itemize}
-\item Each tutor teaches exactly one course, so \texttt{tutor → course}.
+\item Each tutor teaches exactly one course, so \texttt{tutor} $\rightarrow$ \texttt{course}.
 \item A student has one tutor per course.
 \end{itemize}
 
-The candidate keys are \texttt{(student, course)} and \texttt{(student, tutor)}. \texttt{tutor → course} holds, but \texttt{tutor} is not a superkey. 3NF still allows it because \texttt{course} is a prime attribute. The cost is that a tutor's course is repeated for every student, so changing it means updating many rows.
+The candidate keys are \texttt{(student, course)} and \texttt{(student, tutor)}. \texttt{tutor} $\rightarrow$ \texttt{course} holds, but \texttt{tutor} is not a superkey. 3NF still allows it because \texttt{course} is a prime attribute. The cost is that a tutor's course is repeated for every student, so changing it means updating many rows.
 
 \textbf{Fix:} decompose into \texttt{tutor\_\allowbreak{}course(\allowbreak{}tutor,\allowbreak{} course)} and \texttt{student\_\allowbreak{}tutor(\allowbreak{}student,\allowbreak{} tutor)}.
 
@@ -1511,80 +1670,131 @@ Normalization stores each fact once to remove update, insert and delete anomalie
 \section{What is a Clustered Index?}\label{q:5.34}
 \index{clustered index@clustered index}
 
-\textbf{A clustered index determines the physical order of data in the table. Because the data can only be sorted one way, you can only have one clustered index per table (usually the primary key).}
+A clustered index stores the table's rows in the order of the index key, so the index and the table are the same structure; a table can have only one, and it is usually on the primary key. Range scans and ordered reads on that key are cheap, while inserts that arrive out of key order cause page splits.
+
+Whether you have one at all depends on the engine: SQL Server makes the primary key clustered by default, MySQL InnoDB always clusters on the primary key (and its secondary indexes store that key), PostgreSQL has no maintained clustered index (\texttt{CLUSTER} reorders a table once), and cloud warehouses use clustering keys for pruning instead of indexes (see \qref{5.48}). The comparison with non-clustered indexes and how to choose the key are in \qref{5.3}.
+
+\alsoasked{5.3}
 
 \section{What is the difference between UNION and UNION ALL?}\label{q:5.35}
 \index{union and union all@UNION and UNION ALL}
 
-\textbf{\texttt{UNION}~Combines the results of two queries and removes duplicates, which requires an expensive sorting operation.~\texttt{UNION ALL}~combines results but keeps all rows, making it much faster.}
+Both stack the rows of two or more queries with the same number of compatible columns. \texttt{UNION} then removes duplicate rows from the combined result; \texttt{UNION ALL} keeps every row. Use \texttt{UNION ALL} by default and \texttt{UNION} only when you specifically want set semantics.
 
-\section{Assuming you have a two-column table of users and their friends coupled with a two-column table of users and their liked pages. Write a SQL query to make recommendations using pages that your friends have liked when it should not recommend pages that you have liked.}\label{q:5.36}
+\begin{minted}{sql}
+SELECT customer_id FROM online_orders     -- 1, 2, 2
+UNION ALL
+SELECT customer_id FROM store_orders;     -- 2, 3   -> 1, 2, 2, 2, 3
+
+SELECT customer_id FROM online_orders
+UNION
+SELECT customer_id FROM store_orders;     -- -> 1, 2, 3 (order not guaranteed)
+\end{minted}
+
+\textbf{Cost:} \texttt{UNION} must deduplicate the whole combined result, with a sort or a hash aggregate, and on distributed engines a shuffle of all rows across the network; with large inputs it can spill to disk. \texttt{UNION ALL} just concatenates.
+
+\textbf{Correctness, the more important point:}
+
+\begin{itemize}
+\item \texttt{UNION} silently removes \textbf{genuine} duplicates: two identical payment rows (same customer, amount and date) collapse into one, and a later \texttt{SUM} is wrong. It also deduplicates rows \emph{within} each input, not only between them.
+\item If you need deduplication, do it explicitly on a key with \texttt{ROW\_NUMBER()} (see \qref{5.44}), so it is clear which rows are considered the same.
+\end{itemize}
+
+\textbf{Other details:} columns are matched by \textbf{position}, not by name, so a reordered \texttt{SELECT} list silently puts values in the wrong columns (DuckDB's \texttt{UNION BY NAME} and Spark's \texttt{unionByName} match by name instead); column names come from the first query; types are coerced to a common type; and NULLs count as equal when \texttt{UNION} removes duplicates.
+
+\begin{interviewanswer}
+\texttt{UNION ALL} appends the results of the queries; \texttt{UNION} also removes duplicate rows, which costs a sort or hash and a shuffle on distributed engines. I default to \texttt{UNION ALL}, because \texttt{UNION} can also hide genuine duplicate records, and deduplicate explicitly on a key when needed.
+\end{interviewanswer}
+
+\section{Given a table of users and their friends and a table of users and the pages they like, how would you write a SQL query that recommends pages liked by a user's friends but not already liked by the user?}\label{q:5.36}
 \index{recommendation query sql@recommendation query (SQL)}
 \index{joins sql@joins (SQL)}
 
-Assume the tables are:
-
-\begin{itemize}
-\item \texttt{friends(\allowbreak{}user\_\allowbreak{}id,\allowbreak{} friend\_\allowbreak{}id)}
-\item \texttt{likes(\allowbreak{}user\_\allowbreak{}id,\allowbreak{} page\_\allowbreak{}id)}
-\end{itemize}
-
-A SQL query would be:
+Assume two tables, \texttt{friends(\allowbreak{}user\_\allowbreak{}id,\allowbreak{} friend\_\allowbreak{}id)} with one row per direction of each friendship, and \texttt{likes(\allowbreak{}user\_\allowbreak{}id,\allowbreak{} page\_\allowbreak{}id)}. Join each user's friends to the pages those friends like, remove pages the user already likes with an anti-join, and \textbf{rank} the remaining pages by how many friends like them; returning an unranked list is the junior answer.
 
 \begin{minted}{sql}
-SELECT DISTINCT
-    f.user_id,
-    l.page_id
-FROM friends f
-JOIN likes l
-    ON f.friend_id = l.user_id
-WHERE NOT EXISTS (
-    SELECT 1
-    FROM likes my_likes
-    WHERE my_likes.user_id = f.user_id
-      AND my_likes.page_id = l.page_id
-);
+WITH candidates AS (
+    SELECT f.user_id,
+           l.page_id,
+           COUNT(DISTINCT f.friend_id) AS friend_likes     -- ranking signal
+    FROM friends f
+    JOIN likes l
+      ON l.user_id = f.friend_id
+    WHERE NOT EXISTS (                                     -- drop pages the user already likes
+        SELECT 1
+        FROM likes mine
+        WHERE mine.user_id = f.user_id
+          AND mine.page_id = l.page_id
+    )
+    GROUP BY f.user_id, l.page_id
+),
+ranked AS (
+    SELECT c.*,
+           ROW_NUMBER() OVER (PARTITION BY user_id
+                              ORDER BY friend_likes DESC, page_id) AS rn
+    FROM candidates c
+)
+SELECT user_id, page_id, friend_likes
+FROM ranked
+WHERE rn <= 10                                             -- top 10 per user
+ORDER BY user_id, rn;
 \end{minted}
 
-\subsection*{How it works}
+\textbf{How it works:}
 
 \begin{itemize}
-\item Join \texttt{friends} with \texttt{likes} to find \textbf{pages liked by your friends}.
-\item \texttt{NOT EXISTS} removes pages that \textbf{you have already liked}.
-\item \texttt{DISTINCT} prevents duplicate recommendations when multiple friends like the same page.
+\item The join produces one row per (user, friend, page the friend likes).
+\item \texttt{NOT EXISTS} removes pages the user already likes; unlike \texttt{NOT IN} it stays correct if \texttt{page\_id} can be NULL (see \qref{5.47}).
+\item \texttt{COUNT(DISTINCT f.friend\_id)} turns duplicates into a score: a page liked by five friends beats a page liked by one. \texttt{page\_id} as a tie-breaker makes the top 10 deterministic.
 \end{itemize}
+
+\textbf{Points to raise in an interview:}
+
+\begin{itemize}
+\item \textbf{Friendship direction:} if each friendship is stored once, add the reverse direction first (\texttt{SELECT user\_id, friend\_id ... UNION ALL SELECT friend\_id, user\_id ...}).
+\item \textbf{Scale:} the join fans out as friends times their likes, which is huge for well-connected users. Cap candidates per user, precompute in a batch job (Spark, the warehouse) and serve from a key-value store, or use a graph database for friend-of-friend traversals.
+\item \textbf{Better scores:} normalize by page popularity so globally popular pages do not dominate, weight closer friends higher, and exclude pages the user hid or blocked. This is collaborative filtering in its simplest form; learned recommenders replace the hand-made score (see Chapter~\ref{ch:09}).
+\end{itemize}
+
+\begin{interviewanswer}
+I join friends to the pages they like, remove pages the user already likes with \texttt{NOT EXISTS}, score each page by the number of distinct friends who like it, and keep the top N per user with \texttt{ROW\_NUMBER()} and a deterministic tie-breaker. At scale I would precompute this in batch and normalize for page popularity.
+\end{interviewanswer}
 
 \section{When can SQL indexing make a SELECT query slower?}\label{q:5.37}
 \index{select sql@SELECT (SQL)}
 
-\begin{itemize}
-\item \textbf{Low selectivity} -- If a query returns many rows, a sequential scan may be faster.
+An index makes a \texttt{SELECT} slower when the optimizer uses it for a query that returns a large share of the table: each matching index entry triggers a random read of the table row, and for many rows that costs more than one sequential scan. Indexes can also slow queries indirectly, through wrong plan choices, write overhead and memory pressure.
 
-\begin{minted}{sql}
-SELECT * FROM users WHERE gender = 'M';
-\end{minted}
-\item \textbf{Very small tables} -- Full table scans can be cheaper than index lookups.
-\item \textbf{Poorly designed indexes} -- Indexes that don't match the query pattern provide little benefit.
-\item \textbf{Non-sargable predicates} -- Functions on indexed columns may prevent efficient index usage.
-
-\begin{minted}{sql}
-WHERE LOWER(name) = 'john';
-\end{minted}
-\item \textbf{Too many indexes} -- Increase storage usage and can negatively affect overall database performance.
-\end{itemize}
-
-\subsection*{Senior-level approach}
+\textbf{When it happens:}
 
 \begin{itemize}
-\item Don't assume \textbf{"Index = faster."}
-\item Use:
+\item \textbf{Low selectivity.} A filter that matches a large fraction of rows (\texttt{WHERE status = \textquotesingle{}active\textquotesingle{}} when 90\% are active) is cheaper as a sequential scan. Optimizers normally switch to a scan, unless their estimates are wrong.
+\item \textbf{Wrong estimates.} Stale statistics or correlated columns make the optimizer believe a filter is selective; it picks an index scan or a nested loop that then touches millions of rows (see \qref{5.46}).
+\item \textbf{Poor physical correlation.} When table order does not follow the index order, consecutive index entries point to different pages and each row costs a page read; the same index on a table clustered by that column is fast.
+\item \textbf{Very small tables} fit in a few pages; walking an index first only adds work.
+\item \textbf{Non-covering indexes} on wide rows: the index finds row locations quickly, but fetching each row dominates. A covering index (\texttt{INCLUDE}) or an index-only scan avoids the lookup.
+\item \textbf{Parameter-sensitive plans.} A cached plan chosen for a rare value (index seek) is reused for a common value where a scan would be better, a common issue with prepared statements in SQL Server and with generic plans in PostgreSQL.
+\item \textbf{Too many indexes} do not slow a single read directly, but they slow every write, compete for buffer cache, and give the optimizer more ways to choose badly.
+\end{itemize}
+
+Non-sargable predicates such as \texttt{WHERE LOWER(name) = \textquotesingle{}john\textquotesingle{}} are a different problem: the index is simply not used, so the query is no faster than without it. An expression index on \texttt{lower(name)} fixes that.
 
 \begin{minted}{sql}
-EXPLAIN ANALYZE
-SELECT ...;
+-- PostgreSQL: compare the chosen plan with and without the index path
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM orders WHERE status = 'active';
+
+SET enable_indexscan = off;      -- session-only experiment, never a production fix
+SET enable_bitmapscan = off;
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM orders WHERE status = 'active';
 \end{minted}
-\item Check whether the optimizer chooses \textbf{Sequential Scan, Index Scan, or Index Only Scan}.
-\end{itemize}
+
+\textbf{How to handle it:} do not assume that an index means a faster query. Check the plan for the scan type (sequential, index, index-only, bitmap) and estimated versus actual rows, keep statistics fresh, design composite and covering indexes for the queries that need them (see \qref{5.14}), and remove indexes that are never used.
+
+\begin{interviewanswer}
+An index slows a query when it is used for a low-selectivity filter, because thousands of random row lookups cost more than one sequential scan, or when bad estimates or a cached plan make the optimizer choose it wrongly. I check the actual plan and row counts rather than assuming that an index helps, and use covering indexes or fresh statistics where needed.
+\end{interviewanswer}
 
 \section{Compare Kimball, Inmon and Data Vault modeling approaches. When would you choose each?}\label{q:5.38}
 \index{kimball methodology@Kimball methodology}
@@ -1643,6 +1853,10 @@ End-user friendliness & High & Low (EDW), high (marts) & Low (vault), high (mart
 \end{itemize}
 
 In practice, many mature platforms are hybrids. The lakehouse Bronze layer holds raw data, a Data Vault or normalized Silver layer handles integration, and Kimball stars in Gold serve consumption. The senior answer is to pick the lightest approach that meets the audit and change requirements, not the most elaborate one.
+
+\begin{interviewanswer}
+Kimball builds conformed star schemas per business process for fast delivery and easy BI; Inmon builds a normalized enterprise warehouse first and derives marts; Data Vault uses hubs, links and satellites for auditable, insert-only integration of many changing sources. I default to Kimball on a modern warehouse and add a vault or normalized integration layer only when audit or source churn demands it.
+\end{interviewanswer}
 
 \section{What is the grain of a fact table, and what are transaction, periodic snapshot and accumulating snapshot fact tables?}\label{q:5.39}
 \index{fact table grain}
@@ -1703,6 +1917,10 @@ Accumulating snapshot & One row per process instance & Inserted, then updated as
 \item Many teams store the transaction fact as the system of record and \textbf{derive} snapshots from it. This keeps one source of truth and makes reprocessing simple.
 \item A fourth pattern worth mentioning is the \textbf{factless fact table} (see \qref{5.26}), which records events or coverage with no numeric measure.
 \end{itemize}
+
+\begin{interviewanswer}
+The grain is the precise statement of what one fact row means, declared before dimensions and measures and never mixed. Transaction facts store one row per event, periodic snapshots one row per entity per period with semi-additive balances, and accumulating snapshots one row per process instance updated as milestones occur.
+\end{interviewanswer}
 
 \section{What are conformed dimensions and the bus matrix, and why do they matter?}\label{q:5.40}
 \index{conformed dimensions}
@@ -1770,6 +1988,10 @@ Support tickets & X & X & X & & & X \\
 
 \textbf{Senior angle:} conformance is mainly an organizational problem. It needs a data steward per dimension, agreed definitions in a semantic layer or metrics catalog, and tests that fail when values drift.
 
+\begin{interviewanswer}
+Conformed dimensions are shared, identically defined dimensions such as date, customer and product used by many fact tables, and the bus matrix maps business processes to the dimensions they share. Together they let you drill across processes consistently; without them each mart defines ``customer'' differently and the numbers stop agreeing.
+\end{interviewanswer}
+
 \section{How do you implement an SCD Type 2 dimension with a MERGE statement?}\label{q:5.41}
 \index{slowly changing dimensions scd@slowly changing dimensions (SCD)}
 
@@ -1827,8 +2049,8 @@ WHEN NOT MATCHED THEN
 
 \begin{itemize}
 \item \textbf{Hash the tracked columns} (for example \texttt{md5(\allowbreak{}concat\_\allowbreak{}ws(\allowbreak{}\textquotesingle{}\textbar{}\textquotesingle{},\allowbreak{} coalesce(\allowbreak{}name,\allowbreak{}\textquotesingle{}\textquotesingle{}),\allowbreak{} coalesce(\allowbreak{}city,\allowbreak{}\textquotesingle{}\textquotesingle{})))}). Coalesce NULLs first, or a change from NULL to a value is missed.
-\item Use a \textbf{high-date sentinel} (\texttt{9999-12-31}) instead of NULL for \texttt{valid\_to}. Point-in-time joins then become a simple \texttt{BETWEEN} without NULL handling.
-\item Use \textbf{half-open intervals}: \texttt{valid\_\allowbreak{}from \textless{}=\allowbreak{} ts AND ts \textless{} valid\_\allowbreak{}to}. This avoids double matches at boundaries.
+\item Use a \textbf{high-date sentinel} (\texttt{9999-12-31}) instead of NULL for \texttt{valid\_to}. Point-in-time joins then need no NULL handling.
+\item Use \textbf{half-open intervals}: \texttt{valid\_\allowbreak{}from \textless{}=\allowbreak{} ts AND ts \textless{} valid\_\allowbreak{}to}. A closed \texttt{BETWEEN} would match two versions at the instant one ends and the next begins.
 \item \textbf{Deduplicate the staging set} to one row per key per load (see \qref{5.44}). Otherwise MERGE fails with "multiple source rows matched", or two versions become current.
 \item Mix SCD types per column: Type 1 columns (such as a corrected spelling) are updated in place across all versions, while Type 2 columns create versions.
 \end{itemize}
@@ -1843,7 +2065,11 @@ A change with an effective timestamp \emph{older} than the current version break
 \item \textbf{Rebuild:} in a lakehouse, it is often simpler and safer to recompute the dimension for the affected keys from the full change log with window functions, using \texttt{LEAD(change\_ts)} to set \texttt{valid\_to}. This is idempotent by construction.
 \end{itemize}
 
-dbt snapshots implement this pattern for you (\texttt{dbt\_valid\_from}, \texttt{dbt\_valid\_to}), and Databricks Lakeflow offers \texttt{AUTO CDC .\allowbreak{}.\allowbreak{}.\allowbreak{} STORED AS SCD TYPE 2} with ordering by a sequence column. Interviewers still expect you to be able to write the MERGE by hand.
+dbt snapshots implement this pattern for you (\texttt{dbt\_valid\_from}, \texttt{dbt\_valid\_to}), and Databricks Lakeflow (formerly Delta Live Tables) offers \texttt{AUTO CDC .\allowbreak{}.\allowbreak{}.\allowbreak{} STORED AS SCD TYPE 2} with ordering by a sequence column. PostgreSQL 17 added \texttt{RETURNING} and \texttt{WHEN NOT MATCHED BY SOURCE} to \texttt{MERGE}, which simplify auditing the changes and handling deletes. Interviewers still expect you to be able to write the MERGE by hand.
+
+\begin{interviewanswer}
+I stage the changed rows twice: one copy matches and closes the current version, the other has a NULL merge key so it falls into \texttt{WHEN NOT MATCHED} and inserts the new version; new keys are inserted once and unchanged keys are filtered out by a hash comparison. The staging set must be deduplicated per key, intervals are half-open, and late-arriving changes need an explicit splice or rebuild policy.
+\end{interviewanswer}
 
 \section{How do you solve a "gaps and islands" problem in SQL?}\label{q:5.42}
 \index{gaps and islands}
@@ -1930,6 +2156,10 @@ WHERE login_date > prev_date + 1;
 \item \textbf{Performance:} both methods need one sort per partition. On billions of rows, partition and cluster by \texttt{user\_id} and date, or compute streaks incrementally (carry the open streak forward each day) instead of rescanning history.
 \end{itemize}
 
+\begin{interviewanswer}
+I deduplicate to one row per entity per period, then subtract \texttt{ROW\_NUMBER()} from the ordered value: inside a consecutive run the difference is constant, so it groups each island. For looser rules I flag breaks with \texttt{LAG} and number islands with a running sum, which is also how sessionization works.
+\end{interviewanswer}
+
 \section{How would you sessionize clickstream events in SQL with a 30-minute inactivity timeout?}\label{q:5.43}
 \index{sessionization}
 \index{window functions sql@window functions (SQL)}
@@ -1961,10 +2191,12 @@ SELECT user_id,
        MIN(event_ts)                                  AS session_start,
        MAX(event_ts)                                  AS session_end,
        COUNT(*)                                       AS events,
-       MIN_BY(page_url, event_ts)                     AS landing_page   -- Snowflake/Databricks; use ARRAY_AGG ... LIMIT 1 in BigQuery
+       MAX(CASE WHEN is_new_session = 1 THEN page_url END) AS landing_page  -- first event's page
 FROM numbered
 GROUP BY user_id, session_seq;
 \end{minted}
+
+Each session has exactly one row with \texttt{is\_new\_session = 1}, its first event under the deterministic \texttt{(event\_ts, event\_id)} order, so the conditional aggregate returns the landing page portably. \texttt{MIN\_BY(\allowbreak{}page\_url,\allowbreak{} event\_ts)} (Snowflake, Databricks, BigQuery, DuckDB) is shorter but picks arbitrarily when two events share the first timestamp.
 
 \textbf{Details that interviewers probe}
 
@@ -1981,7 +2213,6 @@ GROUP BY user_id, session_seq;
 Re-sessionizing all history every day is expensive. The usual pattern:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Process only new events plus a \textbf{lookback window} (for example, the last two hours of already-processed events per active user). A session that was open at the last run can then continue or merge.
 \item \texttt{MERGE} the recomputed sessions for affected users, replacing the sessions that overlap the window.
 \item Accept that very late events (beyond the lookback) either open a separate session or trigger a targeted backfill. Decide which, and document it.
@@ -2067,6 +2298,10 @@ In cloud warehouses, in-place deletes are expensive file rewrites. It is usually
 \item Distinguish \emph{technical} duplicates (replays, at-least-once delivery) from \emph{business} duplicates (the same customer under two IDs). The second is an entity-resolution problem, not a \texttt{ROW\_NUMBER} problem.
 \end{itemize}
 
+\begin{interviewanswer}
+I rank rows per key with \texttt{ROW\_NUMBER()} ordered by recency plus tie-breakers until the order is unique, keep rank 1 (with \texttt{QUALIFY} where available), and filter deletes only after ranking. I deduplicate each incoming batch before any \texttt{MERGE} and add a uniqueness test on the output key.
+\end{interviewanswer}
+
 \section{What are transaction isolation levels and the anomalies each prevents? How does MVCC work?}\label{q:5.45}
 \index{transaction isolation levels}
 \index{mvcc@MVCC}
@@ -2099,7 +2334,7 @@ Serializable & Prevented & Prevented & Prevented & Prevented & Serializable Snap
 \end{longtable}
 
 
-Other engines differ. MySQL InnoDB defaults to Repeatable Read and uses gap locks. SQL Server defaults to locking Read Committed unless snapshot isolation is enabled. Oracle's "Serializable" is snapshot isolation, so it allows write skew. Snowflake supports only Read Committed for table data. Always check the specific engine rather than trusting the ANSI table.
+Other engines differ. MySQL InnoDB defaults to Repeatable Read and uses gap locks. SQL Server defaults to locking Read Committed unless snapshot isolation is enabled. Oracle's "Serializable" is snapshot isolation, so it allows write skew. At the time of writing, Snowflake supports only Read Committed for table data. Always check the specific engine rather than trusting the ANSI table.
 
 \textbf{How MVCC works (PostgreSQL model)}
 
@@ -2119,6 +2354,10 @@ Other engines differ. MySQL InnoDB defaults to Repeatable Read and uses gap lock
 \item Keep transactions short. Long transactions under MVCC cause bloat. Under Serializable they raise abort rates.
 \item In lakehouse table formats (Delta Lake, Iceberg), commits use optimistic concurrency on table snapshots. Concurrent writers to the same files conflict and must retry, which is the same idea at file granularity.
 \end{itemize}
+
+\begin{interviewanswer}
+Isolation levels trade anomalies for concurrency: Read Committed prevents dirty reads, Repeatable Read or snapshot isolation also prevents non-repeatable reads, and only Serializable prevents write skew. MVCC gives each transaction a snapshot of row versions so readers and writers do not block each other, at the cost of cleanup of old versions; I prevent lost updates explicitly and wrap Serializable transactions in retry logic.
+\end{interviewanswer}
 
 \section{How do you read a query execution plan, and how do nested loop, hash and merge joins differ?}\label{q:5.46}
 \index{query execution plan}
@@ -2176,12 +2415,15 @@ Merge join & Sort both inputs on the join key (or read them pre-sorted), then wa
 \textbf{Typical fixes, in order}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Refresh statistics and fix the misestimate (rewrite non-sargable predicates, add extended statistics).
 \item Add or adjust an index so the right access path exists.
 \item Reduce data earlier (filter or aggregate before the join, prune partitions).
 \item Only as a last resort, use hints or planner settings, and document why. These freeze a plan that may become wrong as data grows.
 \end{enumerate}
+
+\begin{interviewanswer}
+I read a plan from the scans upward, compare estimated and actual rows at each node, and look for where time, spills or row explosions occur. Nested loops suit small or indexed lookups, hash joins suit large unsorted equality joins, and merge joins suit inputs already sorted on the key; most bad plans trace back to a cardinality misestimate.
+\end{interviewanswer}
 
 \section{What are the common NULL pitfalls in SQL?}\label{q:5.47}
 \index{null sql@NULL (SQL)}
@@ -2207,7 +2449,7 @@ WHERE NOT EXISTS (SELECT 1 FROM blocked_users b WHERE b.user_id = u.id);
 
 \begin{itemize}
 \item \texttt{COUNT(*)} counts rows. \texttt{COUNT(col)} counts non-NULL values. \texttt{COUNT(DISTINCT col)} ignores NULLs too.
-\item A "percentage of users with email" computed as \texttt{COUNT(\allowbreak{}email) /\allowbreak{} COUNT(\allowbreak{}*)} is correct. Swapping them silently changes the meaning.
+\item A "percentage of users with email" is \texttt{COUNT(\allowbreak{}email) /\allowbreak{} COUNT(\allowbreak{}*)}; swapping the two silently changes the meaning. In PostgreSQL, SQL Server and Redshift that is integer division and returns 0 or 1, so write \texttt{COUNT(\allowbreak{}email) * 1.0 /\allowbreak{} COUNT(\allowbreak{}*)} or \texttt{AVG(\allowbreak{}CASE WHEN email IS NOT NULL THEN 1.0 ELSE 0 END)}.
 \end{itemize}
 
 \textbf{3. Aggregates ignore NULLs}
@@ -2243,7 +2485,7 @@ WHERE o.status = 'paid';
 
 \begin{itemize}
 \item \texttt{CASE WHEN col =\allowbreak{} NULL} is never true. Use \texttt{IS NULL}.
-\item String concatenation with \texttt{\textbar{}\textbar{}} returns NULL if any part is NULL (in PostgreSQL and the standard). Use \texttt{CONCAT} or \texttt{CONCAT\_WS}, or \texttt{COALESCE} each part.
+\item String concatenation with \texttt{\textbar{}\textbar{}} returns NULL if any part is NULL in PostgreSQL and the standard (Oracle treats NULL as an empty string). \texttt{CONCAT} is not a safe fix everywhere: it skips NULLs in PostgreSQL and SQL Server but returns NULL in MySQL and Snowflake. \texttt{COALESCE} each part, or use \texttt{CONCAT\_WS} where it skips NULLs (MySQL, PostgreSQL, Spark).
 \item \texttt{GROUP BY}, \texttt{DISTINCT} and \texttt{UNION} treat all NULLs as one group, which is inconsistent with \texttt{=}.
 \item Sorting: NULLs sort last ascending in PostgreSQL and Oracle, but first in SQL Server and MySQL. Be explicit with \texttt{NULLS FIRST} or \texttt{NULLS LAST}.
 \item \texttt{UNIQUE} constraints usually allow many NULLs (PostgreSQL 15+ offers \texttt{NULLS NOT DISTINCT}).
@@ -2251,6 +2493,10 @@ WHERE o.status = 'paid';
 \end{itemize}
 
 \textbf{Senior practice:} decide in the model what NULL means for each column (unknown, not applicable, or not yet happened). Use explicit "Unknown" members (for example key \texttt{-1}) in dimensions so fact foreign keys are never NULL, and add \texttt{not\_null} tests on keys.
+
+\begin{interviewanswer}
+NULL means unknown, so comparisons with it are UNKNOWN and filters drop those rows: \texttt{NOT IN} with a NULL returns nothing, \texttt{\textless{}\textgreater{}} silently excludes NULLs, joins never match NULL keys, and aggregates skip NULLs. I use \texttt{NOT EXISTS}, \texttt{IS [NOT] DISTINCT FROM} and explicit \texttt{COALESCE}, and define in the model what NULL means for each column.
+\end{interviewanswer}
 
 \section{How do partitioning and clustering work in cloud data warehouses like BigQuery and Snowflake, and how do they enable pruning?}\label{q:5.48}
 \index{bigquery@BigQuery}
@@ -2310,6 +2556,10 @@ Visible in & Bytes processed, execution details & Partitions scanned versus tota
 \textbf{How to choose keys:} partition (BigQuery) or lead the clustering key (Snowflake) with the column almost every query filters on, typically event date. Then add one to three columns used in selective filters or joins, ordered from lower to higher cardinality. Do not bother clustering small tables. Snowflake recommends clustering keys mainly for multi-terabyte tables, and on small BigQuery tables the savings are negligible. In Snowflake especially, the maintenance credits can outweigh the scan savings. Validate the choice with real query history, not intuition.
 
 The same concepts apply to lakehouse formats: Iceberg hidden partitioning and sort orders, and Delta Lake liquid clustering, both prune files using column statistics in table metadata.
+
+\begin{interviewanswer}
+Both warehouses keep min and max metadata per storage block and skip blocks a filter cannot match. BigQuery adds explicit partitions (usually by date) plus clustering on up to a few columns; Snowflake has automatic micro-partitions and an optional, paid clustering key. I partition or lead clustering with the column nearly every query filters on, keep predicates on raw columns, and validate with bytes or partitions scanned.
+\end{interviewanswer}
 
 \section{How would you write a cohort retention query?}\label{q:5.49}
 \index{cohort retention analysis}
@@ -2375,3 +2625,201 @@ Pivot the result in the BI tool, or with conditional aggregation (\texttt{MAX(\a
 \end{itemize}
 
 \textbf{At scale:} precompute a \texttt{user\_\allowbreak{}activity\_\allowbreak{}monthly} table (one row per user per active month) incrementally, partitioned by month. The retention query then becomes a cheap aggregation, and adding a new month only touches new data.
+
+\begin{interviewanswer}
+I assign each user a cohort from their first qualifying event, compute distinct active periods per user, take the period offset from the cohort start, and divide active users per cohort and offset by cohort size. Before writing SQL I agree the cohort event, the definition of ``active'' and classic versus rolling retention, and I leave incomplete recent cells blank rather than zero.
+\end{interviewanswer}
+
+\section{How do you choose a database for a new service or data product?}\label{q:5.50}
+\index{database selection}
+\index{relational databases@relational databases}
+\index{nosql@NoSQL}
+\index{pgvector}
+
+Start from the access patterns, consistency needs, scale and the team's operational capacity, not from the data's shape or fashion. For most new services the default is a \textbf{managed relational database, usually PostgreSQL}: it handles transactions, flexible queries, JSON documents, full-text search and (with pgvector) vector search well up to a scale most products never reach. Move to a specialized store only when a measured requirement, such as write throughput, global distribution, latency at very high volume or a query type Postgres handles badly, justifies a second system to run, secure and staff.
+
+\textbf{Questions to ask first}
+
+\begin{enumerate}
+\item \textbf{Access patterns:} key lookups, range scans, ad hoc filters and joins, aggregations over many rows, graph traversals, similarity search?
+\item \textbf{Consistency:} do you need multi-row transactions and strong consistency, or is eventual consistency acceptable?
+\item \textbf{Scale and shape of load:} data size in two to three years, peak reads and writes per second, read/write ratio, hot keys.
+\item \textbf{Latency and availability:} single-digit milliseconds at p99? Multi-region writes?
+\item \textbf{Operational capacity:} who will run backups, upgrades, failover and tuning? A managed service is usually worth its premium.
+\item \textbf{Ecosystem:} drivers, ORMs, CDC support into the lakehouse, and skills the team already has.
+\end{enumerate}
+
+\textbf{Families and when they win}
+
+\begin{longtable}[]{@{}Y{0.2}Y{0.22}Y{0.3}Y{0.28}@{}}
+\toprule
+Family & Examples & Choose when & Costs \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Relational (OLTP) & PostgreSQL, MySQL, SQL Server, Aurora & Default for transactional services: integrity constraints, joins, transactions, mature tooling & Single-writer scaling limits; sharding is work (see \qref{25.31}) \\
+Distributed SQL & CockroachDB, Spanner, YugabyteDB, Aurora DSQL & Relational semantics with horizontal write scaling or multi-region strong consistency & Higher latency per transaction, cost, fewer extensions \\
+Key-value & DynamoDB, Redis, Cassandra-style stores & Known key-based access at very high throughput with predictable latency (sessions, carts, online feature lookups) & Queries must be designed up front; no ad hoc joins; secondary access patterns cost extra indexes \\
+Document & MongoDB, Firestore, Cosmos DB & Aggregates read and written as a whole, evolving schemas, per-document access & Cross-document integrity and analytics are harder; Postgres \texttt{jsonb} covers many of these cases \\
+Wide-column & Cassandra, ScyllaDB, Bigtable & Massive write volume, time-ordered data per key, multi-datacenter availability & Query-driven modeling, tunable consistency, operational expertise \\
+Time-series & TimescaleDB, InfluxDB, ClickHouse & Metrics and sensor data with time-range queries, downsampling and retention & Narrow use case; another system to run \\
+Search & Elasticsearch, OpenSearch & Full-text relevance, faceting, log search & Not a system of record; reindexing and cluster operations \\
+Graph & Neo4j, Neptune & Multi-hop traversals are the core query (fraud rings, network analysis) & Smaller ecosystem; many ``graph'' problems fit recursive SQL \\
+Vector & pgvector, Qdrant, Pinecone, Weaviate & Similarity search for retrieval and recommendations & See \qref{19.25}; start with pgvector unless scale or features demand more \\
+Analytical (OLAP) & Snowflake, BigQuery, ClickHouse, DuckDB & Aggregations over large data, not per-request transactions (see \qref{5.11}) & Poor at high-rate single-row writes and lookups \\
+\end{longtable}
+
+\textbf{Why Postgres is the default:} one system covers relational data, \texttt{jsonb} documents, full-text search, geospatial (PostGIS), time-series (TimescaleDB), queues (\texttt{SKIP LOCKED}) and vectors (pgvector), all with transactions, backups and one security model. Every additional database adds on-call load, backup and disaster-recovery work, access reviews, CDC pipelines and skills to hire for.
+
+\textbf{When to deviate, with examples}
+
+\begin{itemize}
+\item Online feature store reads at tens of thousands of lookups per second with millisecond latency: a key-value store such as Redis or DynamoDB.
+\item Product search with relevance tuning and facets: a search engine fed by CDC from the system of record.
+\item Hundreds of millions of vectors with heavy metadata filtering and strict latency: a dedicated vector store may beat pgvector; measure first.
+\item Writes from several regions with strong consistency: distributed SQL, accepting higher latency.
+\end{itemize}
+
+\textbf{Leadership view:} set a short list of approved databases with paved paths (templates, backups, monitoring, CDC), require a written case for anything outside it, and review that case against the total cost of ownership, including people. Teams choosing a niche database for a three-month project often leave a ten-year operational burden.
+
+\textbf{Pitfalls:} choosing NoSQL for ``scale'' before having load; using the analytical warehouse as an application backend; designing a key-value schema without listing access patterns first; and adding a dedicated vector database for a corpus of a few hundred thousand chunks that Postgres would serve comfortably.
+
+\begin{interviewanswer}
+I start from access patterns, consistency, expected scale and who will operate it. The default is managed PostgreSQL, because it covers transactions, JSON, search and vectors in one system the team already knows; I add a specialized store such as a key-value store for very high-rate lookups, a search engine for relevance, or distributed SQL for multi-region writes only when a measured requirement justifies the extra operational cost.
+\end{interviewanswer}
+
+\section{How do you design composite indexes: column order, covering, partial and expression indexes, and how do you find unused ones?}\label{q:5.51}
+\index{composite index}
+\index{covering index}
+\index{index sql@index (SQL)}
+
+A composite (multi-column) B-tree index is sorted by its first column, then by the second within equal first values, and so on, so it serves queries that constrain a \textbf{leftmost prefix} of its columns. Put columns compared with equality first, then the column used for a range or for \texttt{ORDER BY}; add columns only the query reads to make the index \textbf{covering}; use \textbf{partial} indexes for queries that always target a small subset and \textbf{expression} indexes for queries that filter on a computed value. Every index speeds some reads and slows every write, so remove the ones nothing uses.
+
+\textbf{Column order: equality, then range or sort}
+
+\begin{minted}{sql}
+CREATE INDEX ix_cust_created ON orders (customer_id, created_at);
+
+-- uses both columns: equality on customer_id, range on created_at
+SELECT * FROM orders WHERE customer_id = 42 AND created_at >= '2026-06-01';
+
+-- returns rows already in created_at order for this customer: no sort step
+SELECT * FROM orders WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 10;
+
+-- no condition on the leading column: generally cannot seek
+SELECT * FROM orders WHERE created_at >= '2026-06-01';
+\end{minted}
+
+With the order reversed, \texttt{(created\_at, customer\_id)}, the first query would scan every customer's rows in the date range and filter, because the range on the first column breaks the sort order of the second. Some engines (Oracle, MySQL 8.0, SQLite, and PostgreSQL from version 18) can ``skip scan'' a composite index when the leading column has few distinct values, but design for the leftmost-prefix rule rather than relying on that.
+
+\textbf{Rules of thumb}
+
+\begin{itemize}
+\item Equality columns first, then at most one range column; columns after a range only help as filters inside the index or for covering.
+\item Among equality columns, order by how many queries share them, so one index serves several queries; selectivity matters less than prefix reuse.
+\item Match the sort: an index on \texttt{(customer\_id, created\_at)} serves \texttt{ORDER BY created\_at} for one customer and avoids a top-N sort.
+\item One composite index usually beats several single-column indexes that the planner must combine.
+\end{itemize}
+
+\textbf{Covering, partial and expression indexes}
+
+\begin{minted}{sql}
+-- covering: the query is answered from the index alone (index-only scan)
+CREATE INDEX ix_cover ON orders (customer_id, created_at) INCLUDE (amount);  -- PostgreSQL, SQL Server
+SELECT created_at, amount FROM orders WHERE customer_id = 42;
+
+-- partial: index only the rows queries target, here about 2 percent of orders
+CREATE INDEX ix_failed ON orders (created_at) WHERE status = 'failed';
+SELECT id FROM orders WHERE status = 'failed' AND created_at >= '2026-06-01';
+
+-- expression: matches queries that filter on the same expression
+CREATE INDEX ix_email ON orders (lower(email));
+SELECT id FROM orders WHERE lower(email) = 'user7@x.com';   -- uses ix_email
+SELECT id FROM orders WHERE email = 'User7@X.com';          -- does not
+\end{minted}
+
+\texttt{INCLUDE} columns are stored in the leaf pages but not sorted, so they make the index covering without affecting its order; engines without \texttt{INCLUDE} (MySQL, SQLite) get the same effect by appending the columns to the key. In PostgreSQL an index-only scan also needs a recently vacuumed table, because the visibility map decides whether the heap must still be checked.
+
+\textbf{Finding unused and redundant indexes}
+
+\begin{itemize}
+\item PostgreSQL: \texttt{pg\_stat\_user\_indexes.idx\_scan} counts scans per index since statistics were last reset; indexes at zero over a full business cycle (including month-end jobs) are candidates. Check replicas too, because statistics are per server and a replica may serve the reads.
+\item MySQL: \texttt{sys.schema\_unused\_indexes}; SQL Server: \texttt{sys.dm\_db\_index\_usage\_stats}.
+\item An index whose columns are a leftmost prefix of another, such as \texttt{(customer\_id)} next to \texttt{(customer\_id, created\_at)}, is usually redundant, unless it enforces uniqueness.
+\item Drop cautiously: in PostgreSQL use \texttt{DROP INDEX CONCURRENTLY}; MySQL 8.0 can make an index invisible first to test the effect without dropping it.
+\end{itemize}
+
+\textbf{Costs:} every insert and update maintains each index, so write-heavy tables with many indexes pay in latency, WAL or log volume, replication lag and storage; in PostgreSQL extra indexes also prevent heap-only tuple (HOT) updates when an indexed column changes. For the cases where an index makes a query slower, see \qref{5.37}; to confirm what the planner does, read the plan (\qref{5.46}).
+
+\textbf{Pitfalls:} indexing each column separately; wrapping indexed columns in functions or implicit casts (\texttt{WHERE created\_at::date = ...}); leading with a low-cardinality column no query filters on alone; and adding indexes during an incident without reviewing them later. Cloud warehouses do not use B-tree indexes; there the equivalent decisions are partitioning and clustering keys (\qref{5.48}).
+
+\begin{interviewanswer}
+A composite B-tree index serves queries on a leftmost prefix of its columns, so I put equality columns first and then the range or sort column, which lets one index filter and return rows already ordered. I add INCLUDE columns to make hot queries index-only, partial indexes for small targeted subsets and expression indexes for computed filters, and I remove indexes that usage statistics show are never scanned, because every index taxes writes.
+\end{interviewanswer}
+
+\section{Should you model a cloud warehouse as a star schema or as One Big Table (OBT), and how do semantic layers change the answer?}\label{q:5.52}
+\index{one big table obt@One Big Table (OBT)}
+\index{star schema@star schema}
+\index{semantic layer}
+\index{denormalization}
+
+Use both, in layers. Keep a \textbf{star schema} (facts at a declared grain, conformed dimensions) as the governed core, because it handles history, reuse and change well, and generate \textbf{wide, denormalized tables} from it for consumers that benefit, such as BI tools, data science extracts or user-facing analytics that need join-free speed. A \textbf{semantic layer} weakens the case for OBT, because it can present the star as one logical table and generate the joins, so analysts get OBT convenience without OBT maintenance.
+
+\textbf{Why OBT became popular on columnar warehouses}
+
+\begin{itemize}
+\item Columnar storage reads only the columns a query touches and compresses repeated dimension values well, so wide tables with duplicated attributes are cheap to store and scan.
+\item Joins, especially large ones, cost shuffles and memory; a pre-joined table removes them from every dashboard query.
+\item Analysts and BI tools find one table easier than five; fewer join mistakes, such as fan-out from the wrong grain.
+\end{itemize}
+
+\textbf{Where OBT hurts}
+
+\begin{longtable}[]{@{}Y{0.28}Y{0.72}@{}}
+\toprule
+Problem & Why \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Dimension changes & A renamed segment or corrected customer attribute means rebuilding every wide table that copied it, often billions of rows \\
+History & You must choose per column whether the value is ``as of the event'' or ``current''; a star with SCD Type 2 dimensions supports both (see \qref{5.25}) \\
+Multiple grains & Orders, order lines, shipments and sessions do not fit one table without duplication and double counting \\
+Reuse and consistency & Ten wide tables each copying customer attributes drift apart; conformed dimensions keep one definition (see \qref{5.40}) \\
+Width & Hundreds of columns become hard to document, govern and secure column by column \\
+\end{longtable}
+
+\textbf{A layered design}
+
+\begin{minted}{sql}
+-- core: facts and conformed dimensions (star), built and tested once
+-- consumption: a wide table generated from the star, rebuilt on schedule
+CREATE OR REPLACE TABLE obt_order_line AS
+SELECT f.order_id, f.order_date, d.fiscal_quarter,
+       c.customer_id, c.segment AS segment_at_order, c.country,
+       p.category, p.brand,
+       f.quantity, f.net_amount
+FROM fct_order_line f
+JOIN dim_customer c USING (customer_key)      -- SCD2 key: attributes as of the order
+JOIN dim_product  p USING (product_key)
+JOIN dim_date     d ON d.date_key = f.order_date;
+\end{minted}
+
+Because the wide table is derived, it can be rebuilt when a dimension changes, and the column naming (\texttt{segment\_at\_order}) records which version of history it holds.
+
+\textbf{How semantic layers change it.} A semantic layer (dbt Semantic Layer with MetricFlow, Cube, LookML, warehouse-native semantic views) defines entities, joins and metrics once and generates SQL against the star at query time. Analysts see a single explorable model, metric definitions stay consistent across tools, and the warehouse does the joins, with caching or pre-aggregations for hot queries. OBT then becomes a performance optimization for specific workloads rather than the modeling strategy (see \qref{4.38}).
+
+\textbf{Decision guide}
+
+\begin{itemize}
+\item Small team, one main fact table, few slowly changing attributes: a wide table straight from staging is pragmatic; revisit when a second fact or history appears.
+\item Several business processes sharing customers, products and dates: star core with conformed dimensions, plus wide marts where measured query performance or tool limitations call for them.
+\item Many BI tools and AI assistants querying metrics: star core plus a semantic layer, so text-to-SQL and dashboards use the same definitions.
+\end{itemize}
+
+\textbf{Pitfalls:} treating the debate as either-or; building wide tables directly from raw sources so every one re-implements business logic; mixing grains in one wide table; and forgetting that a rebuilt wide table must be rebuilt for every dimension correction, which grows the compute bill.
+
+\begin{interviewanswer}
+I keep a star schema as the governed core, because conformed dimensions and declared grains handle history, reuse and change, and I generate wide one-big-tables from it where BI tools or latency-sensitive workloads benefit from join-free queries. A semantic layer reduces the need for OBT further by presenting the star as one model with consistent metrics, so wide tables become a performance choice, not the modeling strategy.
+\end{interviewanswer}

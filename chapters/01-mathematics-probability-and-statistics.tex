@@ -77,60 +77,45 @@ Distribution & Type & Describes & Where it shows up in ML \\
 \section{What is the normal distribution and its functions?}\label{q:1.3}
 \index{normal distribution}
 
-\subsubsection*{Normal Distribution}
+The normal (Gaussian) distribution is the continuous, symmetric, bell-shaped distribution fully determined by its mean \(\mu\) and standard deviation \(\sigma\). It matters because averages and sums of many independent effects are approximately normal (see \qref{1.27}), and many tests, intervals and losses assume it.
 
-A \textbf{normal distribution} is a continuous probability distribution with a \textbf{symmetric, bell-shaped curve}. It is widely used to model continuous data such as measurements, errors, and test scores.
+\[
+f(x) = \frac{1}{\sigma\sqrt{2\pi}} \exp\!\left(-\frac{(x - \mu)^2}{2\sigma^2}\right), \qquad F(x) = \Phi\!\left(\frac{x - \mu}{\sigma}\right)
+\]
 
-\begin{itemize}
-\item It is \textbf{symmetric around the mean}.
-\item \textbf{Mean = Median = Mode}.
-\item It is determined by:
+The CDF \(\Phi\) of the standard normal \(N(0, 1)\) has no closed form and is computed numerically.
 
-  \begin{itemize}
-  \item \textbf{Mean (\(\mu\)):} controls the center.
-  \item \textbf{Standard deviation (\(\sigma\)):} controls the spread.
-  \end{itemize}
-\item Most observations are close to the mean, while extreme values are less likely.
-\end{itemize}
-
-\subsubsection*{Important Functions}
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Probability Density Function (PDF)}
-
-  \begin{itemize}
-  \item Describes the likelihood density of values.
-  \item The total area under the curve equals \textbf{1}.
-  \end{itemize}
-\item \textbf{Cumulative Distribution Function (CDF)}
-
-  \begin{itemize}
-  \item Gives the probability that a random variable is \textbf{less than or equal to a given value}.
-  \end{itemize}
-\item \textbf{Quantile Function (PPF)}
-
-  \begin{itemize}
-  \item The inverse of the CDF.
-  \item Finds the value corresponding to a given probability or percentile.
-  \end{itemize}
-\item \textbf{Z-score}
-
-  \begin{itemize}
-  \item Measures how many standard deviations a value is away from the mean.
-  \item Useful for standardizing values and comparing observations.
-  \end{itemize}
-\end{enumerate}
-
-\subsubsection*{68--95--99.7 Rule}
+\textbf{Functions used in practice}
 
 \begin{itemize}
-\item \textbf{68\%} of values → within 1 standard deviation
-\item \textbf{95\%} → within 2 standard deviations
-\item \textbf{99.7\%} → within 3 standard deviations
+\item \textbf{PDF} \(f(x)\): density, not a probability; probabilities are areas under it.
+\item \textbf{CDF} \(F(x) = P(X \le x)\): probability of a value at or below \(x\).
+\item \textbf{Survival function} \(1 - F(x)\): upper-tail probability, used for p-values. Libraries compute it directly, which is more accurate deep in the tail than subtracting the CDF from 1.
+\item \textbf{Quantile function} (PPF, inverse CDF): the value below which a given share lies. \(\Phi^{-1}(0.975) \approx 1.96\) is the critical value behind 95 percent intervals.
+\item \textbf{Standardization:} \(z = (x - \mu)/\sigma\) maps any normal variable to \(N(0, 1)\), so one table or function serves all.
 \end{itemize}
 
-\textbf{In short:} The normal distribution models continuous data around a mean, and its \textbf{PDF, CDF, PPF, and z-score} are commonly used for probability and statistical analysis.
+\textbf{Properties}
+
+\begin{itemize}
+\item Mean, median and mode coincide; skewness and excess kurtosis are 0.
+\item Closed under linear maps and sums: \(aX + b \sim N(a\mu + b, a^2\sigma^2)\), and independent normals add with means and variances adding.
+\item Among all distributions with a given mean and variance it has maximum entropy, which is one justification for assuming Gaussian noise; that assumption makes least squares the maximum likelihood fit (see \qref{1.25}).
+\item About 68, 95 and 99.7 percent of the mass lies within one, two and three standard deviations (see \qref{1.13}).
+\end{itemize}
+
+\begin{minted}{python}
+from scipy.stats import norm
+
+print(norm.cdf(1.96))                 # 0.975
+print(norm.ppf(0.975))                # 1.959963984540054
+print(norm.sf(3))                     # 0.00135, P(Z > 3)
+print(norm(loc=100, scale=15).cdf(130) - norm(loc=100, scale=15).cdf(70))   # 0.9545
+\end{minted}
+
+\textbf{Pitfalls:} real data often have heavier tails than the normal, so normal-based tail probabilities understate extremes (see \qref{1.46} and \qref{1.95}). Normality of the raw data rarely matters; what usually matters is the residuals or the sampling distribution of the statistic (see \qref{1.35}).
+
+\alsoasked{1.35}
 
 \section{What is the exponential distribution?}\label{q:1.4}
 \index{exponential distribution@exponential distribution}
@@ -188,258 +173,181 @@ P(X = k) = \binom{n}{k} p^k (1 - p)^{n - k}, \qquad k = 0, 1, \ldots, n
 \section{What is the Bernoulli distribution?}\label{q:1.6}
 \index{bernoulli distribution@Bernoulli distribution}
 
-\subsubsection*{Bernoulli Distribution}
+A Bernoulli variable takes the value 1 (success) with probability \(p\) and 0 (failure) with probability \(1 - p\). It models a single yes-or-no trial: one click, one conversion, one binary label.
 
-The \textbf{Bernoulli distribution} is a discrete probability distribution that models a \textbf{single experiment with only two possible outcomes}:
-
-\begin{itemize}
-\item \textbf{Success:} represented by \texttt{1}
-\item \textbf{Failure:} represented by \texttt{0}
-\item The probability of success is \textbf{\(p\)}.
-\item The probability of failure is \textbf{\(1 - p\)}.
-\end{itemize}
-
-\textbf{Example:}
-
-For a single coin toss:
+\[
+P(X = x) = p^x (1 - p)^{1 - x}, \quad x \in \{0, 1\}, \qquad E[X] = p, \quad \mathrm{Var}(X) = p(1 - p)
+\]
 
 \begin{itemize}
-\item Heads = success
-\item Tails = failure
+\item The variance peaks at \(p = 0.5\) and shrinks toward 0 as \(p\) approaches 0 or 1. It gives the standard error of a proportion, \(\sqrt{p(1 - p)/n}\), used in A/B test sizing and accuracy intervals.
+\item The maximum likelihood estimate of \(p\) is the sample proportion.
+\item The negative log-likelihood is the \textbf{binary cross-entropy}, \(-[y \log p + (1 - y)\log(1 - p)]\), which is why logistic regression and sigmoid-output networks are trained with it.
+\item The sum of \(n\) independent Bernoulli(\(p\)) trials is Binomial(\(n\), \(p\)) (see \qref{1.5}).
 \end{itemize}
 
-\subsubsection*{Bernoulli vs. Binomial}
+\textbf{Pitfall:} the Bernoulli model for each event assumes the trials are independent with the same \(p\). Repeated events from one user are correlated, so treating them as separate trials understates uncertainty (see \qref{1.48}).
 
-\begin{itemize}
-\item \textbf{Bernoulli:} One trial.
-\item \textbf{Binomial:} Multiple independent Bernoulli trials and counts the total number of successes.
-\end{itemize}
+\alsoasked{1.5}
 
 \section{What is the multinomial distribution?}\label{q:1.7}
 \index{multinomial distribution@multinomial distribution}
 
-\subsubsection*{Multinomial Distribution}
+The multinomial distribution gives the probabilities of the counts \((x_1, \ldots, x_K)\) in \(K\) categories after \(n\) independent trials, each landing in category \(k\) with probability \(p_k\), where \(\sum_k p_k = 1\). It generalizes the binomial from two outcomes to \(K\).
 
-The \textbf{multinomial distribution} is a generalization of the \textbf{binomial distribution} that models the number of outcomes in \textbf{multiple categories} over a fixed number of independent trials.
+\[
+P(X_1 = x_1, \ldots, X_K = x_K) = \frac{n!}{x_1! \cdots x_K!} \prod_{k=1}^{K} p_k^{x_k}, \qquad \sum_k x_k = n
+\]
 
 \begin{itemize}
-\item Each trial has \textbf{more than two possible outcomes}.
-\item The number of trials is fixed.
-\item Each trial belongs to exactly \textbf{one category}.
-\item Each category has its own probability.
-\item The probabilities of all categories add up to \textbf{1}.
+\item \(E[X_k] = np_k\), \(\mathrm{Var}(X_k) = np_k(1 - p_k)\), and \(\mathrm{Cov}(X_i, X_j) = -np_ip_j\): counts compete, because one more in one category means one fewer elsewhere.
+\item Each count on its own is Binomial(\(n\), \(p_k\)). With \(K = 2\) it is the binomial; with \(n = 1\) it is the \textbf{categorical} distribution.
 \end{itemize}
 
-\textbf{Example:}
+\textbf{Example:} a fair die rolled 12 times shows each face exactly twice with probability \(\frac{12!}{(2!)^6}(1/6)^{12} \approx 0.0034\).
 
-If a six-sided die is rolled 20 times, the multinomial distribution can model how many times each number (1--6) appears.
-
-\subsubsection*{Binomial vs. Multinomial}
+\textbf{In ML}
 
 \begin{itemize}
-\item \textbf{Binomial:} 2 possible categories → success/failure.
-\item \textbf{Multinomial:} 3 or more possible categories.
+\item A softmax classifier or an LLM's next-token head outputs a categorical distribution; categorical cross-entropy is its negative log-likelihood.
+\item Multinomial Naive Bayes models word counts in a document.
+\item The \textbf{Dirichlet} is the conjugate prior: a Dirichlet(\(\alpha\)) prior plus observed counts \(x\) gives a Dirichlet(\(\alpha + x\)) posterior, which is where additive (Laplace) smoothing comes from.
+\item The chi-square goodness-of-fit test compares observed counts with their multinomial expectations (see \qref{1.51}).
 \end{itemize}
 
 \section{What is the lognormal distribution?}\label{q:1.8}
 \index{lognormal distribution@lognormal distribution}
 
-\subsubsection*{Lognormal Distribution}
+A positive variable \(X\) is lognormal when \(\ln X\) is normal, \(\ln X \sim N(\mu, \sigma^2)\). It arises when a quantity is the product of many independent positive factors, because the log turns the product into a sum and the central limit theorem applies to the sum.
 
-The \textbf{lognormal distribution} is a continuous probability distribution for a positive-valued variable whose \textbf{natural logarithm follows a normal distribution}.
+\[
+f(x) = \frac{1}{x\sigma\sqrt{2\pi}} \exp\!\left(-\frac{(\ln x - \mu)^2}{2\sigma^2}\right), \quad x > 0
+\]
 
 \begin{itemize}
-\item The variable can only take \textbf{positive values} (\(X \gt 0\)).
-\item It is typically \textbf{right-skewed}, with a long tail toward larger values.
-\item It is useful when values grow through \textbf{multiplicative effects} rather than additive effects.
-\item If \(X\) is lognormally distributed, then \(\ln(X)\) follows a normal distribution.
+\item Median \(e^{\mu}\), mean \(e^{\mu + \sigma^2/2}\), mode \(e^{\mu - \sigma^2}\), so mode \(<\) median \(<\) mean: right-skewed, more so as \(\sigma\) grows.
+\item Variance \((e^{\sigma^2} - 1)\thinspace e^{2\mu + \sigma^2}\).
+\item Products and powers of lognormal variables are lognormal; sums are not.
 \end{itemize}
 
-\subsubsection*{Examples}
+\textbf{Where it appears:} the body of income and wealth distributions (the top tail is often closer to a power law), asset prices under geometric Brownian motion (prices and gross returns are lognormal, log returns are normal, see \qref{1.73}), request latencies, file sizes, repair times and many biological measurements.
+
+\textbf{In practice}
 
 \begin{itemize}
-\item Income and wealth distributions
-\item Stock prices and financial returns
-\item Product lifetimes
-\item File sizes and network traffic
-\item Biological measurements
-\end{itemize}
-
-\subsubsection*{Normal vs. Lognormal}
-
-\begin{itemize}
-\item \textbf{Normal:} Can take positive or negative values and is symmetric.
-\item \textbf{Lognormal:} Only positive values and is usually right-skewed.
+\item Modeling \(\log y\) and exponentiating the prediction gives the conditional \textbf{median} (the geometric mean), not the mean. When the expected value matters, as in revenue forecasts, multiply by \(e^{\sigma^2/2}\) (or use a smearing estimate) or the forecast will be biased low.
+\item Effects on lognormal data are naturally multiplicative, so report relative changes and geometric means.
+\item With large \(\sigma\) the sample mean is dominated by a few large values and converges slowly (see \qref{1.46}).
 \end{itemize}
 
 \section{What is a logistic distribution?}\label{q:1.9}
 \index{logistic distribution@logistic distribution}
 
-\subsubsection*{Logistic Distribution}
+The logistic distribution is a symmetric, bell-shaped continuous distribution with heavier tails than the normal, whose CDF is the sigmoid function. That CDF is why it underlies logistic regression.
 
-The \textbf{logistic distribution} is a continuous probability distribution that is \textbf{symmetric and bell-shaped}, similar to the normal distribution, but has \textbf{heavier tails}.
+For location \(\mu\) and scale \(s\):
+
+\[
+F(x) = \frac{1}{1 + e^{-(x - \mu)/s}}, \qquad f(x) = \frac{e^{-(x - \mu)/s}}{s\left(1 + e^{-(x - \mu)/s}\right)^2}
+\]
 
 \begin{itemize}
-\item It is centered around a \textbf{location parameter}, which determines the center.
-\item A \textbf{scale parameter} controls how spread out the distribution is.
-\item It is symmetric around its center.
-\item Its heavier tails make extreme values somewhat more likely than under a normal distribution.
-\item Its \textbf{CDF has an S-shaped (sigmoid) curve}, which is especially useful in classification.
+\item Mean, median and mode \(\mu\); variance \(s^2\pi^2/3\); excess kurtosis 1.2, so extreme values are more likely than under a normal with the same variance.
+\item The inverse of the standard CDF is the \textbf{logit}, \(\log\frac{p}{1 - p}\).
 \end{itemize}
 
-\subsubsection*{Applications}
+\textbf{Link to logistic regression:} write a latent score \(y^\ast = w^\top x + \varepsilon\) with \(\varepsilon\) standard logistic, and observe \(y = 1\) when \(y^\ast > 0\). Then \(P(y = 1 \mid x) = \sigma(w^\top x)\), so the log-odds are linear in \(x\). Using normal noise instead gives the \textbf{probit} model; the two fit almost identically, with logistic coefficients larger by a factor of roughly 1.6 to 1.8 because of the different noise scales.
+
+\textbf{Other uses}
 
 \begin{itemize}
-\item \textbf{Logistic regression}
-\item Binary classification
-\item Modeling probabilities
-\item Growth and dose-response models
-\item Statistical modeling of bounded probabilities
-\end{itemize}
-
-\textbf{Normal vs. Logistic:}
-
-\begin{itemize}
-\item \textbf{Normal:} lighter tails.
-\item \textbf{Logistic:} heavier tails and a sigmoid CDF.
+\item \textbf{Pairwise comparisons:} the Bradley-Terry and Elo models set \(P(\text{A beats B}) = \sigma(r_A - r_B)\). Reward models trained on human preference pairs and arena-style LLM leaderboards use this form.
+\item \textbf{Growth and adoption curves:} the logistic function describes S-shaped growth that saturates at a carrying capacity, and dose-response curves.
 \end{itemize}
 
 \section{What is the gamma distribution and its functions?}\label{q:1.10}
 \index{gamma distribution}
 
-\subsubsection*{Gamma Distribution}
+The gamma distribution models positive, right-skewed quantities, classically the waiting time until the \(\alpha\)-th event of a Poisson process with rate \(\beta\). It has a shape parameter \(\alpha > 0\) and a rate \(\beta > 0\) (or scale \(\theta = 1/\beta\)).
 
-The \textbf{gamma distribution} is a continuous probability distribution used to model \textbf{positive-valued quantities}, especially \textbf{waiting time until multiple events occur}.
+\[
+f(x) = \frac{\beta^\alpha}{\Gamma(\alpha)} x^{\alpha - 1} e^{-\beta x}, \quad x > 0, \qquad E[X] = \frac{\alpha}{\beta}, \quad \mathrm{Var}(X) = \frac{\alpha}{\beta^2}
+\]
 
-\begin{itemize}
-\item It only takes \textbf{positive values} (\(X \gt 0\)).
-\item It is generally \textbf{right-skewed}, although its shape can vary.
-\item It is defined by two parameters:
-
-  \begin{itemize}
-  \item \textbf{Shape (\(\alpha\)):} controls the shape of the distribution.
-  \item \textbf{Rate (\(\beta\)):} controls the rate at which events occur.
-  \end{itemize}
-\item It generalizes the \textbf{exponential distribution}. The exponential distribution models the waiting time for one event, while the gamma distribution can model the waiting time for multiple events.
-\end{itemize}
-
-\subsubsection*{Common Functions}
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Probability Density Function (PDF)}
-
-  \begin{itemize}
-  \item Describes the probability density of different values.
-  \item Used to calculate probabilities over ranges.
-  \end{itemize}
-\item \textbf{Cumulative Distribution Function (CDF)}
-
-  \begin{itemize}
-  \item Gives the probability that the random variable is \textbf{less than or equal to a given value}.
-  \end{itemize}
-\item \textbf{Quantile Function (PPF)}
-
-  \begin{itemize}
-  \item The inverse of the CDF.
-  \item Finds the value corresponding to a given probability or percentile.
-  \end{itemize}
-\end{enumerate}
-
-\subsubsection*{Applications}
+\textbf{Special cases and shape}
 
 \begin{itemize}
-\item Waiting time for multiple events
-\item Reliability and failure-time analysis
-\item Queueing systems
-\item Insurance claim modeling
-\item Bayesian statistics
-\item Modeling rainfall and other positive continuous measurements
+\item \(\alpha = 1\) is the exponential distribution (see \qref{1.4}); integer \(\alpha\) gives the Erlang distribution, the sum of \(\alpha\) independent exponential waiting times.
+\item \(\alpha = k/2\), \(\beta = 1/2\) is the chi-square distribution with \(k\) degrees of freedom.
+\item \(\alpha < 1\): density decreasing from infinity at 0; \(\alpha > 1\): a single hump; large \(\alpha\): close to normal.
+\item The coefficient of variation is \(1/\sqrt{\alpha}\), independent of the scale.
 \end{itemize}
+
+\textbf{Uses}
+
+\begin{itemize}
+\item Waiting time until several events (the fifth failure, the tenth order).
+\item Positive skewed amounts: insurance claims, rainfall, costs, durations. A \textbf{gamma GLM} with a log link suits positive targets whose standard deviation grows in proportion to the mean.
+\item \textbf{Bayesian conjugate prior} for a Poisson rate: a Gamma(\(\alpha\), \(\beta\)) prior with counts summing to \(\sum x_i\) over \(n\) intervals gives a Gamma(\(\alpha + \sum x_i\), \(\beta + n\)) posterior. It is also the conjugate prior for the precision of a normal.
+\end{itemize}
+
+\begin{minted}{python}
+from scipy.stats import gamma
+
+alpha, beta = 3, 0.5
+d = gamma(a=alpha, scale=1 / beta)    # SciPy takes shape and scale, not rate
+print(d.mean(), d.var())              # 6.0 12.0
+print(d.cdf(10))                      # P(X <= 10), about 0.875
+\end{minted}
+
+\textbf{Pitfall:} libraries differ in whether the second parameter is a rate or a scale (SciPy and NumPy use scale; many textbooks and Stan use rate). Mixing them up silently changes the mean by a factor of \(\beta^2\).
 
 \section{What is the Poisson distribution, and what is its probability function?}\label{q:1.11}
 \index{poisson distribution@Poisson distribution}
 
-\subsubsection*{Poisson Distribution}
-
-The \textbf{Poisson distribution} is a discrete probability distribution used to model the \textbf{number of times an event occurs within a fixed interval of time, space, or area}, when events occur independently at a constant average rate.
-
-\begin{itemize}
-\item It is a \textbf{discrete distribution}.
-\item The random variable represents the \textbf{number of events}: \(0, 1, 2, \ldots\)
-\item It has one parameter, \textbf{\(\lambda\) (lambda)}, which represents the average number of events in the interval.
-\item The mean and variance are both \textbf{\(\lambda\)}.
-\item Examples:
-
-  \begin{itemize}
-  \item Number of customers arriving at a store per hour.
-  \item Number of calls received by a call center per minute.
-  \item Number of defects in a manufactured product.
-  \end{itemize}
-\end{itemize}
-
-\subsubsection*{Main Function}
-
-\textbf{Probability Mass Function (PMF)}
-
-The PMF gives the probability of observing exactly \textbf{k events} in the interval.
+The Poisson distribution models the number of events in a fixed interval of time or space when events occur independently at a constant average rate \(\lambda\). Its probability mass function is
 
 \[
-P(X = k) = \frac{e^{-\lambda} \lambda^k}{k!}
+P(X = k) = \frac{e^{-\lambda}\lambda^k}{k!}, \qquad k = 0, 1, 2, \ldots
 \]
 
-where:
-
 \begin{itemize}
-\item \(\lambda\) = average event rate
-\item \(k\) = number of events
-\item \(e\) = Euler's number
+\item Mean and variance are both \(\lambda\), so the standard deviation is \(\sqrt{\lambda}\). Counts in an interval of length \(t\) are Poisson(\(\lambda t\)).
+\item It is the limit of Binomial(\(n\), \(\lambda/n\)) as \(n \to \infty\): many opportunities, each with a tiny probability (see \qref{1.12}).
+\item Independent Poisson counts add: Poisson(\(\lambda_1\)) + Poisson(\(\lambda_2\)) is Poisson(\(\lambda_1 + \lambda_2\)). The waiting times between events are exponential (see \qref{1.4} and \qref{1.71}).
 \end{itemize}
 
-\subsubsection*{Other Functions}
+\textbf{Example:} a service receives on average 3 support tickets per hour. The probability of a quiet hour is \(e^{-3} \approx 0.050\), and the probability of 6 or more tickets is \(1 - \sum_{k=0}^{5} P(X = k) \approx 0.084\), so an alert at 6 per hour would fire in about one hour in twelve with no real change.
 
-\begin{itemize}
-\item \textbf{CDF:} Gives the probability of observing \textbf{k or fewer events}.
-\item \textbf{Mean:} \(\lambda\)
-\item \textbf{Variance:} \(\lambda\)
-\item \textbf{Standard deviation:} \(\sqrt{\lambda}\)
-\end{itemize}
+\begin{minted}{python}
+from scipy.stats import poisson
+print(poisson.pmf(0, 3), poisson.sf(5, 3))    # 0.0498 0.0839
+\end{minted}
+
+\textbf{Uses:} arrivals and requests per interval, defects per unit, demand forecasting, and \textbf{Poisson regression} for count targets, \(\log \lambda = w^\top x\), with \(\log(\text{exposure})\) as an offset when intervals differ in length.
+
+\textbf{Pitfalls:} real counts are often \textbf{overdispersed} (variance above the mean) because events cluster or rates differ between units; use a negative binomial model. Excess zeros call for a zero-inflated model, and a rate that changes over the day needs a non-homogeneous model or time-of-day features.
 
 \section{When would you use a Poisson distribution over a Binomial distribution?}\label{q:1.12}
 \index{binomial distribution@binomial distribution}
 
-\subsubsection*{Poisson vs. Binomial Distribution}
+Use a \textbf{binomial} distribution when there is a \textbf{fixed number of trials} \(n\), each a success or failure with the same probability \(p\), and you count successes. Use a \textbf{Poisson} distribution when you count \textbf{events in a fixed interval} of time, space or volume, with no natural upper limit and events occurring independently at a roughly constant rate \(\lambda\).
 
-Use a \textbf{Poisson distribution} when you want to model the \textbf{number of events occurring within a fixed interval}, while a \textbf{Binomial distribution} is used when you have a \textbf{fixed number of trials} with two possible outcomes.
+\begin{longtable}[]{@{}Y{0.2}Y{0.4}Y{0.4}@{}}
+\toprule
+& Binomial & Poisson \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Counts & Successes out of \(n\) trials & Events per interval \\
+Parameters & \(n\) and \(p\) & Rate \(\lambda\) \\
+Range & \(0\) to \(n\) & \(0, 1, 2, \ldots\) without a fixed maximum \\
+Variance & \(np(1-p)\), below the mean & \(\lambda\), equal to the mean \\
+Example & Defective items among 100 inspected; conversions among 5,000 visitors & Customers arriving per hour; errors in a log per minute \\
+\end{longtable}
 
-\begin{itemize}
-\item \textbf{Use Binomial when:}
-
-  \begin{itemize}
-  \item The number of trials is fixed (\(n\)).
-  \item Each trial has two outcomes: success/failure.
-  \item The probability of success (\(p\)) is known or estimated.
-  \item Example: Number of defective products among \textbf{100 inspected products}.
-  \end{itemize}
-\item \textbf{Use Poisson when:}
-
-  \begin{itemize}
-  \item You are counting events within a fixed \textbf{time, space, area, or volume}.
-  \item There is no fixed number of trials.
-  \item Events occur independently at a roughly constant average rate (\(\lambda\)).
-  \item Example: Number of customers arriving at a store \textbf{per hour}.
-  \end{itemize}
-\end{itemize}
-
-\subsubsection*{Simple Rule}
-
-\begin{quote}
-\textbf{Fixed number of trials → Binomial}
-
-\textbf{Fixed interval and count of events → Poisson}
-\end{quote}
-
-\textbf{Link between them:} when \(n\) is large and \(p\) is small, Binomial(\(n\), \(p\)) is well approximated by Poisson with \(\lambda = np\) (a rule of thumb is \(n \ge 20\) and \(p \le 0.05\)). For example, the number of fraudulent transactions among 100,000 with a fraud rate of 0.01 percent is approximately Poisson with \(\lambda = 10\).
+\textbf{Link between them:} when \(n\) is large and \(p\) is small, Binomial(\(n\), \(p\)) is well approximated by Poisson with \(\lambda = np\) (a rule of thumb is \(n \ge 20\) and \(p \le 0.05\)). For example, the number of fraudulent transactions among 100,000 with a fraud rate of 0.01 percent is approximately Poisson with \(\lambda = 10\). The Poisson is then simpler to work with, and it is the natural choice when \(n\) is unknown or effectively unlimited.
 
 \textbf{Check the assumption:} real count data are often \textbf{overdispersed} (variance larger than the mean) because events cluster, for example a few heavy users generate many orders. Then use a negative binomial model instead of Poisson.
 
@@ -473,56 +381,38 @@ Both measure how spread out values are around the mean. \textbf{Variance} is the
 \section{Explain the difference between mean, median, and mode.}\label{q:1.14}
 \index{mean median and mode@mean, median and mode}
 
-\subsubsection*{Mean vs. Median vs. Mode}
+They are three measures of the center of a distribution. The \textbf{mean} is the arithmetic average and uses every value; the \textbf{median} is the middle value (the 50th percentile); the \textbf{mode} is the most frequent value. They agree for symmetric unimodal data and separate when data are skewed.
 
-These are three common measures of \textbf{central tendency} used to describe the center of a dataset.
+\[
+\bar x = \frac{1}{n}\sum_{i=1}^n x_i, \qquad \text{median} = x_{((n+1)/2)} \text{ for odd } n \text{ (average the two middle values for even } n\text{)}
+\]
+
+\textbf{Example:} for 2, 3, 3, 5, 100 the mean is 22.6, the median 3 and the mode 3. One outlier moves the mean far from every typical value.
+
+\textbf{Properties that matter}
 
 \begin{itemize}
-\item \textbf{Mean}
-
-  \begin{itemize}
-  \item The \textbf{average} of all values.
-  \item Add all values and divide by the number of values.
-  \item Sensitive to \textbf{outliers}.
-  \item Example: \texttt{2, 4, 6} → Mean = \texttt{4}.
-  \end{itemize}
-\item \textbf{Median}
-
-  \begin{itemize}
-  \item The \textbf{middle value} when data is arranged in ascending or descending order.
-  \item Less affected by outliers than the mean.
-  \item Example: \texttt{2, 4, 6} → Median = \texttt{4}.
-  \item For an even number of values, take the average of the two middle values.
-  \end{itemize}
-\item \textbf{Mode}
-
-  \begin{itemize}
-  \item The value that occurs \textbf{most frequently}.
-  \item A dataset can have one mode, multiple modes, or no mode.
-  \item Example: \texttt{2, 3, 3, 5} → Mode = \texttt{3}.
-  \end{itemize}
+\item \textbf{Robustness:} the mean has breakdown point 0 (one extreme value can move it arbitrarily); the median tolerates up to half the data being corrupted.
+\item \textbf{Skew:} in right-skewed data (income, latency, order value) the usual order is mode \(<\) median \(<\) mean.
+\item \textbf{Link to loss functions:} the mean minimizes squared error, the median minimizes absolute error, and the mode is the most probable value. So a model trained with MSE predicts the conditional mean, one trained with MAE predicts the conditional median, and quantile (pinball) loss targets other quantiles.
+\item \textbf{Data types:} the mode is the only one defined for nominal categories; for continuous data it needs binning or a density estimate.
 \end{itemize}
 
-\subsubsection*{When to use}
-
-\begin{longtable}[]{@{}ll@{}}
+\begin{longtable}[]{@{}Y{0.2}Y{0.8}@{}}
 \toprule
 Measure & Best used when \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Mean} & Data is relatively symmetric without major outliers \\
-\textbf{Median} & Data is skewed or contains outliers \\
-\textbf{Mode} & You want the most frequent value or category \\
+Mean & Data are roughly symmetric without major outliers, or you need totals (total = mean \(\times\) count) \\
+Median & Data are skewed or contain outliers; reporting a typical value \\
+Mode & Categorical data, or the most common value matters (most frequent basket size) \\
 \end{longtable}
 
+\textbf{Pitfall:} for multimodal data (two customer types) none of the three describes the data well; segment first.
 
-\textbf{In short:}
-
-\begin{quote}
-\textbf{Mean = average, Median = middle, Mode = most frequent.}
-\end{quote}
+\alsoasked{1.36}
 
 \section{What is the difference between covariance and correlation, and what do correlation values of +1, 0 and -1 mean?}\label{q:1.15}
 \index{covariance}
@@ -603,7 +493,6 @@ Use & Prediction, monitoring & Decisions and interventions \\
 \textbf{How to establish causation}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Randomized experiments} (A/B tests): randomization breaks the link with confounders.
 \item When experiments are impossible: difference-in-differences, instrumental variables, regression discontinuity, matching or weighting, each with its own assumptions (see Chapter~\ref{ch:32}).
 \item Supporting evidence: a plausible mechanism, dose-response, temporal order, consistency across settings.
@@ -691,182 +580,193 @@ t, p = stats.ttest_ind(treatment, control, equal_var=False)   # Welch's t-test
 \section{What is hypothesis testing, and when is it used in ML?}\label{q:1.19}
 \index{hypothesis testing}
 
-\subsubsection*{Hypothesis Testing}
+Hypothesis testing is a procedure for deciding whether data give enough evidence against a default claim, the \textbf{null hypothesis} \(H_0\), while controlling the rate of false alarms. In ML it is used wherever an observed difference might be noise: model comparisons, A/B tests of models and features, and checks of data drift.
+
+\textbf{Steps}
+
+\begin{enumerate}
+\item State \(H_0\) (no effect or no difference) and the alternative \(H_1\) (an effect exists, one- or two-sided).
+\item Before seeing the data, choose the significance level \(\alpha\), the test, the metric and the sample size (see \qref{1.44}).
+\item Compute the test statistic and its p-value under \(H_0\) (see \qref{1.18}).
+\item Reject \(H_0\) if \(p < \alpha\); otherwise fail to reject it, which is not evidence that \(H_0\) is true.
+\item Report the effect size and its confidence interval, not just the decision.
+\end{enumerate}
+
+\textbf{Uses in ML}
 
 \begin{itemize}
-\item \textbf{Hypothesis testing} is a statistical method used to determine whether there is enough evidence in sample data to support a claim about a population.
-\item It starts with two hypotheses:
-
-  \begin{itemize}
-  \item \textbf{Null hypothesis (\(H_0\)):} No significant effect or difference exists.
-  \item \textbf{Alternative hypothesis (\(H_1\)):} A significant effect or difference exists.
-  \end{itemize}
-\item A statistical test produces a \textbf{p-value}, which is compared with a significance level such as \textbf{\(\alpha = 0.05\)}.
-\item If \textbf{\(p \lt \alpha\)}, reject \(H_0\).
-\item If \textbf{\(p \geq \alpha\)}, fail to reject \(H_0\).
+\item \textbf{Model comparison} on the same test data: McNemar, paired bootstrap or corrected cross-validation tests (see \qref{1.20}).
+\item \textbf{Online experiments:} does a new ranking model or prompt change move the business metric (see \qref{1.44} and \qref{1.48})?
+\item \textbf{Feature screening} in statistical models (see \qref{1.21}).
+\item \textbf{Drift detection:} Kolmogorov-Smirnov or chi-square tests between training and production distributions. With large volumes these flag tiny, harmless shifts, so pair them with an effect-size threshold.
 \end{itemize}
 
-\subsubsection*{When is it used in ML?}
+\textbf{Pitfalls:} testing many metrics, segments or models inflates false positives (see \qref{1.45}); repeatedly checking a running test and stopping at the first significant result does the same; and a significant result on a huge sample can be too small to matter.
 
-\begin{itemize}
-\item \textbf{Feature selection:} Test whether a feature has a statistically significant relationship with the target.
-\item \textbf{Model comparison:} Determine whether one model significantly outperforms another.
-\item \textbf{A/B testing:} Test whether a new model or feature improves performance compared with the existing version.
-\item \textbf{Model evaluation:} Determine whether observed performance differences are likely due to chance.
-\item \textbf{Experimentation:} Test whether a treatment, intervention, or ML system produces a meaningful effect.
-\end{itemize}
+\alsoasked{1.18}
 
 \section{What statistical tests would you use to compare two models?}\label{q:1.20}
 \index{model comparison tests}
 \index{hypothesis testing}
 
-\subsubsection*{Statistical Tests to Compare Two ML Models}
+Choose the test by what you have: the same test set scored by both models (use a paired test on per-example results), cross-validation folds (use a test corrected for overlapping training sets), or many datasets (use rank-based tests). Always pair the test with the size of the difference and its confidence interval.
 
-It depends on \textbf{what you are comparing} and the type of predictions.
+\begin{longtable}[]{@{}Y{0.3}Y{0.32}Y{0.38}@{}}
+\toprule
+Situation & Test & Notes \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Two classifiers, one test set, accuracy & McNemar's test & Uses only the discordant examples: \(b\) (A right, B wrong) and \(c\) (A wrong, B right). \(\chi^2 = (\lvert b - c\rvert - 1)^2/(b + c)\), or an exact binomial test of \(b\) out of \(b + c\) at 0.5 \\
+Two models, one test set, AUC & DeLong's test & Accounts for both ROC curves being estimated on the same examples \\
+Any metric, one test set & Paired bootstrap or paired permutation test & Resample test rows and recompute both metrics on the same rows; works for F1, NDCG, RMSE, LLM-judge scores \\
+Cross-validation scores & 5\(\times\)2cv paired t-test (Dietterich) or Nadeau-Bengio corrected resampled t-test & The naive paired t-test on fold scores is invalid (see below) \\
+Two models across many datasets & Wilcoxon signed-rank test & One paired difference per dataset \\
+Several models across many datasets & Friedman test, then Nemenyi post-hoc & Compares average ranks (Dem\v{s}ar's procedure) \\
+\end{longtable}
+
+\textbf{Why the naive cross-validation t-test fails:} the \(k\) training sets overlap heavily, so fold scores are correlated, the variance of the mean difference is underestimated, and the test rejects far more often than \(\alpha\). The Nadeau-Bengio correction inflates the variance term for \(J\) resamples:
+
+\[
+t = \frac{\bar d}{\sqrt{\left(\frac{1}{J} + \frac{n_{\text{test}}}{n_{\text{train}}}\right)\hat\sigma_d^2}}
+\]
+
+with \(J - 1\) degrees of freedom, where \(\bar d\) and \(\hat\sigma_d^2\) are the mean and variance of the per-split score differences.
+
+\textbf{Permutation test, stated precisely:} under \(H_0\) the two models are exchangeable, so for each test example randomly swap the two models' predictions, recompute the metric difference, and repeat many times. The p-value is the share of permuted differences at least as large as the observed one.
+
+\begin{minted}{python}
+import numpy as np
+from scipy.stats import binomtest
+
+rng = np.random.default_rng(0)
+y = rng.integers(0, 2, 1000)
+pred_a = np.where(rng.random(1000) < 0.85, y, 1 - y)    # about 85% accurate
+pred_b = np.where(rng.random(1000) < 0.80, y, 1 - y)    # about 80% accurate
+
+a_ok, b_ok = pred_a == y, pred_b == y
+b, c = int(np.sum(a_ok & ~b_ok)), int(np.sum(~a_ok & b_ok))
+print("McNemar exact p:", binomtest(b, b + c, 0.5).pvalue)
+
+observed = a_ok.mean() - b_ok.mean()
+diffs = []
+for _ in range(5000):
+    swap = rng.random(len(y)) < 0.5
+    diffs.append(np.where(swap, b_ok, a_ok).mean() - np.where(swap, a_ok, b_ok).mean())
+print("permutation p:", np.mean(np.abs(diffs) >= abs(observed)))
+\end{minted}
+
+\textbf{Pitfalls}
 
 \begin{itemize}
-\item \textbf{Paired t-test}
-
-  \begin{itemize}
-  \item Compare the mean performance of two models across multiple folds/runs.
-  \item Example: Compare accuracy or RMSE from cross-validation.
-  \item Assumes approximately normally distributed differences.
-  \end{itemize}
-\item \textbf{Wilcoxon signed-rank test}
-
-  \begin{itemize}
-  \item Non-parametric alternative to the paired t-test.
-  \item Useful when performance differences are not normally distributed.
-  \end{itemize}
-\item \textbf{McNemar's test}
-
-  \begin{itemize}
-  \item Used for \textbf{two classifiers on the same test samples}.
-  \item Compares their classification errors.
-  \item Particularly useful for binary classification.
-  \end{itemize}
-\item \textbf{Paired bootstrap test}
-
-  \begin{itemize}
-  \item Resample test examples and compare model performance.
-  \item Useful for metrics such as accuracy, F1, AUC, or RMSE without strong distributional assumptions.
-  \end{itemize}
-\item \textbf{Permutation test}
-
-  \begin{itemize}
-  \item Randomly permutes model labels and evaluates whether the observed performance difference is likely due to chance.
-  \item Flexible and useful for model comparison.
-  \end{itemize}
+\item Use the same test rows, splits and preprocessing for both models; unpaired tests waste power.
+\item For neural networks, variation across random seeds can be as large as the difference between models; compare over several seeds.
+\item Picking the best of many models or prompts on one test set is multiple testing (see \qref{1.45}); keep a final holdout.
+\item A significant offline difference does not guarantee an online effect; confirm with an A/B test (see \qref{1.44}).
 \end{itemize}
 
 \section{How do you assess if a feature is statistically significant?}\label{q:1.21}
 \index{feature significance testing}
 \index{hypothesis testing}
 
-\subsubsection*{Assessing Whether a Feature Is Statistically Significant}
+In a statistical model such as linear or logistic regression, a feature is significant when you can reject \(H_0: \beta_j = 0\) given the other features in the model. Test it with the Wald statistic \(\hat\beta_j / \mathrm{SE}(\hat\beta_j)\), equivalently a confidence interval for \(\beta_j\) that excludes 0, or with a likelihood-ratio test comparing the model with and without the feature.
+
+\textbf{Doing it properly}
 
 \begin{itemize}
-\item \textbf{Fit a statistical model}, such as linear or logistic regression, including the feature.
-\item Examine the feature's \textbf{coefficient} and its \textbf{p-value}.
-\item \textbf{p-value \(\lt \alpha\)} (commonly 0.05) → feature is statistically significant.
-\item \textbf{p-value \(\geq \alpha\)} → insufficient evidence that the feature has a statistically significant effect, given the model and assumptions.
-\item Use a \textbf{confidence interval} for the coefficient:
-
-  \begin{itemize}
-  \item If the interval \textbf{does not include 0}, the coefficient is statistically significant at the corresponding confidence level.
-  \item If it includes 0, it is not.
-  \end{itemize}
+\item \textbf{Categorical features} with several dummy columns need a \textbf{joint} test (an F-test or likelihood-ratio test on all dummies together), not one p-value per dummy.
+\item \textbf{Valid standard errors} need the model's assumptions. Use heteroscedasticity-robust (HC) standard errors when residual variance is not constant, and cluster-robust ones when rows are grouped (several rows per user or store).
+\item \textbf{Collinearity} inflates standard errors, so correlated features can each look non-significant while being jointly significant (see \qref{1.32}).
+\item \textbf{Conditional meaning:} significance depends on which other features are in the model; adding a confounder can make it disappear.
+\item \textbf{Selection invalidates p-values:} after stepwise selection on p-values, the remaining p-values are too optimistic. Testing hundreds of features needs multiple-testing control (see \qref{1.45}).
 \end{itemize}
 
-\subsubsection*{In ML}
+\begin{minted}{python}
+import numpy as np, pandas as pd
+import statsmodels.formula.api as smf
 
-Statistical significance alone does \textbf{not} mean a feature improves the model.
+rng = np.random.default_rng(0)
+df = pd.DataFrame({"x1": rng.normal(size=500), "x2": rng.normal(size=500)})
+df["y"] = 2 + 0.5 * df.x1 + rng.normal(scale=1 + abs(df.x1), size=500)
 
-Also check:
+full = smf.ols("y ~ x1 + x2", data=df).fit(cov_type="HC3")    # robust standard errors
+print(full.pvalues.round(4))
+print(full.conf_int().loc["x2"])                             # interval contains 0
+\end{minted}
 
-\begin{itemize}
-\item \textbf{Cross-validation performance}
-\item \textbf{Feature importance / SHAP}
-\item \textbf{Effect size}
-\item \textbf{Multicollinearity}
-\item \textbf{Out-of-sample performance}
-\end{itemize}
+\textbf{In predictive ML} statistical significance is the wrong question. With large data, tiny effects are significant; with flexible models, a feature can matter through interactions that no single coefficient captures. Ask whether the feature improves \textbf{out-of-sample} performance: compare cross-validated scores with and without it (drop-column importance) or use permutation importance on held-out data, and check that the gain exceeds the fold-to-fold noise (see \qref{1.20}). SHAP values describe how a model uses a feature, not whether its effect is real or causal.
 
 \section{What is a confidence interval, and how is it used?}\label{q:1.22}
 \index{confidence interval}
 
-\subsubsection*{Confidence Interval}
+A confidence interval (CI) is a range, computed from the sample, that is built so that a stated share of such ranges (for example 95 percent) would contain the true parameter over repeated sampling. It reports an estimate together with its uncertainty.
+
+\textbf{General form:} estimate \(\pm\) critical value \(\times\) standard error (see \qref{1.56}).
+
+\[
+\bar x \pm t_{n-1,\,0.975}\frac{s}{\sqrt n} \quad \text{(mean)}, \qquad \hat p \pm 1.96\sqrt{\frac{\hat p(1 - \hat p)}{n}} \quad \text{(proportion)}
+\]
+
+For small samples or proportions near 0 or 1, use the Wilson interval instead of this simple (Wald) one. For medians, AUC or ratios, use the bootstrap (see \qref{1.29}) or the delta method (see \qref{1.48}).
+
+\textbf{Example:} a model answers 140 of 200 evaluation questions correctly. \(\hat p = 0.70\), standard error \(\sqrt{0.7 \times 0.3 / 200} \approx 0.032\), so the 95 percent CI is roughly 64 to 76 percent. A 2-point gain from a prompt change is well within that noise.
+
+\textbf{Interpretation:} the 95 percent describes the procedure, not this particular interval: it is not a 95 percent probability that the parameter lies in this interval. That statement needs a Bayesian credible interval (see \qref{1.26}).
+
+\textbf{How it is used}
 
 \begin{itemize}
-\item A \textbf{confidence interval (CI)} is a range of values used to estimate an unknown population parameter, such as a \textbf{mean, proportion, or regression coefficient}.
-\item It gives an estimate along with the \textbf{uncertainty} around that estimate.
-\item A \textbf{95\% confidence interval} means that if we repeatedly collected samples and constructed intervals using the same method, about \textbf{95\% of those intervals would contain the true parameter}.
+\item \textbf{Report effects with uncertainty:} "conversion up 1.2 points, 95 percent CI 0.4 to 2.0" says more than a p-value.
+\item \textbf{Significance:} a 95 percent CI for a difference that excludes 0 corresponds to a two-sided test at \(\alpha = 0.05\).
+\item \textbf{Decisions:} compare the interval with the smallest effect worth acting on, not only with 0. An interval of 0.1 to 3.0 points is significant but may not justify the cost of the change.
+\item \textbf{Planning:} the width shrinks with \(1/\sqrt n\), so halving it needs four times the data.
 \end{itemize}
 
-\subsubsection*{Example}
-
-Suppose a model's estimated accuracy improvement is \textbf{5\%}, with a \textbf{95\% CI of [2\%, 8\%]}.
+\textbf{Pitfalls}
 
 \begin{itemize}
-\item Estimated effect = \textbf{5\%}
-\item Plausible range = \textbf{2\% to 8\%}
-\item Since the interval does \textbf{not include 0}, the improvement is statistically significant at the 5\% level.
+\item Overlapping CIs for two groups do not imply the difference is not significant; compute the CI of the difference.
+\item Clustered or repeated observations make naive intervals too narrow; use cluster-robust or cluster-bootstrap intervals (see \qref{1.48}).
+\item A CI covers sampling error only, not bias from a broken experiment or an unrepresentative sample.
 \end{itemize}
 
-\subsubsection*{How it is used}
-
-\begin{itemize}
-\item Estimate population parameters.
-\item Measure \textbf{uncertainty and precision}.
-\item Compare effects between models or groups.
-\item Assess statistical significance.
-\item In regression, check whether a coefficient's CI includes \textbf{0}.
-\end{itemize}
-
-\textbf{Short:}
-
-\textbf{A confidence interval gives a range of plausible values for a population parameter and shows how uncertain the estimate is.}
+\alsoasked{1.56}
 
 \section{What are z-score and t-score? When do you use each?}\label{q:1.23}
 \index{zscore@z-score}
 \index{tscore@t-score}
 
-\subsubsection*{Z-score}
+The term "z-score" has two uses. Applied to a single observation, \(z = (x - \mu)/\sigma\) says how many standard deviations it lies from the mean. As a \textbf{test statistic}, z and t both measure how many standard errors an estimate lies from a hypothesized value; use z when the standard error is known (or the sample is large), and t when it is estimated from a small sample.
 
-\begin{itemize}
-\item Measures how many \textbf{standard deviations} a value is from the population mean.
-\item Used when the \textbf{population standard deviation (\(\sigma\)) is known} or when working with a standardized population.
-\item Follows the \textbf{standard normal distribution}.
-\end{itemize}
+\[
+z = \frac{\bar x - \mu_0}{\sigma / \sqrt n} \sim N(0, 1), \qquad t = \frac{\bar x - \mu_0}{s / \sqrt n} \sim t_{n-1}
+\]
 
-\subsubsection*{T-score}
+The t distribution has heavier tails because \(s\) is itself uncertain, so its critical values are larger for small samples and approach the normal as \(n\) grows:
 
-\begin{itemize}
-\item Measures how many standard errors a sample estimate is from the hypothesized population value.
-\item Used when the \textbf{population standard deviation is unknown} and must be estimated from the sample.
-\item Follows a \textbf{t-distribution}, which has heavier tails than the normal distribution.
-\item Especially useful for \textbf{small samples}.
-\end{itemize}
-
-\subsubsection*{Z-score vs T-score}
-
-\begin{longtable}[]{@{}lll@{}}
+\begin{longtable}[]{@{}Y{0.4}Y{0.3}Y{0.3}@{}}
 \toprule
-& Z-score & T-score \\
+Sample size \(n\) & 95 percent two-sided critical value & Distribution \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Standard deviation & Population \(\sigma\) known & Population \(\sigma\) unknown \\
-Distribution & Normal & t-distribution \\
-Small samples & Less appropriate & Appropriate \\
-Large samples & Common & Also approaches normal \\
+5 & 2.776 & \(t_4\) \\
+30 & 2.045 & \(t_{29}\) \\
+Large & 1.960 & \(N(0, 1)\) \\
 \end{longtable}
 
+\textbf{In practice}
 
-\textbf{Short:}
+\begin{itemize}
+\item The population \(\sigma\) is almost never known, so tests of means use t (Welch's version for two samples, see \qref{1.49}). With thousands of observations the choice makes no practical difference.
+\item Tests of \textbf{proportions} use z, because the variance \(p(1 - p)\) is determined by the proportion itself; this is the standard A/B test for conversion rates.
+\item The t-test assumes roughly normal data for small \(n\); for large \(n\) the central limit theorem covers the mean unless the data are heavy-tailed (see \qref{1.27}).
+\item As standardization, z-scores put features on a common scale and flag outliers, but \(|z| > 3\) only means "rare" if the data are close to normal.
+\end{itemize}
 
-\textbf{Use Z when \(\sigma\) is known; use T when \(\sigma\) is unknown and estimated from the sample.}
+\alsoasked{1.49}
 
 \section{Explain Bayes' theorem. How is it relevant to Naive Bayes and Bayesian methods?}\label{q:1.24}
 \index{bayes theorem@Bayes' theorem}
@@ -1009,84 +909,66 @@ Typical ML & MLE-trained models, hypothesis tests, bootstrap & Bayesian regressi
 
 \textbf{What interviewers look for:} you can state the philosophical difference in one sentence, interpret a confidence interval correctly, and choose pragmatically: frequentist for standard, high-volume experiments; Bayesian for small data, hierarchical structure, sequential decisions or when stakeholders need probability statements.
 
-\section{What is the Central Limit Theorem(CLT)? Why is it important?}\label{q:1.27}
+\section{What is the Central Limit Theorem (CLT), and why is it important?}\label{q:1.27}
 \index{central limit theorem clt@Central Limit Theorem (CLT)}
 
-\subsubsection*{Central Limit Theorem (CLT)}
+The Central Limit Theorem (CLT) says that the mean of \(n\) independent draws from any distribution with finite mean \(\mu\) and variance \(\sigma^2\) is approximately normal for large \(n\), whatever the shape of the original distribution:
+
+\[
+\frac{\bar X_n - \mu}{\sigma / \sqrt n} \xrightarrow{d} N(0, 1), \qquad \text{so} \qquad \bar X_n \approx N\!\left(\mu, \frac{\sigma^2}{n}\right)
+\]
+
+\textbf{Why it is important}
 
 \begin{itemize}
-\item The \textbf{Central Limit Theorem} states that when we take sufficiently large random samples from a population, the \textbf{sampling distribution of the sample mean approaches a normal distribution}, regardless of the population's original distribution.
-\item As sample size increases, the sample mean becomes more normally distributed.
-\item The mean of the sampling distribution is approximately the \textbf{population mean}.
-\item The standard error decreases as sample size increases.
+\item It justifies normal-based confidence intervals and tests for means, proportions, differences and regression coefficients without knowing the distribution of the data. The standard A/B test for conversion rates and revenue per user rests on it.
+\item It gives the standard error \(\sigma/\sqrt n\): precision improves with the square root of the sample size.
+\item It explains why quantities that are sums of many small independent effects (measurement error, aggregate demand) look roughly normal.
 \end{itemize}
 
-\subsubsection*{Why is it important?}
+\textbf{Example:} individual purchase amounts are strongly right-skewed, but the mean purchase across samples of several thousand customers is close to normally distributed, which is what an experiment on average order value relies on.
+
+\textbf{Caveats}
 
 \begin{itemize}
-\item Allows us to use the \textbf{normal distribution} for statistical inference even when the population is not normally distributed.
-\item Forms the foundation for:
-
-  \begin{itemize}
-  \item \textbf{Confidence intervals}
-  \item \textbf{Hypothesis testing}
-  \item \textbf{Estimating population parameters}
-  \item \textbf{A/B testing}
-  \item Many statistical and ML methods
-  \end{itemize}
-\end{itemize}
-
-\subsubsection*{Example}
-
-Even if individual customer purchase amounts are highly skewed, the \textbf{average purchase amount across many sufficiently large random samples} will tend to follow a normal distribution.
-
-\subsubsection*{Caveats}
-
-\begin{itemize}
-\item The CLT needs independent observations and a \textbf{finite variance}. Correlated data (several events per user, time series) need cluster-aware or time-series methods.
-\item "Sufficiently large" depends on skew: 30 is a myth for heavy-tailed data such as revenue, where thousands of observations may be needed and a few extreme values still dominate (see \qref{1.46}).
+\item It needs independent observations and a \textbf{finite variance}. Correlated data (several events per user, time series) need cluster-aware or time-series methods.
+\item "Sufficiently large" depends on skew. The Berry-Esseen bound puts the approximation error at order \(\rho / (\sigma^3 \sqrt n)\), where \(\rho = E|X - \mu|^3\), so the common "\(n = 30\)" rule fails for heavy-tailed data such as revenue, where thousands of observations may be needed and a few extreme values still dominate (see \qref{1.46}).
 \item It describes the sampling distribution of the \textbf{mean}, not the data: the data themselves do not become normal.
 \end{itemize}
 
-\textbf{Short:}
-
-\textbf{CLT says that the distribution of sample means becomes approximately normal as sample size increases, making statistical inference possible for many real-world problems.}
+\alsoasked{1.54}
 
 \section{What are sampling techniques?}\label{q:1.28}
 \index{sampling techniques@sampling techniques}
 
-\subsubsection*{Sampling Techniques}
+Sampling means selecting a subset of a population so that conclusions about the subset carry over to the whole. \textbf{Probability sampling} gives every unit a known, non-zero chance of selection, which allows unbiased estimates with measurable error; \textbf{non-probability sampling} does not, so its results can be biased by an unknown amount.
 
-\textbf{Sampling} is the process of selecting a subset of a population to study, instead of collecting data from the entire population.
+\begin{longtable}[]{@{}Y{0.22}Y{0.4}Y{0.38}@{}}
+\toprule
+Method & How & When and trade-offs \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Simple random & Every unit equally likely & Baseline; can miss small groups \\
+Stratified & Split into strata, sample randomly within each & Lower variance when strata differ; guarantees small groups are represented. Allocate proportionally, or more to high-variance strata (Neyman allocation), and weight back to the population \\
+Cluster & Randomly choose whole groups (stores, schools) & Cheaper to collect, but higher variance: the design effect is \(1 + (m - 1)\rho\) for cluster size \(m\) and intra-cluster correlation \(\rho\) \\
+Systematic & Every \(k\)-th unit after a random start & Simple; biased if the list has a period that matches \(k\) \\
+Multistage & Clusters first, then units within them & National surveys, large field studies \\
+Convenience, quota, judgment, snowball & Whoever is easy to reach or chosen by criteria & Fast and cheap; results can be biased by an unknown amount (see \qref{1.31}) \\
+\end{longtable}
 
-\subsubsection*{1. Probability Sampling}
-
-Every member has a known chance of being selected.
+\textbf{Sampling in data and ML work}
 
 \begin{itemize}
-\item \textbf{Simple Random Sampling:} Every member has an equal chance of selection.
-\item \textbf{Systematic Sampling:} Select every \(k\)th member after a random starting point.
-\item \textbf{Stratified Sampling:} Divide the population into groups (strata) and randomly sample from each group.
-\item \textbf{Cluster Sampling:} Divide the population into clusters and randomly select entire clusters.
-\item \textbf{Multistage Sampling:} Sampling is performed in multiple stages, often combining different techniques.
+\item \textbf{Stratified train and test splits} keep class proportions for imbalanced labels; \textbf{group splits} keep all rows of a user on one side; \textbf{time splits} train on the past and test on the future.
+\item \textbf{Deterministic hash sampling} (for example, keep users whose hashed ID falls in the lowest 10 percent of the hash range) gives a stable, reproducible user-level sample across tables and days.
+\item \textbf{Reservoir sampling} draws a uniform sample of fixed size from a stream of unknown length.
+\item \textbf{Downsampling the majority class} speeds up training on imbalanced data, but the predicted probabilities must then be corrected or recalibrated.
+\item \textbf{Importance sampling and weighting} estimate quantities for one distribution from samples drawn from another (see \qref{1.86}).
 \end{itemize}
 
-\subsubsection*{2. Non-Probability Sampling}
-
-Not every member has a known or equal chance of selection.
-
-\begin{itemize}
-\item \textbf{Convenience Sampling:} Select participants who are easily available.
-\item \textbf{Purposive/Judgment Sampling:} Select participants based on specific criteria.
-\item \textbf{Quota Sampling:} Select a predetermined number from different groups.
-\item \textbf{Snowball Sampling:} Existing participants recruit additional participants.
-\end{itemize}
-
-\subsubsection*{Short}
-
-\textbf{Probability sampling → random selection and better generalizability.}
-
-\textbf{Non-probability sampling → selection based on convenience or judgment and may introduce sampling bias.}
+\textbf{Pitfalls:} sample the unit you analyze (users, not page views, when conclusions are about users); keep sampling weights when strata were sampled at different rates; and check the sample against known population totals before trusting it.
 
 \section{What is the bootstrap, and how do you build bootstrap confidence intervals?}\label{q:1.29}
 \index{bootstrap}
@@ -1097,7 +979,6 @@ The bootstrap estimates the sampling distribution of a statistic by \textbf{resa
 \textbf{Procedure}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item From a sample of size \(n\), draw \(n\) rows with replacement.
 \item Compute the statistic on the resample.
 \item Repeat \(B\) times (1,000 for standard errors, 5,000 to 10,000 for interval endpoints).
@@ -1116,7 +997,7 @@ Method & How & Notes \\
 Percentile & 2.5th and 97.5th percentiles of the bootstrap statistics & Simple; can be off for skewed or biased statistics \\
 Basic (reverse percentile) & Reflect the percentiles around the estimate & Corrects some bias, can give impossible values \\
 Normal & Estimate plus or minus 1.96 bootstrap standard errors & Assumes a roughly normal sampling distribution \\
-BCa (bias-corrected and accelerated) & Adjusts percentiles for bias and skew & Usually the most accurate; default in \texttt{scipy.\allowbreak{}stats.\allowbreak{}bootstrap} \\
+BCa (bias-corrected and accelerated) & Adjusts percentiles for bias and skew & Usually the most accurate; the default method in \texttt{scipy.\allowbreak{}stats.\allowbreak{}bootstrap} as of 2025 \\
 Studentized (bootstrap-t) & Bootstraps a t-like statistic & Accurate but needs a standard error inside each resample \\
 \end{longtable}
 
@@ -1220,28 +1101,36 @@ print(np.isclose(eigenvalues.sum(), np.trace(A)))  # True
 An eigenvector of a matrix is a direction the matrix only scales, and the eigenvalue is the scale factor, from \(Av = \lambda v\). For symmetric matrices such as covariances and Hessians the eigenvectors are orthogonal, which is what PCA, curvature analysis and spectral clustering are built on.
 \end{interviewanswer}
 
-\section{What is Selection Bias?}\label{q:1.31}
+\section{What is selection bias?}\label{q:1.31}
 \index{selection bias@selection bias}
 
-\subsection*{Selection Bias}
+Selection bias is a systematic error that arises when the way units enter the data makes them unrepresentative of the population you want conclusions about. Because it comes from the selection mechanism, collecting more data the same way does not reduce it.
+
+\textbf{Common forms}
 
 \begin{itemize}
-\item \textbf{Selection bias} occurs when the data selected for a study or model is \textbf{not representative of the target population}.
-\item It happens when certain groups are \textbf{systematically overrepresented or underrepresented}.
-\item This can lead to \textbf{biased conclusions and poor generalization}.
+\item \textbf{Undercoverage and non-response:} an online survey misses customers who are not online, and those who answer are more engaged or more upset than those who do not.
+\item \textbf{Survivorship bias:} studying only funds, startups or customers that still exist overstates success. The classic case is the proposal to armor returning aircraft where they showed bullet holes; the damage that mattered was on the planes that did not return.
+\item \textbf{Attrition:} users who drop out of a long experiment differ from those who stay.
+\item \textbf{Selection on a common effect (collider bias):} conditioning on an outcome of two variables creates a spurious link between them (see \qref{1.16}).
 \end{itemize}
 
-\textbf{Example:}
-
-If you survey customer satisfaction only among customers who voluntarily respond online, the results may not represent all customers.
-
-\textbf{How to reduce it:}
+\textbf{Selection bias in ML systems}
 
 \begin{itemize}
-\item Use \textbf{random sampling} where possible.
-\item Ensure the sample represents the target population.
-\item Monitor for \textbf{underrepresented groups}.
-\item Use appropriate sampling or weighting techniques.
+\item \textbf{Credit and fraud:} outcomes are observed only for approved loans or investigated transactions, so a model trained on them has never seen the rejected population (the reject-inference problem).
+\item \textbf{Recommender feedback loops:} clicks are observed only for items that were shown, so the model learns its own past ranking policy (exposure bias).
+\item \textbf{Training and serving mismatch:} data collected from one market, device or time period are applied to another.
+\end{itemize}
+
+\textbf{How to reduce it}
+
+\begin{itemize}
+\item \textbf{Randomize} where possible: random sampling for analysis, randomized holdout or exploration traffic for models, so some data are collected independently of the current policy.
+\item \textbf{Define the target population} and compare the sample with it on known variables (age, region, device).
+\item \textbf{Reweight:} post-stratification or raking to population totals; inverse propensity weighting when the selection probability can be modeled or was logged (counterfactual evaluation of recommenders).
+\item \textbf{Model the selection:} Heckman-type corrections in econometrics, reject inference in credit scoring.
+\item \textbf{Monitor coverage} in production for segments that are missing or thin in training data.
 \end{itemize}
 
 \section{What is collinearity, and why does it matter?}\label{q:1.32}
@@ -1264,7 +1153,7 @@ Collinearity means two predictors are strongly linearly related; \textbf{multico
 
 \textbf{Remedies:} drop or combine redundant features, use ridge or elastic net, use PCA or PLS, or accept it if you only need predictions and the correlation is stable in production.
 
-See \qref{9.13} for detection and handling in regression models and 10.36 for the feature-engineering view.
+See \qref{9.13} for detection and handling in regression models and \qref{10.36} for the feature-engineering view.
 
 \section{What is a time series, and what makes time-series data different?}\label{q:1.33}
 \index{time series}
@@ -1329,7 +1218,7 @@ The magnitude \(\lvert X_k\rvert\) is the strength of frequency \(k\), and the p
 \item \textbf{Audio and speech:} spectrograms and mel-frequency features via the short-time Fourier transform are the input to many speech models.
 \item \textbf{Images:} compression (JPEG uses the related discrete cosine transform), filtering, and frequency-domain augmentation.
 \item \textbf{Sensor and vibration data:} predictive maintenance looks for new frequency peaks in machine vibrations.
-\item \textbf{Deep learning:} FFT-based convolutions, Fourier neural operators for PDEs, and the sinusoidal positional encodings in Transformers use the same idea.
+\item \textbf{Deep learning:} FFT-based convolutions and Fourier neural operators for PDEs work in the frequency domain. Transformer position encodings use the same sinusoid-frequency idea: the original sinusoidal absolute encodings, and rotary embeddings (RoPE), used by most current LLMs, which rotate query and key vectors by position-dependent angles.
 \end{itemize}
 
 \begin{minted}{python}
@@ -1396,7 +1285,7 @@ sm.qqplot(residuals, line="s")
 
 The \textbf{median is better when the distribution is skewed or has outliers}, because the mean is pulled toward extreme values while the median depends only on the middle observation.
 
-\textbf{Classic example --- income:} salaries in a team of ten are 40k--60k, plus a CEO at 5M. The mean is \textasciitilde550k, which describes nobody; the median (\textasciitilde50k) represents a "typical" employee. That is why governments report \textbf{median household income} and \textbf{median house prices}.
+\textbf{Classic example --- income:} nine employees earn 40k--60k (about 50k on average), and the CEO earns 5M. The mean of the ten salaries is about 545k, which describes nobody; the median (about 50k) represents a "typical" employee. That is why governments report \textbf{median household income} and \textbf{median house prices}.
 
 \textbf{Other examples}
 
@@ -1515,6 +1404,8 @@ def kl(p, q, eps=1e-12):
     return float(np.sum(p * np.log(p / q)))
 \end{minted}
 
+\alsoasked{1.93}
+
 \section{Which metrics can be used to measure correlation of categorical data?}\label{q:1.41}
 \index{categorical correlation measures}
 \index{chisquare test@chi-square test}
@@ -1531,7 +1422,7 @@ V = \sqrt{\frac{\chi^2/n}{\min(r-1, c-1)}}
 \]
 
 \begin{itemize}
-\item \textbf{Phi coefficient (\(\phi\)):} for 2×2 tables; equals Pearson on two binary variables.
+\item \textbf{Phi coefficient (\(\phi\)):} for \(2 \times 2\) tables; equals Pearson on two binary variables.
 \item \textbf{Contingency coefficient} and \textbf{Tschuprow's T:} older alternatives to Cramér's V.
 \item \textbf{Theil's U (uncertainty coefficient):} asymmetric, based on entropy: how much knowing X reduces uncertainty about Y. Useful because association can be directional.
 \item \textbf{Mutual information:} general, captures any dependence; normalized MI for comparability.
@@ -1540,19 +1431,23 @@ V = \sqrt{\frac{\chi^2/n}{\min(r-1, c-1)}}
 
 \textbf{Ordinal vs. ordinal:} Spearman's rho, Kendall's tau-b, Goodman-Kruskal gamma.
 
-\textbf{Categorical vs. continuous:} point-biserial (binary), correlation ratio \(\eta\) / ANOVA.
+\textbf{Categorical vs. continuous:} see \qref{1.38} (point-biserial correlation, correlation ratio \(\eta\)).
 
 \begin{minted}{python}
 import numpy as np, pandas as pd
 from scipy.stats import chi2_contingency
 def cramers_v(x, y):
     t = pd.crosstab(x, y)
-    chi2 = chi2_contingency(t)[0]
+    chi2 = chi2_contingency(t, correction=False)[0]    # no Yates correction
     n = t.values.sum()
     return np.sqrt(chi2 / n / (min(t.shape) - 1))
 \end{minted}
 
+The default \texttt{chi2\_contingency} call applies Yates' continuity correction to \(2 \times 2\) tables, which shrinks \(\chi^2\) and therefore \(V\); turn it off to match the formula. For small samples use the bias-corrected V (Bergsma's correction).
+
 \textbf{Caveat:} with large samples chi-square is almost always significant, so report an effect size like Cramér's V. Label-encoding nominal categories and computing Pearson is meaningless.
+
+\alsoasked{1.38}
 
 \section{Where do linear algebra, probability and statistics actually show up in day-to-day LLM and computer vision engineering work?}\label{q:1.42}
 \index{linear algebra}
@@ -1631,10 +1526,9 @@ Bases & One basis, not orthogonal in general & Two orthonormal bases (input and 
 Typical use & Dynamics, Markov chains, Hessian curvature & Least squares, PCA, low-rank approximation, pseudo-inverse \\
 \end{longtable}
 
-\subsubsection*{Why SVD is useful in AI/ML}
+\textbf{Why SVD is useful in AI and ML}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Dimensionality reduction and PCA:} PCA is the SVD of the mean-centered data matrix. The right singular vectors are the principal directions and \(\sigma_i^2/(n-1)\) is the variance along each (see \qref{9.19}).
 \item \textbf{Data and image compression:} storing \(U_k, \Sigma_k, V_k\) takes \(k(m + n + 1)\) numbers instead of \(mn\).
 \item \textbf{Noise reduction:} truncating small singular values removes low-energy, mostly noisy components.
@@ -1644,187 +1538,23 @@ Typical use & Dynamics, Markov chains, Hessian curvature & Least squares, PCA, l
 \item \textbf{Model compression:} a large weight matrix \(W\) can be replaced by two thin factors, cutting parameters and computation. LoRA applies the same low-rank idea to weight updates during fine-tuning (see \qref{22.3}).
 \end{enumerate}
 
-\subsubsection*{Worked example}
+\textbf{Worked example.} Take \(A = \begin{bmatrix} 3 & 2 \\ 1 & 4 \end{bmatrix}\).
 
-Let's do a \textbf{complete SVD calculation} from start to finish using:
-
-\[
-A= \begin{bmatrix} 3&2\cr 1&4 \end{bmatrix}
-\]
-
-We want: \(\boxed{A=U\Sigma V^T}\)
-
-\subsubsection*{\texorpdfstring{1. Calculate \(A^T\)}{1. Calculate A\^{}T}}
+\begin{enumerate}
+\item Form \(A^\top A = \begin{bmatrix} 10 & 10 \\ 10 & 20 \end{bmatrix}\). Its characteristic equation \(\lambda^2 - 30\lambda + 100 = 0\) gives \(\lambda = 15 \pm 5\sqrt5\), that is 26.180 and 3.820.
+\item The singular values are their square roots: \(\sigma_1 \approx 5.117\), \(\sigma_2 \approx 1.954\).
+\item The right singular vectors are the unit eigenvectors of \(A^\top A\): \(v_1 \approx (0.526, 0.851)\), \(v_2 \approx (0.851, -0.526)\).
+\item The left singular vectors follow from \(u_i = A v_i / \sigma_i\): \(u_1 \approx (0.641, 0.768)\), \(u_2 \approx (0.768, -0.641)\). Deriving \(U\) from \(V\) this way keeps the signs consistent.
+\end{enumerate}
 
 \[
-A^T= \begin{bmatrix} 3&1\cr 2&4 \end{bmatrix}
+\begin{bmatrix} 3 & 2 \\ 1 & 4 \end{bmatrix} \approx
+\begin{bmatrix} 0.641 & 0.768 \\ 0.768 & -0.641 \end{bmatrix}
+\begin{bmatrix} 5.117 & 0 \\ 0 & 1.954 \end{bmatrix}
+\begin{bmatrix} 0.526 & 0.851 \\ 0.851 & -0.526 \end{bmatrix}
 \]
 
-\subsubsection*{\texorpdfstring{2. Calculate \(AA^T\)}{2. Calculate AA\^{}T}}
-
-\[
-AA^T= \begin{bmatrix} 3&2\cr 1&4 \end{bmatrix} \begin{bmatrix} 3&1\cr 2&4 \end{bmatrix} = \begin{bmatrix} 13&11\cr 11&17 \end{bmatrix}
-\]
-
-Find its eigenvalues:
-
-\[
-\det \begin{bmatrix} 13-\lambda&11\cr 11&17-\lambda \end{bmatrix}=0
-\]
-
-\[
-(13-\lambda)(17-\lambda)-121=0
-\]
-
-\[
-\lambda^2-30\lambda+100=0
-\]
-
-Therefore:
-
-\[
-\lambda_1=15+5\sqrt5\approx26.180
-\]
-
-\[
-\lambda_2=15-5\sqrt5\approx3.820
-\]
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\subsubsection*{3. Calculate singular values}
-
-Singular values are: \(\sigma_i=\sqrt{\lambda_i}\)
-
-Therefore:
-
-\[
-\sigma_1=\sqrt{26.180}\approx5.117
-\]
-
-\[
-\sigma_2=\sqrt{3.820}\approx1.954
-\]
-
-So:
-
-\[
-\boxed{ \Sigma= \begin{bmatrix} 5.117&0\cr 0&1.954 \end{bmatrix}}
-\]
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\subsubsection*{\texorpdfstring{4. Find \(U\)}{4. Find U}}
-
-The columns of \(U\) are the \textbf{normalized eigenvectors of \(AA^T\)}.
-
-For \(\lambda_1\):
-
-\[
-\begin{bmatrix} 13-26.180&11\cr 11&17-26.180 \end{bmatrix} \begin{bmatrix} x\cr y \end{bmatrix}=0
-\]
-
-This gives approximately: \(y=1.198x\)
-
-After normalization:
-
-\[
-u_1= \begin{bmatrix} 0.641\cr 0.768 \end{bmatrix}
-\]
-
-For \(\lambda_2\):
-
-\[
-u_2= \begin{bmatrix} 0.768\cr -0.641 \end{bmatrix}
-\]
-
-Therefore:
-
-\[
-\boxed{ U= \begin{bmatrix} 0.641&0.768\cr 0.768&-0.641 \end{bmatrix}}
-\]
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\subsubsection*{\texorpdfstring{5. Find \(V\)}{5. Find V}}
-
-Now calculate:
-
-\[
-A^TA= \begin{bmatrix} 3&1\cr 2&4 \end{bmatrix} \begin{bmatrix} 3&2\cr 1&4 \end{bmatrix} = \begin{bmatrix} 10&10\cr 10&20 \end{bmatrix}
-\]
-
-The eigenvalues are the same: \(26.180,\quad3.820\)
-
-For \(\lambda_1=26.180\):
-
-\[
-(10-26.180)x+10y=0
-\]
-
-\[
-y=1.618x
-\]
-
-After normalization:
-
-\[
-v_1= \begin{bmatrix} 0.526\cr 0.851 \end{bmatrix}
-\]
-
-For \(\lambda_2=3.820\):
-
-\[
-v_2= \begin{bmatrix} 0.851\cr -0.526 \end{bmatrix}
-\]
-
-Thus:
-
-\[
-\boxed{ V= \begin{bmatrix} 0.526&0.851\cr 0.851&-0.526 \end{bmatrix}}
-\]
-
-This particular \(V\) happens to be symmetric, so transposing it leaves it unchanged:
-
-\[
-\boxed{ V^T= \begin{bmatrix} 0.526&0.851\cr 0.851&-0.526 \end{bmatrix}}
-\]
-
-The signs are consistent: \(Av_1 \approx (3.28, 3.93) = \sigma_1 u_1\) and \(Av_2 \approx (1.50, -1.25) = \sigma_2 u_2\).
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\subsection*{6. Final SVD}
-
-Putting everything together: \(\boxed{ A=U\Sigma V^T }\)
-
-\[
-\boxed{ \begin{bmatrix} 3&2\cr 1&4 \end{bmatrix} \approx \begin{bmatrix} 0.641&0.768\cr 0.768&-0.641 \end{bmatrix} \begin{bmatrix} 5.117&0\cr 0&1.954 \end{bmatrix} \begin{bmatrix} 0.526&0.851\cr 0.851&-0.526 \end{bmatrix} }
-\]
-
-If you multiply these three matrices, you recover approximately:
-
-\[
-\begin{bmatrix} 3&2\cr 1&4 \end{bmatrix}
-\]
-
-\subsubsection*{The whole process to memorize}
-
-\[
-\boxed{A\rightarrow AA^T\rightarrow \text{eigenvectors}\rightarrow U}
-\]
-
-\[
-\boxed{A\rightarrow A^TA\rightarrow \text{eigenvectors}\rightarrow V}
-\]
-
-\[
-\boxed{\text{eigenvalues}\rightarrow\sqrt{\text{eigenvalues}}\rightarrow\Sigma}
-\]
-
-So the key relationship is: \(\boxed{A=U\Sigma V^T}\)
-
-\textbf{AI connection:} Once you have \(U, \Sigma, V^T\), you can keep only the largest \(k\) singular values to create a low-rank approximation: \(A\approx U_k\Sigma_kV_k^T\). Here \(\sigma_1^2/(\sigma_1^2+\sigma_2^2) \approx 26.18/30 \approx 87\%\) of the squared Frobenius norm sits in the first component, so the rank-1 approximation \(\sigma_1 u_1 v_1^\top\) already captures most of the matrix.
+(\(V\) happens to be symmetric here, so \(V^\top = V\).) Since \(\sigma_1^2 / (\sigma_1^2 + \sigma_2^2) \approx 26.18/30 \approx 87\) percent, the rank-1 approximation \(\sigma_1 u_1 v_1^\top\) already captures most of the squared Frobenius norm of \(A\).
 
 \begin{minted}{python}
 import numpy as np
@@ -1950,7 +1680,6 @@ reject, p_adj, _, _ = multipletests(p_values, alpha=0.05, method="fdr_bh")   # o
 \textbf{Practical approach for experiments}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Pre-register \textbf{one primary metric} (or a small set) and its analysis; secondary and guardrail metrics are reported but interpreted more cautiously.
 \item Treat segment analyses as hypothesis-generating; confirm surprising segment effects in a follow-up test.
 \item For peeking, use sequential methods designed for it (group sequential designs with alpha spending, or always-valid p-values) rather than repeated fixed-horizon tests.
@@ -2042,7 +1771,6 @@ Goodhart's law & The metric becomes the target and stops measuring the goal & Op
 \textbf{Checklist before presenting a result}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item What is the comparison, and are the groups comparable?
 \item How big is the effect, with what uncertainty, at what unit of analysis?
 \item How many things were tried before this one?
@@ -2274,13 +2002,12 @@ print(stats.chisquare([48, 52, 61, 39, 50]))   # goodness of fit, uniform expect
 \textbf{Kolmogorov's axioms}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Non-negativity:} \(P(A) \ge 0\) for every event \(A\).
 \item \textbf{Normalization:} \(P(\Omega) = 1\).
 \item \textbf{Countable additivity:} for disjoint events \(A_1, A_2, \ldots\), the probability of their union is the sum of their probabilities.
 \end{enumerate}
 
-\textbf{Consequences:} \(P(\emptyset) = 0\); the complement rule \(P(A^c) = 1 - P(A)\); \(P(A) \le 1\); and inclusion-exclusion, \(P(A \cup B) = P(A) + P(B) - P(A \cap B)\). The complement rule is the standard trick for "at least one" questions (see \qref{1.36}).
+\textbf{Consequences:} \(P(\emptyset) = 0\); the complement rule \(P(A^c) = 1 - P(A)\); \(P(A) \le 1\); and inclusion-exclusion, \(P(A \cup B) = P(A) + P(B) - P(A \cap B)\). The complement rule is the standard trick for "at least one" questions, such as \(1 - 0.95^m\) for at least one false positive in \(m\) tests (see \qref{1.45}).
 
 \textbf{Conditional probability:} the probability of \(A\) given that \(B\) happened, defined when \(P(B) \gt 0\):
 
@@ -2823,7 +2550,7 @@ print(beta, X.T @ resid)                        # second output is about zero
 
 \(A\) has eigenvalues 3 and 1, so it is PD. \(B\) has eigenvalues 3 and \(-1\), so it is indefinite: its quadratic form is a saddle.
 
-\textbf{Practical fixes when a matrix "should" be PD but is not:} sample covariances with more features than rows, or estimated correlation matrices with missing data, can be PSD or slightly indefinite because of rounding.
+\textbf{Practical fixes when a matrix "should" be PD but is not:} sample covariances with more features than rows, or estimated correlation matrices with missing data, can be singular (PSD but not PD) or slightly indefinite because of rounding.
 
 \begin{itemize}
 \item Add \textbf{jitter}: \(A + \epsilon I\) with a small \(\epsilon\) (standard in Gaussian process code).
@@ -3125,6 +2852,8 @@ print(sol.y[0, -1])          # logistic growth approaching K = 10
 
 \textbf{What interviewers look for:} the ODE versus PDE distinction with standard examples, the role of initial and boundary conditions, the main numerical families (Runge-Kutta, implicit methods for stiff problems, finite differences and finite elements), and the links to neural ODEs, diffusion models and PINNs.
 
+\alsoasked{1.87}
+
 \section{What is a stochastic process, and what is a random walk?}\label{q:1.69}
 \index{stochastic process}
 \index{random walk}
@@ -3227,7 +2956,7 @@ print(pi / pi.sum())                           # [0.833, 0.167]
 \begin{itemize}
 \item \textbf{MCMC} for Bayesian inference (\qref{1.58}).
 \item \textbf{PageRank:} the stationary distribution of a random surfer on the web graph.
-\item \textbf{Hidden Markov models} for sequence labeling (\qref{14.32}) and \textbf{Markov decision processes} in reinforcement learning (\qref{16.3}).
+\item \textbf{Hidden Markov models} for sequence labeling (\qref{14.32}) and \textbf{Markov decision processes} in reinforcement learning (\qref{16.2}).
 \item \textbf{Customer journeys and churn:} transition matrices between lifecycle states, attribution models, and credit-rating migration matrices.
 \item \textbf{n-gram language models} are Markov chains over tokens.
 \end{itemize}
@@ -3318,7 +3047,7 @@ E[M_{t+1} \mid \mathcal{F}_t] = M_t
 \begin{itemize}
 \item \textbf{Constant expectation:} \(E[M_t] = E[M_0]\) for all \(t\).
 \item \textbf{Optional stopping theorem:} under conditions such as a bounded stopping time, \(E[M_\tau] = E[M_0]\). No betting strategy or stopping rule can turn a fair game into a profitable one; the "doubling" strategy only seems to work because it needs unbounded capital.
-\item \textbf{Martingale convergence theorem:} a martingale with bounded expectation converges almost surely.
+\item \textbf{Martingale convergence theorem:} a martingale that is bounded in \(L^1\), \(\sup_t E|M_t| \lt \infty\), converges almost surely. Bounded expectation is not enough, because every martingale has constant \(E[M_t]\).
 \item \textbf{Concentration (Azuma-Hoeffding):} martingales with bounded differences concentrate around their mean, used in learning-theory bounds.
 \end{itemize}
 
@@ -3609,7 +3338,7 @@ This gives \(n + m\) equations for \(n + m\) unknowns. It requires the constrain
 
 \textbf{Interpretation of \(\lambda\) (shadow price):} if the constraint is \(g(x) = c\), then \(\lambda^\ast = -\partial f^\ast / \partial c\) with the sign convention above. It is the marginal value of relaxing the constraint by one unit: in economics, the price of one more unit of budget.
 
-\textbf{Worked example:} maximize \(xy\) subject to \(x + y = 10\). With \(\mathcal{L} = xy - \lambda(x + y - 10)\): \(y = \lambda\), \(x = \lambda\), so \(x = y = 5\) and \(xy = 25\). Here \(\lambda = 5\): raising the budget to 11 raises the optimum by about 5 (to \qref{30.25}).
+\textbf{Worked example:} maximize \(xy\) subject to \(x + y = 10\). With \(\mathcal{L} = xy - \lambda(x + y - 10)\): \(y = \lambda\), \(x = \lambda\), so \(x = y = 5\) and \(xy = 25\). Here \(\lambda = 5\): raising the budget to 11 raises the optimum by about 5 (to 30.25).
 
 \textbf{Second-order check:} stationarity does not distinguish minima from maxima or saddle points. Check the Hessian of the Lagrangian restricted to the tangent space of the constraints (the bordered Hessian), or rely on convexity (\qref{1.76}).
 
@@ -3643,7 +3372,6 @@ This gives \(n + m\) equations for \(n + m\) unknowns. It requires the constrain
 \textbf{The four KKT conditions}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Stationarity:} \(\nabla f(x^\ast) + \sum_i \mu_i \nabla g_i(x^\ast) + \sum_j \lambda_j \nabla h_j(x^\ast) = 0\).
 \item \textbf{Primal feasibility:} \(g_i(x^\ast) \le 0\) and \(h_j(x^\ast) = 0\).
 \item \textbf{Dual feasibility:} \(\mu_i \ge 0\).
@@ -3835,7 +3563,7 @@ for m in ["BFGS", "L-BFGS-B", "Nelder-Mead"]:
 V(s) = \max_a \left[ r(s, a) + \gamma V(s') \right]
 \]
 
-The value of a state equals the best immediate reward plus the discounted value of where you land. Policy iteration and value iteration in reinforcement learning solve exactly this equation for a known model (see \qref{16.81}).
+The value of a state equals the best immediate reward plus the discounted value of where you land. Policy iteration and value iteration in reinforcement learning solve exactly this equation for a known model (see \qref{16.35}).
 
 \textbf{Two implementation styles}
 
@@ -3864,7 +3592,7 @@ def fib(n):
 print(min_coins((1, 3, 4), 6), fib(80))           # 2 (3+3), 23416728348467685
 \end{minted}
 
-Greedy (take the largest coin first) gives 4+1+1 = 3 coins here, which is why DP is needed when greedy choice does not have the optimal substructure property.
+Greedy (take the largest coin first) gives 4+1+1 = 3 coins here, against 2 coins for the DP. Coin change has optimal substructure, which is why DP works; what it lacks for these denominations is the greedy-choice property, so the locally best coin is not always part of an optimal solution.
 
 \textbf{Where DP shows up in data and ML work}
 
@@ -3923,7 +3651,7 @@ x_{k+1} = x_k - f(x_k)\frac{x_k - x_{k-1}}{f(x_k) - f(x_{k-1})}
 \item \textbf{Systems of equations} \(F(x) = 0\): Newton's method uses the Jacobian, \(x_{k+1} = x_k - J^{-1}F(x_k)\); Broyden's method is the multi-dimensional secant method.
 \end{itemize}
 
-\textbf{Worked example:} find \(\sqrt{2}\) as the root of \(x^2 - 2\). Newton from \(x_0 = 1\): 1.5, 1.41667, 1.4142157, 1.41421356 --- four steps for full double precision. Bisection on \([1, 2]\) needs about 50 steps for the same accuracy.
+\textbf{Worked example:} find \(\sqrt{2}\) as the root of \(x^2 - 2\). Newton from \(x_0 = 1\): 1.5, 1.41667, 1.4142157, 1.414213562375, 1.414213562373095. The number of correct digits roughly doubles each step, and the fifth step reaches full double precision (the fourth is off by about \(1.6 \times 10^{-12}\)). Bisection on \([1, 2]\) needs about 50 steps for the same accuracy.
 
 \begin{minted}{python}
 from scipy.optimize import brentq, newton
@@ -4102,7 +3830,7 @@ anti = 0.5 * (np.exp(x) + np.exp(1 - x))
 print(plain.std() / np.sqrt(1_000_000), anti.std() / np.sqrt(500_000))   # antithetic is about 6x smaller
 \end{minted}
 
-\textbf{Uses:} risk models (value at risk, portfolio loss distributions), pricing path-dependent options, uncertainty propagation through models, simulation of queues and supply chains, power calculations for complex experiments, Bayesian inference via MCMC (dependent samples, so effective sample size matters), dropout-based uncertainty (MC dropout), and value estimation in RL (see \qref{16.12}).
+\textbf{Uses:} risk models (value at risk, portfolio loss distributions), pricing path-dependent options, uncertainty propagation through models, simulation of queues and supply chains, power calculations for complex experiments, Bayesian inference via MCMC (dependent samples, so effective sample size matters), dropout-based uncertainty (MC dropout), and value estimation in RL (see \qref{16.8}).
 
 \textbf{Pitfalls:} reporting an estimate without its standard error, too few samples for tail quantities, poor or unseeded random number generation, ignoring autocorrelation in MCMC samples, and importance weights with huge variance.
 
@@ -4230,7 +3958,7 @@ Implementation & Simple & More complex (meshing, assembly, quadrature per elemen
 \textbf{Floating-point round-off}
 
 \begin{itemize}
-\item A float stores a sign, a mantissa and an exponent. Every operation rounds to the nearest representable number, with relative error at most the \textbf{machine epsilon}: about \(2.2 \times 10^{-16}\) for float64, \(1.2 \times 10^{-7}\) for float32, \(9.8 \times 10^{-4}\) for float16 and \(7.8 \times 10^{-3}\) for bfloat16.
+\item A float stores a sign, a mantissa and an exponent. Every operation rounds to the nearest representable number, with relative error at most the \textbf{unit roundoff}, half the \textbf{machine epsilon}. Machine epsilon (the gap between 1 and the next float) is about \(2.2 \times 10^{-16}\) for float64, \(1.2 \times 10^{-7}\) for float32, \(9.8 \times 10^{-4}\) for float16 and \(7.8 \times 10^{-3}\) for bfloat16.
 \item Floating-point addition is \textbf{not associative}: \((a + b) + c\) can differ from \(a + (b + c)\). This is why GPU reductions in a different order give slightly different results, and why bitwise reproducibility needs deterministic kernels.
 \item \textbf{Overflow and underflow:} \(e^{1000}\) overflows to infinity; very small probabilities underflow to zero. The fix is to work in log space, as in log-sum-exp.
 \end{itemize}
@@ -4256,9 +3984,9 @@ Subtracting two nearly equal numbers keeps the absolute error but destroys the l
 \begin{minted}{python}
 import numpy as np
 
-x = np.array([1e8 + 1, 1e8 + 2, 1e8 + 3], dtype=np.float32)
-naive = np.mean(x**2) - np.mean(x)**2          # garbage, can even be negative
-stable = np.var(x.astype(np.float64))          # 0.667
+x = 1e9 + np.array([4.0, 7.0, 13.0, 16.0])    # float64
+naive = np.mean(x**2) - np.mean(x)**2          # -128.0: a negative variance
+stable = np.var(x)                             # 22.5, centers before squaring
 print(naive, stable)
 
 def logsumexp(z):
@@ -4358,7 +4086,7 @@ nmi = normalized_mutual_info_score(true_clusters, predicted_clusters)
 \textbf{Uses in ML}
 
 \begin{itemize}
-\item \textbf{Feature selection:} rank features by MI with the target; mRMR adds a penalty for redundancy between features (see chapter 10).
+\item \textbf{Feature selection:} rank features by MI with the target; mRMR adds a penalty for redundancy between features (see Chapter~\ref{ch:10}).
 \item \textbf{Decision trees:} information gain is the MI between the split and the label.
 \item \textbf{Clustering evaluation:} normalized and adjusted MI compare a clustering with ground-truth labels.
 \item \textbf{Representation learning:} contrastive losses (InfoNCE, used in CLIP and SimCLR) maximize a lower bound on MI between two views; the information bottleneck trades MI with the input against MI with the label.
@@ -4461,9 +4189,9 @@ Coding theory & Compression view of LLMs, minimum description length, quantizati
 \end{longtable}
 
 
-\textbf{Worked example:} a classifier predicts \(q = 0.8\) for the true class. The cross-entropy for that example is \(-\ln 0.8 \approx 0.22\) nats. Averaged over a validation set of 1.0 nats per example, the model needs on average 1.44 bits to encode each label, and its per-token perplexity is \(e^{1.0} \approx 2.7\).
+\textbf{Worked example:} a classifier predicts \(q = 0.8\) for the true class. The cross-entropy for that example is \(-\ln 0.8 \approx 0.22\) nats. If the validation loss averages 1.0 nat per example, the model needs on average 1.44 bits to encode each label, and its per-token perplexity is \(e^{1.0} \approx 2.7\).
 
-\textbf{Which direction of KL:} forward KL \(D_{KL}(p \Vert q)\) (maximum likelihood) is mass-covering and spreads \(q\) over all modes of \(p\); reverse KL \(D_{KL}(q \Vert p)\) (variational inference, some RL objectives) is mode-seeking and locks onto one mode. This explains why VAEs give blurry samples and why mode collapse appears under reverse-KL-style objectives.
+\textbf{Which direction of KL:} forward KL \(D_{KL}(p \Vert q)\) (maximum likelihood) is mass-covering and spreads \(q\) over all modes of \(p\); reverse KL \(D_{KL}(q \Vert p)\) (variational inference, some RL objectives) is mode-seeking and locks onto one mode. Mass-covering behavior is one reason given for blurry VAE samples, though the Gaussian (squared-error) decoder likelihood and the amortized posterior also contribute; mode-seeking behavior helps explain mode collapse under reverse-KL-style objectives.
 
 \textbf{Pitfalls:} KL is infinite when \(q\) gives zero probability where \(p\) does not, so smooth or use JS divergence; plug-in entropy and MI estimates are biased for small samples; cross-entropy rewards confident correct predictions but says nothing about calibration on its own (see \qref{12.36}).
 
@@ -4515,7 +4243,7 @@ print(np.quantile(loss_a + loss_b, 0.99))          # 99% value at risk of the su
 
 \begin{itemize}
 \item \textbf{Finance and insurance:} portfolio credit risk, value at risk, aggregating risks with different marginals.
-\item \textbf{Synthetic data:} generators such as the Synthetic Data Vault fit marginals and a Gaussian copula to produce realistic tabular data.
+\item \textbf{Synthetic data:} copula-based generators, such as the Gaussian copula synthesizer in the Synthetic Data Vault (SDV), fit each column's marginal and a Gaussian copula to produce realistic tabular data.
 \item \textbf{Hydrology and climate:} joint extremes of rainfall, river flow and wind.
 \item \textbf{ML:} rank-based dependence measures, copula-based anomaly detection (COPOD), and multivariate probabilistic forecasting where each series has its own marginal.
 \end{itemize}
@@ -4580,7 +4308,7 @@ print(round(xi, 2), var_999)       # xi about 0.33 for t with 3 degrees of freed
 \item Climate and hydrology design standards.
 \end{itemize}
 
-\textbf{Pitfall:} using a normal distribution for tail risk. Under a normal model a 6-sigma daily move happens about once in a million years; in markets they occur every few years (see \qref{1.46}).
+\textbf{Pitfall:} using a normal distribution for tail risk. Under a normal model a daily move of at least 6 standard deviations in a given direction happens about once in 4 million years of trading days (about once in 2 million years counting both directions); in markets they occur every few years (see \qref{1.46}).
 
 \textbf{What interviewers look for:} the two approaches (GEV for block maxima and GPD for exceedances), the meaning of the shape parameter, threshold choice, return levels, and why normal assumptions fail in the tails.
 
@@ -4621,7 +4349,7 @@ so the equilibrium can be found by linear programming, which links game theory t
 \item \textbf{Adversarial robustness:} training as a minimax game against a worst-case perturbation; robust optimization.
 \item \textbf{Multi-agent RL:} self-play in AlphaZero and poker bots (counterfactual regret minimization converges to Nash equilibria in two-player zero-sum games), cooperative and competitive agents, and LLM agents that negotiate.
 \item \textbf{Auctions and ad tech:} second-price (Vickrey) auctions make truthful bidding a dominant strategy; generalized second price and first-price auctions drive ad exchanges; ML predicts click rates and sets bids and reserve prices.
-\item \textbf{Online learning and bandits:} regret minimization against an adversary; no-regret dynamics converge to correlated equilibria.
+\item \textbf{Online learning and bandits:} regret minimization against an adversary; when all players minimize external regret, the empirical play converges to the set of coarse correlated equilibria; minimizing swap regret gives correlated equilibria.
 \item \textbf{Strategic classification and data valuation:} users game a model's features; Data Shapley values training examples.
 \end{itemize}
 
@@ -4733,9 +4461,235 @@ print(box_count_dim(pts, [0.1, 0.05, 0.02, 0.01]))   # about 2 for a filled squa
 \item \textbf{Power laws and scale-free networks:} degree distributions, word frequencies (Zipf), city sizes; these share the scale-invariance of fractals (see \qref{1.46} and \qref{1.97}).
 \item \textbf{Image analysis and medicine:} fractal dimension as a texture feature in medical imaging (retinal vessels, tumor boundaries) and remote sensing.
 \item \textbf{Generative and graphics:} procedural terrain and textures; fractal image compression; synthetic fractal images (FractalDB) used to pre-train vision models without real photographs.
-\item \textbf{Deep learning research:} the boundary between hyperparameters that train and those that diverge has been shown to be fractal, and loss landscapes show multi-scale roughness.
+\item \textbf{Deep learning research:} experiments on small networks (Sohl-Dickstein, 2024) found the boundary between hyperparameters that train and those that diverge to be fractal, and loss landscapes show multi-scale roughness. These are research observations rather than established practice.
 \end{itemize}
 
 \textbf{Caution:} fitting a straight line on a log-log plot is easy to over-interpret. Check the range of scales, compare with alternative distributions, and report uncertainty before claiming fractal or power-law behavior.
 
 \textbf{What interviewers look for:} self-similarity and non-integer dimension, how box-counting estimates dimension, and practical links such as the Hurst exponent, bursty self-similar traffic and intrinsic dimension of data.
+
+\section{How do you stop an A/B test early without inflating the false positive rate (peeking, group sequential designs and always-valid inference)?}\label{q:1.99}
+\index{peeking in A/B tests}
+\index{sequential testing}
+\index{ab testing@A/B testing}
+
+A fixed-horizon test only keeps its 5 percent false positive rate if you look once, at the planned sample size. If you check every day and stop the first time \(p \lt 0.05\), the false positive rate rises with every look. To stop early legitimately you need a design that budgets for the looks: a group sequential design with an alpha-spending boundary, or an always-valid method (mSPRT, confidence sequences) that allows continuous monitoring.
+
+\textbf{How large the problem is.} Under the null hypothesis the z-statistic follows a random walk as data accumulate, and a random walk eventually crosses any fixed line. A simulation of A/A tests with equally spaced looks gives:
+
+\begin{longtable}[]{@{}Y{0.5}Y{0.5}@{}}
+\toprule
+Rule & Share of A/A tests declared significant \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+One look at the planned end, \(|z| \gt 1.96\) & 5 percent \\
+5 looks, stop at the first \(|z| \gt 1.96\) & about 14 percent \\
+20 looks, stop at the first \(|z| \gt 1.96\) & about 25 percent \\
+5 looks with O'Brien-Fleming boundaries & 5 percent \\
+\end{longtable}
+
+\begin{minted}{python}
+import numpy as np
+
+rng = np.random.default_rng(7)
+n_sims, looks = 100_000, 20
+steps = rng.normal(size=(n_sims, looks)).cumsum(axis=1)
+z = steps / np.sqrt(np.arange(1, looks + 1))         # z-statistic at each look under H0
+
+print(np.mean(np.abs(z[:, -1]) > 1.96))              # about 0.05
+print(np.mean((np.abs(z) > 1.96).any(axis=1)))       # about 0.25
+
+obf = np.array([4.562, 3.226, 2.634, 2.281, 2.040])  # 5 looks, two-sided alpha 0.05
+print(np.mean((np.abs(z[:, 3::4]) > obf).any(axis=1)))  # about 0.05
+\end{minted}
+
+\textbf{The main designs}
+
+\begin{longtable}[]{@{}Y{0.2}Y{0.42}Y{0.38}@{}}
+\toprule
+Design & How it works & Trade-off \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Group sequential (Pocock, O'Brien-Fleming) & A fixed number of planned interim looks, each with its own critical value, chosen so the total false positive rate is \(\alpha\). Pocock uses the same threshold at every look (2.41 for 5 looks); O'Brien-Fleming is very strict early (4.56) and close to 1.96 at the end (2.04) & O'Brien-Fleming costs only a few percent extra maximum sample size and rarely stops early except for large effects; Pocock stops early more often but needs a noticeably larger maximum sample \\
+Alpha spending (Lan-DeMets) & A spending function says how much of \(\alpha\) is used up by each information fraction, so looks need not be equally spaced or fixed in number in advance & The standard in clinical trials; needs the information fraction (share of the planned sample) at each look \\
+Always-valid inference (mSPRT, confidence sequences, e-values) & A test statistic that is a nonnegative martingale under the null; by Ville's inequality the chance it ever exceeds \(1/\alpha\) is at most \(\alpha\), so you may look after every user & Wider intervals than a fixed-horizon test at the same sample size, so a test run to its planned end has less power; used by several commercial experimentation platforms \\
+Bayesian stopping on \(P(B \gt A) \gt 0.95\) & Stop when the posterior probability is high enough & The posterior is coherent under its prior, but the frequentist false positive rate still rises with repeated looks; calibrate the threshold by simulation if the organization reports error rates \\
+\end{longtable}
+
+For a normal metric with known variance \(\sigma^2\) and a normal mixing prior \(N(0, \tau^2)\) on the effect, the mSPRT statistic after \(n\) observations with mean difference \(\bar{x}\) is
+\[
+\Lambda_n = \sqrt{\frac{\sigma^2}{\sigma^2 + n\tau^2}}\,\exp\!\left(\frac{n^2\tau^2\bar{x}^2}{2\sigma^2(\sigma^2 + n\tau^2)}\right),
+\]
+and you reject when \(\Lambda_n \ge 1/\alpha\). The mixing variance \(\tau^2\) tunes which effect sizes the test detects fastest (see the martingale background in \qref{1.72}).
+
+\textbf{Production and leadership choices}
+
+\begin{itemize}
+\item \textbf{Decide the policy at platform level,} not per analyst: either fixed horizon with results hidden until the end, or a sequential method built into the experimentation platform. Most peeking is not malicious; dashboards that show live p-values invite it.
+\item \textbf{Stop asymmetrically.} Guardrail metrics (errors, latency, revenue loss) deserve aggressive early stopping for harm; stopping for benefit should be conservative, because early winners overstate the effect.
+\item \textbf{Keep a minimum duration} of at least one full weekly cycle even when a boundary is crossed, so day-of-week effects and novelty effects do not decide the result.
+\item \textbf{Report the right estimate.} An experiment stopped early at a boundary overestimates the effect; use the bias-adjusted estimate or the confidence sequence from the sequential method, not the naive interval.
+\end{itemize}
+
+\textbf{Pitfalls:} adding looks that were not planned in a group sequential design; switching from fixed horizon to sequential analysis after seeing the data; treating ``not yet significant'' in an always-valid test as evidence of no effect; and extending a test because it ``almost'' reached significance, which is peeking in the other direction. Peeking is also a form of multiple testing over time (\qref{1.45}).
+
+\begin{interviewanswer}
+Checking a fixed-horizon test repeatedly and stopping at the first significant result inflates the false positive rate, to about 25 percent with 20 looks. If the business needs early decisions I use a design that pays for the looks, such as O'Brien-Fleming boundaries with alpha spending or an always-valid mSPRT in the experimentation platform, and I stop quickly for harm but conservatively for benefit.
+\end{interviewanswer}
+
+\alsoasked{1.44}
+
+\section{How do you distinguish statistical significance from practical significance, and how do you choose and report an effect size?}\label{q:1.100}
+\index{effect size}
+\index{practical significance}
+\index{statistical significance}
+
+Statistical significance says an effect is distinguishable from zero; practical significance says it is large enough to matter. With millions of users, a lift too small to pay for the change can be highly significant, and with a small sample a valuable effect can be non-significant. The decision should rest on the effect size and its confidence interval compared with the smallest effect worth acting on, which is agreed before the test.
+
+\textbf{Effect size measures}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.38}Y{0.35}@{}}
+\toprule
+Measure & Definition & Use \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Absolute difference & \(p_B - p_A\) or \(\bar{x}_B - \bar{x}_A\) & Money and volumes: 0.05 percentage points of conversion on 2 million users is 1,000 orders \\
+Relative lift & \(p_B / p_A - 1\) & Comparing tests on different baselines; always quote the baseline alongside it \\
+Cohen's \(d\) & \((\bar{x}_B - \bar{x}_A)/s_{\text{pooled}}\) & Unit-free comparisons and power calculations across metrics \\
+Cohen's \(h\) & \(2\arcsin\sqrt{p_B} - 2\arcsin\sqrt{p_A}\) & Standardized difference of proportions, used by power functions \\
+Risk ratio, odds ratio & \(p_B/p_A\); \(\frac{p_B/(1-p_B)}{p_A/(1-p_A)}\) & Medicine, credit and logistic models; the odds ratio overstates the risk ratio when events are common \\
+Number needed to treat & \(1/(p_B - p_A)\) & Interventions with a cost per unit: how many customers must receive the offer to gain one conversion \\
+\end{longtable}
+
+Cohen's labels of 0.2, 0.5 and 0.8 for small, medium and large \(d\) came from behavioral science and he cautioned against using them mechanically. In product experiments a \(d\) of 0.01 can be worth millions, so the business value, not the label, decides.
+
+\textbf{Reading the interval against the smallest effect of interest}
+
+Set a minimum effect worth acting on, \(\delta_{\min}\), from the business case: the lift at which expected revenue covers the cost of building, running and maintaining the change. Then compare the 95 percent confidence interval with \(0\) and \(\delta_{\min}\):
+
+\begin{longtable}[]{@{}Y{0.45}Y{0.55}@{}}
+\toprule
+Confidence interval & Conclusion \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Entirely above \(\delta_{\min}\) & Significant and worth shipping \\
+Above 0 but entirely below \(\delta_{\min}\) & Real but too small to justify the cost \\
+Includes 0 and \(\delta_{\min}\) & Inconclusive: the test was underpowered for the question \\
+Includes 0, entirely inside \((-\delta_{\min}, \delta_{\min})\) & Practically equivalent: no effect worth having (formalized by the two one-sided tests procedure, TOST) \\
+\end{longtable}
+
+\textbf{Worked example.} Two million users per arm, conversion 5.00 percent in control and 5.05 percent in treatment. The difference is significant (\(p \approx 0.02\)), the relative lift is 1.0 percent with a 95 percent interval of about 0.14 to 1.86 percent, and Cohen's \(h\) is 0.002. If the change only pays off above a 2 percent relative lift, the whole interval sits below that line: a real effect that is not worth shipping on its own.
+
+\begin{minted}{python}
+import numpy as np
+from scipy import stats
+
+n_a = n_b = 2_000_000
+x_a, x_b = 100_000, 101_000
+p_a, p_b = x_a / n_a, x_b / n_b
+
+se = np.sqrt(p_a * (1 - p_a) / n_a + p_b * (1 - p_b) / n_b)
+print(2 * stats.norm.sf(abs((p_b - p_a) / se)))          # p about 0.022
+
+log_rr = np.log(p_b / p_a)                               # CI for relative lift on the log scale
+se_log = np.sqrt((1 - p_a) / x_a + (1 - p_b) / x_b)
+print(np.exp(log_rr + np.array([-1.96, 1.96]) * se_log) - 1)  # about [0.0014, 0.0186]
+\end{minted}
+
+\textbf{Presenting it to executives}
+
+\begin{itemize}
+\item Lead with the business quantity and its range: ``between about 140 and 1,860 extra orders for every 100,000 we take today'', not ``\(p = 0.02\)''.
+\item Give both absolute and relative numbers; a ``10 percent lift'' on a 1 percent base rate is 0.1 percentage points.
+\item Say what decision the interval supports, using the table above, and what it would cost to narrow it (a longer test or variance reduction, see \qref{1.44}).
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item \textbf{Choosing \(\delta_{\min}\) after the result,} which turns a judgement into a rationalization.
+\item \textbf{Symmetric intervals for ratios:} relative lift is a ratio, so compute its interval on the log scale or with the delta method.
+\item \textbf{Winner's curse:} the significant result from an underpowered test overstates the true effect, so the effect after launch is usually smaller.
+\item \textbf{Proxy metrics:} a large effect on clicks may translate into a small effect on revenue; state which metric the effect size refers to.
+\item \textbf{Reading ``not significant'' as ``no effect'':} only an interval inside the equivalence band supports that claim.
+\end{itemize}
+
+\begin{interviewanswer}
+A p-value tells me whether an effect is distinguishable from zero; the effect size and its confidence interval tell me whether it matters. I agree the smallest worthwhile effect from the business case before the test, then ship only if the interval clears it, and I report the result to executives as a range in business units with both absolute and relative lift.
+\end{interviewanswer}
+
+\section{What is survival analysis, and how do censoring, Kaplan-Meier curves and Cox models apply to churn and other time-to-event problems?}\label{q:1.101}
+\index{survival analysis}
+\index{censoring}
+\index{KaplanMeier estimator@Kaplan-Meier estimator}
+\index{Cox proportional hazards model}
+
+Survival analysis models the time until an event (churn, default, machine failure, conversion) when some subjects have not had the event yet at the end of observation. Those subjects are \textbf{right-censored}: we know they survived at least until their last observation, not when they will churn. Dropping them, or treating them as ``never churn'', biases the estimate; survival methods use the partial information correctly.
+
+\textbf{Core quantities.} For event time \(T\):
+\[
+S(t) = P(T \gt t), \qquad h(t) = \lim_{\Delta t \to 0}\frac{P(t \le T \lt t + \Delta t \mid T \ge t)}{\Delta t} = \frac{f(t)}{S(t)}, \qquad S(t) = e^{-H(t)},
+\]
+where \(S\) is the survival function, \(h\) the hazard (the instantaneous event rate among those still at risk) and \(H\) the cumulative hazard.
+
+\textbf{Kaplan-Meier estimator.} At each distinct event time \(t_i\), with \(n_i\) subjects still at risk and \(d_i\) events,
+\[
+\hat{S}(t) = \prod_{t_i \le t}\left(1 - \frac{d_i}{n_i}\right).
+\]
+A censored subject counts in the risk set until it leaves, then drops out without being counted as an event. Greenwood's formula gives the variance, and the \textbf{log-rank test} compares curves between groups (for example, customers acquired through two channels).
+
+\begin{minted}{python}
+import numpy as np
+
+def kaplan_meier(durations, observed):
+    durations, observed = np.asarray(durations), np.asarray(observed, bool)
+    times = np.unique(durations[observed])
+    at_risk = np.array([(durations >= t).sum() for t in times])
+    events = np.array([((durations == t) & observed).sum() for t in times])
+    return times, np.cumprod(1 - events / at_risk)
+
+months  = [2, 3, 3, 5, 6, 8, 8, 9, 12, 12]   # tenure so far
+churned = [1, 1, 0, 1, 0, 1, 1, 0, 0, 0]     # 0 = still subscribed (censored)
+print(kaplan_meier(months, churned))
+# S(2)=0.900, S(3)=0.800, S(5)=0.686, S(8)=0.411: median survival is 8 months
+\end{minted}
+
+Half of these customers churned, and those who churned did so after 5.2 months on average; neither number answers ``how long does a customer stay?''. The Kaplan-Meier curve does, and it will keep changing as the censored customers are observed longer.
+
+\textbf{Cox proportional hazards model.} To explain or predict survival from covariates \(x\):
+\[
+h(t \mid x) = h_0(t)\exp(\beta^\top x).
+\]
+The baseline hazard \(h_0(t)\) is left unspecified, and \(e^{\beta_j}\) is a hazard ratio: \(e^{\beta} = 1.3\) for ``monthly plan'' means 30 percent higher churn hazard at every tenure, other things equal. The key assumption is that hazard ratios are constant over time; check it with Schoenfeld residuals or log-minus-log plots, and use time-varying coefficients or stratification when it fails.
+
+\textbf{Other tools}
+
+\begin{itemize}
+\item \textbf{Parametric models:} exponential (constant hazard), Weibull (monotone hazard) and log-logistic, often as accelerated failure time models that predict how covariates stretch or shrink time. Needed when you must extrapolate beyond the observed tenure, for example for customer lifetime value.
+\item \textbf{Machine learning:} random survival forests, gradient boosting with a Cox objective (\texttt{survival:cox} in XGBoost, or scikit-survival) and neural variants. Evaluate with the concordance index (C-index) for ranking and the time-dependent Brier score for calibration.
+\item \textbf{Discrete-time models:} with monthly billing, a logistic regression on person-period rows (one row per customer per month at risk) is a simple, well-calibrated hazard model.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item \textbf{Informative censoring:} methods assume censoring is unrelated to the risk of the event. Customers removed from the data because they downgraded are not a random sample.
+\item \textbf{Left truncation:} customers who joined before the data warehouse started are only observed if they survived until then; enter them into the risk set at their observed start, not at tenure zero.
+\item \textbf{Immortal time bias:} defining a group by something that happens later (``customers who used feature X'') guarantees they survived long enough to use it. Use time-varying covariates.
+\item \textbf{Competing risks:} if a loan can end by default or by early repayment, treating repayment as censoring overstates default probability; use cumulative incidence functions (Fine-Gray models).
+\item \textbf{Reporting the mean} survival time when the curve never reaches zero within the data; report the median or survival at fixed horizons (90-day, 12-month retention).
+\end{itemize}
+
+For a full churn system design, see \qref{28.18}.
+
+\begin{interviewanswer}
+Survival analysis models time to an event when many subjects have not had the event yet, which is exactly the churn situation: active customers are right-censored, not non-churners. I would start with Kaplan-Meier curves by cohort and a log-rank test, then a Cox model to get hazard ratios for drivers, checking the proportional hazards assumption and watching for left truncation and immortal time bias.
+\end{interviewanswer}

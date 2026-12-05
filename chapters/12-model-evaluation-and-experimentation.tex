@@ -49,7 +49,7 @@ Step & What happens \\
 
 \textbf{Why it matters:} real-world validation, a limited blast radius for a bad model, and a decision based on the business outcome rather than a proxy. The platform side of this (assignment service, metric pipelines, SRM checks, concurrency) is covered in \qref{28.27}.
 
-\textbf{Pitfalls interviewers look for:} declaring victory on a "positive trend" that is not significant, choosing the primary metric after seeing the results, and running a test too short to see delayed outcomes such as churn or chargebacks.
+\textbf{Pitfalls:} declaring victory on a "positive trend" that is not significant, choosing the primary metric after seeing the results, and running a test too short to see delayed outcomes such as churn or chargebacks.
 
 \section{What are precision, recall, specificity, F1 score and accuracy?}\label{q:12.2}
 \index{precision and recall}
@@ -120,7 +120,7 @@ F_1 = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \te
 
 \begin{itemize}
 \item The harmonic mean is pulled towards the lower value: 100 percent precision with 1 percent recall gives an F1 of about 2 percent, not 50 percent.
-\item \(F_\beta\) weights recall \(\beta\) times as much as precision: F2 for screening, F0.5 when false alarms hurt more.
+\item \(F_\beta\) treats recall as \(\beta\) times as important as precision, which the formula expresses by weighting recall with \(\beta^2\): F2 for screening, F0.5 when false alarms hurt more.
 \item Limitations: F1 ignores true negatives, depends on the threshold and the base rate, and assumes precision and recall matter equally, which is rarely true in business. MCC is a more balanced single number when both classes matter.
 \end{itemize}
 
@@ -160,7 +160,7 @@ p, r, f1, _ = precision_recall_fscore_support(y_true, y_pred, average="binary")
 \section{What is the confusion matrix, why do we need it, and how do you interpret it?}\label{q:12.3}
 \index{confusion matrix@confusion matrix}
 
-A confusion matrix is a table of predicted classes against actual classes. We need it because a single score such as accuracy hides \emph{which} mistakes the model makes, and the type of mistake usually matters more than the count. Every threshold metric (accuracy, precision, recall, specificity, F1) is computed from it. (Chapter~\ref{ch:08} covers the basics in 8.21.)
+A confusion matrix is a table of predicted classes against actual classes. We need it because a single score such as accuracy hides \emph{which} mistakes the model makes, and the type of mistake usually matters more than the count. Every threshold metric (accuracy, precision, recall, specificity, F1) is computed from it. The basics are also in \qref{8.21}.
 
 \textbf{Binary case}
 
@@ -183,7 +183,7 @@ Example for a spam filter: TP is spam caught, TN is normal mail delivered, FP is
 \begin{itemize}
 \item \textbf{Diagonal} cells are correct predictions; \textbf{off-diagonal} cells are errors, and their split tells you the error profile.
 \item \textbf{Read it in rows and columns.} Normalizing by row gives per-class recall (what fraction of each true class was caught); normalizing by column gives per-class precision.
-\item \textbf{Look at absolute counts as well as rates.} 0.5 percent false positives on 10 million transactions is 50,000 customers wrongly blocked a day, which may break an operations team even if the rate looks small.
+\item \textbf{Look at absolute counts as well as rates.} 0.5 percent false positives on 10 million transactions a day is 50,000 customers wrongly blocked a day, which may break an operations team even if the rate looks small.
 \item \textbf{Compare against the base rate.} With 1 percent positives, a matrix dominated by TN can still hide a model that misses most positives.
 \end{itemize}
 
@@ -212,7 +212,7 @@ ConfusionMatrixDisplay(cm, display_labels=class_names).plot()
 \section{What are the common evaluation metrics for classification, and when would you prefer each?}\label{q:12.4}
 \index{classification metrics}
 
-Classification metrics fall into three families: threshold-based metrics that judge hard decisions, ranking metrics that judge how well scores separate the classes, and probability metrics that judge whether the scores can be trusted as probabilities. A senior answer picks from each family deliberately.
+Classification metrics fall into three families: threshold-based metrics that judge hard decisions, ranking metrics that judge how well scores separate the classes, and probability metrics that judge whether the scores can be trusted as probabilities. A complete evaluation usually reports one metric from each family that matters for the use case.
 
 \textbf{Threshold-based (from the confusion matrix, see \qref{12.2} and \qref{12.3})}
 
@@ -221,7 +221,7 @@ Classification metrics fall into three families: threshold-based metrics that ju
 \item \textbf{Precision} = \(\text{TP} / (\text{TP} + \text{FP})\): use when false positives are costly.
 \item \textbf{Recall (sensitivity)} = \(\text{TP} / (\text{TP} + \text{FN})\): use when misses are costly.
 \item \textbf{Specificity} = \(\text{TN} / (\text{TN} + \text{FP})\).
-\item \textbf{F1 and F-beta}: harmonic mean of precision and recall; F-beta weights recall \(\beta\) times as much.
+\item \textbf{F1 and F-beta}: harmonic mean of precision and recall; F-beta treats recall as \(\beta\) times as important (a \(\beta^2\) weight in the formula).
 \item \textbf{MCC (Matthews correlation coefficient)}: uses all four cells and stays honest under imbalance.
 \item \textbf{Cohen's kappa}: agreement corrected for chance.
 \end{itemize}
@@ -266,119 +266,108 @@ Metric & Prefer it when & Main idea \\
 \index{accuracy}
 \index{classification metrics}
 
-\subsubsection*{Accuracy vs. Other Metrics}
+Use accuracy only when the classes are roughly balanced, every kind of error costs about the same, and a hard label is all that is consumed. Otherwise prefer metrics that look at the error types or the scores directly: precision, recall, F-beta, PR-AUC or log loss.
 
-\textbf{Use Accuracy when:}
-
-\begin{itemize}
-\item Classes are \textbf{balanced} (roughly equal positive/negative counts)
-\item All error types (false positives vs. false negatives) have \textbf{similar cost}
-\item Simple overall correctness is what matters
-\end{itemize}
-
-\textbf{Avoid Accuracy when:}
+\textbf{Why accuracy misleads}
 
 \begin{itemize}
-\item Data is \textbf{imbalanced} --- e.g., 95\% negative class → a model predicting all-negative gets 95\% accuracy while being useless
-\item Different error types have \textbf{different costs} --- accuracy treats FP and FN as equally bad
+\item \textbf{Imbalance.} With 95 percent negatives, a model that always predicts negative scores 95 percent and finds nothing. Accuracy is dominated by the majority class, so it barely moves when minority-class performance changes.
+\item \textbf{Unequal costs.} Accuracy counts a missed cancer and a false alarm as one error each. When one error type is far more expensive, optimize the metric for that error at an acceptable level of the other (for example, recall at a precision floor).
+\item \textbf{One threshold only.} Accuracy judges decisions at a single cutoff, usually the default 0.5. Two models with equal accuracy can rank cases very differently, which ROC-AUC or PR-AUC reveal.
+\item \textbf{No view of confidence.} A prediction of 0.51 and one of 0.99 count the same; log loss and calibration metrics separate them (see \qref{12.6}).
 \end{itemize}
 
-\textbf{Use Precision when:}
+\textbf{When accuracy is fine:} balanced classes with symmetric costs, such as many image or intent classification benchmarks, or as a secondary metric that stakeholders understand easily, reported next to the base rate.
 
-\begin{itemize}
-\item \textbf{False positives are costly} --- e.g., flagging legitimate emails as spam, wrongly accusing someone of fraud
-\end{itemize}
+The full comparison of classification metrics, with a table of when to prefer each, is in \qref{12.4}.
 
-\textbf{Use Recall when:}
-
-\begin{itemize}
-\item \textbf{False negatives are costly} --- e.g., missing a cancer diagnosis, missing a fraud case
-\end{itemize}
-
-\textbf{Use F1 when:}
-
-\begin{itemize}
-\item Need a \textbf{single balanced metric} on imbalanced data, and both FP and FN matter
-\end{itemize}
-
-\textbf{Use ROC-AUC / PR-AUC when:}
-
-\begin{itemize}
-\item Need to evaluate performance \textbf{across all thresholds}, not just one fixed cutoff
-\item PR-AUC specifically preferred over ROC-AUC on \textbf{highly imbalanced} data
-\end{itemize}
-
-\textbf{Rule of thumb:} balanced data + equal error cost → accuracy; imbalanced data or unequal error cost → precision/recall/F1 depending on which error type matters more.
+\alsoasked{12.4}
 
 \section{When would you use log loss vs accuracy?}\label{q:12.6}
 \index{log loss}
 \index{accuracy}
 
-\subsubsection*{Log Loss vs. Accuracy}
+Use log loss when the predicted probabilities themselves matter, because it scores how much probability the model put on the true class; use accuracy when only the final hard label matters and the classes are balanced. Accuracy throws away the confidence behind each prediction, while log loss punishes confident mistakes very heavily.
 
-\textbf{Use Log Loss when:}
+\textbf{Definition.} For binary labels \(y_i \in \{0, 1\}\) and predicted probabilities \(p_i\):
 
-\begin{itemize}
-\item You care about \textbf{predicted probabilities}, not just the final class label --- how confident the model is matters
-\item You want to \textbf{penalize confident wrong predictions} heavily (e.g., predicting 99\% positive when actual is negative gets punished much more than predicting 51\%)
-\item Model outputs are used \textbf{downstream} for ranking, thresholding, or risk scoring, where calibration matters
-\item Comparing models with similar accuracy but different confidence behavior --- log loss differentiates a well-calibrated model from an overconfident one
-\end{itemize}
+\[
+\text{Log loss} = -\frac{1}{N} \sum_{i=1}^{N} \bigl[ y_i \log p_i + (1 - y_i) \log (1 - p_i) \bigr]
+\]
 
-\textbf{Use Accuracy when:}
+A wrong prediction made with probability 0.51 costs \(-\log 0.49 \approx 0.71\); the same mistake made with probability 0.99 costs \(-\log 0.01 \approx 4.6\). A perfect model scores 0, and predicting the base rate for everyone gives the baseline any useful model must beat.
 
-\begin{itemize}
-\item Only the \textbf{final hard prediction} matters, not the confidence behind it
-\item Stakeholders need a simple, interpretable "how often is it right" number
-\item Classes are balanced and probability calibration isn't a concern
-\end{itemize}
-
-\textbf{Key difference:}
+\textbf{Use log loss when}
 
 \begin{itemize}
-\item Accuracy only looks at whether \texttt{argmax(\allowbreak{}prediction) =\allowbreak{}=\allowbreak{} label} --- throws away probability information
-\item Log loss uses the full predicted probability, so two models with identical accuracy can have very different log loss if one is poorly calibrated (overconfident/underconfident)
+\item Scores feed downstream decisions as probabilities: expected-cost thresholds, pricing, risk bands, auctions, or combining several models.
+\item You compare models with similar accuracy: log loss separates a well-calibrated model from an overconfident one.
+\item You need a smooth, threshold-free signal during training and model selection; log loss is the training objective of logistic regression and of most neural classifiers.
 \end{itemize}
 
-\textbf{Rule of thumb:} accuracy for simple correctness checks; log loss when probability quality/calibration matters (e.g., risk models, ranking systems, model comparison during training).
+\textbf{Use accuracy when}
+
+\begin{itemize}
+\item Only the final label is used, classes are balanced and errors cost about the same (see \qref{12.5}).
+\item Stakeholders need a simple "how often is it right" number, reported next to the base rate.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Log loss is unbounded: one confident error can dominate the average, so clip probabilities away from exactly 0 and 1 and look at the worst examples, which are often label errors.
+\item It depends on the base rate, so compare log loss only on the same data, or report it relative to the base-rate baseline.
+\item A good log loss mixes discrimination and calibration; look at a reliability diagram to see which one is weak (see \qref{12.36}).
+\end{itemize}
 
 \section{What metrics would you use for a multi-class classification problem?}\label{q:12.7}
 \index{multiclass classification metrics@multi-class classification metrics}
 \index{macro and micro averaging}
 
-\subsubsection*{Metrics for Multi-Class Classification}
+Report per-class precision, recall and F1, a confusion matrix, and one or two averages chosen deliberately: macro-averaged F1 when every class matters equally, micro-averaged scores (equal to accuracy in single-label problems) when every example matters equally, plus top-\(k\) accuracy or log loss when the model ranks or scores many classes.
 
-\textbf{Core metrics (extended from binary):}
+\textbf{Per-class metrics.} Each class is scored one-vs-rest: its precision, recall and F1 treat that class as positive and all others as negative. The per-class table is the most informative output, because averages hide a class that fails.
 
-\begin{itemize}
-\item \textbf{Accuracy}: overall fraction correct across all classes
-\item \textbf{Per-class Precision/Recall/F1}: computed separately for each class (one-vs-rest)
-\end{itemize}
+\textbf{Averaging}
 
-\textbf{Averaging methods for aggregating per-class scores:}
+\begin{longtable}[]{@{}Y{0.17}Y{0.43}Y{0.40}@{}}
+\toprule
+Average & How it is computed & Use when \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{Macro} & Unweighted mean of the per-class scores & All classes matter equally, including rare ones; drops sharply if a small class fails \\
+\textbf{Weighted} & Mean of the per-class scores weighted by class support & You want one number that reflects the class mix but still starts from per-class scores \\
+\textbf{Micro} & Pool TP, FP and FN over all classes, then compute the metric & Every example matters equally; dominated by large classes \\
+\end{longtable}
 
-\begin{itemize}
-\item \textbf{Macro-average}: simple average across classes --- treats all classes equally, regardless of size (good for imbalanced classes when all matter equally)
-\item \textbf{Micro-average}: aggregates TP/FP/FN across all classes first, then computes metric --- dominated by larger classes
-\item \textbf{Weighted average}: averages per-class scores weighted by class support (size) --- accounts for imbalance while still reflecting overall performance
-\end{itemize}
+For single-label multi-class problems, micro precision, micro recall and micro F1 all equal accuracy, so reporting them next to accuracy adds nothing.
 
-\textbf{Other useful metrics:}
-
-\begin{itemize}
-\item \textbf{Confusion Matrix (\(N \times N\))}: shows exactly which classes get confused with which others
-\item \textbf{Cohen's Kappa}: agreement between predicted/actual, adjusted for chance
-\item \textbf{Matthews Correlation Coefficient (multi-class version)}: balanced single-score metric robust to imbalance
-\item \textbf{Top-k Accuracy}: correct if true label is among the top-k predicted classes (common in NLP/vision with many classes)
-\end{itemize}
-
-\textbf{Rule of thumb:}
+\textbf{Other useful metrics}
 
 \begin{itemize}
-\item Balanced classes → macro-average or plain accuracy
-\item Imbalanced classes → weighted average, or macro if minority classes are important
-\item Need to see specific class confusions → confusion matrix
+\item \textbf{Confusion matrix (\(N \times N\)):} shows which pairs of classes are confused, which drives the fix (more data, a separating feature, merged classes, label cleanup; see \qref{12.3}).
+\item \textbf{Top-\(k\) accuracy:} correct if the true class is among the \(k\) highest-scored classes; suits many classes and suggestion interfaces.
+\item \textbf{Multi-class log loss} and calibration, when the class probabilities are used (see \qref{12.6} and \qref{12.36}).
+\item \textbf{Cohen's kappa} and \textbf{multi-class MCC}: single numbers corrected for chance agreement or imbalance.
+\item \textbf{One-vs-rest ROC-AUC or PR-AUC} per class, for threshold-free comparison.
 \end{itemize}
+
+\textbf{Choosing}
+
+\begin{itemize}
+\item Balanced classes: accuracy or macro F1; they will be close.
+\item Imbalanced classes where minority classes matter: macro F1 and the per-class table, not accuracy or weighted scores, which the large classes dominate.
+\item Different costs per class, or a hierarchy of classes: a cost matrix or per-class targets agreed with stakeholders rather than a single average.
+\end{itemize}
+
+\begin{minted}{python}
+from sklearn.metrics import classification_report, f1_score, top_k_accuracy_score
+print(classification_report(y_true, y_pred, digits=3))   # per class, macro and weighted
+macro_f1 = f1_score(y_true, y_pred, average="macro")
+top3 = top_k_accuracy_score(y_true, y_proba, k=3)
+\end{minted}
 
 \section{How do you handle class imbalance, in both the evaluation and the model?}\label{q:12.8}
 \index{class imbalance}
@@ -423,7 +412,7 @@ Resampling and class weights change the class prior the model sees, so predicted
 p = \frac{\beta p_s}{\beta p_s - p_s + 1}
 \]
 
-\textbf{Rule of thumb:} metrics alone do not fix imbalance, they reveal it. Combine imbalance-aware evaluation with the cheapest effective fix (threshold, then weights, then resampling). Chapter~\ref{ch:10} covers resampling methods in detail (see \qref{10.26} to \qref{10.28}), and 12.35 covers the model that predicts only the majority class.
+\textbf{Rule of thumb:} metrics alone do not fix imbalance, they reveal it. Combine imbalance-aware evaluation with the cheapest effective fix (threshold, then weights, then resampling). Chapter~\ref{ch:10} covers resampling methods in detail (see \qref{10.26} to \qref{10.28}), and \qref{12.35} covers the model that predicts only the majority class.
 
 \section{What is the ROC curve and AUC, what are their benefits, and what are their limitations?}\label{q:12.9}
 \index{auc@AUC}
@@ -598,7 +587,7 @@ Role & Example & Why \\
 \index{model comparison}
 \index{statistical significance testing}
 
-Compare them on the same data with the same protocol, measure the uncertainty of the difference, and weigh the gain against cost, latency and risk. A 0.3 point improvement on one test split is usually noise, and senior interviewers want to hear how you would tell.
+Compare them on the same data with the same protocol, measure the uncertainty of the difference, and weigh the gain against cost, latency and risk. A 0.3 point improvement on one test split is usually noise, so the comparison has to show that the difference is larger than its uncertainty.
 
 \textbf{1. Make the comparison fair}
 
@@ -676,7 +665,6 @@ Cross-validation estimates how well a model generalizes by repeatedly splitting 
 \textbf{k-fold cross-validation}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Split the data into \(k\) folds of roughly equal size (5 or 10 is typical).
 \item Train on \(k - 1\) folds and validate on the remaining one.
 \item Repeat \(k\) times so every fold is validated exactly once.
@@ -766,7 +754,6 @@ Every time you look at a validation score and make a decision, the validation se
 \textbf{Protocol}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Three-way split.} Train for fitting, validation (or inner CV) for tuning and early stopping, test touched once for the final estimate.
 \item \textbf{Nested cross-validation} when data is small: an inner loop tunes hyperparameters, an outer loop scores the whole tuning procedure. The outer score estimates "how good is my model-building process", not one configuration.
 \item \textbf{Use CV, not a single split, for tuning} on small and medium data, so each trial is scored on more examples.
@@ -791,7 +778,7 @@ nested_scores = cross_val_score(search, X, y, cv=outer, scoring="average_precisi
 \item Preprocessing fitted outside the CV loop, which makes every trial look better than it is.
 \end{itemize}
 
-\textbf{What interviewers look for:} the distinction between tuning data and estimation data, awareness that more trials means more optimism, and a concrete habit (nested CV, a locked test set, a one-standard-error rule). Chapter~\ref{ch:11} covers how to run the search efficiently (see \qref{11.4} to \qref{11.7}).
+\textbf{In short:} keep tuning data and estimation data separate, expect more optimism from more trials, and enforce it with a concrete habit (nested CV, a locked test set, a one-standard-error rule). Chapter~\ref{ch:11} covers how to run the search efficiently (see \qref{11.4} to \qref{11.7}).
 
 \section{How do you evaluate unsupervised learning models?}\label{q:12.15}
 \index{unsupervised learning evaluation}
@@ -828,7 +815,6 @@ Lens & What it checks & Examples \\
 \textbf{Practical approach}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Write down what decision the output supports (marketing segments, alert triage, search).
 \item Build a small labeled or expert-reviewed evaluation set for that decision, even 200 examples.
 \item Use internal metrics only to compare configurations of the same method, because they encode assumptions (convex clusters, Euclidean distance) that may not match the data.
@@ -936,92 +922,71 @@ Evaluate a recommender at three levels: offline ranking metrics on historical da
 \item \textbf{Logged data is biased by the previous recommender} (exposure and position bias). Items never shown cannot be clicked, so offline metrics favor models similar to the old one. Counterfactual estimators such as inverse propensity scoring help (see \qref{32.19}).
 \item \textbf{Sampled metrics:} ranking the true item against 100 random negatives can change which model looks best; prefer full ranking or report both.
 \item \textbf{Optimizing CTR alone} promotes clickbait; balance it with long-term engagement (see \qref{32.24}).
-\item Offline and online results often disagree; 32.21 explains why and how to narrow the gap.
+\item Offline and online results often disagree; \qref{32.21} explains why and how to narrow the gap.
 \end{itemize}
+
+NDCG@K divides the discounted gain of the ranked list by that of the ideal ranking. The ideal must be built from all judged items for the query, not only the ones the model retrieved, or a model that misses the most relevant item can still score 1.
 
 \begin{minted}{python}
 import numpy as np
 
-def ndcg_at_k(rels, k):
-    rels = np.asarray(rels, dtype=float)[:k]
-    discounts = np.log2(np.arange(2, rels.size + 2))
-    dcg = (rels / discounts).sum()
-    ideal = np.sort(rels)[::-1]
+def ndcg_at_k(ranked_rels, k, all_rels=None):
+    """ranked_rels: relevance of items in the model's order; all_rels: all judged items."""
+    ranked = np.asarray(ranked_rels, dtype=float)
+    pool = ranked if all_rels is None else np.asarray(all_rels, dtype=float)
+    gains = ranked[:k]
+    ideal = np.sort(pool)[::-1][:k]
+    discounts = np.log2(np.arange(2, k + 2))
+    dcg = (gains / discounts[: gains.size]).sum()
     idcg = (ideal / discounts[: ideal.size]).sum()
-    return dcg / idcg if idcg else 0.0
+    return dcg / idcg if idcg > 0 else 0.0
+
+ndcg_at_k([1, 0, 3], k=2)   # about 0.28: the item with relevance 3 was ranked third
 \end{minted}
 
 \section{What is LLM-as-a-judge?}\label{q:12.18}
 \index{llmasajudge@LLM-as-a-judge}
 
-Chapter~\ref{ch:24} covers this in more depth, including judge calibration and bias mitigation (see \qref{24.7}).
+LLM-as-a-judge means using a capable language model to grade the outputs of another model, or of itself: it scores a response against a rubric, compares two responses, or checks a response against a reference answer. It is used because open-ended generation has no single correct output, word-overlap metrics such as BLEU and ROUGE miss meaning, and human review is too slow and expensive to run on every change. It is only trustworthy once its verdicts have been checked against human labels.
 
-\subsubsection*{LLM as a Judge}
+\textbf{Common setups}
 
-\begin{itemize}
-\item Using a strong LLM to evaluate the outputs of another model (or itself) --- grading, ranking, or comparing responses --- instead of relying solely on human evaluators or traditional automated metrics
-\end{itemize}
+\begin{longtable}[]{@{}Y{0.22}Y{0.42}Y{0.36}@{}}
+\toprule
+Setup & What the judge does & Good for \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{Pointwise scoring} & Rates one response on a scale or pass/fail against explicit criteria & Monitoring, regression tests, absolute quality bars \\
+\textbf{Pairwise comparison} & Picks the better of two responses to the same prompt, or a tie & Comparing model or prompt versions; usually more consistent than absolute scores \\
+\textbf{Reference-based} & Checks a response against a gold answer for factual agreement and coverage & Question answering, extraction, summarization with known key points \\
+\textbf{Rubric or checklist} & Answers specific yes/no questions (cites a source, follows the format, refuses when required) & Narrow, auditable criteria; easier to calibrate than one holistic score \\
+\end{longtable}
 
-\subsubsection*{Why It's Used}
-
-\begin{itemize}
-\item \textbf{Traditional metrics fall short for open-ended generation}: BLEU/ROUGE only measure surface-level word overlap, missing semantic quality, coherence, helpfulness, or correctness
-\item \textbf{Human evaluation is expensive and slow}: doesn't scale to evaluating thousands of model outputs quickly or repeatedly during development
-\item \textbf{LLMs can approximate human judgment reasonably well} on many quality dimensions (helpfulness, coherence, correctness, tone) when given clear evaluation criteria
-\end{itemize}
-
-\subsubsection*{Common Approaches}
-
-\textbf{1. Pointwise scoring}
-
-\begin{itemize}
-\item Judge LLM rates a single response on a scale (e.g., 1--10) against defined criteria (accuracy, helpfulness, safety)
-\end{itemize}
-
-\textbf{2. Pairwise comparison}
+\textbf{Known biases}
 
 \begin{itemize}
-\item Judge LLM is shown two responses to the same prompt and asked which is better (or a tie) --- often more reliable than absolute scoring, since relative judgments tend to be more consistent
+\item \textbf{Position bias:} in pairwise comparisons the judge favours the first or second answer.
+\item \textbf{Verbosity bias:} longer, more confident answers score higher even when they are not better.
+\item \textbf{Self-preference:} judges favour outputs that resemble their own style or come from the same model family.
+\item \textbf{Prompt sensitivity:} small changes to the judging prompt or scale change the scores.
+\item \textbf{Blind spots:} a judge cannot reliably verify facts or reasoning it could not produce itself.
 \end{itemize}
 
-\textbf{3. Reference-based grading}
+\textbf{Making it reliable}
 
 \begin{itemize}
-\item Judge compares a model's response against a "gold" reference answer, checking for factual alignment or key content coverage
+\item Build a human-labeled calibration set and measure agreement between the judge and humans (and between humans) before trusting the judge; re-check whenever the judge model or prompt changes.
+\item Use narrow rubric questions with a short justification before the verdict, and low-temperature, versioned judge prompts.
+\item Swap the order of responses and count only consistent verdicts; control for length where it matters.
+\item Prefer a judge from a different model family than the system under test, or several judges, for high-stakes comparisons.
+\item Track cost and latency: judging every production response with a large model can cost as much as generating it, so sample, or use a smaller judge validated against the larger one.
 \end{itemize}
 
-\textbf{4. Rubric-based evaluation}
+Judge outputs are also used to generate preference labels for training (RLAIF), with the same biases carried into the model. Calibration of judges and bias mitigation are covered in depth in \qref{24.7}.
 
-\begin{itemize}
-\item Judge is given an explicit checklist/rubric to score against, improving consistency and reducing ambiguity
-\end{itemize}
-
-\subsubsection*{Benefits}
-
-\begin{itemize}
-\item \textbf{Scalable and fast}: can evaluate large volumes of outputs automatically
-\item \textbf{Flexible}: can assess nuanced qualities (tone, reasoning quality, instruction-following) that hard-coded metrics can't capture
-\item \textbf{Useful for RLHF/DPO-style training}: can generate preference labels at scale, reducing reliance on costly human annotation (related to RLAIF)
-\end{itemize}
-
-\subsubsection*{Limitations and Risks}
-
-\begin{itemize}
-\item \textbf{Self-preference bias}: judge models tend to favor outputs that resemble their own style/patterns, including favoring outputs from the same model family
-\item \textbf{Position bias}: in pairwise comparisons, judges can be biased toward whichever response appears first/second
-\item \textbf{Verbosity bias}: judges often favor longer responses, even when not actually better
-\item \textbf{Not perfectly aligned with human judgment}: correlates well in many cases, but can diverge on nuanced or subjective quality dimensions
-\item \textbf{Susceptible to prompt sensitivity}: judgment quality depends heavily on how the evaluation prompt/rubric is written
-\end{itemize}
-
-\subsubsection*{Mitigations}
-
-\begin{itemize}
-\item Randomize response order in pairwise comparisons to reduce position bias
-\item Use multiple judge models or ensemble judgments
-\item Calibrate against a sample of human-labeled data to check judge reliability
-\item Use detailed, explicit rubrics rather than vague scoring instructions
-\end{itemize}
+\alsoasked{24.7}
 
 \section{Describe your approach to debugging an underperforming ML model.}\label{q:12.19}
 \index{debugging machine learning models}
@@ -1029,7 +994,6 @@ Chapter~\ref{ch:24} covers this in more depth, including judge calibration and b
 Work systematically, from the cheapest and most likely causes to the most expensive.
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Check the problem definition and metric.} Is the metric aligned with the business goal? Is the baseline sensible? Is the target right?
 \item \textbf{Compare against baselines:} majority class, simple heuristics, logistic regression. If a complex model barely beats them, suspect the data or the features.
 \item \textbf{Diagnose bias against variance with learning curves:}
@@ -1133,7 +1097,6 @@ If a missed fraud costs 200 dollars and a false block costs 10, \(t^{\ast}\) is 
 \textbf{Other methods for choosing the threshold}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Cost sweep.} When probabilities are not calibrated, compute total cost on validation data for each candidate threshold and take the minimum (see the code below).
 \item \textbf{Constraint-based.} Maximize recall subject to precision of at least 95 percent, or keep the false positive rate below 1 percent. Common when a regulator or product owner sets a floor.
 \item \textbf{Capacity-based.} If the review team can handle 500 cases a day, the threshold is the score of the 500th highest case (precision@k). Very common in fraud, compliance and sales lead scoring.
@@ -1166,7 +1129,7 @@ t_cost = min(costs)[1]
 \section{How can you measure the performance of a dimensionality reduction algorithm on your dataset?}\label{q:12.22}
 \index{dimensionality reduction@dimensionality reduction}
 
-It depends on \emph{why} you are reducing dimensions:
+Measure it against the reason for reducing dimensions. If the reduced features feed a model, the main test is whether that model keeps its validation performance while getting cheaper; if the goal is compression, measure the information retained; if it is visualization, measure how well local neighbourhoods are preserved.
 
 \textbf{1. Downstream task performance (most important in practice).} Train the same model on the reduced and original features and compare the validation metric, training and inference time, and memory. If accuracy holds while latency drops, the reduction worked. Put the reducer inside the CV pipeline to avoid leakage.
 
@@ -1265,25 +1228,26 @@ for tr, te in tscv.split(X):
 \index{accuracy}
 \index{model evaluation}
 
-It depends on how you define the terms, and that is the point of the question.
+Model performance, in the broad sense, matters more: accuracy is one metric, and often the wrong one, while performance means how well the model serves its purpose.
 
 \begin{itemize}
 \item \textbf{Model accuracy} is one specific metric: the fraction of correct predictions.
 \item \textbf{Model performance} is broader: how well the model serves its purpose. That includes the \emph{right} metric for the problem (precision/recall, F1, AUC, RMSE, calibration) and also latency, throughput, cost, robustness, fairness and business impact.
 \end{itemize}
 
-\textbf{Performance matters more}, because accuracy can be misleading:
+\textbf{Why accuracy is not enough}
 
 \begin{itemize}
-\item \textbf{Imbalanced data:} with 1\% fraud, predicting "not fraud" always gives 99\% accuracy and catches nothing. Recall, precision and PR-AUC tell the real story.
-\item \textbf{Asymmetric costs:} a missed cancer diagnosis (FN) costs far more than a false alarm (FP), so optimize recall at an acceptable precision, not accuracy.
-\item \textbf{Operational constraints:} a model that is 0.5\% more accurate but 10× slower may break a 50 ms SLA or blow the inference budget. Fraud scoring, ad ranking and search all have hard latency limits.
+\item \textbf{Imbalanced data and asymmetric costs:} accuracy rewards predicting the majority class and counts every error the same (see \qref{12.5}).
+\item \textbf{Operational constraints:} a model that is 0.5\% more accurate but ten times slower may break a 50 ms latency target or blow the inference budget. Fraud scoring, ad ranking and search all have hard latency limits.
 \item \textbf{Business outcome:} the goal is revenue, retention or reduced risk. A slightly less accurate but interpretable, stable model may win in regulated settings.
 \end{itemize}
 
-\textbf{How I'd frame it in practice:} agree on the success metric with stakeholders up front (e.g. "recall \ensuremath{\geq} 90\% at \ensuremath{\leq} 5\% FPR, p95 latency \textless{} 100 ms"), select models on that, and validate with an A/B test on the business KPI.
+\textbf{In practice:} agree on the success metric with stakeholders up front (e.g. "recall \ensuremath{\geq} 90\% at \ensuremath{\leq} 5\% FPR, p95 latency \textless{} 100 ms"), select models on that, and validate with an A/B test on the business KPI.
 
-\section{Difference between R2 and adjusted R2? Why do you prefer adjusted R2?}\label{q:12.25}
+\alsoasked{12.5}
+
+\section{What is the difference between R-squared and adjusted R-squared, and why prefer the adjusted version?}\label{q:12.25}
 \index{rsquared@R-squared}
 \index{adjusted rsquared@adjusted R-squared}
 
@@ -1301,7 +1265,7 @@ Its problem: on training data, \textbf{adding any feature never decreases \(R^2\
 R^2_{\text{adj}} = 1 - (1 - R^2) \frac{n - 1}{n - p - 1}
 \]
 
-It only increases if a new feature improves the fit more than would be expected by chance; useless features make it drop.
+Adding a feature raises adjusted \(R^2\) only when the new coefficient's \(t\)-statistic exceeds 1 in absolute value; otherwise the penalty outweighs the gain and adjusted \(R^2\) falls.
 
 \textbf{Why prefer adjusted \(R^2\):}
 
@@ -1310,7 +1274,7 @@ It only increases if a new feature improves the fit more than would be expected 
 \item Guards against overfitting by feature stuffing, especially when \(p\) is not small relative to \(n\).
 \end{itemize}
 
-\textbf{Caveats:} both are in-sample measures for linear models. For real model selection, held-out metrics (cross-validated RMSE/MAE) or AIC/BIC are more reliable, and neither \(R^2\) tells you whether the model is unbiased or whether residual assumptions hold. With \(n \gg p\) the two are nearly identical.
+\textbf{Caveats:} the \(|t| > 1\) bar is much weaker than statistical significance (it corresponds to a \(p\)-value of about 0.32), so adjusted \(R^2\) still tends to favour models that are too large. Both are in-sample measures for linear models. For real model selection, held-out metrics (cross-validated RMSE/MAE) or AIC/BIC are more reliable, and neither \(R^2\) tells you whether the model is unbiased or whether residual assumptions hold. With \(n \gg p\) the two are nearly identical.
 
 \section{When should you use PR-AUC over ROC-AUC?}\label{q:12.26}
 \index{prauc@PR-AUC}
@@ -1352,11 +1316,10 @@ An \textbf{ablation study} removes or changes one component at a time to measure
 \textbf{Principles}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Start from a strong, well-tuned full system} and define the primary metric (plus a few secondary ones such as latency and cost) \emph{before} running anything.
 \item \textbf{Change one thing at a time.} Remove a component, replace it with a simple baseline, or vary one hyperparameter. Keep everything else identical: data splits, compute budget, training steps, preprocessing, evaluation code.
 \item \textbf{Fair tuning:} if removing a component changes the optimal learning rate or other settings, give each variant a comparable tuning budget, or the comparison is biased toward the configuration you tuned most.
-\item \textbf{Multiple seeds and uncertainty:} run 3--5 seeds and report mean ± std or confidence intervals. Use paired tests or bootstrap on the same eval set. Many "gains" of 0.3\% are noise.
+\item \textbf{Multiple seeds and uncertainty:} run 3--5 seeds and report mean \(\pm\) standard deviation or confidence intervals. Use paired tests or bootstrap on the same eval set. Many "gains" of 0.3\% are noise.
 \item \textbf{Use held-out data} that was not used for model selection, so you don't overfit the ablations to the dev set.
 \item \textbf{Measure interactions:} components can be redundant or synergistic. When interactions matter, add pairwise ablations or a factorial design for the key factors.
 \item \textbf{Report everything:} a table with the full model, each "\ensuremath{-}component" variant, and the deltas, including negative and neutral results. Note the compute cost.
@@ -1371,7 +1334,7 @@ Variant & Answer accuracy & Faithfulness & p95 latency \\
 \endhead
 \bottomrule
 \endlastfoot
-Full (hybrid + rerank + query rewrite) & 82.1 ± 0.6 & 0.91 & 1.8 s \\
+Full (hybrid + rerank + query rewrite) & 82.1 \(\pm\) 0.6 & 0.91 & 1.8 s \\
 \ensuremath{-} reranker & 76.4 & 0.85 & 1.2 s \\
 \ensuremath{-} BM25 (dense only) & 79.0 & 0.89 & 1.6 s \\
 \ensuremath{-} query rewrite & 81.7 & 0.90 & 1.5 s \\
@@ -1386,61 +1349,41 @@ Full (hybrid + rerank + query rewrite) & 82.1 ± 0.6 & 0.91 & 1.8 s \\
 \index{stratified crossvalidation@stratified cross-validation}
 \index{cross-validation}
 
-\subsection*{Stratified Cross-Validation}
+\textbf{Stratified cross-validation} builds the folds so that each one keeps approximately the same class proportions as the full dataset. Use it as the default for classification, especially with imbalanced classes; do not use it when the rows are ordered in time, grouped by entity, or when the target is continuous without adaptation.
 
-\textbf{Stratified cross-validation} keeps approximately the \textbf{same class distribution in every fold} as in the original dataset.
+\textbf{Why it helps.} With 20 percent positives, every stratified fold has close to 20 percent positives. A plain random split of a small or imbalanced dataset can leave a fold with very few positives, which makes recall, precision and AUC on that fold noisy or undefined and inflates the spread across folds (see \qref{12.34}).
 
-Example with 20\% positive and 80\% negative:
+\begin{minted}{python}
+from sklearn.model_selection import StratifiedKFold, StratifiedGroupKFold
 
-\begin{minted}{text}
-Dataset: 20% positive / 80% negative
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
+for train_idx, val_idx in cv.split(X, y):
+    ...
 
-Fold 1: 20% / 80%
-Fold 2: 20% / 80%
-Fold 3: 20% / 80%
-...
+cv_grouped = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=0)
+for train_idx, val_idx in cv_grouped.split(X, y, groups=customer_id):
+    ...
 \end{minted}
 
-This is especially useful for \textbf{classification with imbalanced classes}, because every fold gets enough minority-class examples.
+\textbf{When not to use it}
 
-\subsection*{When NOT to use it}
-
-\textbf{1. Time-series data}
-
-Don't randomly stratify time-series observations:
-
-\begin{minted}{text}
-2021 → 2022 → 2023 → 2024 → 2025
-\end{minted}
-
-You need chronological/walk-forward validation instead.
-
-\textbf{2. Regression}
-
-Standard stratified CV is designed for \textbf{categorical labels}. For continuous targets, use regular K-fold or specialized approaches such as binning the target when appropriate.
-
-\textbf{3. Grouped data}
-
-If multiple samples belong to the same person, patient, customer, device, etc., random stratification can put the same entity into both train and validation:
-
-\begin{minted}{text}
-Customer A → Train
-Customer A → Validation
-\end{minted}
-
-Use \textbf{GroupKFold} or \textbf{StratifiedGroupKFold} when both grouping and class balance matter.
+\begin{itemize}
+\item \textbf{Time-ordered data.} Stratification shuffles rows across time, so the model trains on the future and validates on the past. Use forward-chaining splits that train on earlier periods and validate on later ones, with a gap where labels or features overlap (see \qref{12.23}).
+\item \textbf{Grouped data.} If several rows belong to the same customer, patient or device, a stratified row-level split puts the same entity in both training and validation, and the score measures memorization of that entity. Use \texttt{GroupKFold}, or \texttt{StratifiedGroupKFold} when class balance also matters.
+\item \textbf{Regression.} Stratification is defined on class labels. For a continuous target use plain k-fold, or stratify on quantile bins of the target when the target is skewed and the dataset is small.
+\end{itemize}
 
 \section{Training accuracy is 99\%, validation accuracy is 60\%. How do you debug it?}\label{q:12.29}
 \index{overfitting}
 \index{debugging machine learning models}
 
-A 99\% vs 60\% gap is classic \textbf{overfitting}, but I first rule out data problems before adding regularization.
+A 99\% against 60\% gap is classic \textbf{overfitting}, but rule out data problems before adding regularization, because a split or leakage bug produces the same symptom.
 
 \textbf{1. Check the data split:}
 
 \begin{itemize}
 \item Is validation from the same distribution? (different time period, source, class balance)
-\item Are there duplicates or near-duplicates inside train (memorization) --- or is validation genuinely harder?
+\item Is validation genuinely harder, for example new users or a later period, so part of the gap is real distribution shift rather than overfitting?
 \item Leakage in train only (e.g. ID-like feature that encodes the label in train but not val)?
 \item Is validation preprocessed the same way (same scaler/tokenizer, no fitting on val separately)?
 \end{itemize}
@@ -1453,7 +1396,7 @@ A 99\% vs 60\% gap is classic \textbf{overfitting}, but I first rule out data pr
 \item More data or data augmentation.
 \item Reduce capacity: smaller model, shallower trees, fewer features.
 \item Regularization: L1/L2/weight decay, dropout, max depth/min samples per leaf, early stopping.
-\item Feature selection --- remove noisy, high-cardinality or ID features.
+\item Feature selection: remove noisy, high-cardinality or ID features that let the model memorize rows.
 \item Cross-validation to get a reliable estimate; ensembling (bagging).
 \end{itemize}
 
@@ -1462,18 +1405,18 @@ A 99\% vs 60\% gap is classic \textbf{overfitting}, but I first rule out data pr
 \begin{itemize}
 \item Learning curves (train/val vs data size and epochs).
 \item Per-class/segment validation errors and confusion matrix.
-\item Feature importance --- a dominant suspicious feature often indicates leakage or spurious correlation.
+\item Feature importance: a dominant suspicious feature often indicates leakage or spurious correlation (see \qref{12.33}).
 \end{itemize}
 
 \textbf{5. Label quality:} noisy labels are memorized in training but can't generalize.
 
-Fix one thing at a time and track experiments so the cause is clear.
+Fix one thing at a time and track experiments so the cause is clear. The general debugging sequence is in \qref{12.19}.
 
 \section{Training and validation accuracy are both 50\%. What could be wrong?}\label{q:12.30}
 \index{underfitting}
 \index{debugging machine learning models}
 
-Both at 50\% (for a binary balanced task) means the model is performing at \textbf{chance} --- it's learning nothing. Underfitting is possible, but this usually signals a bug.
+Both at 50\% on a balanced binary task means the model is performing at \textbf{chance}: it has learned nothing. Underfitting is possible, but this usually signals a bug in the data or the training loop.
 
 \textbf{Data/label problems:}
 
@@ -1493,18 +1436,19 @@ Both at 50\% (for a binary balanced task) means the model is performing at \text
 \item Evaluation bug: comparing predictions with wrong labels, or \texttt{argmax} on the wrong axis.
 \end{itemize}
 
-\textbf{Model capacity:} model too simple (linear model on nonlinear XOR-like data) → genuine underfitting.
+\textbf{Model capacity:} a model that is too simple for the problem, such as a linear model on XOR-like data, genuinely underfits.
 
 \textbf{Debugging steps:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Inspect samples and label distribution manually.
 \item Try a trivial baseline (majority class, logistic regression).
-\item \textbf{Overfit a tiny batch} (10--100 samples): a correct pipeline should reach \textasciitilde100\% train accuracy. If it can't, there's a bug.
+\item \textbf{Overfit a tiny batch} (10--100 samples): a correct pipeline should reach close to 100\% train accuracy. If it can't, there's a bug.
 \item Check loss curves and gradient norms.
 \item Then increase capacity, train longer, or engineer better features.
 \end{enumerate}
+
+The general debugging sequence is in \qref{12.19}.
 
 \section{Your model performs well offline but poorly in production. Why?}\label{q:12.31}
 \index{trainingserving skew@training-serving skew}
@@ -1520,14 +1464,13 @@ Good offline, bad in production almost always means \textbf{the production data 
 \item \textbf{Wrong validation scheme:} random split on time-dependent data instead of a time-based split; duplicates across train/test; tuning on the test set.
 \item \textbf{Distribution shift:} production users, seasons, products or behavior differ from training data (covariate shift, label shift, concept drift).
 \item \textbf{Feedback loops:} the model's decisions change future data (e.g. recommendations shape clicks, fraud blocks change attacker behavior).
-\item \textbf{Metric mismatch:} offline metric (AUC) doesn't reflect the business objective or the chosen threshold; class priors differ. (12.39 covers the case where the offline metric improves but the A/B test does not.)
+\item \textbf{Metric mismatch:} offline metric (AUC) doesn't reflect the business objective or the chosen threshold; class priors differ (\qref{12.39} covers the case where the offline metric improves but the A/B test does not).
 \item \textbf{Engineering bugs:} different model version, preprocessing missing, timeouts causing fallbacks, latency forcing truncated inputs.
 \end{itemize}
 
 \textbf{How to investigate:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Log production inputs and predictions; recompute offline predictions on those exact inputs and compare.
 \item Compare feature distributions train vs production (PSI/KS).
 \item Re-evaluate with a time-based backtest that mimics production.
@@ -1546,11 +1489,11 @@ Normally more data helps, so a drop is a signal to inspect the new data and the 
 \item \textbf{Lower-quality or noisy labels} in the new data (different labeling team, weak/automatic labels).
 \item \textbf{Different distribution:} new data comes from another source, region, time period or device, so the model now fits a mixture that matches the validation set less well. Or the validation set is from the old distribution and the new data shifted the model.
 \item \textbf{Class imbalance changes:} the new data changes class priors, shifting the decision threshold.
-\item \textbf{Duplicates / leakage:} test examples (or near-duplicates) previously in training removed, or new data leaks into the validation set --- or a re-split moved hard examples into validation, making scores incomparable.
+\item \textbf{Duplicates / leakage:} test examples (or near-duplicates) previously in training removed, or new data leaks into the validation set; or a re-split moved hard examples into validation, making scores incomparable.
 \item \textbf{Preprocessing inconsistency:} new data encoded differently (units, categories, text normalization, missing values).
 \item \textbf{Concept drift:} the relationship between features and label changed over time; old and new data conflict.
 \item \textbf{Model/training not adjusted:} fixed number of epochs or learning-rate schedule now under-trains; regularization tuned for smaller data; capacity too low to fit more diverse data.
-\item \textbf{Random variance:} the difference is within noise --- check with cross-validation / multiple seeds and confidence intervals.
+\item \textbf{Random variance:} the difference is within noise; check with cross-validation, multiple seeds and confidence intervals.
 \end{itemize}
 
 \textbf{How to diagnose:} evaluate on a fixed, unchanged test set; train on old vs new data separately and compare; check label agreement on a sample of new data; compare distributions; check learning curves. Then clean or reweight the new data, or train with domain indicators.
@@ -1559,13 +1502,13 @@ Normally more data helps, so a drop is a signal to inspect the new data and the 
 \index{data leakage}
 \index{feature importance}
 
-An extremely important feature is either a genuine strong signal or --- very often --- \textbf{target leakage}. I check:
+An extremely important feature is either a genuine strong signal or, very often, \textbf{target leakage}. Decide by checking when the feature's value becomes known, whether the relationship makes domain sense, and whether the score survives point-in-time features and an out-of-time test:
 
 \textbf{1. Timing / availability:} Is the feature's value known \textbf{at prediction time} in production? Trace its lineage. Examples of leakage: "account\_closed\_date" when predicting churn, "number of chargebacks" when predicting fraud, a status field updated after the outcome.
 
 \textbf{2. Domain sense-check:} does the relationship make causal or business sense? Ask domain experts. A support-ticket count that predicts churn may be legit; a "refund\_issued" flag predicting a complaint is probably leakage.
 
-\textbf{3. Too-good-to-be-true metrics:} near-perfect AUC (e.g. \textgreater{} 0.99) on a hard problem is a red flag. Train a model on \textbf{only that feature} --- if it alone almost perfectly predicts the label, investigate.
+\textbf{3. Too-good-to-be-true metrics:} near-perfect AUC (e.g. \textgreater{} 0.99) on a hard problem is a red flag. Train a model on \textbf{only that feature}: if it alone almost perfectly predicts the label, investigate.
 
 \textbf{4. Time-based validation:} use point-in-time correct feature snapshots and an out-of-time test set. If performance collapses when features are computed as of the prediction timestamp, it was leakage.
 
@@ -1573,7 +1516,7 @@ An extremely important feature is either a genuine strong signal or --- very oft
 
 \textbf{6. Inspect the relationship:} partial dependence/SHAP plots; look for perfect thresholds or values only present for one class (e.g. missing for all negatives).
 
-\textbf{7. Compare with production:} shadow-score live data --- leaked features often have different distributions or are missing online.
+\textbf{7. Compare with production:} shadow-score live data; leaked features often have different distributions or are missing online.
 
 If legitimate, keep it but monitor it closely and consider robustness (the model shouldn't fail entirely if that feature breaks).
 
@@ -1581,7 +1524,7 @@ If legitimate, keep it but monitor it closely and consider robustness (the model
 \index{cross-validation}
 \index{variance of validation scores}
 
-High variance across folds means your performance estimate is \textbf{unstable} --- the score depends heavily on \emph{which} rows land in validation. Typical causes:
+High variance across folds means your performance estimate is \textbf{unstable}: the score depends heavily on \emph{which} rows land in validation. Typical causes:
 
 \begin{itemize}
 \item \textbf{Small dataset / small folds:} each fold has too few examples (or too few positives) for a stable metric.
@@ -1595,14 +1538,13 @@ High variance across folds means your performance estimate is \textbf{unstable} 
 \textbf{What to do}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Report mean \textbf{and} std (or a confidence interval) rather than a single number; use repeated k-fold to tighten the estimate.
 \item Use \texttt{StratifiedKFold} for imbalance, \texttt{GroupKFold} for grouped entities, \texttt{TimeSeriesSplit} for temporal data.
 \item Inspect the worst fold: what is different about its data?
 \item Reduce model variance (regularization, ensembling, simpler model) if the instability is model-driven.
 \end{enumerate}
 
-\textbf{Production angle:} large fold variance is a warning that production performance will also swing as the input mix changes --- treat it as a robustness problem, not just an evaluation nuisance.
+\textbf{Production angle:} large fold variance is a warning that production performance will also swing as the input mix changes, so treat it as a robustness problem, not just an evaluation nuisance.
 
 \section{Your model predicts only the majority class. How do you fix it?}\label{q:12.35}
 \index{class imbalance}
@@ -1614,17 +1556,16 @@ Predicting only the majority class is the classic symptom of \textbf{severe clas
 
 \begin{itemize}
 \item Check the class distribution and the confusion matrix; switch from accuracy to \textbf{precision/recall, F1, PR-AUC}.
-\item Inspect predicted probabilities --- often the model \emph{does} rank positives higher, but the default 0.5 threshold hides it.
+\item Inspect predicted probabilities: often the model \emph{does} rank positives higher, but the default 0.5 threshold hides it.
 \item Rule out bugs: label encoding errors, features that carry no signal, a broken pipeline feeding constant inputs, or a learning rate so high the model collapsed to the prior.
 \end{itemize}
 
 \textbf{Fixes}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Threshold tuning} on a validation set (optimize F1 or a cost-weighted metric) --- cheapest and often enough.
+\item \textbf{Threshold tuning} on a validation set (optimize F1 or a cost-weighted metric); cheapest and often enough.
 \item \textbf{Class weights / cost-sensitive loss} (\texttt{class\_\allowbreak{}weight=\allowbreak{}\textquotesingle{}balanced\textquotesingle{}}, \texttt{scale\_pos\_weight} in XGBoost, weighted BCE, focal loss).
-\item \textbf{Resampling:} undersample the majority, oversample the minority, or SMOTE --- applied only to the training folds.
+\item \textbf{Resampling:} undersample the majority, oversample the minority, or SMOTE, applied only to the training folds.
 \item \textbf{Better features} if the model genuinely cannot separate the classes.
 \item Reframe as \textbf{anomaly detection} when positives are extremely rare.
 \end{enumerate}
@@ -1638,6 +1579,8 @@ probs = clf.predict_proba(X_val)[:, 1]
 
 \textbf{Production angle:} pick the threshold from the business cost of FP vs FN, and recalibrate as the base rate drifts.
 
+\alsoasked{12.8}
+
 \section{What is probability calibration, how do you measure it, and how do you fix a miscalibrated model?}\label{q:12.36}
 \index{probability calibration}
 
@@ -1646,7 +1589,7 @@ A model is \textbf{calibrated} when its scores mean what they say: of all cases 
 \textbf{Why models are miscalibrated}
 
 \begin{itemize}
-\item \textbf{Boosted trees and random forests} tend to push scores away from or towards the extremes; SVM scores are not probabilities at all.
+\item \textbf{Model family.} Random forests and other bagged trees average votes, so their scores rarely reach 0 or 1 and are pulled towards the middle. AdaBoost-style boosting and naive Bayes push scores towards the extremes. Gradient-boosted trees trained on log loss are often reasonably calibrated, until class weights, resampling or aggressive early stopping distort them. SVM scores are not probabilities at all.
 \item \textbf{Modern deep networks} are often overconfident, especially when trained long with little regularization.
 \item \textbf{Class weights, resampling and focal loss} change the effective class prior, inflating positive scores (see \qref{12.8}).
 \item \textbf{Distribution shift:} a model calibrated last year drifts as the base rate changes.
@@ -1655,7 +1598,7 @@ A model is \textbf{calibrated} when its scores mean what they say: of all cases 
 \textbf{How to measure it}
 
 \begin{itemize}
-\item \textbf{Reliability diagram:} bin predictions by score (or by quantile), plot mean predicted probability against observed positive rate. A calibrated model lies on the diagonal; points below it mean overconfidence.
+\item \textbf{Reliability diagram:} bin predictions by score (or by quantile), plot mean predicted probability against observed positive rate. A calibrated model lies on the diagonal; points below it mean the predicted probabilities are too high for that bin, points above it mean they are too low. For scores near 1, points below the diagonal mean overconfidence; for scores near 0, points above it do.
 \item \textbf{Expected calibration error (ECE):} the weighted average gap between confidence and accuracy over \(B\) bins, where \(n_b\) is the number of predictions in bin \(b\):
 \end{itemize}
 
@@ -1765,12 +1708,15 @@ import pandas as pd
 from sklearn.metrics import recall_score, precision_score
 
 df = pd.DataFrame({"y": y_test, "pred": y_pred, "group": groups})
-report = df.groupby("group").apply(lambda g: pd.Series({
-    "n": len(g),
-    "positive_rate": g.pred.mean(),
-    "tpr": recall_score(g.y, g.pred, zero_division=0),
-    "precision": precision_score(g.y, g.pred, zero_division=0),
-}))
+report = pd.DataFrame({
+    name: {
+        "n": len(g),
+        "positive_rate": g.pred.mean(),
+        "tpr": recall_score(g.y, g.pred, zero_division=0),
+        "precision": precision_score(g.y, g.pred, zero_division=0),
+    }
+    for name, g in df.groupby("group")
+}).T
 print(report)
 \end{minted}
 
@@ -1779,7 +1725,7 @@ print(report)
 \section{How do you evaluate whether a model will hold up under distribution shift?}\label{q:12.38}
 \index{distribution shift}
 
-A random test split drawn from the same data as training measures in-distribution performance, which is usually the best case. Production data drifts, so a senior evaluation deliberately builds test sets that resemble the future and the edges of the input space, and reports how much performance degrades.
+A random test split drawn from the same data as training measures in-distribution performance, which is usually the best case. Production data drifts, so a robust evaluation deliberately builds test sets that resemble the future and the edges of the input space, and reports how much performance degrades.
 
 \textbf{Types of shift to test for} (detailed definitions in \qref{26.65})
 
@@ -1826,7 +1772,7 @@ Test set & How & What it tells you \\
 \item Add an abstain or fallback path when inputs are far from the training data.
 \end{itemize}
 
-\textbf{What interviewers look for:} the recognition that a random split overstates production performance, a concrete out-of-time or out-of-domain protocol, and a plan for what happens when the evaluation shows the model is fragile.
+\textbf{In short:} a random split overstates production performance; use a concrete out-of-time or out-of-domain protocol, and plan in advance what happens when the evaluation shows the model is fragile.
 
 \section{Your offline metric improved, but the A/B test showed no gain. Why, and what do you do?}\label{q:12.39}
 \index{ab testing@A/B testing}
@@ -1857,7 +1803,6 @@ This is common: in many organizations a large share of offline wins do not move 
 \textbf{What to do}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Check the plumbing: shadow-compare online and offline predictions on the same requests, and check the sample ratio and exposure logging.
 \item Quantify how many decisions changed and look at a sample of them by hand.
 \item Re-evaluate offline at the operating point and on the segments with the most traffic.
@@ -1914,7 +1859,7 @@ def weighted_precision(sample_df):
     return np.sum(w * sample_df["is_fraud"].to_numpy()) / np.sum(w)
 \end{minted}
 
-\textbf{What interviewers look for:} awareness that the training labels are themselves shaped by past models, a concrete plan for unbiased label collection, and the discipline to compare cohorts only after their labels have matured.
+\textbf{In short:} the labels you collect are themselves shaped by past models, so plan unbiased label collection deliberately and compare cohorts only after their labels have matured.
 
 \section{How do you build a trustworthy test set, and how large does it need to be?}\label{q:12.41}
 \index{test set}
@@ -1980,4 +1925,160 @@ n_needed(0.9, 0.01)  # about 3,458 examples for plus or minus 1 point at 90 perc
 \item \textbf{Keep a stable regression set} alongside a fresh one: the stable set detects regressions between versions, the fresh one tracks today's distribution.
 \end{itemize}
 
-\textbf{What interviewers look for:} reasoning about uncertainty with numbers, not just "use a big test set", and processes for label quality, freshness and leakage.
+\textbf{In short:} size the test set from the uncertainty you can tolerate, not from habit, and back it with processes for label quality, freshness and leakage.
+
+\section{How do you measure a deployed model's business impact over months, not just at launch?}\label{q:12.42}
+\index{long-term holdback}
+\index{ab testing@A/B testing}
+\index{experimentation platform}
+
+Keep a small, persistent control group that does not get the model (a long-term holdback), measure the gap on the business metric every month or quarter, and report it with a confidence interval. When several models act on the same users, add a global holdout that is excluded from all of them, because the sum of separately measured lifts usually overstates the combined value. When users cannot be randomized individually, use switchback or geo experiments, and fall back to difference-in-differences or synthetic control only when randomization is impossible.
+
+\textbf{Why the launch A/B test is not enough}
+
+\begin{itemize}
+\item \textbf{Novelty and learning effects:} users react to anything new, then settle; or they learn to use a feature and the effect grows.
+\item \textbf{Ecosystem responses:} sellers change prices, fraudsters adapt, support agents start trusting or ignoring recommendations.
+\item \textbf{Feedback loops:} the model now shapes its own training data, and later versions are compared with a world it created (see \qref{12.40}).
+\item \textbf{Seasonality and mix change:} a two-week test in a quiet month says little about peak season.
+\end{itemize}
+
+\textbf{Long-term holdback: size and cost}
+
+The holdback must be large enough to detect the effect you care about and small enough that the value forgone is acceptable. For a conversion rate \(p\) with \(n_c\) holdback users and \(n_t\) treated users, the minimum detectable absolute effect at 80 percent power and 5 percent two-sided significance is approximately
+
+\[
+\mathrm{MDE} \approx 2.8\,\sqrt{p(1 - p)}\,\sqrt{\frac{1}{n_c} + \frac{1}{n_t}}.
+\]
+
+\begin{longtable}[]{@{}Y{0.30}Y{0.35}Y{0.35}@{}}
+\toprule
+Holdback (of 1M users, \(p = 5\%\)) & MDE, absolute & MDE, relative \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+1\% & 0.61 points & 12.3\% \\
+2\% & 0.44 points & 8.7\% \\
+5\% & 0.28 points & 5.6\% \\
+10\% & 0.20 points & 4.1\% \\
+\end{longtable}
+
+If the model lifts conversion by 6 percent, a 5 percent holdback can just detect it, and costs about 0.3 percent of total conversions (5 percent of users missing a 6 percent lift). Present that as the price of knowing the model still works. Longer measurement windows and variance reduction with pre-period covariates (CUPED) lower the MDE without enlarging the holdback.
+
+\textbf{Several models on the same users}
+
+\begin{diagram}
+\node[io] (u) {All eligible users};
+\node[box, below=10mm of u, xshift=-38mm] (g) {Global holdout, 2--5\%\\[-1pt]{\scriptsize no ML personalization; rules or defaults}};
+\node[box, hl, below=10mm of u, xshift=38mm] (t) {ML-enabled population\\[-1pt]{\scriptsize models A, B, C live}};
+\node[box, below=of t, xshift=-22mm] (a) {Per-model holdbacks\\[-1pt]{\scriptsize value of each model}};
+\node[box, below=of t, xshift=22mm] (e) {New experiments\\[-1pt]{\scriptsize challengers, features}};
+\node[note, below=of g] (gn) {measures the combined value\\of all models together};
+\draw[flow] (u.west) -| (g.north);
+\draw[flow] (u.east) -| (t.north);
+\draw[flow] (t.south) -- ++(0,-3mm) -| (a.north);
+\draw[flow] (t.south) -- ++(0,-3mm) -| (e.north);
+\draw[aux] (g) -- (gn);
+\end{diagram}
+
+\begin{itemize}
+\item A recommendation model, a pricing model and a churn-outreach model may each show a 3 percent lift in their own tests, but they compete for the same purchases, so the combined lift is usually less than 9 percent. Only the global holdout measures the total.
+\item Rotate holdout membership every few months, so the same users are not permanently given a worse experience and the group does not drift away from the general population.
+\item Allocation rules such as Shapley values can split the measured total between teams for planning; they are an accounting convention, not a measurement.
+\end{itemize}
+
+\textbf{When user-level randomization does not work}
+
+\begin{itemize}
+\item \textbf{Switchback tests} alternate treatment and control over time slots within a region (for example dispatch or pricing in a marketplace, where treated and control users share the same drivers or stock). Randomize the slots, leave washout periods for carryover, and cluster standard errors by slot (see \qref{32.10}).
+\item \textbf{Geo experiments} randomize cities or regions; with few units, use synthetic control for the analysis (see \qref{32.7}).
+\item \textbf{Observational fallback:} staggered rollouts with difference-in-differences (see \qref{32.6}), stated clearly as weaker evidence.
+\item Some systems cannot be switched off, such as fraud or safety models. Compare with a simpler fallback (rules or the previous model) on a small randomized share, or with randomized exploration on borderline cases.
+\end{itemize}
+
+\textbf{Leadership practice}
+
+\begin{itemize}
+\item Agree the measurement method with finance before launch, so the result is accepted when it arrives (see \qref{31.3}).
+\item Report value quarterly as an interval: ``between 1.1 and 2.3 million per year'', not a single number.
+\item Budget the holdback as a standing cost of the ML program, owned centrally rather than negotiated per team.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Pre/post comparisons that confuse the model's effect with seasonality or marketing.
+\item Contaminated holdbacks: users who reach the model through another device, channel or a shared account.
+\item Dropping the holdback after launch, which leaves no way to detect that the model's value has eroded.
+\end{itemize}
+
+\begin{interviewanswer}
+I keep a small persistent holdback that never gets the model and measure the business metric against it every quarter, sized so the expected effect is detectable, for example around 5 percent of a million users to see a 6 percent relative change in conversion. Where several models touch the same users I add a rotating global holdout, because separately measured lifts overlap and overstate the total, and where users interact I use switchback or geo tests, with difference-in-differences only as a fallback.
+\end{interviewanswer}
+
+\section{What should a standard pre-release model evaluation contain, and how do you enforce it across teams?}\label{q:12.43}
+\index{release gates}
+\index{model cards}
+\index{model risk management@model risk management}
+
+Define one evaluation standard for the whole organization, scaled by risk tier, and enforce it with an automated evaluation harness in the release pipeline, with a human review only for high-risk models. The standard covers the comparison with the current model on a versioned test set, uncertainty, slices and fairness, calibration, robustness, operational cost and latency, documentation, and a monitoring and rollback plan. The aim is that any two models in the company can be compared, and a release decision can be explained afterwards.
+
+\textbf{What every evaluation report contains}
+
+\begin{longtable}[]{@{}Y{0.25}Y{0.75}@{}}
+\toprule
+Item & Content \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Decision and metric & The decision the model drives, the primary metric tied to it, and the guardrail metrics (see \qref{12.11}) \\
+Comparison & Against the current production model and a simple baseline, on the same versioned test set, with confidence intervals (see \qref{12.12} and \qref{12.41}) \\
+Slices and fairness & Performance on agreed segments and protected groups, with the largest regressions listed (see \qref{12.37}) \\
+Calibration & Reliability curve and expected calibration error when probabilities drive decisions (see \qref{12.36}) \\
+Robustness & Behavior on recent data, shifted or perturbed inputs, and missing features (see \qref{12.38}) \\
+Leakage checks & Feature availability at prediction time; suspicious feature importance (see \qref{12.33}) \\
+Operations & Latency at p95 and p99, cost per 1,000 predictions, resource use \\
+Documentation & Model card: intended use, training data, limitations, owners (see \qref{30.15}) \\
+Release plan & Shadow or canary steps, online test design, monitoring signals, rollback trigger (see \qref{26.78}) \\
+\end{longtable}
+
+\textbf{Gates by risk tier}
+
+\begin{longtable}[]{@{}Y{0.14}Y{0.30}Y{0.30}Y{0.26}@{}}
+\toprule
+Tier & Examples & Gates & Approval \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Low & Internal forecasts, ranking of internal content & Automated checks pass; no regression beyond noise & Owning team \\
+Medium & Customer-facing recommendations, marketing targeting & Above, plus slice checks, online test, monitoring in place & Team lead and product owner \\
+High & Credit, pricing, hiring, medical or safety decisions & Above, plus independent validation, fairness review, explainability, legal sign-off & Model review board \\
+\end{longtable}
+
+The high tier usually maps onto existing obligations: model risk management in banking (US supervisory guidance SR 11-7, for example), and the requirements for high-risk systems under the EU AI Act (documented risk management, testing, logging and human oversight). Check the current application dates for the jurisdictions you operate in (see \qref{33.23}).
+
+\textbf{Enforcing it without slowing everyone down}
+
+\begin{itemize}
+\item \textbf{Ship a harness, not a policy document.} A shared library or pipeline step that loads the registered test sets, computes the required metrics and slices, and generates the model card draft. Teams adopt what saves them work.
+\item \textbf{Gates as code.} Thresholds in the release pipeline: for example, no slice may drop by more than an agreed margin at statistical significance, and latency must stay within budget. Failing gates block promotion unless an approved exception is recorded (see \qref{26.77}).
+\item \textbf{Review only where it matters.} A review board for the high tier, with a published turnaround time such as one week, so review does not become the bottleneck that encourages workarounds.
+\item \textbf{Version everything:} test sets, metric code, and the evaluation report, linked to the model version in the registry, so any past decision can be reproduced.
+\item \textbf{Audit a sample} of low- and medium-tier releases each quarter, and adjust the standard when incidents show a gap.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Gates on point estimates only, so noise blocks good models or lets bad ones through.
+\item Each team defining its own test set and metric, which makes models impossible to compare.
+\item A review board that reviews slides rather than reproducible evaluation artifacts.
+\item Applying the high-tier process to every model, which teaches teams to avoid the process altogether.
+\end{itemize}
+
+\begin{interviewanswer}
+I set one evaluation standard, tiered by risk: comparison with the current model on a versioned test set with confidence intervals, slices and fairness, calibration, robustness, leakage checks, latency and cost, a model card, and a rollout and rollback plan. I enforce it with a shared evaluation harness and gates in the release pipeline, and keep a human review board only for high-risk models, with a fixed turnaround so the process is not bypassed.
+\end{interviewanswer}

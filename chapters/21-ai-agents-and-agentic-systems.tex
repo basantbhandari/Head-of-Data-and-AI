@@ -6,69 +6,26 @@
 \section{What is an AI agent, and how does it differ from a simple LLM call?}\label{q:21.1}
 \index{ai agents@AI agents}
 
-\subsection*{What is an AI Agent?}
-
-\begin{itemize}
-\item An \textbf{AI agent} is an LLM-based system that can \textbf{reason, make decisions, use tools, maintain state, and take actions} to achieve a goal.
-\item It typically follows a \textbf{goal → plan → act → observe → adjust} loop.
-\item Agents can call tools such as APIs, databases, search engines, code interpreters, or other agents.
-\item They can make \textbf{multiple LLM calls} and decide dynamically what to do next.
-\end{itemize}
-
-\subsection*{Simple LLM Call vs AI Agent}
+An \textbf{AI agent} is an LLM-based system that pursues a goal over several steps: it decides what to do next, calls tools to act or gather information, observes the results and repeats until the goal is met or a limit is reached. A simple LLM call maps one input to one output along a path fixed by the developer; an agent lets the model choose the path at run time.
 
 \begin{longtable}[]{@{}Y{0.418}Y{0.582}@{}}
 \toprule
-Simple LLM Call & AI Agent \\
+Simple LLM call & AI agent \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-One request → one response & Goal → multiple steps → result \\
-Usually stateless & Can maintain state/memory \\
-Generates text & Can take actions \\
-No autonomous decision-making & Decides what action to take \\
-Usually no tools & Can use tools/APIs \\
-Fixed workflow & Dynamic workflow \\
-Example: "Summarize this text" & Example: "Research competitors and prepare a report" \\
+One request, one response & Goal, several model and tool steps, result \\
+Usually stateless & Keeps state across steps (and sometimes sessions) \\
+Produces text & Takes actions through tools \\
+The developer fixes the steps & The model decides the next step \\
+Predictable latency and cost & Variable latency and cost, needs budgets \\
+Example: ``Summarize this text'' & Example: ``Research our competitors and prepare a report'' \\
 \end{longtable}
 
+\textbf{Example.} Asked ``What is the weather in Kathmandu?'', a plain model answers from its training data or from context the application supplied. Asked ``Plan my trip to Kathmandu'', an agent might search for weather, search flights and hotels, check availability, build an itinerary, adjust it to the budget and return the plan, deciding the order and number of steps itself.
 
-\subsection*{Example}
-
-\textbf{Simple LLM call:}
-
-\begin{quote}
-User: "What is the weather in Kathmandu?"
-\end{quote}
-
-The LLM generates an answer based on its knowledge or provided context.
-
-\textbf{AI Agent:}
-
-\begin{quote}
-User: "Plan my trip to Kathmandu."
-\end{quote}
-
-The agent might:
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item Search for current weather.
-\item Search flights and hotels.
-\item Check availability.
-\item Build an itinerary.
-\item Adjust the plan based on budget and preferences.
-\item Return the final plan.
-\end{enumerate}
-
-\textbf{In short:}
-
-\begin{quote}
-\textbf{LLM = generates intelligence/content.}
-
-\textbf{AI Agent = uses an LLM as a reasoning engine to decide and execute actions toward a goal.}
-\end{quote}
+\textbf{What the extra autonomy costs.} Agents are slower, more expensive and less predictable than a single call, their errors compound over steps (a step that is 95\% reliable gives about 60\% over ten steps), and they need tool permissions, limits and evaluation of whole trajectories. The LLM is the reasoning engine; the agent is that engine plus a loop, tools, state and guardrails.
 
 See \qref{17.4} for a shorter introduction, and \qref{21.47} for when a fixed workflow or a single call is the better choice.
 
@@ -93,11 +50,9 @@ Semantic memory & Durable facts: user preferences, project facts, domain knowled
 Procedural memory & How to do things: instructions, workflows, learned rules & System prompts, skill files, playbooks the agent can load \\
 \end{longtable}
 
-
 \textbf{The memory loop}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Write:} decide what is worth remembering. Good candidates are user preferences, decisions, facts that will be needed again, and lessons from failures. Storing everything creates noise.
 \item \textbf{Store:} with metadata (user, time, source, confidence) and in a form that can be updated or deleted.
 \item \textbf{Retrieve:} bring back only what is relevant to the current step, by semantic similarity, recency, importance or explicit keys.
@@ -154,42 +109,79 @@ The \textbf{harness} is everything around the model that turns it into a working
 \section{Explain the ReAct (Reasoning + Acting) agent architecture.}\label{q:21.4}
 \index{react@ReAct}
 
-\subsection*{ReAct (Reasoning + Acting) Agent Architecture}
+\textbf{ReAct} (Yao et al., 2022) is an agent pattern in which the model alternates \textbf{reasoning} and \textbf{acting}: it writes a thought about what to do next, issues an action (a tool call), reads the observation the tool returns, and reasons again, until it can give a final answer. Interleaving the two lets the reasoning use fresh evidence and lets the actions be chosen by the reasoning, which beats reasoning alone (chain of thought, which cannot look anything up) and acting alone (no plan or reflection between calls).
+
+\textbf{The trace format.} In the original prompt-based form, the model produces text that the harness parses:
+
+\begin{minted}{text}
+Question: Which team does the 2023 MVP of the NBA Finals play for now?
+Thought: I need the 2023 Finals MVP first.
+Action: search["2023 NBA Finals MVP"]
+Observation: Nikola Jokic was named Finals MVP in 2023.
+Thought: Now I need his current team.
+Action: search["Nikola Jokic current team"]
+Observation: Jokic plays for the Denver Nuggets.
+Thought: I have the answer.
+Final Answer: The Denver Nuggets.
+\end{minted}
+
+\textbf{ReAct today.} Modern APIs implement the same loop natively: the model returns structured tool calls instead of \texttt{Action:} text, the application executes them and sends the results back, and reasoning happens in the model's own reasoning tokens or in short text between calls (see \qref{21.6}). The idea is unchanged; parsing free text is replaced by schema-validated calls, which removes a large class of format errors.
+
+\textbf{Strengths}
 
 \begin{itemize}
-\item \textbf{ReAct} combines \textbf{reasoning and actions} so an AI agent can solve tasks step by step.
-\item The agent \textbf{reasons about what to do}, performs an \textbf{action/tool call}, observes the result, and then reasons again.
-\item This creates an iterative \textbf{Reason → Act → Observe → Repeat} loop.
-\item \textbf{Reasoning:} Determines the next step or tool needed.
-\item \textbf{Action:} Uses tools such as search, APIs, databases, or code execution.
-\item \textbf{Observation:} Processes the tool's result and decides the next step.
-\item \textbf{Final Answer:} Stops when enough information has been gathered to complete the task.
+\item Adapts to what it finds; no plan has to be right in advance.
+\item Grounds answers in observations, which reduces hallucination for factual tasks.
+\item The trace is readable, which helps debugging.
 \end{itemize}
 
-\textbf{Example:}
+\textbf{Weaknesses and failure modes}
 
-Question → Reason → Search Web → Observe results → Reason → Search again → Final Answer.
+\begin{itemize}
+\item \textbf{Cost and latency:} one model call per step, with the whole growing history resent each time.
+\item \textbf{Myopia:} decisions are made one step at a time, so long tasks can wander; plan-and-execute addresses this (see \qref{21.5}).
+\item \textbf{Loops:} the same search repeated with the same result (see \qref{21.28}).
+\item \textbf{Error propagation:} a misleading observation is taken as fact; the model needs to be told that tool output is data, not instructions (see \qref{30.2}).
+\end{itemize}
 
 See \qref{18.6} for ReAct as a prompting technique.
 
 \section{What is the Plan-and-Execute agent pattern?}\label{q:21.5}
 \index{planandexecute agents@plan-and-execute agents}
 
-\subsection*{Plan-and-Execute Agent Pattern}
+\textbf{Plan-and-execute} splits an agent into a \textbf{planner} that writes the whole multi-step plan up front and an \textbf{executor} that carries out each step with tools, reporting results back so the planner can revise the plan when needed. Compared with a ReAct loop (see \qref{21.4}), which decides one step at a time, it trades some adaptability for cost, speed and a plan that people can inspect.
+
+\begin{diagram}
+\node[io] (t) {Task};
+\node[box, hl, right=of t] (p) {Planner\\[-1pt]{\scriptsize strong model}};
+\node[box, right=of p] (e) {Executor\\[-1pt]{\scriptsize small model or code}};
+\node[store, right=of e] (tl) {Tools};
+\node[io, below=8mm of p] (a) {Final answer};
+\draw[flow] (t) -- (p);
+\draw[flow] (p) -- node[note, below] {plan} (e);
+\draw[flow] (e) -- (tl);
+\draw[aux] (e.north) -- ++(0,6mm) -| node[note, above, pos=.25] {results; re-plan if needed} (p.north);
+\draw[flow] (p) -- (a);
+\end{diagram}
+
+\textbf{Why use it}
 
 \begin{itemize}
-\item \textbf{Plan-and-Execute} separates \textbf{planning} from \textbf{execution}.
-\item A \textbf{planner} first creates a step-by-step plan for completing the task.
-\item An \textbf{executor} then performs each step using tools or actions.
-\item The executor can \textbf{report results back to the planner}, which may update the plan if needed.
-\item It is useful for \textbf{complex, multi-step tasks} where upfront planning improves reliability.
+\item \textbf{Cheaper:} the large model is called to plan and re-plan, not at every step; a smaller model or plain code executes.
+\item \textbf{Parallel:} independent steps can run at the same time. ReWOO plans all tool calls with placeholders for earlier results, and LLMCompiler builds a dependency graph of calls and runs ready ones in parallel.
+\item \textbf{Inspectable:} the plan can be shown to a user or checked against policy before anything runs.
+\item \textbf{Better on long tasks:} an explicit plan keeps the agent on course where step-by-step decisions drift.
 \end{itemize}
 
-\textbf{Flow:}
+\textbf{Weaknesses}
 
-\textbf{User Task → Planner → Step-by-Step Plan → Executor → Actions/Tools → Results → Final Answer}
+\begin{itemize}
+\item \textbf{Brittle when early results change the picture:} a plan written before any observation can be wrong. Add \textbf{re-planning triggers}: a step fails, a result contradicts an assumption, or a checkpoint is reached.
+\item \textbf{Hand-off loss:} the executor sees only its step, not the reasoning behind it, so step descriptions must be self-contained.
+\item \textbf{Over-planning:} for short or highly uncertain tasks, a ReAct loop is simpler and as good.
+\end{itemize}
 
-For a worked design built around a planner, see \qref{29.5}.
+In practice many agents mix the two: write a short plan, execute with a ReAct loop per step, and revise the plan when observations require it. For a worked design built around a planner, see \qref{29.5}.
 
 \section{What is tool use (function calling) in LLMs, and how does it enable agents?}\label{q:21.6}
 \index{tool use function calling@tool use (function calling)}
@@ -202,7 +194,6 @@ Function calling (also called "tool calling") is a capability that lets a langua
 Normally, an LLM only produces text. It cannot check today's weather, compute something exactly, query a database or send an email; it can only \emph{talk about} doing those things. Function calling bridges that gap:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item You give the model a list of available tools, each with a name, a description and a parameter schema (usually JSON Schema; see \qref{18.38}).
 \item Based on the request, the model decides \textbf{whether} to call a tool, \textbf{which} one, and generates the arguments as structured data.
 \item \textbf{Your code executes the call.} The model never runs anything itself.
@@ -248,35 +239,59 @@ tools = [{
 def run_tool(name, args):
     if name == "get_order_status":
         if not args.get("order_id", "").startswith("A-"):
-            return {"error": "order_id must look like A-12345"}          # helpful error for self-correction
+            return {"error": "order_id must look like A-12345"}
         return {"order_id": args["order_id"], "status": "shipped"}
     return {"error": f"unknown tool {name}"}
 
-# inside the agent loop: for each tool call the model returns
-result = run_tool(call["name"], call["input"])
-messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
+def answer_tool_calls(response, messages):
+    """Anthropic Messages API: run every tool_use block and return the results."""
+    messages.append({"role": "assistant", "content": response.content})
+    results = []
+    for block in response.content:
+        if block.type == "tool_use":
+            output = run_tool(block.name, block.input)
+            results.append({"type": "tool_result", "tool_use_id": block.id,
+                            "content": json.dumps(output), "is_error": "error" in output})
+    messages.append({"role": "user", "content": results})
 \end{minted}
+
+The example uses Anthropic's format (\texttt{input\_schema}, \texttt{tool\_use} and \texttt{tool\_result} blocks). OpenAI's Chat Completions API has the same loop with different field names: tools carry \texttt{parameters}, calls arrive in \texttt{tool\_calls}, and each result is a message with role \texttt{tool} and the matching \texttt{tool\_call\_id}.
 
 See \qref{22.36} for fine-tuning a model to call tools reliably.
 
 \section{How do you design and define tools for an AI agent?}\label{q:21.7}
 \index{ai agents@AI agents}
 
-\subsection*{Designing and Defining Tools for an AI Agent}
+Design tools as an interface for a model, not as a thin wrapper over every internal API: a small set of well-named tools, each with one clear purpose, a strict input schema, compact and predictable output, and errors the model can act on. Authorization and validation live in the tool, never in the prompt.
+
+\textbf{Principles}
 
 \begin{itemize}
-\item Define each tool with a \textbf{clear, specific purpose}.
-\item Provide a \textbf{descriptive name and description} so the LLM knows when to use it.
-\item Define \textbf{structured input parameters} using a schema, including types and required fields.
-\item Return \textbf{structured, predictable outputs} that the LLM can easily interpret.
-\item Add \textbf{validation, error handling, authentication, and permission controls}.
-\item Keep tools \textbf{small and focused} rather than creating one tool that performs many unrelated tasks.
-\item Give the agent only the \textbf{minimum tools and permissions} required for the task.
+\item \textbf{One purpose per tool, at the right granularity.} Prefer task-level tools (\texttt{schedule\_meeting}) over many low-level calls the model must chain correctly (\texttt{list\_users}, \texttt{list\_events}, \texttt{create\_event}); fewer steps means fewer chances to fail. Do not merge unrelated actions into one tool with a \texttt{mode} flag.
+\item \textbf{Names and descriptions written for the model.} Say what the tool does, when to use it, when \emph{not} to use it, and how it differs from similar tools. Namespacing (\texttt{crm\_search\_contacts}, \texttt{jira\_search\_issues}) helps when there are many tools.
+\item \textbf{Strict input schemas:} types, required fields, enums for closed sets, formats and units in the parameter descriptions (``ISO 8601 date'', ``amount in cents''). Avoid free-text parameters where a structured value exists.
+\item \textbf{Outputs sized for a context window:} return the fields the model needs, paginate or truncate long results and say so, and use human-readable identifiers alongside opaque IDs. A tool that returns 50\,KB of JSON wastes tokens and attention.
+\item \textbf{Actionable errors:} ``\texttt{order\_id} must look like A-12345'' lets the model retry correctly; a stack trace does not. Mark whether a retry can help.
+\item \textbf{Safety in the tool, not the prompt:} check the caller's permissions, validate business rules, make side-effecting tools idempotent, and offer dry-run or confirmation for destructive actions (see \qref{21.33}).
+\item \textbf{Least privilege:} expose only the tools a task needs; read-only and write tools can be separate so that a research agent never sees the write tools.
 \end{itemize}
 
-\textbf{Example:}
+\begin{minted}{json}
+{
+  "name": "get_weather_forecast",
+  "description": "Daily forecast for one city, up to 7 days ahead. Use for future weather only; for past weather use get_weather_history.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "city": {"type": "string", "description": "City name, optionally with country, e.g. 'Kathmandu, NP'"},
+      "date": {"type": "string", "format": "date", "description": "ISO 8601 date, today or later"}
+    },
+    "required": ["city", "date"]
+  }
+}
+\end{minted}
 
-\texttt{get\_\allowbreak{}weather(\allowbreak{}city:\allowbreak{} string,\allowbreak{} date:\allowbreak{} string)} → returns temperature, conditions, and forecast.
+\textbf{Test tools like an API with a model as the client:} run realistic tasks, read the traces, and fix descriptions and schemas where the model picks the wrong tool or passes wrong arguments. Tool descriptions are prompts and deserve the same versioning and evaluation.
 
 See \qref{18.38} for writing tool descriptions and schemas, and \qref{21.34} and \qref{21.36} for fixing wrong tool choices and wrong parameters.
 
@@ -326,13 +341,12 @@ Budget & Cost-sensitive & High-value tasks \\
 Permissions & Uniform & Different trust levels per role \\
 \end{longtable}
 
-
 \textbf{Practical advice:} start with a single agent and good tools. Add sub-agents for clearly parallel or separable work, give each a precise task description, expected output format and limits, and evaluate the whole system against the single-agent baseline. For worked designs, see \qref{29.45} and \qref{29.6}.
 
 \section{What is the Model Context Protocol (MCP), what problem does it solve, and what are its security considerations?}\label{q:21.9}
 \index{mcp model context protocol@MCP (Model Context Protocol)}
 
-\textbf{MCP} is an open protocol, introduced by Anthropic in November 2024 and since adopted widely across AI tools and platforms, that standardizes how AI applications connect to external tools, data and services.
+\textbf{MCP} is an open protocol, introduced by Anthropic in November 2024 and since adopted widely across AI tools and platforms, that standardizes how AI applications connect to external tools, data and services. In December 2025 Anthropic donated it to the Agentic AI Foundation under the Linux Foundation, so its governance is vendor-neutral.
 
 \textbf{The problem it solves}
 
@@ -365,6 +379,7 @@ Permissions & Uniform & Different trust levels per role \\
 \item \textbf{Client features} that servers can use: sampling (asking the host's model to generate text), roots (which directories or resources are in scope) and elicitation (asking the user for more input).
 \item \textbf{Protocol:} JSON-RPC 2.0 messages, with capability negotiation at connection time.
 \item \textbf{Transports:} standard input and output for local servers, and streamable HTTP for remote servers.
+\item The specification is versioned by date and still evolving; the features above are those of the 2025 revisions, so check the current version before relying on details.
 \end{itemize}
 
 \textbf{MCP compared with plain function calling:} function calling is how a model \emph{requests} an action inside one application. MCP is how applications \emph{discover and connect to} tools in a standard, reusable way. MCP tools are ultimately exposed to the model through function calling.
@@ -439,7 +454,6 @@ Repeated loops & Detect repeated actions or states, cap iterations, force a diff
 Unrecoverable or high-risk situation & Stop safely, preserve state, and escalate to a human with a clear summary \\
 \end{longtable}
 
-
 \textbf{Engineering practices}
 
 \begin{itemize}
@@ -470,54 +484,84 @@ def call_with_retry(fn, *args, max_attempts=4, base=0.5, **kwargs):
 \index{agent loop}
 \index{ai agents@AI agents}
 
-\subsection*{Agent Loop}
+An \textbf{agent loop} is the cycle at the core of every agent: send the current context to the model, execute any tool calls it returns, append the results, and call the model again. It stops when the model returns a final answer without tool calls, or when the harness enforces a limit. The model decides when it \emph{thinks} it is done; the harness decides when it \emph{must} stop.
+
+\begin{minted}{python}
+def run_agent(task, llm, run_tool, max_steps=20, max_cost=1.0):
+    messages, cost = [{"role": "user", "content": task}], 0.0
+    for _ in range(max_steps):
+        reply = llm(messages)
+        cost += reply["cost"]
+        messages.append({"role": "assistant", "content": reply["content"]})
+        if not reply["tool_calls"]:
+            return {"status": "done", "answer": reply["content"]}
+        if cost > max_cost:
+            return {"status": "budget_exceeded", "messages": messages}
+        for call in reply["tool_calls"]:
+            messages.append({"role": "tool", "content": run_tool(call)})
+    return {"status": "max_steps", "messages": messages}
+\end{minted}
+
+\textbf{Stop conditions}
+
+\begin{longtable}[]{@{}Y{0.32}Y{0.68}@{}}
+\toprule
+Condition & Who decides and how \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Task complete & The model returns a final answer with no tool call; better still, a check confirms it (tests pass, required fields filled) \\
+Cannot proceed & The model reports missing information or permissions and asks the user, or a stop tool is called explicitly \\
+Step, time, token or cost limit & The harness counts and stops, returning a partial result and a status \\
+No progress & The harness detects repeated actions or unchanged state (see \qref{21.28}) \\
+Policy or safety & A guardrail blocks an action, or an action needs human approval, so the run pauses \\
+Unrecoverable error & Retries exhausted; stop, keep state and escalate (see \qref{21.11}) \\
+\end{longtable}
+
+\textbf{Pitfalls}
 
 \begin{itemize}
-\item An \textbf{agent loop} is the repeated cycle an AI agent follows to complete a task.
-\item The agent \textbf{observes the current state, reasons, chooses an action, executes it, and evaluates the result}.
-\item It continues the loop until the task is completed or a stopping condition is reached.
-\end{itemize}
-
-\textbf{Flow:}
-
-\textbf{Observe → Reason → Act → Observe → Repeat → Stop}
-
-\subsection*{When does it stop?}
-
-\begin{itemize}
-\item The \textbf{goal is achieved,} and a final answer can be provided.
-\item The agent determines \textbf{no further action is needed}.
-\item A \textbf{maximum number of iterations} is reached.
-\item A \textbf{timeout, error, or resource limit} occurs.
-\item A \textbf{safety or permission constraint} prevents further execution.
+\item \textbf{Premature stop:} the model declares success without checking. Require evidence (a passing test, a confirmed record) before accepting ``done''.
+\item \textbf{Never stopping:} the model keeps ``improving'' or retrying. Hard limits must live in code, not in the prompt.
+\item \textbf{Silent truncation:} hitting a limit should produce an explicit status (\texttt{max\_steps}, \texttt{budget\_exceeded}) that the caller and the metrics can see, not a half-finished answer presented as final.
 \end{itemize}
 
 See \qref{21.28} for loops that never stop on their own and \qref{21.31} for enforcing budget limits.
 
-\section{How do AI Agents Communicate?}\label{q:21.13}
+\section{How do AI agents communicate with each other?}\label{q:21.13}
 \index{agent communication protocols}
-\index{mcp model context protocol@MCP (Model Context Protocol)}
+\index{a2a agenttoagent protocol@A2A (Agent-to-Agent) protocol}
 
-\subsection*{How AI Agents Communicate}
+Agents communicate by passing \textbf{structured messages}: a task with its inputs and constraints goes one way, and a result with status, evidence and artifacts comes back. Inside one system this is usually an orchestrator calling sub-agents as if they were tools, or agents reading and writing a shared state; across systems and vendors it is a protocol such as \textbf{A2A}. \textbf{MCP} is not an agent-to-agent protocol: it connects an agent to tools and data (see \qref{21.9}).
+
+\begin{longtable}[]{@{}Y{0.25}Y{0.43}Y{0.32}@{}}
+\toprule
+Mechanism & How it works & Good for \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Agent as a tool & The orchestrator calls a sub-agent through a tool call with a task description and gets back a summary & Orchestrator-worker systems in one process (see \qref{21.10}) \\
+Hand-off & Control of the conversation passes to another agent together with the relevant history & Routing to specialists, as in support \\
+Shared state (blackboard) & Agents read and update a common state object or store; a graph or scheduler decides who runs next & Graph-based workflows (see \qref{21.39}) \\
+Message queue or event bus & Agents publish and consume tasks and results asynchronously & Long-running, decoupled, scalable systems (see \qref{25.29}) \\
+A2A protocol & Agents discover each other through agent cards and exchange tasks, messages and artifacts over HTTP & Agents built by different teams, frameworks or vendors (see \qref{21.46}) \\
+\end{longtable}
+
+\textbf{Design rules}
 
 \begin{itemize}
-\item AI agents communicate by \textbf{exchanging structured messages, instructions, results, and context}.
-\item In a \textbf{multi-agent system}, a main agent can delegate tasks to specialized agents and receive their results.
-\item Communication can happen through \textbf{direct messages, APIs, shared state, message queues, or protocols such as MCP}.
-\item Agents may share \textbf{task status, tool results, observations, and required actions}.
-\item A central \textbf{orchestrator} can coordinate the communication and combine agent outputs.
+\item \textbf{Send structured, self-contained messages:} the goal, the context the receiver needs, what is already known, the expected output format and the limits. The receiver does not share the sender's context, so anything left out is lost.
+\item \textbf{Return evidence, not just conclusions:} sources, file paths or IDs, so the receiver can verify.
+\item \textbf{Treat other agents' output as untrusted input:} validate it, and never let one agent's message grant permissions it would not otherwise have.
+\item \textbf{Trace across agents:} one trace ID through the whole exchange, or failures cannot be followed (see \qref{21.48}).
 \end{itemize}
-
-\textbf{In short:}
-
-\textbf{Agent → Message/Task → Another Agent → Result → Agent/Orchestrator}
-
-See \qref{21.9} for MCP, \qref{21.46} for the agent-to-agent A2A protocol, and \qref{25.29} for choosing between direct calls and message queues.
 
 \section{What are Agent Skills?}\label{q:21.14}
 \index{agent skills@agent skills}
 
-\textbf{Agent Skills} are packaged, reusable instructions and resources that teach an agent how to perform a specific kind of task, loaded only when the task needs them. Anthropic introduced the format in October 2025 for Claude, and it has since been published as an open format that other agent tools can use.
+\textbf{Agent Skills} are packaged, reusable instructions and resources that teach an agent how to perform a specific kind of task, loaded only when the task needs them. Anthropic introduced the format in October 2025 for Claude and later published it as an open format; as of 2026 several other agent tools support it.
 
 \textbf{What a skill contains}
 
@@ -557,7 +601,6 @@ Tools and MCP servers & Actions and data access \\
 Skills & Task-specific procedures and resources, loaded on demand \\
 Sub-agents & Separate contexts for delegated work \\
 \end{longtable}
-
 
 \textbf{Cautions:} skills can contain executable scripts, so install them only from trusted sources and review them like code; keep descriptions precise so the agent picks the right skill. See \qref{21.41} for how skills relate to hooks, plugins and rules.
 
@@ -613,7 +656,7 @@ Agents are harder to evaluate than single model calls: they take many steps, int
 \textbf{6. Public benchmarks for orientation}
 
 \begin{itemize}
-\item SWE-bench Verified (software engineering), τ-bench (tool use with simulated users and policies), OSWorld (computer use), WebArena (web tasks), GAIA (general assistant tasks). Use them to compare models; rely on your own task suite for decisions.
+\item As of 2025--2026, common choices are SWE-bench Verified and harder successors such as SWE-bench Pro (software engineering), Terminal-Bench (command-line tasks), τ-bench (tool use with simulated users and policies), OSWorld (computer use), WebArena (web tasks) and GAIA (general assistant tasks). Benchmarks saturate and leak into training data quickly, so the list changes; use them to compare models and rely on your own task suite for decisions.
 \end{itemize}
 
 \textbf{7. Continuous evaluation}
@@ -628,222 +671,145 @@ See \qref{24.1} for agent evaluation from the evaluation chapter's side.
 \index{agent security}
 \index{jailbreaking}
 
-\subsection*{Security Risks of Agentic Systems and Mitigations}
+An agent combines an LLM that can be manipulated by text with tools that act in the real world, so its main risks are \textbf{being instructed by an attacker} (prompt injection through anything it reads) and \textbf{having too much power when that happens} (broad permissions, unsupervised irreversible actions). Mitigation is architectural: assume the model can be subverted, and limit what a subverted model can do through least privilege, deterministic checks outside the model, isolation and human approval.
+
+\textbf{A model for reasoning about risk.} Data theft becomes possible when one agent has all three of: \textbf{access to private data}, \textbf{exposure to untrusted content} (web pages, emails, documents, tool output), and \textbf{a way to communicate externally} (HTTP requests, email, rendering links or images). This combination is often called the \textbf{lethal trifecta}. Removing any one leg (no external channel, no untrusted input, or no sensitive data in that agent) closes the exfiltration path, which is far more reliable than trying to detect every injection. The same reasoning applies to destructive actions: untrusted input plus a powerful tool needs a gate between them. OWASP's Top 10 for LLM applications and its agentic-security guidance are useful checklists.
+
+\begin{longtable}[]{@{}Y{0.2}Y{0.36}Y{0.44}@{}}
+\toprule
+Risk & How it happens & Main mitigations \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Prompt injection & Instructions hidden in user input, web pages, documents or tool output (see \qref{30.2}, \qref{20.41}) & Treat all external content as data; separate trusted and untrusted context; break the lethal trifecta; detection as a second layer \\
+Excessive permissions & Agent holds broad or long-lived credentials & Least privilege, scoped short-lived tokens, acting on behalf of the user (see \qref{21.49}) \\
+Tool misuse & Dangerous or wrong calls, by mistake or under attack & Tool allowlists, schema and business-rule validation, rate limits, approval for high-impact actions \\
+Data leakage & Secrets or personal data in prompts, outputs, logs or outgoing requests & Data classification, filtering, no secrets in context, egress controls \\
+Memory and knowledge poisoning & Malicious content saved to memory or a RAG corpus affects later runs & Validate writes, keep provenance, expire and allow deletion, trusted ingestion \\
+Multi-agent abuse & One compromised agent instructs others & Authenticate agents, validate inter-agent messages, no permission inheritance \\
+Unintended autonomous actions & Agent modifies data, sends messages or deploys code wrongly & Dry runs, reversible operations, transaction boundaries, human approval (see \qref{21.33}) \\
+Privilege escalation & One tool or identity used to reach resources beyond scope & Authorization at every tool boundary; never rely on the model to enforce permissions \\
+Resource abuse & Loops, excessive calls, runaway token use & Step, time and cost limits, circuit breakers (see \qref{21.31}) \\
+Supply chain & Malicious or vulnerable MCP servers, plugins, skills or dependencies & Trusted sources, pinned versions, review, sandboxing \\
+\end{longtable}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{Prompt Injection}
-
-  \begin{itemize}
-  \item Malicious instructions in user input, web pages, documents, or retrieved content can manipulate the agent (see \qref{30.2} and \qref{20.41}).
-  \item \textbf{Mitigation:} Input/output validation, content isolation, instruction hierarchy, trusted/untrusted context separation, and prompt-injection detection.
-  \end{itemize}
-\item \textbf{Excessive Agent Permissions}
-
-  \begin{itemize}
-  \item An agent with broad access to databases, files, APIs, or cloud resources can cause significant damage if compromised.
-  \item \textbf{Mitigation:} Apply \textbf{least privilege}, scoped API keys, RBAC/ABAC, sandboxing, and short-lived credentials (see \qref{21.49}).
-  \end{itemize}
-\item \textbf{Tool/API Abuse}
-
-  \begin{itemize}
-  \item Agents can misuse tools or invoke dangerous operations incorrectly.
-  \item \textbf{Mitigation:} Tool allowlists, parameter validation, schema enforcement, rate limits, and human approval for high-impact actions.
-  \end{itemize}
-\item \textbf{Data Leakage}
-
-  \begin{itemize}
-  \item Agents may expose confidential information through responses, tool calls, logs, or retrieved documents.
-  \item \textbf{Mitigation:} Data classification, access controls, PII/secret filtering, encryption, and preventing sensitive data from entering prompts unnecessarily.
-  \end{itemize}
-\item \textbf{Memory Poisoning}
-
-  \begin{itemize}
-  \item Malicious or incorrect information can be stored in long-term agent memory and influence future decisions.
-  \item \textbf{Mitigation:} Validate memory before persistence, separate trusted from untrusted memories, apply provenance, expiration, and user-controlled deletion.
-  \end{itemize}
-\item \textbf{Agent-to-Agent Attacks}
-
-  \begin{itemize}
-  \item In multi-agent systems, one compromised agent can manipulate other agents or spread malicious instructions.
-  \item \textbf{Mitigation:} Authenticate agents, enforce capability-based permissions, validate inter-agent messages, and isolate agent roles.
-  \end{itemize}
-\item \textbf{Autonomous Action Risks}
-
-  \begin{itemize}
-  \item Agents may take unintended actions such as modifying data, sending messages, or deploying code.
-  \item \textbf{Mitigation:} Human-in-the-loop approval, action limits, dry-run modes, transaction boundaries, and reversible operations.
-  \end{itemize}
-\item \textbf{RAG/Data Poisoning}
-
-  \begin{itemize}
-  \item Attackers can inject malicious or misleading content into the knowledge base.
-  \item \textbf{Mitigation:} Trusted ingestion pipelines, document provenance, source validation, content scanning, versioning, and retrieval filtering.
-  \end{itemize}
-\item \textbf{Unauthorized Privilege Escalation}
-
-  \begin{itemize}
-  \item An agent may attempt to use one tool or identity to gain access to resources beyond its intended scope.
-  \item \textbf{Mitigation:} Strong authorization at every tool/API boundary; never rely solely on the LLM to enforce permissions.
-  \end{itemize}
-\item \textbf{Denial of Service / Resource Abuse}
-
-  \begin{itemize}
-  \item Agents can enter loops, make excessive tool calls, or consume large amounts of tokens and compute.
-  \item \textbf{Mitigation:} Maximum iteration limits, timeouts, token budgets, rate limits, cost controls, and circuit breakers.
-  \end{itemize}
-\item \textbf{Supply-Chain Risks}
-
-  \begin{itemize}
-  \item Third-party tools, libraries, models, MCP servers, or plugins can introduce vulnerabilities.
-  \item \textbf{Mitigation:} Dependency scanning, signed/trusted components, sandboxing, security reviews, and strict tool permissions.
-  \end{itemize}
+\item \textbf{Defence in depth:} no single control is enough; injection detection in particular has false negatives, so it must sit behind permission limits, not replace them.
+\item \textbf{Red-team the agent} with injected documents, permission-escalation attempts and exfiltration tests, and add every finding to the evaluation suite.
+\item \textbf{Audit trails} of every tool call and authorization decision are needed for incident response and, increasingly, for compliance.
 \end{itemize}
+
+See \qref{21.20} for implementing guardrails.
 
 \section{What is the difference between reactive and proactive agents?}\label{q:21.17}
 \index{reactive and proactive agents}
 
-\subsection*{Reactive vs Proactive Agents}
+A \textbf{reactive} agent acts only in response to a request or event: a user asks, it answers or performs the task. A \textbf{proactive} agent starts work on its own, triggered by schedules, monitored signals or its own reading of goals, and anticipates what should happen next. The difference is who initiates the run, and it changes the risk profile more than the technology.
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+& Reactive & Proactive \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Trigger & User request or explicit event & Schedule, monitored condition, inferred need \\
+Example & A support agent answers a customer's question & An agent watches data pipelines, investigates an anomaly and alerts the team with a diagnosis \\
+Control & A human started it and sees the result & Runs unattended; humans see it only if it reports \\
+Main risks & Wrong answers & Noise, unwanted actions, cost from runs nobody asked for \\
+\end{longtable}
+
+\textbf{Making proactive agents work}
 
 \begin{itemize}
-\item \textbf{Reactive Agents}
-
-  \begin{itemize}
-  \item Respond only when they receive an input, event, or change in the environment.
-  \item They focus on the \textbf{current situation} rather than anticipating future needs.
-  \item Usually simpler and easier to control.
-  \item Example: A customer-support agent that answers when a user asks a question.
-  \end{itemize}
-\item \textbf{Proactive Agents}
-
-  \begin{itemize}
-  \item Can initiate actions without waiting for a direct user request.
-  \item Monitor context, goals, schedules, or events and \textbf{anticipate what should happen next}.
-  \item Can plan and execute multi-step tasks autonomously.
-  \item Example: An agent that monitors a data pipeline and automatically investigates and alerts the team when it detects an anomaly.
-  \end{itemize}
+\item \textbf{Precise triggers and thresholds}, tuned like alerting rules, so the agent does not wake up constantly or interrupt people with low-value findings.
+\item \textbf{Default to suggest, not act:} proactive agents should usually prepare a recommendation or draft (a diagnosis, a pull request, a reply) for a human to accept. Autonomous action is reserved for low-risk, reversible steps.
+\item \textbf{Budgets per trigger and per day}, because nobody is watching each run.
+\item \textbf{Measure usefulness:} the share of proactive findings that people act on. If it is low, tighten the triggers before adding capabilities.
+\item \textbf{Durable execution} for runs that wait on events or approvals (see \qref{21.50}).
 \end{itemize}
 
-\subsection*{Key Difference}
-
-\textbf{Reactive = "Something happened → respond."}
-
-\textbf{Proactive = "Something may need to happen → anticipate, plan, and act."}
+Most production agents are reactive. Proactive behavior is usually added in narrow, high-value areas (monitoring, triage, follow-ups) once the reactive version is reliable.
 
 \section{How do you manage token consumption and cost in long-running agent workflows?}\label{q:21.18}
 \index{token cost management}
 \index{agent workflows}
 
-\subsection*{Managing Token Consumption and Cost in Long-Running Agent Workflows}
+Treat tokens as a budgeted resource: measure where they go per step, keep the context that is resent on every step small, route each step to the cheapest model that can do it, cache what repeats, and enforce hard limits per task in code. In long-running agents the dominant cost is usually not the answer but the \textbf{history resent on every call}.
+
+\textbf{Why agent costs grow faster than the number of steps.} Each model call resends the system prompt, tool definitions and the whole history so far. With an initial context of \(c_0\) tokens and \(\Delta\) tokens added per step (tool results plus model output), a run of \(T\) steps consumes
+\[
+\sum_{t=1}^{T} \bigl(c_0 + (t-1)\Delta\bigr) = T c_0 + \Delta\,\frac{T(T-1)}{2}
+\]
+input tokens, which grows quadratically with \(T\). With \(c_0 = 5{,}000\), \(\Delta = 2{,}000\) and \(T = 30\), that is about 1 million input tokens for one task, even though the final context is only about 63{,}000 tokens.
+
+\textbf{Levers, roughly in order of payoff}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.73}@{}}
+\toprule
+Lever & What it does \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Prompt caching & Keep the prefix (system prompt, tool definitions, earlier history) stable so the provider bills it at a fraction of the normal input price (see \qref{18.36}) \\
+Compaction & Summarize or drop old turns and stale tool output once the window passes a threshold; keep decisions and open items (see \qref{18.37}) \\
+Lean tool output & Tools return only the needed fields, paginate, and truncate long results; large artifacts go to files the agent can read selectively \\
+Model routing & Small models for routing, extraction and simple tool steps; the strong model only for planning and hard reasoning (see \qref{27.22}) \\
+Fewer steps & Better tools (one task-level call instead of five), plan-and-execute, parallel calls, and stopping as soon as the goal is verified \\
+Sub-agents & Exploration happens in a separate context and only a summary returns, which keeps the main history short (see \qref{21.10}) \\
+Memory outside the context & Durable facts in a store, retrieved when relevant, instead of carried in every call \\
+Output limits & Concise answer formats and maximum output tokens; limit reasoning effort where the model allows it \\
+\end{longtable}
+
+\textbf{Controls and monitoring}
 
 \begin{itemize}
-\item \textbf{Set token budgets}
-
-  \begin{itemize}
-  \item Define maximum input/output tokens per agent run, step, and task.
-  \item Stop or downgrade the workflow when the budget is exceeded.
-  \end{itemize}
-\item \textbf{Use context compaction}
-
-  \begin{itemize}
-  \item Summarize older conversation history and retain only relevant information.
-  \item Keep the active context small instead of repeatedly sending the entire history.
-  \end{itemize}
-\item \textbf{Use short-term and long-term memory}
-
-  \begin{itemize}
-  \item Store durable information separately from the active context.
-  \item Retrieve only the memories relevant to the current task.
-  \end{itemize}
-\item \textbf{Choose models dynamically}
-
-  \begin{itemize}
-  \item Use smaller/cheaper models for simple tasks such as classification, routing, and extraction.
-  \item Use stronger models only for complex reasoning or critical decisions (see \qref{27.22} for model routing).
-  \end{itemize}
-\item \textbf{Control agent loops}
-
-  \begin{itemize}
-  \item Set maximum iterations, tool calls, retries, and execution time.
-  \item Use termination conditions to prevent infinite reasoning/tool-call loops.
-  \end{itemize}
-\item \textbf{Optimize tool usage}
-
-  \begin{itemize}
-  \item Cache repeated tool/API results.
-  \item Avoid redundant searches and duplicate function calls.
-  \item Batch independent operations when possible.
-  \end{itemize}
-\item \textbf{Reduce prompt size}
-
-  \begin{itemize}
-  \item Use concise system prompts and structured tool outputs.
-  \item Send only relevant documents, retrieved chunks, and conversation history.
-  \end{itemize}
-\item \textbf{Optimize RAG}
-
-  \begin{itemize}
-  \item Retrieve fewer but higher-quality chunks.
-  \item Use reranking and metadata filtering before passing context to the LLM.
-  \end{itemize}
-\item \textbf{Use caching}
-
-  \begin{itemize}
-  \item Cache embeddings, retrieval results, repeated prompts, and deterministic tool results where appropriate (see \qref{18.36} for prompt caching).
-  \end{itemize}
-\item \textbf{Monitor cost and usage}
-
-  \begin{itemize}
-  \item Track tokens, model usage, tool calls, latency, and cost per workflow.
-  \item Set alerts and hard spending limits.
-  \end{itemize}
+\item Hard limits per task on steps, tokens, cost and time, enforced by the harness (see \qref{21.31}).
+\item Track tokens, cache-hit rate, steps and cost per task and per successful task; alert on outliers, since a runaway loop shows up first as a cost spike (see \qref{21.48}).
+\item Judge every saving against task success: compaction or a smaller model that lowers the success rate can raise cost per successful task.
 \end{itemize}
 
-See \qref{21.30} for reducing tokens per task.
+See \qref{21.30} for diagnosing an agent that already uses too many tokens.
 
 \section{What is the human-in-the-loop pattern for agents, and when is it needed?}\label{q:21.19}
 \index{humanintheloop@human-in-the-loop}
 
-\subsection*{Human-in-the-Loop (HITL) Pattern}
+\textbf{Human-in-the-loop (HITL)} means the agent works autonomously on low-risk steps but \textbf{pauses at defined points} for a person to approve, edit or reject an action, or to supply missing information, before it continues. It is needed wherever a mistake would be costly, irreversible or not allowed to be automated, and wherever the agent is uncertain.
+
+\textbf{How it works}
+
+\begin{enumerate}
+\item The agent plans and carries out low-risk actions on its own.
+\item Before a gated action, it stops and presents a \textbf{proposal}: the exact action, its arguments, its expected effect and the evidence behind it.
+\item The run state is saved and the agent waits, possibly for hours, without holding resources (see \qref{21.50}).
+\item The human approves, edits the arguments, or rejects with a reason.
+\item The agent resumes from the saved state with that decision in its context.
+\end{enumerate}
+
+\textbf{When it is needed}
 
 \begin{itemize}
-\item \textbf{Human-in-the-loop} means an AI agent can perform tasks autonomously but \textbf{pauses at important decision points and asks a human for approval, review, or intervention} before continuing.
-\item \textbf{Typical workflow:}
-
-  \begin{enumerate}
-  \def\labelenumi{\arabic{enumi}.}
-  \item Agent receives a goal.
-  \item Agent plans and performs low-risk actions.
-  \item Agent reaches a high-risk or irreversible action.
-  \item Agent pauses and requests human approval.
-  \item Human approves, rejects, or modifies the action.
-  \item Agent continues based on the decision.
-  \end{enumerate}
+\item \textbf{High-impact decisions:} financial, legal, medical, HR or security-related actions.
+\item \textbf{Irreversible or external side effects:} deleting data, deploying to production, sending messages to customers, payments, permission changes.
+\item \textbf{Low confidence:} conflicting evidence, ambiguous requests, or an action outside the usual pattern.
+\item \textbf{Regulation or policy} that requires a named person to make the decision.
 \end{itemize}
 
-\subsection*{When Is It Needed?}
+\textbf{Designing it well}
 
 \begin{itemize}
-\item \textbf{High-impact decisions} --- financial, legal, medical, or security-related actions.
-\item \textbf{Irreversible actions} --- deleting data, deploying production code, sending important communications.
-\item \textbf{External side effects} --- making purchases, modifying cloud infrastructure, changing permissions.
-\item \textbf{Low-confidence situations} --- when the agent is uncertain or conflicting information exists.
-\item \textbf{Sensitive data} --- when handling confidential or personally identifiable information.
-\item \textbf{Security-sensitive operations} --- privilege changes, credential access, or suspicious activities.
+\item \textbf{Gate by risk, not by default.} Approving every step turns the agent into a slow form; approving nothing is unsafe. Classify actions (read, reversible write, irreversible or external) and gate only the last group, plus anything unusual.
+\item \textbf{Make the decision easy and informed:} show a diff or preview of what will change, the reason, and the sources. ``Approve deployment?'' without context invites rubber-stamping.
+\item \textbf{Enforce the gate in code:} the tool layer refuses the action without a recorded approval; the prompt asking the model to ``check first'' is not a control.
+\item \textbf{Timeouts and fallbacks:} what happens if nobody responds, and who is notified.
+\item \textbf{Learn from decisions:} rejection reasons and edits are training and evaluation data; a high approval rate for a class of actions is evidence for automating it.
 \end{itemize}
 
-\subsection*{Example}
-
-A coding agent can automatically write and test code, but before \textbf{deploying to production}, it pauses:
-
-\begin{quote}
-Agent: "Tests passed. Production deployment is ready. Approve deployment?"
-\end{quote}
-
-The human approves or rejects it.
-
-\subsection*{Key Principle}
-
-\textbf{Let agents automate low-risk tasks, but require human approval for high-risk, sensitive, uncertain, or irreversible actions.}
+\textbf{Pitfall: automation bias.} Reviewers who see hundreds of correct proposals start approving without reading. Sample approved actions for audit, and keep the number of approvals per person manageable.
 
 See \qref{21.33} for preventing irreversible actions, and \qref{30.39} for the risk that reviewers approve whatever the AI proposes.
 
@@ -851,373 +817,194 @@ See \qref{21.33} for preventing irreversible actions, and \qref{30.39} for the r
 \index{guardrails}
 \index{ai agents@AI agents}
 
-\subsection*{Implementing Guardrails for AI Agents}
+Guardrails are controls enforced \textbf{outside the model} at each layer an agent passes through: what comes in, what it plans, which tools it may call with which arguments, and what goes out. The model can propose anything; deterministic code decides what actually happens, with human approval for the highest-impact actions.
+
+\begin{longtable}[]{@{}Y{0.2}Y{0.8}@{}}
+\toprule
+Layer & Controls \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Input & Validate and classify requests; detect prompt-injection attempts and policy violations; mark retrieved documents, web pages and tool outputs as untrusted data that cannot override instructions \\
+Capabilities & Tool allowlists per agent and task; least-privilege, short-lived credentials; read and write tools separated (see \qref{21.49}) \\
+Tool calls & Schema and business-rule validation of every argument; authorization against the target resource; rate and blast-radius limits; deny-by-default for destructive operations \\
+Execution & Sandboxes for code and file operations with restricted network and filesystem (see \qref{21.27}); dry runs, transactions and reversible operations \\
+Approval & Human approval for irreversible, external or high-value actions, enforced in the tool layer (see \qref{21.19}) \\
+Run limits & Maximum steps, time, tokens and cost; circuit breakers that stop abnormal behavior (see \qref{21.31}) \\
+Output & Checks for sensitive data, unsafe content, policy compliance and format before delivery \\
+Monitoring & Audit log of decisions, tool calls and authorization results; alerts on anomalies; kill switch per agent, tool or action type \\
+\end{longtable}
+
+\textbf{Implementation notes}
 
 \begin{itemize}
-\item \textbf{Define allowed actions}
-
-  \begin{itemize}
-  \item Create explicit allowlists for tools, APIs, resources, and operations.
-  \item Deny anything outside the agent's defined capabilities.
-  \end{itemize}
-\item \textbf{Apply least-privilege access}
-
-  \begin{itemize}
-  \item Give each agent only the permissions it needs.
-  \item Use scoped, short-lived credentials and RBAC/ABAC.
-  \end{itemize}
-\item \textbf{Validate tool calls}
-
-  \begin{itemize}
-  \item Validate arguments against strict schemas before execution.
-  \item Check authorization, parameters, and target resources independently of the LLM.
-  \end{itemize}
-\item \textbf{Use human approval for high-risk actions}
-
-  \begin{itemize}
-  \item Require approval before actions such as deleting data, making financial transactions, changing permissions, or deploying to production.
-  \end{itemize}
-\item \textbf{Separate trusted and untrusted data}
-
-  \begin{itemize}
-  \item Treat user input, retrieved documents, websites, and tool outputs as potentially untrusted.
-  \item Prevent external content from overriding system-level instructions.
-  \end{itemize}
-\item \textbf{Add input/output safety checks}
-
-  \begin{itemize}
-  \item Detect malicious prompts, sensitive-data exposure, unsafe outputs, and policy violations before execution or delivery.
-  \end{itemize}
-\item \textbf{Limit agent autonomy}
-
-  \begin{itemize}
-  \item Set maximum iterations, tool calls, execution time, token usage, and resource consumption.
-  \item Use circuit breakers to stop abnormal behavior.
-  \end{itemize}
-\item \textbf{Sandbox dangerous operations}
-
-  \begin{itemize}
-  \item Execute code and file operations in isolated environments with restricted network and filesystem access (see \qref{21.27}).
-  \end{itemize}
-\item \textbf{Monitor and audit}
-
-  \begin{itemize}
-  \item Log decisions, tool calls, permissions, failures, and important state changes.
-  \item Use anomaly detection and alerts for suspicious behavior.
-  \end{itemize}
-\item \textbf{Make actions reversible}
-
-  \begin{itemize}
-  \item Prefer transactions, dry runs, checkpoints, backups, and rollback mechanisms for operations that can cause damage.
-  \end{itemize}
+\item Put the policy in one place, a policy engine or tool gateway that every tool call passes through, rather than scattered checks in prompts and tools.
+\item Prefer \textbf{hard constraints} (the credential cannot delete) over \textbf{soft ones} (a classifier that tries to spot deletes); use classifiers as an extra layer.
+\item Test the guardrails: red-team with injected documents, out-of-scope requests and escalation attempts, and measure false positives too, because over-blocking makes the agent useless.
+\item Log every block with its reason; blocks are a signal both of attacks and of tools or prompts that need fixing.
 \end{itemize}
 
-\subsection*{Key Principle}
-
-\textbf{Never rely on the LLM itself as the security boundary.} Guardrails should be enforced externally at the \textbf{input, planning, tool-execution, authorization, and output layers}, with human approval for high-impact actions. See \qref{26.9} for LLM guardrails in general and \qref{29.51} for a shared guardrails service.
+\textbf{Key principle:} \textbf{never rely on the LLM itself as the security boundary.} See \qref{21.16} for the risks these controls address, \qref{26.9} for LLM guardrails in general and \qref{29.51} for a shared guardrails service.
 
 \section{What is agent reflection, and how does it improve agent performance?}\label{q:21.21}
 \index{agent reflection}
 
-\subsection*{Agent Reflection}
+\textbf{Agent reflection} is a step in which the agent critiques its own output or trajectory, identifies what is wrong, and tries again with that critique in context. It improves results reliably when the critique is grounded in an \textbf{external signal}: failing tests, tool errors, validator output, a checker model with different information. Reflection with no new information, where the same model rereads its own answer, often does not help and can make correct answers worse.
+
+\textbf{Main forms}
 
 \begin{itemize}
-\item \textbf{Agent reflection} is when an AI agent \textbf{reviews its own previous actions, reasoning, or results}, identifies mistakes or weaknesses, and then improves its approach before continuing.
+\item \textbf{Self-refine} (Madaan et al., 2023): generate, critique, revise, within one task.
+\item \textbf{Reflexion} (Shinn et al., 2023): after a failed attempt, the agent writes a short verbal lesson (``I searched by product name, but the catalog uses SKUs'') that is stored and given to the next attempt. It improved results on coding and decision tasks where a success signal (tests, environment reward) was available.
+\item \textbf{Critic or verifier:} a separate model or prompt, ideally with different context or tools, reviews the work against explicit criteria.
+\item \textbf{Validation and repair loops:} deterministic checks (schema validation, tests, linters, SQL dry runs) produce errors that the model fixes (see \qref{18.31}).
 \end{itemize}
 
-\subsection*{How It Improves Performance}
+\textbf{The main caveat.} Huang et al. (2023, ``Large Language Models Cannot Self-Correct Reasoning Yet'') found that \textbf{intrinsic} self-correction, without external feedback, did not improve reasoning accuracy and sometimes lowered it: the model changed correct answers as often as it fixed wrong ones. Many reported gains came from setups that leaked the correct answer, for example stopping when an oracle said the answer was right. The practical rule: reflect on \emph{evidence}, not on vibes.
+
+\textbf{Example.} An agent writes a data analysis. Self-review alone often approves it. Running the code against a small test dataset shows that missing values were dropped silently; the error message and the row counts give the agent something concrete to fix.
+
+\textbf{Costs and limits}
 
 \begin{itemize}
-\item \textbf{Detects errors} --- checks whether the previous result is incorrect or incomplete.
-\item \textbf{Improves reasoning} --- revisits assumptions and considers alternative approaches.
-\item \textbf{Validates results} --- verifies whether the output satisfies the original goal.
-\item \textbf{Enables self-correction} --- fixes mistakes instead of repeating them.
-\item \textbf{Improves planning} --- uses feedback from previous steps to choose better next actions.
-\item \textbf{Handles failures} --- analyzes failed tool calls or intermediate results and retries appropriately.
+\item Each round adds a model call and more context, so cap rounds (often one or two) and stop when the checks pass.
+\item A critic that shares the generator's blind spots adds little; vary the model, the instructions or the information it sees.
+\item Reflection memory (Reflexion-style lessons) needs the same hygiene as other memory: wrong lessons persist (see \qref{21.2}).
 \end{itemize}
-
-\subsection*{Example}
-
-An agent is asked to analyze a dataset:
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item Agent generates an analysis.
-\item It reviews the result and notices missing data was not handled.
-\item It identifies the problem.
-\item It modifies its approach.
-\item It reruns the analysis and produces an improved result.
-\end{enumerate}
-
-\textbf{In short:}
-
-\textbf{Act → Evaluate → Identify problems → Correct → Continue.}
-
-Reflection is particularly useful for \textbf{complex, multi-step tasks}, but it should be bounded because excessive reflection increases \textbf{latency and token cost}. For a deterministic version of the same idea, see the validation and repair loop in \qref{18.31}.
 
 \section{What is the difference between code-generating agents and tool-calling agents?}\label{q:21.22}
 \index{codegenerating agents@code-generating agents}
 \index{tool use function calling@tool use (function calling)}
 
-\subsection*{Code-Generating Agents vs Tool-Calling Agents}
+A \textbf{tool-calling agent} acts by choosing from a fixed set of predefined tools and filling in structured arguments; a \textbf{code-generating agent} acts by writing code (usually Python) that is executed in a sandbox, so a single action can loop, branch, combine several tools and compute results. Code is more expressive; predefined tools are easier to secure, validate and audit.
 
-\begin{itemize}
-\item \textbf{Code-Generating Agents}
-
-  \begin{itemize}
-  \item Generate code dynamically to solve a task.
-  \item Execute the generated code in a runtime or sandbox.
-  \item Useful for \textbf{data analysis, calculations, automation, and complex transformations}.
-  \item Example: An agent writes Python code to analyze a CSV file and generate statistics.
-  \end{itemize}
-\item \textbf{Tool-Calling Agents}
-
-  \begin{itemize}
-  \item Select and invoke \textbf{predefined tools or APIs} using structured arguments.
-  \item The agent does not need to generate the implementation of the operation.
-  \item Useful for \textbf{database queries, API calls, web search, file operations, and business workflows}.
-  \item Example: An agent calls a \texttt{get\_\allowbreak{}customer\_\allowbreak{}orders(\allowbreak{}customer\_\allowbreak{}id)} API.
-  \end{itemize}
-\end{itemize}
-
-\subsection*{Key Difference}
-
-\begin{longtable}[]{@{}lll@{}}
+\begin{longtable}[]{@{}Y{0.2}Y{0.4}Y{0.4}@{}}
 \toprule
-& Code-Generating Agent & Tool-Calling Agent \\
+& Code-generating agent & Tool-calling agent \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Action & Generates and executes code & Invokes predefined tools \\
-Flexibility & Higher & More controlled \\
-Safety & Requires sandboxing & Easier to restrict \\
-Best for & Dynamic computation & Known operations/APIs \\
-Example & Generate Python for analysis & Call a database tool \\
+Action & Writes and runs code & Invokes a predefined tool with JSON arguments \\
+Expressiveness & Loops, conditionals, data processing and several tool calls in one step & One operation per call; composition takes several model steps \\
+Steps and tokens & Fewer model calls for multi-step data work & More round trips for complex tasks \\
+Safety & Needs a hardened sandbox; arbitrary code is the attack surface & Easier to restrict; each tool enforces its own checks \\
+Validation and audit & Harder: the action is a program & Easy: arguments are checked against a schema \\
+Best for & Data analysis, calculations, transformations, automation & Business operations, APIs, databases with permissions \\
 \end{longtable}
 
+\textbf{Evidence and practice.} The CodeAct work (Wang et al., 2024) found that letting agents act through executable Python, with tools exposed as functions, raised success rates and cut the number of steps compared with JSON tool calls on many tasks, because the model can compose operations in one action. Frameworks such as Hugging Face's smolagents offer both modes.
 
-\textbf{In practice, they can be combined:} an agent might call a data-analysis tool, generate Python for a custom calculation, and then call another tool to store the result. See \qref{21.27} for running generated code safely.
+\textbf{Choosing}
+
+\begin{itemize}
+\item Use tool calling where actions touch business systems and must be authorized individually (refunds, account changes).
+\item Use code generation for computation over data the agent already has, inside a sandbox with no credentials and no network (see \qref{21.27}).
+\item Combining them is common: an agent calls a data tool to fetch a table, writes Python in a sandbox to analyse it, and calls another tool to store the result.
+\end{itemize}
 
 \section{How do you handle multi-modal inputs and outputs in agentic systems?}\label{q:21.23}
 \index{multimodal models}
 \index{ai agents@AI agents}
 
-\subsection*{Handling Multimodal Inputs and Outputs in Agentic Systems}
+Multimodal agents either use a \textbf{natively multimodal model} that reads images, audio or documents directly, or \textbf{convert each modality to text and structure} with specialized tools (speech-to-text, OCR, document parsers, vision models) before the reasoning model sees it. In both cases the orchestration layer decides which path each input takes, keeps the link between derived text and its source, and validates outputs, because errors in perception propagate into every later step.
+
+\textbf{Design choices}
 
 \begin{itemize}
-\item \textbf{Normalize inputs}
-
-  \begin{itemize}
-  \item Accept text, images, audio, video, and documents.
-  \item Convert each modality into a representation the agent can reason over, such as tokens, embeddings, transcripts, or structured metadata.
-  \end{itemize}
-\item \textbf{Use modality-specific models}
-
-  \begin{itemize}
-  \item Vision models for images/video.
-  \item Speech-to-text models for audio.
-  \item OCR/document parsers for PDFs and scanned documents.
-  \item LLMs for reasoning and orchestration.
-  \end{itemize}
-\item \textbf{Create a unified context}
-
-  \begin{itemize}
-  \item Combine information from different modalities into a structured context.
-  \item Preserve relationships between modalities, such as an image and its corresponding text description.
-  \end{itemize}
-\item \textbf{Route tasks intelligently}
-
-  \begin{itemize}
-  \item Use an orchestrator to determine which model or tool should process each input.
-  \item Example: image → vision model → extracted information → LLM → database tool.
-  \end{itemize}
-\item \textbf{Use multimodal tools}
-
-  \begin{itemize}
-  \item Agents can call tools for image generation, speech synthesis, OCR, video processing, or document analysis.
-  \end{itemize}
-\item \textbf{Generate multimodal outputs}
-
-  \begin{itemize}
-  \item Depending on the task, the agent can produce text, images, audio, structured data, or a combination.
-  \item Example: analyze a chart image → explain the findings in text → generate a summary report.
-  \end{itemize}
-\item \textbf{Validate outputs}
-
-  \begin{itemize}
-  \item Check generated content for correctness, format, safety, and consistency across modalities.
-  \item For critical applications, use deterministic validation or human review.
-  \end{itemize}
+\item \textbf{Native versus pipeline.} A multimodal model handles layout, charts and context in one step, but costs many tokens per image or page and is hard to inspect. A pipeline (OCR or transcription, then the LLM) is cheaper, cacheable and auditable, but loses information such as table structure or tone of voice. Many systems use the pipeline by default and send hard cases to the multimodal model.
+\item \textbf{Modality-specific tools:} vision models for images and video frames, speech-to-text for audio, OCR and layout-aware parsers for PDFs and scans, and generation tools (image, speech) for outputs.
+\item \textbf{A unified context:} combine the extracted information into structured records (text, extracted fields, bounding boxes, timestamps, confidence) and keep references to the original file, so the agent can look again or cite the source.
+\item \textbf{Outputs:} text, structured data, generated images or audio, or a combination; check them for correctness, format and consistency across modalities, with human review for critical cases.
+\item \textbf{Cost and latency:} images and audio consume many tokens (see \qref{23.31}); downscale, crop to the relevant region, and sample video frames.
 \end{itemize}
 
-\subsection*{Example}
+\textbf{Example.} A support agent receives a photo of a damaged product with a short complaint. A vision step describes the damage and reads the serial number; the agent looks up the order in the CRM, checks the warranty policy, and proposes a replacement, attaching the photo and the extracted details for the human who approves it.
 
-A customer-support agent receives a \textbf{photo of a damaged product + text description}:
-
-\textbf{Image + Text → Vision Model → Agent Reasoning → Order/CRM Tool → Response}
-
-The agent can identify the visible issue, retrieve the customer's order, determine the appropriate workflow, and respond with a resolution.
-
-\textbf{Key principle:} Build a \textbf{modality-aware orchestration layer} that routes each input to the right model/tool, converts results into a shared context, and validates the final multimodal output. See \qref{23.36} for prompt injection hidden in images and documents, and \qref{23.33} for a real-time voice agent.
+\textbf{Risks:} text inside images and documents can carry injected instructions (see \qref{23.36}), and OCR or vision errors (a misread digit in an amount) need validation against systems of record. See \qref{23.33} for a real-time voice agent.
 
 \section{How do you implement state management in complex agent workflows?}\label{q:21.24}
 \index{agent state management}
 \index{ai agents@AI agents}
 
-\subsection*{State Management in Complex Agent Workflows}
+Keep agent state as an \textbf{explicit, structured, persisted object} that moves through defined steps, not as an ever-growing chat transcript. The state records the goal, plan, progress, intermediate results, errors and provenance; it is checkpointed after each step so the workflow can pause, resume, retry or hand over to a human; and only the parts the next step needs are put into the model's context.
+
+\textbf{Kinds of state}
+
+\begin{longtable}[]{@{}Y{0.24}Y{0.46}Y{0.3}@{}}
+\toprule
+Kind & Contents & Lifetime \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Workflow state & Current step, completed steps, retries, pending approvals & One run, persisted \\
+Working state & Intermediate results, tool outputs, scratch notes & One run \\
+Conversation state & Relevant interaction history, often compacted & One session \\
+Long-term state & User preferences, durable facts (see \qref{21.2}) & Across sessions \\
+\end{longtable}
+
+\textbf{Practices}
 
 \begin{itemize}
-\item \textbf{Define a shared state}
-
-  \begin{itemize}
-  \item Maintain a structured state object containing things like user input, task status, intermediate results, tool outputs, errors, and agent decisions.
-  \item Example: \texttt{task → plan → tool\_\allowbreak{}results → validation → final\_\allowbreak{}output}.
-  \end{itemize}
-\item \textbf{Use explicit state transitions}
-
-  \begin{itemize}
-  \item Model the workflow as states/nodes with well-defined transitions.
-  \item Example: \texttt{Planning → Execution → Validation → Retry → Completion}.
-  \end{itemize}
-\item \textbf{Separate state types}
-
-  \begin{itemize}
-  \item \textbf{Working state:} temporary information needed during the current task.
-  \item \textbf{Conversation state:} relevant interaction history.
-  \item \textbf{Long-term state:} durable user preferences or knowledge.
-  \item \textbf{Workflow state:} progress, checkpoints, retries, and completed steps.
-  \end{itemize}
-\item \textbf{Persist important state}
-
-  \begin{itemize}
-  \item Store workflow state in a database or durable checkpoint store so the agent can resume after failures or restarts.
-  \end{itemize}
-\item \textbf{Use checkpoints}
-
-  \begin{itemize}
-  \item Save state after important steps.
-  \item If a tool call fails, resume from the latest valid checkpoint instead of restarting the entire workflow.
-  \end{itemize}
-\item \textbf{Control concurrent updates}
-
-  \begin{itemize}
-  \item Use transactions, versioning, optimistic locking, or state reducers to prevent multiple agents from corrupting shared state.
-  \end{itemize}
-\item \textbf{Manage state size}
-
-  \begin{itemize}
-  \item Don't keep the entire history in the active context.
-  \item Summarize or compact old information and retrieve relevant state when needed.
-  \end{itemize}
-\item \textbf{Track provenance}
-
-  \begin{itemize}
-  \item Record where important state came from---user input, tool output, retrieved document, or agent-generated information.
-  \end{itemize}
-\item \textbf{Handle failures explicitly}
-
-  \begin{itemize}
-  \item Store error state, retry counts, and recovery information.
-  \item Define clear transitions such as : \texttt{retry → fallback → human\_\allowbreak{}review → failure}.
-  \end{itemize}
+\item \textbf{Typed schema:} define the state with a typed model (Pydantic, TypedDict) so every step reads and writes known fields.
+\item \textbf{Explicit transitions:} model the workflow as states with defined transitions, for example planning, execution, validation, completion, with retry, fallback, human review and failure as explicit branches rather than ad hoc behavior.
+\item \textbf{Checkpoint after each step} to durable storage, so a crash or restart resumes from the last good state instead of starting again (see \qref{21.50}).
+\item \textbf{Concurrent updates:} when several agents or branches write the same state, use reducers (merge functions per field), optimistic locking or versioning so updates do not overwrite each other.
+\item \textbf{Size control:} the state can be large, but the prompt should get a view of it: summaries of old steps, references to stored documents instead of their full text.
+\item \textbf{Provenance:} record where each value came from (user, tool, document, model), which matters for debugging, conflict resolution and audit.
+\item \textbf{Failure state:} store errors, retry counts and recovery information as part of the state, not only in logs.
 \end{itemize}
 
-\subsection*{Example}
+\begin{minted}{python}
+from typing import Literal
+from pydantic import BaseModel, Field
 
-A research agent might maintain:
-
-\begin{minted}{text}
-State:
-  goal
-  plan
-  completed_steps
-  current_step
-  retrieved_documents
-  tool_results
-  errors
-  retry_count
-  final_answer
+class ResearchState(BaseModel):
+    goal: str
+    plan: list[str] = []
+    completed_steps: list[str] = []
+    status: Literal["planning", "executing", "validating", "needs_review", "done", "failed"] = "planning"
+    documents: dict[str, str] = Field(default_factory=dict)
+    errors: list[str] = []
+    retry_count: int = 0
+    final_answer: str | None = None
 \end{minted}
 
-After each step, the state is updated and checkpointed, allowing the workflow to \textbf{pause, resume, retry, or recover} without losing progress.
-
-\textbf{Key principle:} Treat agent state as a \textbf{durable, structured state machine}, not simply as an ever-growing conversation history. See \qref{21.50} for durable execution and \qref{21.39} for a framework built around explicit state graphs.
+See \qref{21.39} for a framework built around explicit state graphs.
 
 \section{How do you build a customer support agent with escalation logic?}\label{q:21.25}
 \index{customer support agents}
 \index{escalation logic}
 
-\subsection*{Building a Customer Support Agent with Escalation Logic}
+Build it as a \textbf{bounded workflow with an agent inside}: classify the request, resolve it with retrieval and a small set of authorized tools, validate the outcome, and escalate to a human whenever confidence is low, the customer asks for it, the case is sensitive or the action is outside the agent's permissions. Escalation is a designed path with a full hand-off summary, not a failure mode.
+
+\textbf{Flow}
+
+\begin{enumerate}
+\item \textbf{Receive and classify:} detect the intent (billing, technical, refund, account access, general) and its confidence, plus sentiment and urgency.
+\item \textbf{Gather context:} verify the customer's identity, then retrieve their account and order data through tools, and policy and help content through RAG.
+\item \textbf{Resolve:} answer, or perform permitted actions (order status, address change, refunds up to a limit) through validated tools.
+\item \textbf{Validate:} check the answer against policy and the action against business rules before replying.
+\item \textbf{Close or escalate.}
+\end{enumerate}
+
+\textbf{Escalation triggers}
 
 \begin{itemize}
-\item \textbf{Define the workflow}
-
-  \begin{itemize}
-  \item \texttt{Receive Request → Understand Intent → Retrieve Customer Data → Resolve → Validate → Escalate or Close}
-  \end{itemize}
-\item \textbf{Classify the request}
-
-  \begin{itemize}
-  \item Identify intents such as billing, technical issue, refund, account access, or general questions.
-  \item Assign a confidence score to the classification.
-  \end{itemize}
-\item \textbf{Use RAG and tools}
-
-  \begin{itemize}
-  \item Retrieve answers from the knowledge base.
-  \item Use tools for order status, account information, tickets, and other authorized operations.
-  \end{itemize}
-\item \textbf{Define escalation rules}
-
-  \begin{itemize}
-  \item Escalate when:
-
-    \begin{itemize}
-    \item Agent confidence is below a threshold.
-    \item The customer explicitly requests a human.
-    \item The issue involves sensitive or high-impact decisions.
-    \item Multiple automated attempts fail.
-    \item The knowledge base contains conflicting or insufficient information.
-    \item The issue requires an action outside the agent's permissions.
-    \end{itemize}
-  \end{itemize}
-\item \textbf{Implement human handoff}
-
-  \begin{itemize}
-  \item Create or update a support ticket.
-  \item Transfer the conversation to a human agent.
-  \item Provide the human with a concise summary, relevant conversation history, retrieved documents, attempted actions, and error information.
-  \end{itemize}
-\item \textbf{Use state management}
-
-  \begin{itemize}
-  \item Maintain states such as:
-
-    \begin{itemize}
-    \item \texttt{NEW}
-    \item \texttt{INVESTIGATING}
-    \item \texttt{WAITING\_\allowbreak{}FOR\_\allowbreak{}CUSTOMER}
-    \item \texttt{RESOLVED}
-    \item \texttt{ESCALATED}
-    \item \texttt{CLOSED}
-    \end{itemize}
-  \end{itemize}
-\item \textbf{Prevent escalation loops}
-
-  \begin{itemize}
-  \item Track escalation attempts and retry counts.
-  \item Define a maximum number of automated retries before mandatory human escalation.
-  \end{itemize}
-\item \textbf{Monitor performance}
-
-  \begin{itemize}
-  \item Measure resolution rate, escalation rate, customer satisfaction, response time, and incorrect-resolution rate.
-  \item Analyze escalated conversations to improve the knowledge base and agent behavior.
-  \end{itemize}
+\item Classification or answer confidence below a threshold, or retrieval found nothing reliable.
+\item The customer asks for a human, or shows strong frustration.
+\item Sensitive or high-impact cases: legal threats, safety issues, vulnerable customers, large amounts.
+\item The required action exceeds the agent's permissions (a refund above its limit).
+\item Repeated failed attempts, or conflicting information in the knowledge base.
 \end{itemize}
 
-\subsection*{Example}
+\textbf{Hand-off:} create or update the ticket, transfer the conversation, and give the human a concise summary, the customer's details, what was tried, the retrieved sources and any errors, so the customer does not have to repeat themselves.
+
+\textbf{State:} track each case through explicit states (new, investigating, waiting for customer, resolved, escalated, closed), and cap automated retries before mandatory escalation to avoid escalation loops.
+
+\textbf{Example}
 
 \begin{diagram}
 \node[io] (c) {Customer\\[-1pt]{\scriptsize ``I was charged twice.''}};
@@ -1243,77 +1030,35 @@ After each step, the state is updated and checkpointed, allowing the workflow to
 \draw[flow] (e) -- (h);
 \end{diagram}
 
-\textbf{Key principle:} The agent should \textbf{automate routine, low-risk issues while recognizing its limits and escalating uncertain, sensitive, or high-impact cases to humans with enough context to act quickly.} See \qref{21.19} for the human-in-the-loop pattern and \qref{29.6} for a full support system design.
+\textbf{Measure} resolution rate, escalation rate, \textbf{incorrect-resolution rate} (resolved by the agent but reopened or complained about), customer satisfaction and handling time, and review escalated and reopened cases to improve content and tools. A high containment rate with a rising reopen rate means the agent is closing cases it should escalate.
+
+See \qref{21.19} for the human-in-the-loop pattern and \qref{29.6} for a full support system design.
 
 \section{What is agent orchestration, and how do you implement it?}\label{q:21.26}
 \index{agent orchestration}
 \index{langgraph@LangGraph}
 
-\subsection*{Agent Orchestration}
+\textbf{Agent orchestration} is the control layer that decides which agent or tool runs next, with what input, in what order, and when the whole task is finished, while managing shared state, retries, limits and escalation. It can be \textbf{deterministic} (a workflow or graph defined in code) or \textbf{model-driven} (an orchestrator LLM that plans and delegates); production systems usually combine a deterministic skeleton with model-driven decisions at a few points.
+
+\textbf{Orchestration styles}
 
 \begin{itemize}
-\item \textbf{Agent orchestration} is the process of \textbf{coordinating one or more AI agents, tools, models, and workflows} to accomplish a complex task.
-\item The orchestrator decides:
-
-  \begin{itemize}
-  \item \textbf{Which agent} should handle a task.
-  \item \textbf{Which tool} should be called.
-  \item \textbf{What order} tasks should run in.
-  \item \textbf{What information/state} should be passed between steps.
-  \item \textbf{When to retry, delegate, or escalate}.
-  \item \textbf{When the overall task is complete}.
-  \end{itemize}
+\item \textbf{Workflow or graph in code:} fixed steps and conditional edges (see \qref{21.39}). Predictable, testable and cheap; limited to paths someone anticipated.
+\item \textbf{LLM orchestrator with workers:} a lead model breaks the task down, calls specialist agents as tools, often in parallel, and combines their results. Flexible; costs more and is harder to test.
+\item \textbf{Hand-offs:} a router passes control to a specialist agent, which owns the conversation from then on.
 \end{itemize}
 
-\subsection*{How to Implement It}
+\textbf{Implementing it}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Define the workflow}
-
-  \begin{itemize}
-  \item Break the objective into clear tasks and dependencies.
-  \item Example: \texttt{Plan → Research → Analyze → Validate → Respond}.
-  \end{itemize}
-\item \textbf{Create specialized agents}
-
-  \begin{itemize}
-  \item Use agents with focused responsibilities.
-  \item Example: Research Agent, Data Agent, Coding Agent, Review Agent.
-  \end{itemize}
-\item \textbf{Build a state layer}
-
-  \begin{itemize}
-  \item Maintain shared workflow state containing the goal, current step, intermediate results, tool outputs, errors, and completed tasks.
-  \end{itemize}
-\item \textbf{Implement routing}
-
-  \begin{itemize}
-  \item Use rules, classifiers, or an LLM router to decide which agent/tool should handle each task (see \qref{26.32}).
-  \end{itemize}
-\item \textbf{Implement communication}
-
-  \begin{itemize}
-  \item Pass structured messages/results between agents rather than entire conversation histories.
-  \end{itemize}
-\item \textbf{Add control logic}
-
-  \begin{itemize}
-  \item Handle retries, timeouts, failures, iteration limits, fallbacks, and human escalation (see \qref{26.41}).
-  \end{itemize}
-\item \textbf{Add guardrails}
-
-  \begin{itemize}
-  \item Enforce authentication, authorization, tool permissions, input/output validation, and approval for high-risk actions.
-  \end{itemize}
-\item \textbf{Monitor the workflow}
-
-  \begin{itemize}
-  \item Track agent decisions, tool calls, latency, token usage, failures, and final-task success.
-  \end{itemize}
+\item \textbf{Define the workflow:} tasks and dependencies, for example plan, research, analyze, validate, respond, and which of these steps need a model decision.
+\item \textbf{Specialize agents} with narrow instructions and tools (research, data, coding, review).
+\item \textbf{Shared state} holding the goal, current step, results, errors and completed tasks (see \qref{21.24}).
+\item \textbf{Routing} by rules, classifiers or an LLM router (see \qref{26.32}).
+\item \textbf{Structured messages} between agents rather than full transcripts (see \qref{21.13}).
+\item \textbf{Control logic:} retries, timeouts, iteration and cost limits, fallbacks, human escalation (see \qref{26.41}).
+\item \textbf{Guardrails and tracing} across all agents, with one trace per task (see \qref{21.48}).
 \end{enumerate}
-
-\subsection*{Example}
 
 \begin{diagram}
 \node[io] (u) {User request};
@@ -1335,82 +1080,35 @@ After each step, the state is updated and checkpointed, allowing the workflow to
 \draw[flow] (v) -- (f);
 \end{diagram}
 
-\textbf{Key principle:} The orchestrator acts as the \textbf{control plane} of the agentic system---it manages \textbf{routing, state, coordination, tool execution, error recovery, and termination}, while specialized agents focus on individual tasks. See \qref{29.45} for a full multi-agent workflow design.
+The orchestrator is the \textbf{control plane}: it owns routing, state, termination and error recovery, while each agent focuses on its own task. See \qref{29.45} for a full multi-agent workflow design.
+
+\alsoasked{21.8}
 
 \section{How do you build a code execution agent safely using sandboxed environments?}\label{q:21.27}
 \index{code execution agents}
 \index{sandboxing}
 
-\subsection*{Building a Code Execution Agent Safely}
+Treat generated code as \textbf{untrusted code from the internet}: run it in an isolated, ephemeral sandbox with no credentials, no network by default, a minimal filesystem, a non-privileged user and strict resource limits, and enforce all of this in the infrastructure rather than by asking the model to behave. The agent can request execution; the sandbox decides what is possible.
+
+\textbf{Isolation}
 
 \begin{itemize}
-\item \textbf{Use an isolated sandbox}
-
-  \begin{itemize}
-  \item Execute generated code inside a container or VM rather than on the host system (see \qref{25.18}).
-  \item Give each execution an isolated environment.
-  \end{itemize}
-\item \textbf{Restrict filesystem access}
-
-  \begin{itemize}
-  \item Provide only a temporary working directory.
-  \item Prevent access to host files, credentials, SSH keys, environment secrets, and system directories (see \qref{26.33}).
-  \end{itemize}
-\item \textbf{Disable or restrict networking}
-
-  \begin{itemize}
-  \item Block outbound network access by default.
-  \item Allow only explicitly required endpoints when necessary.
-  \end{itemize}
-\item \textbf{Apply resource limits}
-
-  \begin{itemize}
-  \item Set limits for CPU, memory, disk, processes, execution time, and output size.
-  \item Prevent infinite loops and resource-exhaustion attacks.
-  \end{itemize}
-\item \textbf{Use non-privileged execution}
-
-  \begin{itemize}
-  \item Never run generated code as root or with unnecessary capabilities.
-  \item Use isolated users and restricted Linux capabilities.
-  \end{itemize}
-\item \textbf{Control dependencies}
-
-  \begin{itemize}
-  \item Prefer prebuilt, trusted environments.
-  \item Don't allow arbitrary package installation or execution of untrusted binaries without additional controls.
-  \end{itemize}
-\item \textbf{Validate the code}
-
-  \begin{itemize}
-  \item Perform basic static analysis before execution.
-  \item Detect obviously dangerous operations and reject or require additional review.
-  \end{itemize}
-\item \textbf{Separate agent permissions from sandbox permissions}
-
-  \begin{itemize}
-  \item The LLM may request an operation, but an external policy layer decides whether the sandbox is actually allowed to perform it.
-  \end{itemize}
-\item \textbf{Sanitize inputs and outputs}
-
-  \begin{itemize}
-  \item Treat generated code, user-provided files, and tool results as untrusted.
-  \item Limit returned output and prevent secrets or sensitive data from being exposed.
-  \end{itemize}
-\item \textbf{Destroy the environment after execution}
-
-  \begin{itemize}
-  \item Use ephemeral sandboxes and clean them up after each task to prevent persistence between executions.
-  \end{itemize}
-\item \textbf{Monitor and audit}
-
-  \begin{itemize}
-  \item Log code execution, resource usage, failures, and security events.
-  \item Use timeouts and circuit breakers to terminate abnormal execution.
-  \end{itemize}
+\item \textbf{Strength of the boundary:} plain containers share the host kernel, so a kernel exploit escapes them. For untrusted code, use stronger isolation: a user-space kernel such as gVisor, or lightweight virtual machines such as Firecracker microVMs, or a managed code-execution sandbox service (see \qref{25.18}).
+\item \textbf{Ephemeral:} a fresh environment per task or session, destroyed afterwards, so nothing persists between users or runs.
+\item \textbf{Filesystem:} only a temporary working directory and explicitly mounted inputs; no host files, SSH keys, cloud credentials or environment secrets (see \qref{26.33}).
+\item \textbf{Network:} blocked by default; when needed, allow only specific endpoints through an egress proxy that logs requests. An open network turns any injection into data exfiltration.
+\item \textbf{Privileges:} non-root user, dropped Linux capabilities, read-only base image, no Docker socket.
 \end{itemize}
 
-\subsection*{Secure Architecture}
+\textbf{Limits and controls}
+
+\begin{itemize}
+\item CPU, memory, disk, process count, wall-clock time and output size limits, so infinite loops and fork bombs only hurt the sandbox.
+\item Prebuilt images with approved packages; arbitrary package installation only from a vetted mirror, because typosquatted packages are a real attack path.
+\item Optional static checks before execution (forbidden imports, shell calls) as an extra signal, not as the main defence.
+\item Truncate and scan outputs before they return to the model or the user, to avoid leaking secrets and flooding the context.
+\item Log every execution with code, resources used and result; terminate abnormal runs with timeouts.
+\end{itemize}
 
 \begin{diagram}
 \node[io] (u) {User};
@@ -1430,149 +1128,75 @@ After each step, the state is updated and checkpointed, allowing the workflow to
 \draw[flow] (a2) -- (f);
 \end{diagram}
 
-\textbf{Key principle:} Treat generated code as \textbf{untrusted code}. The sandbox should enforce security independently of the agent, using \textbf{isolation, least privilege, resource limits, network restrictions, validation, monitoring, and ephemeral environments}.
+\textbf{Trade-off:} stronger isolation adds start-up latency (microVMs start in a fraction of a second, full VMs much slower) and operating cost; keep a pool of warm sandboxes for interactive use.
 
 \section{Your AI agent is stuck in an infinite loop. How do you detect and break the cycle?}\label{q:21.28}
+\index{loop detection}
 \index{ai agents@AI agents}
 
-\subsection*{Detecting and Breaking Agent Infinite Loops}
+Detect loops in the harness by \textbf{fingerprinting recent actions and states} and checking for repeats and lack of progress, backed by hard limits on steps, time and cost. When a loop is detected, do not just stop silently: tell the model what is repeating and force a different strategy, and if that fails, stop with a clear status and escalate.
+
+\textbf{Detection}
 
 \begin{itemize}
-\item \textbf{Set a maximum iteration limit}
-
-  \begin{itemize}
-  \item Limit the number of agent reasoning/tool-call cycles.
-  \item Example: stop after 10--20 iterations.
-  \end{itemize}
-\item \textbf{Set time and resource limits}
-
-  \begin{itemize}
-  \item Use execution timeouts, token budgets, API-call limits, and cost limits.
-  \item Terminate the workflow when any limit is exceeded.
-  \end{itemize}
-\item \textbf{Detect repeated states}
-
-  \begin{itemize}
-  \item Store hashes or fingerprints of the agent's state, tool calls, and outputs.
-  \item If the same state appears repeatedly, the agent is likely stuck.
-  \end{itemize}
-\item \textbf{Detect repeated actions}
-
-  \begin{itemize}
-  \item Track recent tool calls.
-  \item Example: if the agent repeatedly calls \texttt{search → same result → search → same result,}trigger loop detection.
-  \end{itemize}
-\item \textbf{Track progress}
-
-  \begin{itemize}
-  \item Define measurable progress criteria.
-  \item If several iterations produce no new information or state change, terminate or switch strategies.
-  \end{itemize}
-\item \textbf{Use cycle detection}
-
-  \begin{itemize}
-  \item Model the workflow as a state graph and detect cycles such as:\texttt{A → B → C → A}.
-  \end{itemize}
-\item \textbf{Use retry limits}
-
-  \begin{itemize}
-  \item Don't retry the same failed operation indefinitely.
-  \item After a small number of retries, use a fallback or escalate.
-  \end{itemize}
-\item \textbf{Force a recovery strategy}
-
-  \begin{itemize}
-  \item When a loop is detected:
-
-    \begin{enumerate}
-    \def\labelenumi{\arabic{enumi}.}
-    \item Stop the current loop.
-    \item Summarize the current state.
-    \item Try an alternative approach, or
-    \item Escalate to a human/failure state.
-    \end{enumerate}
-  \end{itemize}
+\item \textbf{Repeated actions:} the same tool with the same arguments (after normalization) several times in a recent window, especially with the same result.
+\item \textbf{Repeated states:} a hash of the relevant state (plan, open items, last results) recurs; cycles such as A, B, C, A in a graph workflow.
+\item \textbf{No progress:} several steps without new information, a new completed sub-goal, or a change in the state.
+\item \textbf{Oscillation:} alternating between two actions or two answers.
+\item \textbf{Hard limits} as the backstop: maximum steps (often in the tens), wall-clock time, tokens and cost per task.
 \end{itemize}
 
-\subsection*{Example}
+\begin{minted}{python}
+import hashlib, json
+from collections import Counter, deque
 
-\begin{diagram}
-\node[box] (a) {Agent};
-\node[box, right=of a] (t1) {Tool call};
-\node[box, right=of t1] (r1) {Result\\unchanged};
-\node[box, right=of r1] (t2) {Same tool call};
-\node[box, below=of t2] (r2) {Result\\unchanged};
-\node[box, hl] (ld) at (r2 -| r1) {Loop detector};
-\node[box, hl] (s) at (r2 -| t1) {STOP};
-\node[io, left=of s] (alt) {Alternative strategy /\\human escalation};
-\draw[flow] (a) -- (t1);
-\draw[flow] (t1) -- (r1);
-\draw[flow] (r1) -- (t2);
-\draw[flow] (t2) -- (r2);
-\draw[flow] (r2) -- (ld);
-\draw[flow] (ld) -- (s);
-\draw[flow] (s) -- (alt);
-\end{diagram}
+class LoopDetector:
+    def __init__(self, window=10, max_repeats=3):
+        self.recent = deque(maxlen=window)
+        self.max_repeats = max_repeats
 
-\textbf{Key principle:} Combine \textbf{iteration limits + state/repetition detection + progress tracking + time/token budgets}. Never allow an autonomous agent to run indefinitely.
+    def is_looping(self, tool, args, result):
+        key = json.dumps([tool, args, result], sort_keys=True, default=str)
+        fp = hashlib.sha256(key.encode()).hexdigest()
+        self.recent.append(fp)
+        return Counter(self.recent)[fp] >= self.max_repeats
+\end{minted}
 
-\textbf{Also:} validate tool arguments (for example with Pydantic; see \qref{21.44}) before execution and return structured errors so the model can self-correct; add a critic or reflection step that checks progress against the goal every few steps; and trace every run (see \qref{21.48}) so loop patterns are caught in evaluation, not only in production.
+\textbf{Breaking the loop}
+
+\begin{enumerate}
+\item Inject a message into the context: what has been repeated, that the approach is not working, and a request for a different approach.
+\item Remove or block the repeated tool call for the rest of the run, or switch to re-planning.
+\item If the loop persists, stop with an explicit status such as \texttt{no\_progress}, save the state and a summary, and escalate to a human or a fallback workflow.
+\end{enumerate}
+
+\textbf{Root causes to fix afterwards}
+
+\begin{itemize}
+\item Tool errors that do not tell the model what to change (``failed'' instead of ``date must be in the future'').
+\item Tools that return the same unhelpful result for many queries, such as an empty search with no hint.
+\item Missing stop criteria: the model does not know what ``done'' looks like.
+\item Retry logic in both the tool and the agent, multiplying attempts.
+\end{itemize}
+
+Trace every run (see \qref{21.48}) so loop patterns are caught in evaluation, not only in production.
 
 \section{Your AI agent gets conflicting answers from different tools. How does it reconcile them?}\label{q:21.29}
+\index{tool conflicts}
 \index{ai agents@AI agents}
 
-\subsection*{Reconciling Conflicting Tool Results}
+Reconcile conflicts \textbf{explicitly and by rule}, not by letting the model pick whichever answer it saw last: first check whether the results really disagree (different scope, parameters or time), then apply source authority and freshness, cross-check with an independent source when the stakes justify it, and if the conflict remains, report the uncertainty or escalate instead of guessing.
 
-\begin{itemize}
-\item \textbf{Check source reliability}
+\textbf{Steps}
 
-  \begin{itemize}
-  \item Rank tools based on authority and trustworthiness.
-  \item Prefer an official database over an unverified external source, for example.
-  \end{itemize}
-\item \textbf{Check timestamps}
-
-  \begin{itemize}
-  \item A newer result may be more accurate for time-sensitive information.
-  \item Consider whether one source contains stale data.
-  \end{itemize}
-\item \textbf{Compare the evidence}
-
-  \begin{itemize}
-  \item Check whether the tools used different parameters, scopes, or assumptions.
-  \item Identify exactly which facts conflict rather than treating the entire results as contradictory.
-  \end{itemize}
-\item \textbf{Cross-validate}
-
-  \begin{itemize}
-  \item Call another trusted source when the conflict is important.
-  \item Look for independent evidence that can confirm one result.
-  \end{itemize}
-\item \textbf{Use confidence and provenance}
-
-  \begin{itemize}
-  \item Track where each result came from, when it was retrieved, and how reliable it is.
-  \item Assign confidence to competing claims.
-  \end{itemize}
-\item \textbf{Apply domain-specific rules}
-
-  \begin{itemize}
-  \item Define deterministic precedence rules where possible.
-  \item Example: an internal transaction database may take precedence over a search result for account balance.
-  \end{itemize}
-\item \textbf{Don't blindly choose}
-
-  \begin{itemize}
-  \item If the conflict cannot be resolved, the agent should explicitly represent the uncertainty rather than inventing an answer.
-  \end{itemize}
-\item \textbf{Escalate when necessary}
-
-  \begin{itemize}
-  \item For high-impact decisions, unresolved conflicts should trigger human review.
-  \end{itemize}
-\end{itemize}
-
-\subsection*{Example}
+\begin{enumerate}
+\item \textbf{Locate the conflict precisely:} which field differs, and whether the tools were asked the same question (same customer, same date range, same units). Many apparent conflicts are different questions.
+\item \textbf{Check freshness:} compare timestamps; for time-sensitive data the newer source usually wins, but check whether one source is a delayed copy of the other.
+\item \textbf{Apply authority rules:} define a precedence order per data type in code, for example the transaction database over a cached search index for account balances, the carrier's tracking API over the internal order system for delivery status.
+\item \textbf{Cross-validate} with a third independent source when the decision matters.
+\item \textbf{Record provenance:} which sources were used, their timestamps and why one was preferred, so the answer is explainable and auditable.
+\item \textbf{Surface remaining uncertainty} to the user, or escalate for high-impact decisions.
+\end{enumerate}
 
 \begin{diagram}
 \node[box] (ta) {Tool A};
@@ -1594,201 +1218,123 @@ After each step, the state is updated and checkpointed, allowing the workflow to
 \draw[flow] (prov) -- (resp);
 \end{diagram}
 
-\textbf{Key principle: Compare → verify → rank sources → resolve → record provenance.} If the conflict remains unresolved, preserve the uncertainty or escalate rather than guessing. The same problem appears across retrieved documents; see \qref{20.29} and \qref{29.35}.
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Leaving precedence to the model: it tends to trust whichever result is more detailed or more recent in the context.
+\item Averaging or blending incompatible values into an answer neither source supports.
+\item Ignoring systematic conflicts: if two systems disagree often, that is a data-quality problem to report to the data owners, not something the agent should patch at query time.
+\end{itemize}
+
+The same problem appears across retrieved documents; see \qref{20.29} and \qref{29.35}.
 
 \section{Your AI agent burns too many tokens per task. How do you reduce token consumption?}\label{q:21.30}
+\index{token cost management}
 \index{ai agents@AI agents}
 
-\subsection*{Reducing Token Consumption in AI Agents}
+Measure before cutting: log input, cached and output tokens per step and per component, find which part of the context dominates, and fix that cause. In most agents the culprits are a few predictable ones: the history resent on every step, bulky tool outputs, large tool definitions, repeated or looping steps, and an expensive model used for easy steps.
 
-\begin{itemize}
-\item \textbf{Limit context size}
+\textbf{Where the tokens usually go, and the fix for each}
 
-  \begin{itemize}
-  \item Send only relevant conversation history, documents, and tool results.
-  \item Remove redundant or obsolete context.
-  \end{itemize}
-\item \textbf{Use context compaction}
+\begin{longtable}[]{@{}Y{0.3}Y{0.3}Y{0.4}@{}}
+\toprule
+Symptom in the trace & Cause & Fix \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Input tokens grow every step & Full history resent each call & Prompt caching for the stable prefix; compaction past a threshold (see \qref{18.37}) \\
+Single tool results of many thousands of tokens & Tools return raw pages, full records or logs & Return selected fields, paginate, truncate with a note, or write to a file the agent can query \\
+Large fixed cost on every call & Dozens of tool definitions and a long system prompt & Load tools dynamically per task, shorten descriptions, move procedures into on-demand skills (see \qref{21.14}) \\
+Many steps for simple tasks & Low-level tools that must be chained, or no clear stop criterion & Task-level tools, explicit completion checks (see \qref{21.12}) \\
+Same calls repeated & Loops or redundant searches & Loop detection and caching of tool results (see \qref{21.28}) \\
+High output tokens & Verbose answers or long reasoning & Output limits, concise formats, lower reasoning effort for easy steps \\
+Strong model on every step & No routing & Small model for routing, extraction and simple tool steps (see \qref{27.22}) \\
+Many retrieved chunks & RAG returns too much & Fewer, reranked, filtered chunks (see \qref{20.17}) \\
+\end{longtable}
 
-  \begin{itemize}
-  \item Summarize older interactions instead of repeatedly passing the full history (see \qref{18.37}).
-  \item Keep important facts and decisions while discarding unnecessary details.
-  \end{itemize}
-\item \textbf{Use smaller models for simple tasks}
+\textbf{How to work through it}
 
-  \begin{itemize}
-  \item Use cheaper models for routing, classification, extraction, and simple tool selection.
-  \item Reserve larger models for complex reasoning.
-  \end{itemize}
-\item \textbf{Reduce agent iterations}
+\begin{enumerate}
+\item Break down tokens for a sample of real tasks by component: system prompt, tool definitions, history, tool results, output, reasoning.
+\item Fix the largest component first and re-run the evaluation suite; a token saving that lowers the success rate can raise cost per successful task.
+\item Track tokens and cost per \emph{successful} task over time, with alerts on outliers.
+\end{enumerate}
 
-  \begin{itemize}
-  \item Set maximum reasoning/tool-call steps.
-  \item Add clear stopping conditions to prevent unnecessary loops.
-  \end{itemize}
-\item \textbf{Optimize tool calls}
+The goal is not the fewest tokens but the most useful work per token. For prompt caching and cost reduction across an LLM application, see \qref{18.36} and \qref{26.35}.
 
-  \begin{itemize}
-  \item Avoid duplicate calls.
-  \item Cache repeated results.
-  \item Batch independent operations where possible.
-  \end{itemize}
-\item \textbf{Optimize RAG}
-
-  \begin{itemize}
-  \item Retrieve fewer, higher-quality chunks.
-  \item Use metadata filtering and reranking before sending documents to the LLM.
-  \end{itemize}
-\item \textbf{Control output length}
-
-  \begin{itemize}
-  \item Use structured outputs and concise response requirements.
-  \item Avoid asking the model to generate unnecessary explanations.
-  \end{itemize}
-\item \textbf{Use memory strategically}
-
-  \begin{itemize}
-  \item Store durable information outside the active context.
-  \item Retrieve only the memories relevant to the current task.
-  \end{itemize}
-\item \textbf{Track token usage}
-
-  \begin{itemize}
-  \item Measure input/output tokens per agent step.
-  \item Identify expensive prompts, tools, and loops and optimize them.
-  \end{itemize}
-\end{itemize}
-
-\subsection*{Key Principle}
-
-\textbf{Reduce unnecessary context + reduce iterations + use the cheapest capable model + cache repeated work + control output length.}
-
-The goal is not simply to use fewer tokens, but to \textbf{maximize useful work per token}. For prompt caching and cost reduction across an LLM application, see \qref{18.36} and \qref{26.35}.
+\alsoasked{21.18}
 
 \section{Your AI agent keeps exceeding its budget per task. How do you enforce budget limits?}\label{q:21.31}
+\index{budget enforcement}
 \index{ai agents@AI agents}
 
-\subsection*{Enforcing Budget Limits in AI Agent Workflows}
+Enforce the budget \textbf{in the harness, before each call}, not by asking the model to be frugal: a budget controller tracks actual spend per task, estimates the cost of the next model or tool call, and blocks it, downgrades it, or ends the run with an explicit \texttt{budget\_exceeded} status when it would go over. The model can request an action; the controller decides whether the task can afford it.
+
+\textbf{What to limit}
 
 \begin{itemize}
-\item \textbf{Set a tight budget}
-
-  \begin{itemize}
-  \item Define a maximum cost per task, such as \texttt{\$0.10} or \texttt{\$1.00}.
-  \item Track cumulative cost after every LLM and tool call.
-  \end{itemize}
-\item \textbf{Set token limits}
-
-  \begin{itemize}
-  \item Limit input and output tokens per request.
-  \item Also maintain a total token budget for the entire workflow.
-  \end{itemize}
-\item \textbf{Limit agent iterations}
-
-  \begin{itemize}
-  \item Set a maximum number of reasoning/tool-call cycles.
-  \item Example: stop after 15 iterations even if the task is incomplete.
-  \end{itemize}
-\item \textbf{Limit tool usage}
-
-  \begin{itemize}
-  \item Set maximum calls per tool.
-  \item Prevent expensive APIs or searches from being called repeatedly.
-  \end{itemize}
-\item \textbf{Use model routing}
-
-  \begin{itemize}
-  \item Start with a cheaper model for simple tasks.
-  \item Escalate to a more capable model only when necessary (see \qref{27.22}).
-  \end{itemize}
-\item \textbf{Implement a budget-aware controller}
-
-  \begin{itemize}
-  \item Before every action, calculate the estimated remaining cost.
-  \item If the action would exceed the budget, block it or choose a cheaper alternative.
-  \end{itemize}
-\item \textbf{Use progressive degradation}
-
-  \begin{itemize}
-  \item When the budget gets low:
-
-    \begin{itemize}
-    \item Reduce context size.
-    \item Reduce output length.
-    \item Use a cheaper model.
-    \item Skip non-essential tools.
-    \item Return the best available result.
-    \end{itemize}
-  \end{itemize}
-\item \textbf{Add hard termination}
-
-  \begin{itemize}
-  \item When the budget reaches its limit, transition the workflow to \texttt{BUDGET\_EXCEEDED} rather than allowing the agent to continue.
-  \end{itemize}
-\item \textbf{Monitor and alert}
-
-  \begin{itemize}
-  \item Track cost per task, model, agent, and tool.
-  \item Set alerts for unusual spending or runaway workflows.
-  \end{itemize}
+\item Cost per task (and per user, tenant and day), plus steps, wall-clock time, total tokens, and calls per expensive tool.
+\item Limits come from the value of the task: a support reply might allow cents, an overnight research task several dollars.
 \end{itemize}
 
-\subsection*{Example}
+\begin{minted}{python}
+class BudgetExceeded(Exception):
+    pass
 
-\begin{diagram}
-\node[io] (s) {Task starts};
-\node[box, right=of s] (b) {Budget = \$1.00};
-\node[box, right=of b] (sp) {LLM call $\to$ \$0.20\\Tool call $\to$ \$0.10\\LLM call $\to$ \$0.30};
-\node[box, right=of sp] (rem) {Remaining = \$0.40};
-\node[box, below=10mm of rem] (est) {Estimate next\\action = \$0.50};
-\node[box, hl] (bl) at (est -| sp) {BLOCK};
-\node[io] (alt) at (est -| b) {Cheaper alternative /\\stop / escalate};
-\draw[flow] (s) -- (b);
-\draw[flow] (b) -- (sp);
-\draw[flow] (sp) -- (rem);
-\draw[flow] (rem) -- (est);
-\draw[flow] (est) -- (bl);
-\draw[flow] (bl) -- (alt);
-\end{diagram}
+class Budget:
+    def __init__(self, max_usd, max_steps):
+        self.max_usd, self.max_steps = max_usd, max_steps
+        self.spent_usd, self.steps = 0.0, 0
 
-\textbf{Key principle:} Enforce budgets \textbf{outside the LLM}. The agent can request an action, but a budget controller decides whether that action is allowed based on \textbf{tokens, cost, iterations, tool calls, and remaining budget}. See \qref{26.11} for estimating cost per task and \qref{29.28} for cost management across an AI API.
+    def authorize(self, est_usd):
+        if self.steps >= self.max_steps or self.spent_usd + est_usd > self.max_usd:
+            raise BudgetExceeded(f"spent ${self.spent_usd:.2f} in {self.steps} steps")
 
-\section{Your AI agent hallucinates tool capabilities and passes wrong inputs. How do you fix it?}\label{q:21.32}
-\index{ai agents@AI agents}
+    def record(self, actual_usd):
+        self.spent_usd += actual_usd
+        self.steps += 1
 
-\subsection*{Fixing Tool Hallucination and Wrong Tool Inputs}
+def llm_cost_estimate(input_tokens, max_output_tokens, usd_in_per_m, usd_out_per_m):
+    return (input_tokens * usd_in_per_m + max_output_tokens * usd_out_per_m) / 1e6
+\end{minted}
+
+The estimate uses the known input size and the \emph{maximum} output tokens, so it is an upper bound; the actual cost from the provider's usage data is recorded after the call.
+
+\textbf{When the budget runs low: degrade before stopping}
 
 \begin{itemize}
-\item \textbf{Use explicit tool schemas}
+\item Switch to a cheaper model, shorten the context, cap output length, and skip optional steps (extra verification passes, additional searches).
+\item At the limit, stop with an explicit status, keep the state, and return the best partial result with a note on what is missing, or escalate to a human.
+\end{itemize}
 
-  \begin{itemize}
-  \item Give the agent strict definitions for each tool, including name, purpose, parameters, types, required fields, and allowed values.
-  \item Avoid vague tool descriptions.
-  \end{itemize}
-\item \textbf{Validate tool calls externally}
+\textbf{Operating it}
 
-  \begin{itemize}
-  \item Validate every tool call against its schema before execution.
-  \item Reject missing, extra, incorrectly typed, or invalid parameters.
-  \end{itemize}
-\item \textbf{Use structured tool calling}
+\begin{itemize}
+\item Alerts on spend per task, tenant and agent, and on runs that hit the limit often; repeated hits mean either the limit or the agent design is wrong.
+\item Provider-side spending caps and rate limits as a second line of defence against bugs in the harness.
+\item Review the distribution of cost per task, not just the average; runaway tails are where money is lost.
+\end{itemize}
 
-  \begin{itemize}
-  \item Use the model's native function/tool-calling interface instead of asking it to generate arbitrary JSON or function names.
-  \end{itemize}
-\item \textbf{Restrict available tools}
+See \qref{26.11} for estimating cost per task and \qref{29.28} for cost management across an AI API.
 
-  \begin{itemize}
-  \item Expose only the tools relevant to the current task.
-  \item Use tool allowlists and capability-based permissions.
-  \end{itemize}
-\item \textbf{Provide clear tool documentation}
+\alsoasked{21.18}
 
-  \begin{itemize}
-  \item Include concise examples of correct usage and clearly state what the tool \textbf{cannot} do.
-  \item Keep tool descriptions synchronized with the actual API.
-  \end{itemize}
-\item \textbf{Add a tool-validation layer}
+\section{Your AI agent hallucinates tool capabilities and passes wrong inputs. How do you fix it?}\label{q:21.32}
+\index{tool hallucination}
+\index{ai agents@AI agents}
+
+Make the set of tools and their schemas the only thing the agent can act through, and check every call outside the model: use the native tool-calling API with strict schemas, validate each call against the schema and permissions before execution, return structured errors so the model can correct itself, and tell the model plainly what it cannot do so it does not invent capabilities. Then test tool use as its own evaluation.
+
+\textbf{Causes and fixes}
+
+\begin{itemize}
+\item \textbf{Vague or outdated descriptions:} the model fills gaps with assumptions. State purpose, limits (``read-only'', ``last 90 days only'') and what the tool cannot do, and generate descriptions from the same source as the API so they stay in sync.
+\item \textbf{Free-form calling:} asking the model to write JSON or function names in text invites made-up tools. Use the provider's tool-calling interface and strict or constrained schema modes where available, so only declared tools and valid argument shapes can be produced.
+\item \textbf{Too many similar tools:} expose only the tools relevant to the task (see \qref{21.34}).
+\item \textbf{No validation layer:} validate type, required fields, enums, ranges, permissions and business rules in code; reject unknown tools and extra parameters.
+\item \textbf{Unhelpful errors:} return \texttt{INVALID\_PARAMETER}, \texttt{UNAUTHORIZED} or \texttt{TOOL\_UNAVAILABLE} with a message saying what to change, and let the model retry a bounded number of times rather than silently fixing the input.
+\item \textbf{Capability hallucination:} instruct the agent, and test, that when no tool supports a request it says so instead of claiming to have done it. Check claims of completed actions against the tool log.
 \end{itemize}
 
 \begin{diagram}
@@ -1811,61 +1357,39 @@ The goal is not simply to use fewer tokens, but to \textbf{maximize useful work 
 \draw[flow] (vr) -- (ac);
 \end{diagram}
 
-\begin{itemize}
-\item \textbf{Handle failures explicitly}
-
-  \begin{itemize}
-  \item Return structured errors such as \texttt{INVALID\_PARAMETER}, \texttt{UNAUTHORIZED}, or \texttt{TOOL\_UNAVAILABLE}.
-  \item Let the agent correct the call rather than silently modifying incorrect inputs.
-  \end{itemize}
-\item \textbf{Prevent capability hallucination}
-
-  \begin{itemize}
-  \item If no available tool supports an operation, the agent should state that it cannot perform it rather than inventing a tool or capability.
-  \end{itemize}
-\item \textbf{Test tool usage}
-
-  \begin{itemize}
-  \item Create test cases for incorrect parameters, unavailable tools, ambiguous requests, permission violations, and malformed tool responses.
-  \end{itemize}
-\end{itemize}
+\textbf{Test tool usage:} cases with wrong parameters, unavailable tools, ambiguous requests, permission violations and malformed tool responses, scored on whether the agent called the right tool with valid arguments or correctly declined.
 
 See \qref{18.38} for writing tool descriptions and schemas, and \qref{22.36} for fine-tuning a model for reliable tool calling.
 
+\alsoasked{21.36}
+
 \section{Your AI agent deleted a production database. How do you prevent irreversible actions?}\label{q:21.33}
+\index{irreversible actions}
 \index{ai agents@AI agents}
 
-\subsection*{Preventing Irreversible Actions in AI Agents}
+First contain and recover, then make it structurally impossible to happen again: the agent should never have held credentials that could drop a production database without an independent check. Prevention rests on \textbf{least privilege, deny-by-default for destructive operations, an external policy layer, human approval for irreversible actions, and backups that make recovery possible}. The model's judgment is never the control.
+
+\textbf{Immediate response}
+
+\begin{enumerate}
+\item Disable the agent or the tool (kill switch) and revoke the credentials it used.
+\item Restore from backups or point-in-time recovery; assess what data was lost between the last recovery point and the incident.
+\item Preserve the traces: what the agent saw, what it decided, which call did the damage, and why it was allowed.
+\item Run a blameless post-incident review; the question is which control was missing, not why the model ``chose'' to do it (see \qref{30.18}).
+\end{enumerate}
+
+\textbf{Prevention}
 
 \begin{itemize}
-\item \textbf{Require human approval}
-
-  \begin{itemize}
-  \item Put a human approval step before destructive or high-impact operations such as deleting databases, production deployments, or changing permissions.
-  \end{itemize}
-\item \textbf{Use least-privilege permissions}
-
-  \begin{itemize}
-  \item The agent should not have production-admin credentials by default.
-  \item Give it only the minimum permissions required for the task.
-  \end{itemize}
-\item \textbf{Separate environments}
-
-  \begin{itemize}
-  \item Keep development, staging, and production credentials and resources strictly separated.
-  \item Agents should operate in staging by default.
-  \end{itemize}
-\item \textbf{Use deny-by-default policies}
-
-  \begin{itemize}
-  \item Explicitly block dangerous operations such as \texttt{DROP DATABASE}bulk deletion, or production infrastructure changes unless specifically authorized.
-  \end{itemize}
-\item \textbf{Add an external policy layer}
-
-  \begin{itemize}
-  \item Don't let the LLM decide whether an action is safe.
-  \item A deterministic authorization service should inspect every tool call.
-  \end{itemize}
+\item \textbf{Least privilege:} no production-admin credentials for agents; scoped, short-lived credentials limited to the resources and operations of the task (see \qref{21.49}).
+\item \textbf{Separate environments:} agents work in development or staging by default; production access is a separate, explicitly granted capability.
+\item \textbf{Deny by default:} block destructive operations such as \texttt{DROP DATABASE}, bulk deletes and infrastructure teardown at the database role or tool gateway level unless specifically authorized.
+\item \textbf{External policy engine:} a deterministic service inspects every tool call (who, what, which resource) and routes dangerous ones to approval.
+\item \textbf{Human approval with a preview:} show exactly what will change before execution (see \qref{21.19}).
+\item \textbf{Reversibility:} soft deletes, transactions, snapshots, point-in-time recovery and tested restores.
+\item \textbf{Blast-radius limits:} caps on rows or resources changed per operation, with extra approval for bulk changes.
+\item \textbf{Dry-run mode:} the agent produces a plan or diff without modifying anything.
+\item \textbf{Audit log} of each request, authorization decision and result (see \qref{30.14}).
 \end{itemize}
 
 \begin{diagram}
@@ -1886,83 +1410,26 @@ See \qref{18.38} for writing tool descriptions and schemas, and \qref{22.36} for
 \draw[flow] (ap.south) ++(3mm,0) |- ++(0,-4mm) -| node[note, above, pos=.25] {Yes} (ex.north);
 \end{diagram}
 
-\begin{itemize}
-\item \textbf{Prefer reversible operations}
+The more irreversible the action, the stronger the control should be.
 
-  \begin{itemize}
-  \item Use soft deletes, transactions, backups, snapshots, and point-in-time recovery where possible.
-  \item Provide rollback mechanisms.
-  \end{itemize}
-\item \textbf{Use scoped credentials}
-
-  \begin{itemize}
-  \item Production credentials should be short-lived and restricted to specific resources and operations.
-  \end{itemize}
-\item \textbf{Add confirmation and dry-run modes}
-
-  \begin{itemize}
-  \item Before execution, show exactly what will change.
-  \item Allow the agent to generate a plan or dry run without modifying production.
-  \end{itemize}
-\item \textbf{Use rate and blast-radius limits}
-
-  \begin{itemize}
-  \item Limit how many records/resources an agent can modify in one operation.
-  \item Require additional approval for bulk operations.
-  \end{itemize}
-\item \textbf{Audit everything}
-
-  \begin{itemize}
-  \item Log who/what requested the action, the tool call, authorization decision, affected resources, and result (see \qref{30.14}).
-  \end{itemize}
-\end{itemize}
-
-\subsection*{Key Principle}
-
-\textbf{The more irreversible the action, the stronger the control should be.}
-
-For production systems, use \textbf{least privilege + deny-by-default + external authorization + human approval + backups/rollback}. An agent should never have unrestricted permission to perform destructive production operations. See \qref{21.19} for the approval pattern and \qref{21.49} for scoping agent credentials.
+\alsoasked{21.20}
 
 \section{Your AI agent has many tools, but keeps picking the wrong one. How do you improve tool selection?}\label{q:21.34}
+\index{tool selection}
 \index{ai agents@AI agents}
 
-\subsection*{Improving Tool Selection in AI Agents}
+Shrink and sharpen the choice the model has to make: fewer tools in context at any time, distinct names and descriptions that say when \emph{not} to use each tool, and a routing step that narrows a large toolset to a few candidates before the agent picks. Then measure tool-selection accuracy on a labelled set of tasks and fix the confusions it reveals.
+
+\textbf{Techniques}
 
 \begin{itemize}
-\item \textbf{Use clear tool descriptions}
-
-  \begin{itemize}
-  \item Define each tool's purpose, inputs, outputs, limitations, and when it should be used.
-  \item Explicitly describe what the tool \textbf{cannot} do.
-  \end{itemize}
-\item \textbf{Reduce the number of available tools}
-
-  \begin{itemize}
-  \item Don't expose every tool to every agent.
-  \item Dynamically provide only tools relevant to the current task.
-  \end{itemize}
-\item \textbf{Use a tool router}
-
-  \begin{itemize}
-  \item First classify the user's request and select a small set of candidate tools.
-  \item Then let the main agent choose among those candidates (\qref{26.32} applies the same technique to routing between models).
-  \end{itemize}
-\item \textbf{Use strict schemas}
-
-  \begin{itemize}
-  \item Define typed parameters, required fields, enums, and validation rules.
-  \item This reduces both tool-selection and argument errors.
-  \end{itemize}
-\item \textbf{Add tool-selection examples}
-
-  \begin{itemize}
-  \item Provide few-shot examples showing which tool should be used for common requests and similar-looking alternatives.
-  \end{itemize}
-\item \textbf{Use hierarchical routing}
-
-  \begin{itemize}
-  \item First choose a category, then a specific tool.
-  \end{itemize}
+\item \textbf{Clear, contrastive descriptions:} purpose, inputs, limits, and how the tool differs from its look-alikes (``use \texttt{search\_orders} for a customer's orders; use \texttt{search\_shipments} for carrier tracking'').
+\item \textbf{Fewer tools per step:} selection accuracy drops as the number of tools grows, and every definition costs tokens. Merge overlapping tools and remove unused ones.
+\item \textbf{Routing or tool search:} classify the request first, then load only the relevant category of tools; or let the agent search a tool catalog and load matching definitions on demand. Hierarchical routing (category, then tool) scales to hundreds of tools (\qref{26.32} applies the same technique to routing between models).
+\item \textbf{Strict schemas} with enums and required fields, which also reduce argument errors.
+\item \textbf{Few-shot examples} for frequently confused pairs.
+\item \textbf{Feedback:} when a tool is the wrong one, return an error that says so and suggests the right one.
+\item \textbf{Deterministic rules for critical paths:} high-risk operations always go through a fixed workflow rather than the model's choice.
 \end{itemize}
 
 \begin{diagram}
@@ -1981,100 +1448,27 @@ For production systems, use \textbf{least privilege + deny-by-default + external
 \draw[flow] (v) -- (e);
 \end{diagram}
 
-\begin{itemize}
-\item \textbf{Use tool-use feedback}
+\textbf{Measure} correct-tool rate, unnecessary calls, failed calls and task success on an evaluation set of representative requests with the expected tool, and build a confusion matrix of expected versus chosen tool; the off-diagonal pairs show which descriptions to fix.
 
-  \begin{itemize}
-  \item If a tool fails because it was inappropriate, return a structured error and allow the agent to reconsider.
-  \item Track successful and failed tool selections to improve routing.
-  \end{itemize}
-\item \textbf{Add deterministic rules for critical tools}
-
-  \begin{itemize}
-  \item For high-risk operations, use rules rather than relying entirely on LLM judgment.
-  \item Example: production database modifications always go through a dedicated approval workflow.
-  \end{itemize}
-\item \textbf{Monitor tool-selection accuracy}
-
-  \begin{itemize}
-  \item Measure correct-tool rate, unnecessary tool calls, failed calls, retries, and task success.
-  \item Build an evaluation dataset of representative tasks and tool-selection decisions.
-  \end{itemize}
-\end{itemize}
-
-\subsection*{Key Principle}
-
-\textbf{Better tool selection comes from fewer, clearer tools + strong schemas + intelligent routing + validation + feedback.}
-
-For large toolsets, a \textbf{hierarchical router that narrows dozens of tools to a few relevant candidates} is usually more reliable than exposing every tool to the LLM at once. See \qref{18.38} for writing tool descriptions and schemas, and \qref{22.36} for fine-tuning a model for reliable tool calling.
+See \qref{18.38} for writing tool descriptions and schemas, and \qref{22.36} for fine-tuning a model for reliable tool calling.
 
 \section{Your AI agent takes too long to complete a task. How do you speed it up?}\label{q:21.35}
+\index{agent latency}
 \index{ai agents@AI agents}
 
-\subsection*{Speeding Up a Slow AI Agent}
+Profile one slow run end to end, find the \textbf{critical path}, and shorten it: fewer sequential model calls, independent work run in parallel, smaller and faster models for easy steps, less context per call, and streaming so the user sees progress. Agent latency is mostly the number of sequential model calls times the time per call, so cutting steps usually beats tuning any single step.
+
+\textbf{Techniques}
 
 \begin{itemize}
-\item \textbf{Reduce the number of agent steps}
-
-  \begin{itemize}
-  \item Simplify the workflow and eliminate unnecessary reasoning or tool calls.
-  \item Set clear stopping conditions.
-  \end{itemize}
-\item \textbf{Run independent tasks in parallel}
-
-  \begin{itemize}
-  \item Execute independent API calls, searches, or sub-agents concurrently instead of sequentially (see \qref{2.73}).
-  \end{itemize}
-\item \textbf{Use faster models}
-
-  \begin{itemize}
-  \item Use smaller/low-latency models for simple tasks such as routing, classification, and extraction.
-  \item Reserve larger models for complex reasoning.
-  \end{itemize}
-\item \textbf{Reduce context size}
-
-  \begin{itemize}
-  \item Use context compaction and send only relevant history and retrieved information.
-  \item Smaller prompts generally mean faster inference.
-  \end{itemize}
-\item \textbf{Optimize tool calls}
-
-  \begin{itemize}
-  \item Cache repeated results.
-  \item Batch independent requests.
-  \item Avoid unnecessary retries and duplicate calls.
-  \end{itemize}
-\item \textbf{Improve RAG performance}
-
-  \begin{itemize}
-  \item Filter documents using metadata before semantic retrieval.
-  \item Retrieve fewer, higher-quality chunks.
-  \item Use efficient vector indexes and reranking only when needed.
-  \end{itemize}
-\item \textbf{Use streaming}
-
-  \begin{itemize}
-  \item Stream intermediate/final output so users see results immediately instead of waiting for the entire response (see \qref{25.30}).
-  \end{itemize}
-\item \textbf{Use asynchronous execution}
-
-  \begin{itemize}
-  \item Run long-running jobs asynchronously and allow the agent to continue with other independent work.
-  \end{itemize}
-\item \textbf{Use specialized agents}
-
-  \begin{itemize}
-  \item Delegate well-defined tasks to focused agents instead of using one large agent for everything.
-  \end{itemize}
-\item \textbf{Profile the workflow}
-
-  \begin{itemize}
-  \item Measure latency for every LLM call, tool call, retrieval operation, and external API.
-  \item Optimize the actual bottleneck rather than guessing.
-  \end{itemize}
+\item \textbf{Fewer steps:} task-level tools instead of chains of low-level calls; plan-and-execute instead of one model call per small decision (see \qref{21.5}); stop as soon as the goal is verified.
+\item \textbf{Parallelism:} let the model issue several independent tool calls at once, run sub-agents concurrently, and fetch independent data in parallel (see \qref{2.73}).
+\item \textbf{Faster models where possible:} route classification, extraction and simple tool steps to small models; keep the strong model for planning.
+\item \textbf{Less context per call:} compaction and prompt caching reduce time to first token as well as cost.
+\item \textbf{Faster tools:} cache results, add timeouts, and fix slow APIs and retrieval (see \qref{20.17}).
+\item \textbf{Streaming and progress updates:} stream the final answer and show intermediate status, so perceived latency drops even when total time does not (see \qref{25.30}).
+\item \textbf{Asynchronous execution:} for long jobs, return immediately with a job ID and notify on completion rather than holding a request open.
 \end{itemize}
-
-\subsection*{Example}
 
 \begin{diagram}
 \node[box] (a1) {Agent};
@@ -2107,75 +1501,26 @@ For large toolsets, a \textbf{hierarchical router that narrows dozens of tools t
 \node[group, fit=(l2)(a2)(p1)(p3)(v2)(v1.east |- v2)] {};
 \end{diagram}
 
-\textbf{Key principle:} Reduce \textbf{sequential steps and unnecessary context}, parallelize independent work, use faster models/tools, and profile each component to identify the real latency bottleneck. See \qref{29.26} for latency and quality trade-offs.
+\textbf{Trade-offs:} parallel sub-agents cut wall-clock time but raise token cost; smaller models are faster but may need more retries. Measure latency per step in traces (p50 and p95), and check task success after each change. See \qref{29.26} for latency and quality trade-offs.
 
 \section{Your LLM selects the right tool but extracts the wrong parameters. How do you fix parameter extraction?}\label{q:21.36}
 \index{tool parameter extraction}
 \index{tool use function calling@tool use (function calling)}
 
-\subsection*{Fixing Parameter Extraction in Tool Calling}
+Make the arguments hard to get wrong and impossible to execute when wrong: precise schemas with types, enums, formats and units; parameter descriptions with examples; normalization of dates, currencies and IDs; validation of every argument against the schema, business rules and the user's permissions before execution; and a clarifying question instead of a guess when a critical value is missing or ambiguous.
+
+\textbf{Techniques}
 
 \begin{itemize}
-\item \textbf{Use strict tool schemas}
-
-  \begin{itemize}
-  \item Define parameter names, types, required fields, enums, ranges, and defaults.
-  \item Avoid ambiguous parameter names.
-  \end{itemize}
-\item \textbf{Use structured function calling}
-
-  \begin{itemize}
-  \item Let the LLM generate structured arguments rather than parsing free-form text or JSON manually (see \qref{26.30}).
-  \end{itemize}
-\item \textbf{Provide clear parameter descriptions}
-
-  \begin{itemize}
-  \item Explain exactly what each field means and give examples.
-  \item Specify units and expected formats.
-  \end{itemize}
-\item \textbf{Normalize user input}
-
-  \begin{itemize}
-  \item Convert dates, currencies, units, IDs, and other values into canonical formats before tool execution.
-  \end{itemize}
-\item \textbf{Validate parameters externally}
-
-  \begin{itemize}
-  \item Never trust the LLM's arguments directly.
-  \item Validate type, range, format, authorization, and business rules before executing the tool.
-  \end{itemize}
-\item \textbf{Ask for clarification when information is missing}
-
-  \begin{itemize}
-  \item Don't let the model guess critical values.
-  \item Example: if the user says "book it tomorrow" but multiple bookings exist, ask which booking.
-  \end{itemize}
-\item \textbf{Use constrained outputs}
-
-  \begin{itemize}
-  \item Use enums and structured schemas wherever possible.
-  \item For example, \texttt{priority =\allowbreak{} ["low",\allowbreak{} "medium",\allowbreak{} "high"]} rather than accepting arbitrary text.
-  \end{itemize}
-\item \textbf{Add a correction/retry loop}
-
-  \begin{itemize}
-  \item If validation fails, return a structured error to the agent and allow it to correct the parameters (see \qref{18.31}).
-  \item Limit retries to prevent loops.
-  \end{itemize}
-\item \textbf{Use deterministic extraction for simple fields}
-
-  \begin{itemize}
-  \item For highly structured information such as IDs, dates, or numbers, combine LLM extraction with regex/parsers or deterministic validation.
-  \end{itemize}
-\item \textbf{Evaluate parameter accuracy}
-
-  \begin{itemize}
-  \item Create test cases covering ambiguous requests, missing fields, incorrect types, boundary values, and similar-looking parameters.
-  \item Track parameter error rate and tool-call success rate.
-  \end{itemize}
+\item \textbf{Strict schemas:} unambiguous parameter names (\texttt{amount\_cents} rather than \texttt{amount}), required fields, enums for closed sets (\texttt{priority} in low, medium, high), ranges and formats. Strict or constrained-decoding modes guarantee the shape but not the correctness of values (see \qref{26.30}).
+\item \textbf{Descriptions with examples} and units (``ISO 8601 date in the user's time zone'').
+\item \textbf{Give the model what it needs:} current date and time zone, the user's accounts or recent orders, so it does not have to guess identifiers.
+\item \textbf{Normalize} relative dates, currencies and formats in code before execution, or provide resolver tools (\texttt{resolve\_date("next Friday")}).
+\item \textbf{Validate externally:} type, range, format, existence of referenced records, authorization and business rules.
+\item \textbf{Ask, do not guess:} if the user says ``cancel my booking'' and has three, ask which one.
+\item \textbf{Bounded correction loop:} return a structured validation error and let the model fix the call, with a retry limit (see \qref{18.31}).
+\item \textbf{Deterministic extraction} for IDs, dates and amounts (parsers, regular expressions) combined with the model's extraction, flagging disagreements.
 \end{itemize}
-
-\subsection*{Example}
 
 \begin{diagram}
 \node[io] (u) {User\\[-1pt]{\scriptsize ``Transfer \$500 to account 12345''}};
@@ -2193,61 +1538,26 @@ For large toolsets, a \textbf{hierarchical router that narrows dozens of tools t
 \draw[flow] (au) -- (ex);
 \end{diagram}
 
-If the model produces:
+If the model produced \texttt{amount = 5000}, the schema check would pass, but a business rule that compares the amount with the user's request and limits, or a confirmation step for transfers, must stop it before execution.
 
-\begin{minted}{text}
-amount = 5000
-\end{minted}
+\textbf{Evaluate} parameter accuracy separately from tool choice, with cases covering ambiguous requests, missing fields, boundary values and similar-looking parameters; track the parameter error rate per tool.
 
-the \textbf{validation layer must reject it before execution}.
+\alsoasked{21.7}
 
-\textbf{Key principle:} Use \textbf{structured schemas + external validation + normalization + clarification + bounded retries}. The LLM extracts the parameters, but a deterministic validation layer decides whether those parameters are actually valid.
-
-\section{How do Computer-Use Agents work?}\label{q:21.37}
+\section{How do computer-use agents work?}\label{q:21.37}
 \index{computeruse agents@computer-use agents}
 
-\subsection*{Computer-Use Agents}
+A \textbf{computer-use agent} operates software through its user interface, as a person would: it receives a screenshot (and sometimes the accessibility tree or the page's DOM), decides on the next action, such as a click at given coordinates, typing, scrolling or a key press, and a control layer executes it in a real or virtual machine. The new screen is sent back and the loop repeats until the task is done. It lets agents use applications that have no API, at the price of being slow, expensive and brittle compared with API calls.
 
-\textbf{Computer-use agents} are AI agents that can interact with a computer through a graphical user interface (GUI), similar to how a human uses a mouse and keyboard.
-
-\subsection*{How They Work}
+\textbf{The loop}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Observe}
-
-  \begin{itemize}
-  \item The agent receives a screenshot or structured representation of the current screen.
-  \item It identifies buttons, text fields, menus, windows, and other UI elements.
-  \end{itemize}
-\item \textbf{Understand the task}
-
-  \begin{itemize}
-  \item The LLM interprets the user's goal and determines what needs to be done.
-  \end{itemize}
-\item \textbf{Plan the next action}
-
-  \begin{itemize}
-  \item It decides whether to click, type, scroll, press a key, open an application, or perform another supported action.
-  \end{itemize}
-\item \textbf{Execute}
-
-  \begin{itemize}
-  \item A computer-control interface executes the selected action.
-  \end{itemize}
-\item \textbf{Observe again}
-
-  \begin{itemize}
-  \item The agent receives the updated screen state and determines whether the action succeeded.
-  \end{itemize}
-\item \textbf{Repeat}
-
-  \begin{itemize}
-  \item It continues the \textbf{observe → reason → act → observe} loop until the task is completed or it reaches a stopping condition.
-  \end{itemize}
+\item \textbf{Observe:} a screenshot of the screen or browser, optionally with structured UI information (accessibility tree, DOM elements with labels).
+\item \textbf{Ground:} identify the relevant UI elements and their positions; vision models trained for computer use output pixel coordinates or element references.
+\item \textbf{Act:} choose an action (click, type, scroll, key combination, open an application) and execute it through the control interface.
+\item \textbf{Verify:} take a new screenshot and check whether the action had the intended effect.
+\item \textbf{Repeat} until the task is complete or a stop condition is reached (see \qref{21.12}).
 \end{enumerate}
-
-\subsection*{Example}
 
 \begin{diagram}
 \node[io] (u) {User\\[-1pt]{\scriptsize ``Open the spreadsheet and}\\[-1pt]{\scriptsize find the total sales.''}};
@@ -2267,40 +1577,42 @@ the \textbf{validation layer must reject it before execution}.
 \draw[flow] (rc) -- (rr);
 \end{diagram}
 
-\subsection*{Main Components}
+\textbf{Components:} a vision-capable model for understanding screens and grounding (see \qref{23.31} on visual token counts), the agent loop and state, a control layer (virtual display with mouse and keyboard control, or browser automation), and guardrails.
+
+\textbf{Limits}
 
 \begin{itemize}
-\item \textbf{Vision model} --- understands screenshots and UI elements (see \qref{23.31} on visual token counts).
-\item \textbf{LLM/agent} --- plans actions and decides what to do next.
-\item \textbf{Computer-control tools} --- provide actions such as click, type, scroll, and keyboard input.
-\item \textbf{State/memory} --- tracks progress and previous actions.
-\item \textbf{Guardrails} --- restrict dangerous operations and require confirmation when appropriate.
+\item \textbf{Slow and costly:} every step is a screenshot plus a model call, so a task a person does in a minute can take many steps.
+\item \textbf{Brittle:} layout changes, pop-ups, latency and small grounding errors (clicking a few pixels off) derail runs; success rates on benchmarks such as OSWorld have risen fast but remain well below those of API-based agents on comparable tasks.
+\item \textbf{Prefer APIs:} when an API or a structured interface (DOM, accessibility tree, MCP server) exists, use it; computer use is for the gaps.
 \end{itemize}
 
-\subsection*{Security Considerations}
-
-Computer-use agents are particularly sensitive because they can interact with \textbf{real applications and data}. Use:
+\textbf{Security}
 
 \begin{itemize}
-\item Sandboxed environments where possible (see \qref{21.27}).
-\item Least-privilege accounts.
-\item Restricted filesystem and network access.
-\item Confirmation for destructive or irreversible actions.
-\item Action and tool-call validation.
-\item Maximum steps and execution time.
-\item Monitoring and audit logs.
+\item Run in an isolated virtual machine or container with a dedicated, least-privilege account, not on a user's main desktop (see \qref{21.27}).
+\item Restrict network access and filesystem, and keep credentials out of reach unless the task requires them.
+\item Require confirmation for purchases, sending messages, deleting data and other irreversible actions.
+\item Anything on screen, including web pages and documents, can carry injected instructions (see \qref{23.36}).
+\item Cap steps and time, and record screenshots and actions for audit.
 \end{itemize}
-
-\textbf{Key principle:} A computer-use agent combines \textbf{visual understanding + LLM reasoning + computer-control actions} in a feedback loop: \textbf{observe → reason → act → observe}. Anything on screen can carry injected instructions; see \qref{23.36}.
 
 \section{How does LangChain work?}\label{q:21.38}
 \index{langchain@LangChain}
 
-\subsection*{How LangChain Works}
+\textbf{LangChain} is an open-source framework for building LLM applications and agents. It gives a common interface to models from many providers, plus integrations for tools, retrievers, vector stores and document loaders, so application code does not depend on one vendor's SDK. Since version 1.0 (late 2025), its agent abstraction is built on \textbf{LangGraph}: \texttt{create\_agent} returns a LangGraph graph that runs the tool-calling loop, and customization happens through \textbf{middleware}.
 
-\textbf{LangChain is a framework for building applications and agents around LLMs.} It provides abstractions for connecting an LLM with prompts, tools, memory/state, retrievers, and workflows.
+\textbf{Main pieces (LangChain 1.x)}
 
-\subsection*{Basic Flow}
+\begin{itemize}
+\item \textbf{Chat models:} one interface (\texttt{init\_chat\_model}) over OpenAI, Anthropic, Google, local models and others, with tool calling and structured output.
+\item \textbf{Messages and content blocks:} a provider-neutral message format, including tool calls, reasoning and multimodal content.
+\item \textbf{Tools:} Python functions with type hints and docstrings turned into tool schemas.
+\item \textbf{\texttt{create\_agent}:} the standard agent loop (model, tool calls, results, repeat) with a system prompt, tools and an optional structured output schema.
+\item \textbf{Middleware:} hooks around the model and tool calls for summarization of long histories, human approval of tool calls, retries, guardrails, PII redaction and dynamic model or tool selection.
+\item \textbf{Retrieval integrations:} document loaders, text splitters, embedding models, vector stores and retrievers for RAG (see \qref{20.30}).
+\item \textbf{State and memory:} conversation and workflow state is LangGraph state, persisted with a checkpointer; long-term memory uses LangGraph stores.
+\end{itemize}
 
 \begin{diagram}
 \node[io] (u) {User request};
@@ -2320,258 +1632,104 @@ Computer-use agents are particularly sensitive because they can interact with \t
 \draw[flow] (l2) -- (f);
 \end{diagram}
 
-\subsection*{Main Components}
+\textbf{What changed with version 1.0.} Older material describes ``chains'', separate \texttt{Memory} classes and several agent types (\texttt{AgentExecutor}, \texttt{initialize\_agent}). Those legacy APIs moved to the \texttt{langchain-classic} package; new code uses \texttt{create\_agent}, LangGraph state for memory, and middleware for customization. Simple fixed sequences are written with the LangChain Expression Language or plain Python.
+
+\textbf{Strengths and costs}
 
 \begin{itemize}
-\item \textbf{Models}
-
-  \begin{itemize}
-  \item Provides a common interface for different LLMs such as OpenAI, Anthropic, Gemini, or local models.
-  \end{itemize}
-\item \textbf{Prompts}
-
-  \begin{itemize}
-  \item Templates that combine system instructions, user input, retrieved context, and other state.
-  \end{itemize}
-\item \textbf{Tools}
-
-  \begin{itemize}
-  \item Functions the LLM can call, such as APIs, database queries, web search, calculators, or custom Python functions.
-  \end{itemize}
-\item \textbf{Retrievers}
-
-  \begin{itemize}
-  \item Fetch relevant information from vector databases, search engines, or other knowledge sources for RAG.
-  \end{itemize}
-\item \textbf{Chains}
-
-  \begin{itemize}
-  \item Connect multiple operations in a predefined sequence.
-  \item Example: \texttt{Question → Retrieve → Generate Answer}.
-  \end{itemize}
-\item \textbf{Agents}
-
-  \begin{itemize}
-  \item Allow the LLM to dynamically decide which tools to use and in what order.
-  \end{itemize}
-\item \textbf{Memory / State}
-
-  \begin{itemize}
-  \item Maintains conversation or workflow state so the application can continue across multiple steps.
-  \end{itemize}
-\item \textbf{LangGraph}
-
-  \begin{itemize}
-  \item Used for more complex, stateful agent workflows.
-  \item You define \textbf{nodes} for operations and \textbf{edges} for transitions, enabling loops, branching, retries, checkpoints, and human-in-the-loop workflows.
-  \end{itemize}
+\item Fast start, many integrations, provider portability, and the LangSmith tracing and evaluation platform alongside.
+\item Abstractions can hide what is sent to the model, and the API has changed often; pin versions and read the actual prompts in traces.
 \end{itemize}
 
-\subsection*{Simple Agent Example}
-
-\begin{diagram}
-\node[io] (u) {User\\[-1pt]{\scriptsize ``What is the weather}\\[-1pt]{\scriptsize in Kathmandu?''}};
-\node[box, right=of u] (ag) {LangChain agent};
-\node[box, hl, right=of ag] (ld) {LLM decides\\[-1pt]{\scriptsize $\to$ weather\_tool}};
-\node[box, right=of ld] (wt) {weather\_tool(``Kathmandu'')};
-\node[box, below=10mm of wt] (tr) {Tool result};
-\node[box, hl] (l2) at (tr -| ld) {LLM};
-\node[io] (f) at (tr -| ag) {Final answer};
-\draw[flow] (u) -- (ag);
-\draw[flow] (ag) -- (ld);
-\draw[flow] (ld) -- (wt);
-\draw[flow] (wt) -- (tr);
-\draw[flow] (tr) -- (l2);
-\draw[flow] (l2) -- (f);
-\end{diagram}
-
-\subsection*{LangChain vs LangGraph}
-
-\begin{itemize}
-\item \textbf{LangChain} → building blocks for LLM applications, tools, retrieval, prompts, and agents.
-\item \textbf{LangGraph} → orchestration framework for \textbf{complex, stateful, long-running agent workflows}.
-\end{itemize}
-
-\textbf{Key principle:} LangChain doesn't make the LLM intelligent by itself. It provides the \textbf{integration layer} that connects the LLM to \textbf{prompts, tools, data, retrieval, state, and external systems} to build useful AI applications. See \qref{21.43} for when to use a framework at all, and \qref{20.30} for LangChain among RAG frameworks.
+LangChain supplies building blocks and a standard agent; LangGraph (see \qref{21.39}) is the lower-level runtime for custom, stateful workflows. See \qref{21.43} for when to use a framework at all.
 
 \section{How does LangGraph work?}\label{q:21.39}
 \index{langgraph@LangGraph}
 
-\subsection*{How LangGraph Works}
+\textbf{LangGraph} is a framework for building agents and workflows as \textbf{graphs over an explicit, typed state}: nodes are functions (a model call, a tool call, a validation step) that read the state and return updates, and edges, including conditional ones, decide which node runs next. Cycles are allowed, so agent loops, retries and review cycles are ordinary graph structure. A \textbf{checkpointer} saves the state after every step, which gives persistence, resumption after failures, human-in-the-loop interrupts and time-travel debugging.
 
-\textbf{LangGraph is a framework for building stateful, multi-step agent workflows as graphs.} It gives you explicit control over \textbf{state, nodes, edges, loops, branching, retries, and human-in-the-loop steps}.
-
-\subsection*{Core Components}
+\textbf{Core concepts}
 
 \begin{itemize}
-\item \textbf{State}
-
-  \begin{itemize}
-  \item Shared data passed through the workflow.
-  \item Contains things like messages, tool results, intermediate outputs, and task status.
-  \end{itemize}
-\item \textbf{Nodes}
-
-  \begin{itemize}
-  \item Individual steps that perform work.
-  \item A node can call an LLM, execute a tool, retrieve documents, validate results, or run custom code.
-  \end{itemize}
-\item \textbf{Edges}
-
-  \begin{itemize}
-  \item Define what happens after a node.
-  \item They can be:
-
-    \begin{itemize}
-    \item \textbf{Static:} always go to the same node.
-    \item \textbf{Conditional:} choose the next node based on the current state.
-    \end{itemize}
-  \end{itemize}
-\item \textbf{Graph}
-
-  \begin{itemize}
-  \item Connects nodes and edges into a workflow.
-  \end{itemize}
+\item \textbf{State:} a schema (TypedDict or Pydantic model) shared by all nodes. Each field can have a \textbf{reducer} that defines how updates merge, for example appending messages instead of overwriting them, which matters when branches run in parallel.
+\item \textbf{Nodes:} functions that take the state and return a partial update.
+\item \textbf{Edges:} static (always go to the next node) or conditional (a function of the state chooses the next node, or \texttt{END}).
+\item \textbf{Checkpointer and threads:} each run has a thread ID; the state after every step is stored (in memory, SQLite, Postgres and others), so a run can pause and resume.
+\item \textbf{Interrupts:} a node can pause the graph to wait for human input, and the run resumes from the checkpoint when the input arrives.
 \end{itemize}
 
-\subsection*{Example Agent}
+\begin{minted}{python}
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver
 
-\begin{diagram}
-\node[box] (p) {Planner};
-\node[box, hl, right=of p] (a1) {LLM/Agent};
-\node[box, right=of a1] (n) {Need a tool?};
-\node[io, right=of n] (fa) {Final answer};
-\node[box, below=10mm of n] (tc) {Tool call};
-\node[box] (r) at (tc -| a1) {Result};
-\node[box, hl] (a2) at (tc -| p) {LLM/Agent};
-\node[box, below=of a2] (v) {Validate};
-\node[box, anchor=north] (c) at ([yshift=-10mm]v.south -| r) {Complete};
-\node[box] (rt) at (c -| p) {Retry};
-\draw[flow] (p) -- (a1);
-\draw[flow] (a1) -- (n);
-\draw[flow] (n) -- node[note, above] {No} (fa);
-\draw[flow] (n) -- node[note, right] {Yes} (tc);
-\draw[flow] (tc) -- (r);
-\draw[flow] (r) -- (a2);
-\draw[flow] (a2) -- (v);
-\draw[flow] (v) -- (rt);
-\draw[flow] (v.east) -| (c.north);
-\end{diagram}
+class State(TypedDict):
+    draft: str
+    attempts: int
+    approved: bool
 
-\subsection*{How Execution Works}
+def write(state: State) -> dict:
+    return {"draft": f"draft v{state['attempts'] + 1}", "attempts": state["attempts"] + 1}
 
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Initialize state}
+def review(state: State) -> dict:
+    return {"approved": state["attempts"] >= 2}
 
-  \begin{itemize}
-  \item The workflow starts with an initial state.
-  \end{itemize}
-\item \textbf{Execute a node}
+def route(state: State) -> str:
+    return END if state["approved"] or state["attempts"] >= 3 else "write"
 
-  \begin{itemize}
-  \item A node reads the current state and performs its operation.
-  \end{itemize}
-\item \textbf{Update state}
+graph = StateGraph(State)
+graph.add_node("write", write)
+graph.add_node("review", review)
+graph.add_edge(START, "write")
+graph.add_edge("write", "review")
+graph.add_conditional_edges("review", route)
+app = graph.compile(checkpointer=InMemorySaver())
 
-  \begin{itemize}
-  \item The node returns changes to the state.
-  \end{itemize}
-\item \textbf{Follow an edge}
+config = {"configurable": {"thread_id": "report-42"}}
+print(app.invoke({"draft": "", "attempts": 0, "approved": False}, config))
+\end{minted}
 
-  \begin{itemize}
-  \item LangGraph determines the next node based on the workflow logic.
-  \end{itemize}
-\item \textbf{Loop or branch}
+In a real agent, \texttt{write} and \texttt{review} would call models, and \texttt{route} caps the number of review cycles so the loop cannot run forever.
 
-  \begin{itemize}
-  \item The graph can repeat nodes, take different paths, or run multiple branches.
-  \end{itemize}
-\item \textbf{Terminate}
-
-  \begin{itemize}
-  \item The workflow reaches an explicit completion state.
-  \end{itemize}
-\end{enumerate}
-
-\subsection*{Why LangGraph Is Useful for Agents}
-
-\begin{itemize}
-\item \textbf{Stateful workflows}
-\item \textbf{Conditional routing}
-\item \textbf{Agent loops}
-\item \textbf{Tool calling}
-\item \textbf{Retries and error recovery}
-\item \textbf{Human-in-the-loop}
-\item \textbf{Checkpointing and persistence} (see \qref{21.50})
-\item \textbf{Long-running workflows}
-\item \textbf{Multi-agent coordination}
-\end{itemize}
-
-\subsection*{LangChain vs LangGraph}
-
-\begin{longtable}[]{@{}ll@{}}
+\begin{longtable}[]{@{}Y{0.5}Y{0.5}@{}}
 \toprule
 LangChain & LangGraph \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-LLM application building blocks & Workflow/agent orchestration \\
-Chains and tools & Graphs and state \\
-Good for simpler flows & Good for complex workflows \\
-Often sequential & Supports loops and branching \\
-Agent abstractions & Explicit execution control \\
+Model interface, integrations and a ready-made agent (\texttt{create\_agent}) & Low-level runtime for custom graphs of steps and agents \\
+Customize through middleware & Customize by designing the graph and state \\
+Good for standard tool-calling agents and RAG & Good for multi-step workflows, multi-agent systems, branching and human approval \\
+Built on LangGraph since version 1.0 & Can be used without LangChain \\
 \end{longtable}
 
-
-\textbf{Key principle:} Think of \textbf{LangGraph as a state machine for AI agents}. You define \textbf{state + nodes + edges}, and LangGraph manages how the agent moves through the workflow, including \textbf{loops, decisions, persistence, and recovery}. See \qref{21.24} for state management in general and \qref{21.43} for when a framework is worth it.
+\textbf{Costs:} more code and concepts than a plain loop, and graph design takes thought; for a simple agent, \texttt{create\_agent} or a hand-written loop is enough. See \qref{21.24} for state management in general, \qref{21.50} for durable execution and \qref{21.43} for when a framework is worth it.
 
 \section{What is OKF (Open Knowledge Format)?}\label{q:21.40}
 \index{open knowledge format okf@Open Knowledge Format (OKF)}
 
-\textbf{OKF (Open Knowledge Format)} is a specification published by Google Cloud engineers in June 2026 for packaging an organization's knowledge so that both AI agents and humans can use it. Version 0.1 was released as an early open specification, and the ecosystem around it is still forming.
-
-\textbf{What it is}
-
-\begin{itemize}
-\item An OKF \textbf{bundle} is a directory of \textbf{Markdown files with YAML front matter}: human-readable documents plus structured metadata (for example title, description, ownership, relationships and provenance).
-\item It is deliberately a \textbf{format, not a platform}: no proprietary runtime, account or SDK is required, and it is not tied to a particular cloud, database, model provider or agent framework.
-\item It builds on the "LLM wiki" idea: curated, linked Markdown pages that agents can navigate and read, instead of knowledge scattered across wikis, data catalogs and people's heads.
-\end{itemize}
+\textbf{OKF (Open Knowledge Format)} is an open specification, launched by Google Cloud in June 2026, for packaging an organization's knowledge about its data and systems (tables, metrics, business terms, procedures) as a directory of \textbf{Markdown files with YAML front matter} that people and agents can both read. The format, its version history and its relation to RAG are covered in \qref{20.38}; this answer covers what it means for agents.
 
 \textbf{Why it matters for agents}
 
 \begin{itemize}
-\item Agents perform better with \textbf{curated, well-described context} than with raw document dumps. A standard format makes that context portable across tools and teams.
-\item Plain Markdown with metadata can be version-controlled, reviewed and governed like code, which helps with ownership, freshness and audit.
-\item Google's Knowledge Catalog can ingest OKF bundles and serve them to agents, which is an early sign of platform support.
+\item Agents perform better with \textbf{curated, well-described context} than with raw document dumps. A plain, open format makes that context portable across agent frameworks, models and tools.
+\item Agents can \textbf{write} it as well as read it: they draft concept documents from metadata and other sources, and humans review them like code in pull requests.
+\item Trust fields added in later versions (provenance, verification, freshness, lifecycle) let an agent decide how far to rely on a document, for example preferring a verified metric definition over a generated draft.
+\item It fits alongside the other agent standards: OKF for stored knowledge, MCP for live tool and data access (see \qref{21.9}), Agent Skills for procedures (see \qref{21.14}) and A2A for agent-to-agent communication (see \qref{21.46}).
 \end{itemize}
 
-\textbf{How it relates to other standards}
+\textbf{A balanced view:} OKF is young (v0.3 as of late 2026) and adoption is not settled. The durable lesson is the practice behind it: treat knowledge for agents as a governed product, in open, human-readable formats with clear owners and metadata, whichever standard wins.
 
-\begin{longtable}[]{@{}ll@{}}
-\toprule
-Standard & Role \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-OKF & Stored, version-controlled knowledge that agents read \\
-MCP & Live connections between agents and tools or data sources \\
-Agent Skills & Task procedures and resources loaded on demand \\
-A2A & Communication between agents \\
-\end{longtable}
-
-
-\textbf{A balanced view for interviews:} OKF is new, and adoption patterns are not settled. The durable lesson is the underlying practice: treat knowledge for agents as a governed product, in open, human-readable formats with clear metadata and ownership, whatever specific standard wins. See \qref{21.9}, \qref{21.14} and \qref{21.46} for MCP, Agent Skills and A2A.
+\alsoasked{20.38}
 
 \section{What are hooks, coroutines, plugins, rules and skills in agent tooling?}\label{q:21.41}
 \index{hooks}
 \index{agent skills}
 \index{coroutines}
 
-These are building blocks for \textbf{extending and controlling AI agents / coding assistants} (Claude Code, Cursor, agent frameworks), plus coroutines as the async primitive under them.
+These are building blocks for \textbf{extending and controlling AI agents and coding assistants} (Claude Code, Cursor, agent frameworks), plus coroutines as the asynchronous primitive underneath. In short: rules and skills guide the model, hooks enforce behavior in the harness, plugins package and distribute extensions, and coroutines let the harness do many things at once.
 
 \begin{itemize}
 \item \textbf{Hooks:} user-defined code that the agent \textbf{harness} runs automatically at lifecycle events, e.g. \texttt{PreToolUse} (before a tool call), \texttt{PostToolUse}, session start, on stop. Because they're executed deterministically by the harness, not by the model, they enforce policy reliably: block \texttt{rm -rf}, run a formatter/linter after every edit, require tests before finishing, log tool calls for audit. Think git hooks or web middleware.
@@ -2584,24 +1742,97 @@ These are building blocks for \textbf{extending and controlling AI agents / codi
 \textbf{Design principle:} rules and skills shape \emph{what the model decides}; hooks enforce \emph{what the harness guarantees}; plugins \emph{distribute} capabilities; coroutines make it all \emph{run concurrently}.
 
 \begin{minted}{python}
+import asyncio
+
+async def execute(call):
+    await asyncio.sleep(call["seconds"])  # stands in for an HTTP or tool call
+    return f"{call['name']} done"
+
 async def run_tools(calls):
-    return await asyncio.gather(*(execute(c) for c in calls))  # parallel tool calls
+    return await asyncio.gather(*(execute(c) for c in calls))
+
+calls = [{"name": "search", "seconds": 0.2}, {"name": "sql", "seconds": 0.2}]
+print(asyncio.run(run_tools(calls)))  # about 0.2 s in total, not 0.4 s
 \end{minted}
 
 \section{What does Pydantic AI offer?}\label{q:21.42}
 \index{pydantic ai@Pydantic AI}
 
-A lightweight, type-safe way to define structured outputs and tools. See \qref{21.44} for why Pydantic matters for structured outputs.
+\textbf{Pydantic AI} is a model-agnostic Python framework for building agents, from the team behind Pydantic. It applies Pydantic's approach (type hints as the contract, validation at the boundary) to the whole agent: typed dependencies, typed tools and validated structured output, so errors are caught by the type checker or by validation instead of surfacing as odd model behavior in production.
+
+\textbf{What it offers}
+
+\begin{itemize}
+\item \textbf{\texttt{Agent} class} wrapping the tool-calling loop, with instructions, tools and an output type, and support for many model providers through one interface.
+\item \textbf{Structured output:} an \texttt{output\_type} (a Pydantic model, union or primitive); the response is validated, and validation errors are sent back to the model for a retry.
+\item \textbf{Tools from typed functions:} parameter types and docstrings become the tool schema; arguments are validated before the function runs.
+\item \textbf{Dependency injection:} a typed \texttt{deps} object (database connections, the current user, API clients) passed to tools and instructions through \texttt{RunContext}, which keeps tools testable and avoids globals.
+\item \textbf{Testing support:} \texttt{TestModel} and \texttt{FunctionModel} replace the real model in unit tests.
+\item \textbf{Streaming}, including streaming of validated partial structured output.
+\item \textbf{Observability} through OpenTelemetry, with first-class integration with Pydantic Logfire.
+\item \textbf{Interoperability:} MCP client and server support, A2A, multi-agent patterns, a graph library for complex workflows, and integrations with durable-execution engines.
+\end{itemize}
+
+\begin{minted}{python}
+from dataclasses import dataclass
+from pydantic import BaseModel
+from pydantic_ai import Agent, RunContext
+from pydantic_ai.models.test import TestModel
+
+@dataclass
+class Deps:
+    customer_id: str
+    orders: dict[str, int]
+
+class RefundDecision(BaseModel):
+    order_id: str
+    refund_cents: int
+    reason: str
+
+agent = Agent(
+    deps_type=Deps,
+    output_type=RefundDecision,
+    instructions="Decide refunds for duplicate charges. Never refund more than the order total.",
+)
+
+@agent.tool
+def order_total(ctx: RunContext[Deps], order_id: str) -> int:
+    """Total charged for one of the customer's orders, in cents."""
+    return ctx.deps.orders[order_id]
+
+result = agent.run_sync("I was charged twice for order A-1.", model=TestModel(),
+                        deps=Deps("c-7", {"A-1": 1999}))
+print(result.output)
+\end{minted}
+
+In production the model is given as a provider and model name instead of \texttt{TestModel}.
+
+\textbf{When to choose it:} Python teams that want type safety, plain-Python control flow and easy testing, without adopting a larger framework. Compared with LangGraph it is lighter for single agents and straightforward multi-agent setups; for complex graphs with many branches and human interrupts, LangGraph's explicit graph is more mature. See \qref{21.44} for why Pydantic matters for structured outputs and \qref{21.43} for framework choice.
 
 \section{What's the difference between building an agent "from scratch" in Python vs. using a framework like LangChain or LangGraph? When would you choose one over the other?}\label{q:21.43}
 \index{langchain@LangChain}
 \index{langgraph@LangGraph}
 
-Building from scratch means you own the control loop yourself --- you define how the LLM decides which tool to call, how you parse and validate its output (typically with Pydantic models), how you manage state/memory, and how you handle retries and errors. This gives full control and avoids framework overhead/abstraction leakage, which matters in latency- or cost-sensitive production systems.
+Building from scratch means you write the agent loop yourself: call the model with tools, validate its tool calls (typically with Pydantic models), execute them, manage state and memory, and handle retries, limits and errors. A framework supplies these pieces ready-made. Choose from scratch for narrow, high-reliability agents where you need full control of prompts, latency and cost; choose a framework when you need its runtime features (persistence, human-in-the-loop, complex graphs, many integrations) more than you mind its abstractions.
 
-LangChain gives you pre-built abstractions for chains, tool-calling, memory, and retrievers --- good for fast prototyping and standard patterns. LangGraph goes further: it models the agent as an explicit state graph (nodes = steps/agents, edges = transitions, conditional routing), which is far better for multi-agent orchestration, cyclic reasoning (ReAct-style loops), human-in-the-loop checkpoints, and persistence of long-running workflows.
+\textbf{What each option gives you}
 
-In practice: prototype fast with LangGraph, but for a narrow, high-reliability production agent with tight latency/cost budgets, a hand-rolled orchestration loop with Pydantic-validated I/O is often more maintainable and debuggable. See \qref{21.38} and \qref{21.39} for how the two frameworks work, and \qref{20.30} for the same choice for RAG.
+\begin{itemize}
+\item \textbf{From scratch:} a basic agent loop is a few dozen lines (see \qref{21.12}). You see every token sent to the model, add only what you need, and upgrade models and SDKs on your own schedule. You also have to build checkpointing, streaming, tracing and approval flows yourself when you need them.
+\item \textbf{LangChain:} model portability across providers, many integrations, and a standard agent (\texttt{create\_agent}) with middleware for common needs such as summarization and approvals (see \qref{21.38}). Good for standard tool-calling agents and RAG.
+\item \textbf{LangGraph:} an explicit state graph with conditional edges, cycles, checkpointing, interrupts for human approval and resumable long-running runs (see \qref{21.39}). Good for multi-step workflows and multi-agent systems where control flow matters.
+\end{itemize}
+
+\textbf{How to decide}
+
+\begin{itemize}
+\item \textbf{Complexity of control flow:} a single loop with a few tools rarely needs a framework; branching, parallel workers, approvals and long waits favor LangGraph or a durable-execution engine (see \qref{21.50}).
+\item \textbf{Team and lifetime:} frameworks give a shared vocabulary and documentation; hand-written code is easier to debug for the people who wrote it but must be maintained.
+\item \textbf{Lock-in and churn:} frameworks change; keep business logic (tools, prompts, validation) in plain code so the orchestration layer can be replaced.
+\item \textbf{Observability:} whichever you choose, make sure you can see the exact prompts, tool calls and costs (see \qref{21.48}).
+\end{itemize}
+
+A common path is to prototype with a framework to learn what the agent needs, then keep the framework for complex orchestration or replace it with a small hand-written loop for a narrow, latency- and cost-sensitive production agent. See \qref{20.30} for the same choice for RAG.
 
 \section{Why is Pydantic important for structured outputs from an LLM, and how do you enforce it?}\label{q:21.44}
 \index{pydantic@Pydantic}
@@ -2611,7 +1842,7 @@ LLMs return free text by default, which is unreliable for programmatic use. Pyda
 
 \begin{itemize}
 \item Function/tool-calling APIs (e.g., OpenAI/Anthropic tool-use) where the schema is passed as a JSON schema and the model returns structured arguments.
-\item \texttt{instructor}style libraries or LangChain's \texttt{with\_\allowbreak{}structured\_\allowbreak{}output}, which wrap the call and auto-parse/validate the response into a Pydantic object, retrying on validation failure (see \qref{18.31}).
+\item \texttt{instructor}-style libraries or LangChain's \texttt{with\_\allowbreak{}structured\_\allowbreak{}output}, which wrap the call and auto-parse/validate the response into a Pydantic object, retrying on validation failure (see \qref{18.31}).
 \item Custom validators (\texttt{@field\_validator}) to catch domain-specific constraints (e.g., a date must be in the future, an ID must exist).
 \end{itemize}
 
@@ -2621,28 +1852,70 @@ This gives you type safety, reduces hallucinated formats, and makes the LLM outp
 \index{multiagent systems@multi-agent systems}
 \index{research agents}
 
-Typical pattern:
+For a research-and-report agent, use an \textbf{orchestrator with specialist workers}: a lead agent plans the research and splits it into independent questions, research agents investigate them in parallel in separate contexts and return condensed findings with sources, a writer drafts the report, and a reviewer checks it against the sources before the result is returned. Shared state, limits and tracing tie it together.
+
+\textbf{Components}
 
 \begin{itemize}
 \item \textbf{Orchestrator/supervisor agent}: decomposes the task, routes sub-tasks to specialist agents, and merges results.
-\item \textbf{Specialist agents}: e.g., a retrieval agent, a web-search agent, a writer agent, a critic/reviewer agent --- each with a narrow tool set and system prompt.
+\item \textbf{Specialist agents}: for example a retrieval agent, a web-search agent, a writer agent and a critic or reviewer agent, each with a narrow tool set and system prompt.
 \item \textbf{Shared state}: in LangGraph, this is an explicit \texttt{State} object (Pydantic/TypedDict) passed between nodes; conditional edges route based on state (e.g., "if critic rejects, loop back to writer").
 \item \textbf{Termination/guardrails}: max iteration counts, confidence thresholds, human-in-the-loop approval for high-stakes actions.
 \item \textbf{Observability}: every agent call is traced (see \qref{21.48}) so you can debug which agent made which decision.
 \end{itemize}
 
-Key design principle: keep each agent's responsibility narrow --- broad, do-everything agents are harder to prompt reliably and harder to evaluate. See \qref{21.8} for when multi-agent is worth it and \qref{29.5} for a full deep research agent design.
+\textbf{Flow}
+
+\begin{enumerate}
+\item The orchestrator turns the request into a research plan: sub-questions, the sources to use, and the expected depth.
+\item Research agents run in parallel, each with search and reading tools, a step budget, and instructions to return findings with citations in a fixed format.
+\item The orchestrator merges findings, spots gaps or contradictions, and sends follow-up questions if needed (bounded to one or two rounds).
+\item The writer drafts the report only from the collected findings.
+\item The reviewer checks claims against the cited sources and the original request; failures go back to the writer with specific comments, up to a limit.
+\end{enumerate}
+
+\textbf{Evaluation and cost:} compare against a single-agent baseline on a set of research tasks, scoring factual accuracy, citation correctness and coverage; multi-agent research typically uses several times more tokens, so it must be clearly better to justify itself.
+
+Keep each agent's responsibility narrow: broad, do-everything agents are harder to prompt reliably and harder to evaluate. See \qref{21.8} for when multi-agent is worth it and \qref{29.5} for a full deep research agent design.
 
 \section{What is A2A (Agent-to-Agent) protocol, and how is it different from MCP?}\label{q:21.46}
+\index{a2a agenttoagent protocol@A2A (Agent-to-Agent) protocol}
 \index{mcp model context protocol@MCP (Model Context Protocol)}
 
-MCP standardizes how an agent talks to \emph{tools and data sources}. A2A standardizes how \emph{agents talk to each other} --- enabling agents built on different frameworks or by different vendors to discover each other's capabilities (via an "agent card"), negotiate a task, and exchange messages/results in a common format. Think of MCP as vertical (agent → tool) and A2A as horizontal (agent → agent). Together they let you build heterogeneous multi-agent ecosystems rather than a single monolithic framework. See \qref{21.9} for MCP in depth.
+\textbf{A2A (Agent2Agent)} is an open protocol for communication \emph{between agents}, so that agents built by different teams, on different frameworks or by different vendors can discover each other, delegate tasks and exchange results. \textbf{MCP} standardizes how an agent connects to \emph{tools and data sources} (see \qref{21.9}). MCP is agent-to-tool; A2A is agent-to-agent, and a system often uses both.
+
+\textbf{Origins:} Google announced A2A in April 2025 and transferred it to the Linux Foundation in June 2025; many technology vendors support it.
+
+\textbf{How A2A works}
+
+\begin{itemize}
+\item \textbf{Agent card:} a JSON document an agent publishes describing its name, skills, endpoint, supported interaction modes and authentication requirements, so clients can discover what it can do.
+\item \textbf{Tasks:} the client agent sends a message that creates a task; the task moves through states (submitted, working, input required, completed, failed, canceled), which suits long-running work and requests for clarification.
+\item \textbf{Messages and artifacts:} messages carry parts (text, files, structured data); results are returned as artifacts.
+\item \textbf{Transport:} JSON-RPC over HTTPS, with streaming through server-sent events and push notifications for long tasks; authentication uses standard web mechanisms such as OAuth.
+\item \textbf{Opaque agents:} the remote agent does not expose its internal tools, prompts or memory, only its declared skills.
+\end{itemize}
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+& MCP & A2A \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Connects & An agent or application to tools, data and prompts & An agent to another agent \\
+Counterpart & A server exposing functions and resources & An autonomous agent with its own reasoning \\
+Interaction & Mostly request and response tool calls & Tasks with a lifecycle, multi-turn, possibly long-running \\
+Typical use & Give an agent access to a CRM, a database, files & Delegate a sub-task to another team's or vendor's agent \\
+\end{longtable}
+
+\textbf{Practical points:} inside one system, calling sub-agents as tools is simpler than A2A; A2A pays off across organizational or vendor boundaries. Treat a remote agent's output as untrusted input, authenticate both sides, and do not let delegation widen permissions. Both protocols are still evolving, so check the current versions before relying on details.
 
 \section{When should you not build an agent?}\label{q:21.47}
 \index{when not to build an agent}
 \index{ai agents@AI agents}
 
-"Agent" has become a default answer, but many problems are better solved with a fixed workflow or a single model call. Knowing when \emph{not} to use an agent is a sign of seniority.
+Do not build an agent when the steps are known in advance, when results must be predictable and auditable, when latency or cost budgets are tight, or when there is no way to check progress automatically. In those cases a single model call or a fixed workflow is cheaper, faster and easier to test, and ``agent'' should not be the default answer.
 
 \textbf{Workflows compared with agents}
 
@@ -2665,7 +1938,6 @@ Error tolerance & Low; failures are costly & Errors can be caught and corrected 
 Verification & Hard to check results automatically & Results can be checked (tests, validators) \\
 \end{longtable}
 
-
 \textbf{Signs an agent is the wrong choice}
 
 \begin{itemize}
@@ -2687,7 +1959,6 @@ Verification & Hard to check results automatically & Results can be checked (tes
 \textbf{A pragmatic progression}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Single model call with good context.
 \item A fixed workflow (prompt chaining, routing, parallel calls; see \qref{18.16}).
 \item An agent with a small set of well-designed tools, limits and evaluation.
@@ -2715,7 +1986,7 @@ An agent run is a tree of model calls, tool calls, retrievals and sub-agents. Wi
 \textbf{Standards and tools}
 
 \begin{itemize}
-\item \textbf{OpenTelemetry} has semantic conventions for generative AI, so traces from different frameworks share a common schema and can go to existing observability backends.
+\item \textbf{OpenTelemetry} has semantic conventions for generative AI, so traces from different frameworks share a common schema and can go to existing observability backends. As of 2026 these conventions are still marked as in development, so attribute names can change between versions.
 \item LLM-focused platforms (for example Langfuse, LangSmith, Arize Phoenix) add trace visualization, prompt management, evaluation and dataset building from traces (see \qref{26.57}).
 \end{itemize}
 
@@ -2852,7 +2123,6 @@ Coding agents (in IDEs, terminals and cloud services) are among the most widely 
 \textbf{The loop}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Understand the task:} read the request, any linked issue, and relevant project instructions (conventions, how to build and test).
 \item \textbf{Explore the codebase:} search for files and symbols, read relevant code, find similar patterns. Large repositories do not fit in context, so exploration tools (search, file listing, reading line ranges) and sub-agents matter.
 \item \textbf{Plan:} decide which files to change; for larger tasks, write down a plan.
@@ -2874,7 +2144,7 @@ Coding agents (in IDEs, terminals and cloud services) are among the most widely 
 \textbf{Evaluation}
 
 \begin{itemize}
-\item \textbf{SWE-bench Verified:} real GitHub issues with hidden tests; success means the agent's patch makes the failing tests pass without breaking others. Scores rose quickly through 2024 to 2026, though benchmark scores overstate real-world reliability on messy codebases.
+\item \textbf{SWE-bench Verified:} real GitHub issues with hidden tests; success means the agent's patch makes the failing tests pass without breaking others. Scores rose quickly through 2024 and 2025, and the benchmark is now close to saturated and exposed to training-data contamination, so harder suites such as SWE-bench Pro and Terminal-Bench are used alongside it. All of them overstate real-world reliability on messy codebases.
 \item In practice, teams measure accepted changes, review time, test pass rates, and the rate of reverted changes.
 \end{itemize}
 
@@ -2977,3 +2247,171 @@ Agentic ability (planning over many steps, using tools correctly, recovering fro
 \item Model choice for agents should be based on agentic evaluations (task success and reliability in environments similar to yours), not on general chat benchmarks.
 \item Fine-tuning smaller models on your own successful trajectories can cut cost for narrow, high-volume agent tasks, provided you have a solid evaluation suite and environment (see \qref{22.36}).
 \end{itemize}
+
+\section{How do you choose an agent SDK or runtime, and how do you limit lock-in?}\label{q:21.54}
+\index{ai agents@AI agents}
+\index{agent orchestration}
+
+Choose on the runtime properties the use case needs: durable state, human approval steps, tracing, model portability and where it must be deployed. How quickly a demo comes together is a poor guide. Keep tools, prompts, evaluation sets and business logic outside the framework so it can be replaced, because this market changes quickly: frameworks are renamed, merged and deprecated within a year.
+
+\textbf{The landscape, as of late 2025}
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.4}Y{0.38}@{}}
+\toprule
+Type & Examples & Fits when \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Model-provider SDKs & OpenAI Agents SDK (agents, handoffs, guardrails, sessions, built-in tracing); Claude Agent SDK (the harness behind Claude Code, with file, shell and web tools and context management); Google Agent Development Kit (ADK) & You are committed to that provider's models and hosted tools and want the shortest path to a capable agent \\
+Graph and state-machine frameworks & LangGraph (explicit graph, checkpoints, interrupts for human approval, \qref{21.39}) & Workflows with branches, long-running state and approval steps that must be inspectable \\
+Lightweight typed libraries & Pydantic AI (\qref{21.42}) & Python teams that want typed tools and outputs and model portability with little abstraction \\
+Role-based multi-agent & CrewAI & Quick multi-agent prototypes built around roles and tasks \\
+Enterprise platform SDKs & Microsoft Agent Framework (public preview in October 2025, the successor to Semantic Kernel and AutoGen) & Organizations standardized on that cloud's identity, hosting and governance \\
+No framework & A loop over a model API with your own tool layer (\qref{21.43}) & Simple agents, strict control, or a team that wants to own every line \\
+\end{longtable}
+
+\textbf{Selection criteria}
+
+\begin{itemize}
+\item \textbf{Model portability:} can you switch models or providers per step without rewriting the agent? Provider SDKs often support other models but are tuned for their own.
+\item \textbf{State and durability:} checkpoints, resume after a crash, long waits for human input. For long-running agents, pair the framework with a durable execution engine if it has none (\qref{21.50}).
+\item \textbf{Human in the loop:} first-class pause, approve and edit steps (\qref{21.19}).
+\item \textbf{Observability:} traces of model calls, tool calls and decisions, preferably exportable through OpenTelemetry to the tracing tool you already use rather than only to the vendor's dashboard (\qref{21.48}).
+\item \textbf{Tool integration:} MCP support (\qref{21.9}) so tools are reusable across frameworks.
+\item \textbf{Deployment and data:} self-hosted or managed runtime, region, and where traces and conversation state are stored.
+\item \textbf{Maturity:} release frequency, breaking changes, licence and the size of the community. AutoGen and Semantic Kernel moving to maintenance mode in favor of a new framework shows how fast the ground moves.
+\end{itemize}
+
+\textbf{Limiting lock-in}
+
+\begin{itemize}
+\item Implement tools as plain functions or MCP servers, keep prompts in a registry, and keep the evaluation suite independent of any framework. These are the assets that last; the orchestration code is the cheapest part to rewrite.
+\item Wrap the framework behind a thin internal interface (run a task, stream events, resume) so that switching frameworks touches one module.
+\item Store traces in a neutral format that you control.
+\end{itemize}
+
+\textbf{Decision process.} Shortlist two candidates, build the same real task with both in a week, and compare task success on the evaluation set, latency, cost, debuggability and the effort to add an approval step. Standardize on one or two for the organization so platform, security review and on-call knowledge are shared, but allow exceptions with a reason.
+
+\begin{interviewanswer}
+I choose on what the use case needs from the runtime: durable state, approval steps, tracing that exports to our own tools, model portability and the deployment and data constraints, and I test two candidates on the same real task against our evaluation set. Because frameworks change fast, I keep tools as MCP servers or plain functions, prompts in a registry and evaluations framework-independent, behind a thin interface, so the framework stays the cheapest part to replace.
+\end{interviewanswer}
+
+\alsoasked{21.43}
+
+\section{How do you choose the first agent use cases and prove they are worth it?}\label{q:21.55}
+\index{ai agents@AI agents}
+\index{ai roi@AI ROI}
+
+Pick tasks that are frequent, have a measured human baseline, produce results that can be checked automatically, and whose actions can be reversed or approved. Start with the agent drafting or acting under approval, and compare cost per completed task, including human review and failures, with the cost of the human process. Expand autonomy only as measured success allows.
+
+\textbf{Scoring candidate use cases}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.73}@{}}
+\toprule
+Criterion & Good sign \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Volume and value & Hundreds or thousands of cases a month, each taking real staff time \\
+Baseline & Current handling time, cost and error rate are known or can be measured \\
+Verifiability & Success can be checked by tests, rules, reconciliation or a quick human look \\
+Reversibility & Actions can be undone, or a human approves before anything irreversible (\qref{21.33}) \\
+Readiness & The data and systems the agent needs have APIs, permissions and owners \\
+Variability & Steps differ from case to case; if they do not, a fixed workflow is better (\qref{21.47}) \\
+\end{longtable}
+
+Good first candidates are usually internal and back-office tasks: triaging and enriching tickets, reconciling exceptions, preparing reports, or code maintenance under review. Risky first candidates are open-ended customer-facing agents that take payments or account actions.
+
+\textbf{Autonomy ladder}
+
+\begin{enumerate}
+\item \textbf{Assist:} the agent prepares a draft or a recommendation; a person acts.
+\item \textbf{Act with approval:} the agent prepares the action; a person approves it.
+\item \textbf{Act within limits:} the agent acts alone below thresholds (amount, risk class) and escalates above them, with sampled review.
+\end{enumerate}
+
+Each step up requires evidence: task success and error severity on the evaluation set and in production over an agreed period.
+
+\textbf{Measuring value}
+
+\[
+\text{cost per case} = c_{\text{run}} + s \cdot c_{\text{review}} + (1-s)\cdot c_{\text{human}},
+\]
+where $s$ is the share of cases the agent completes, $c_{\text{run}}$ the model and tool cost per case, $c_{\text{review}}$ the human review cost of a completed case, and $c_{\text{human}}$ the cost of handling a case the agent fails on.
+
+\textbf{Illustrative example.} An operations team handles 4{,}000 exception cases a month at 12 minutes each, with a loaded cost of \$40 an hour, so \$8.00 per case. In a pilot the agent completes 60\% of cases, each needing a two-minute review (\$1.33), at \$0.40 of model and tool cost per case; the other 40\% go to a person at the full \$8.00. Cost per case is $0.40 + 0.6 \times 1.33 + 0.4 \times 8.00 \approx \$4.40$, saving about \$14{,}400 a month before platform and team costs. Raising completion to 75\% matters more than cutting model cost, which is the typical pattern.
+
+Also track error severity, not only error rate: one wrong refund can cost more than a month of savings.
+
+\textbf{Portfolio and staffing}
+
+\begin{itemize}
+\item \textbf{Buy} generic agents (coding assistants, IT helpdesk, meeting notes) where vendors are ahead; \textbf{build} where the advantage comes from proprietary data, processes or integrations (\qref{31.41}).
+\item Run two or three pilots with clear stop criteria rather than one large programme, and reuse the platform pieces (tool layer, tracing, evaluation) between them.
+\item Staff each pilot with an engineer, a domain expert who owns the evaluation set and the definition of success, and an operations owner who will run the process afterwards.
+\end{itemize}
+
+\textbf{Pitfalls:} choosing the most impressive demo instead of the most measurable task, no baseline, counting completed cases without auditing their quality, and skipping the approval stage to show savings sooner.
+
+\begin{interviewanswer}
+I pick frequent tasks with a measured human baseline, checkable results and reversible actions, and start the agent at drafting or acting with approval. The metric is cost per case including model cost, review time and failures handed back to people, compared with the human process, plus error severity. Autonomy grows only on evidence, and I run a few small pilots with stop criteria, buying generic agents and building where our data and processes are the advantage.
+\end{interviewanswer}
+
+\alsoasked{33.6}
+
+\section{How do you govern AI agents across an organization?}\label{q:21.56}
+\index{ai governance@AI governance}
+\index{agent identity and permissions}
+
+Keep an inventory of every agent with a named accountable owner, its purpose, model, tools, permissions, data access and autonomy level. Give each agent its own identity and scoped credentials, log every action with the person it acted for, and scale controls with the agent's autonomy and impact. Regulation such as the EU AI Act applies by use case rather than by architecture, so the inventory is also how you find which agents carry legal obligations.
+
+\textbf{The agent inventory}
+
+Each registered agent records: owner (a person, not a team alias), business purpose, model and version, tools and the systems they reach, permissions and data classes, autonomy level, risk tier, evaluation results, and the date of the last review. Discovery matters as much as registration: agents built in low-code tools, browser extensions and vendor products are easy to miss, so connect discovery to identity, API gateway and procurement records.
+
+\textbf{Controls by autonomy and impact}
+
+\begin{longtable}[]{@{}Y{0.25}Y{0.75}@{}}
+\toprule
+Autonomy & Minimum controls \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Drafts only & Inventory entry, data-access review, evaluation before release \\
+Acts with approval & Above, plus approval workflow, full action log, approver accountability \\
+Acts alone within limits & Above, plus hard limits enforced outside the model (amounts, scopes, rate), sampled review, anomaly alerts, a kill switch, periodic re-certification \\
+\end{longtable}
+
+\textbf{Identity and accountability}
+
+\begin{itemize}
+\item \textbf{Distinct identity per agent,} with short-lived, least-privilege credentials, acting on behalf of a user where possible so the user's own permissions apply (\qref{21.49}).
+\item \textbf{Delegated authority:} write down what each agent may do without a person, in the same terms as human authority limits (for example, refunds up to a set amount).
+\item \textbf{Accountability stays with people:} the owner answers for the agent's actions, and approvers answer for what they approve. ``The agent did it'' is not an acceptable incident finding.
+\end{itemize}
+
+\textbf{Change control and operations}
+
+\begin{itemize}
+\item Changes to tools, permissions, prompts or model go through review and evaluation, with stricter gates for higher tiers (\qref{18.33}).
+\item Monitor task success, escalations, unusual tool use and cost per agent (\qref{21.48}); include agents in incident response, with a tested way to stop one agent or all agents quickly (\qref{30.18}).
+\item Retire agents that have no owner or no use, and revoke their credentials.
+\end{itemize}
+
+\textbf{Regulation and audit evidence}
+
+\begin{itemize}
+\item The EU AI Act classifies systems by what they do: an agent that screens job applicants or assesses creditworthiness falls in a high-risk category because of its use, whatever its design, and then needs risk management, logging, human oversight and documentation (\qref{30.26}). Transparency duties apply when people interact with an AI system.
+\item The audit trail the controls above produce (inventory entries, evaluation results, approvals, action logs and incident records) is the evidence auditors and regulators ask for, so design it once and reuse it (\qref{33.25}).
+\end{itemize}
+
+\textbf{Pitfalls:} shared service accounts for all agents, which make actions unattributable; governance only at launch with no re-certification; and controls so heavy that teams build agents outside the inventory.
+
+\begin{interviewanswer}
+I keep an inventory of every agent with a named owner, purpose, model, tools, permissions, data access and autonomy level, and I find unregistered agents through identity and gateway records. Each agent gets its own least-privilege identity, every action is logged with the person it acted for, and controls scale with autonomy: approval workflows, hard limits outside the model, sampled review and a kill switch. Regulation follows the use case, so the inventory also tells us which agents are high-risk, and the logs and evaluations are the audit evidence.
+\end{interviewanswer}
+
+\alsoasked{31.42}

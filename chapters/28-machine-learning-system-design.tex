@@ -38,11 +38,15 @@ Step & Time & What to cover \\
 
 \textbf{Common mistakes:} jumping straight to a deep model; no clarifying questions; ignoring how labels are obtained; random train and test splits on time-dependent data; and no plan for monitoring or retraining. See \qref{29.1} for the equivalent framework for generative AI systems.
 
+\begin{interviewanswer}
+I use a fixed sequence: clarify the goal and constraints with numbers, frame it as an ML task with a label source, then data and features, a baseline and a production model, offline and online metrics, serving, and monitoring. I keep time on each step and name the trade-offs as I go, because structure and judgment score more than any single model choice.
+\end{interviewanswer}
+
 \section{Design a Machine Learning System for YouTube Video Recommendation.}\label{q:28.2}
 \index{recommender systems}
 \index{video recommendation}
 
-\textbf{Clarify:} home-feed recommendations for about 2B users and 1B+ videos. Latency under 200 ms. The goal is long-term satisfaction, not just clicks.
+\textbf{Clarify:} home-feed recommendations for billions of users and billions of videos. Latency under 200 ms. The goal is long-term satisfaction, not just clicks.
 
 \textbf{Framing:} a multi-stage retrieval-and-ranking problem. Optimize \emph{expected watch time × satisfaction}. Labels come from implicit feedback: a click, watch fraction, likes and shares, and negatives such as "not interested", skips and dislikes. Raw CTR rewards clickbait, so use a multi-task objective.
 
@@ -51,7 +55,7 @@ Step & Time & What to cover \\
 \textbf{Model:}
 
 \begin{diagram}
-\node[io] (n1) {1B videos};
+\node[io] (n1) {Video corpus\\[-1pt]{\scriptsize billions of videos}};
 \node[box, hl, below=of n1] (n2) {Candidate generation\\[-1pt]{\scriptsize several sources, \textasciitilde{}1000s}\\[-1pt]{\scriptsize \textbullet\ two-tower retrieval (user tower vs.\ video tower, ANN via ScaNN/FAISS)}\\[-1pt]{\scriptsize \textbullet\ co-watch / item-item, subscriptions, trending, fresh uploads}};
 \node[box, below=of n2] (n3) {Light ranker\\[-1pt]{\scriptsize \textasciitilde{}500, small DNN/GBDT}};
 \node[box, hl, below=of n3] (n4) {Heavy ranker\\[-1pt]{\scriptsize \textasciitilde{}50, multi-task DNN: P(click), E[watch time], P(like), P(dismiss)}};
@@ -72,10 +76,14 @@ The final score is a weighted combination of the task heads. The weights are tun
 
 \textbf{Pitfalls:} cold start for new videos (use content embeddings and exploration traffic) and new users (popular-by-region, onboarding). Position bias (add position as a training feature and set it to a constant at serving). Feedback loops and filter bubbles (exploration, diversity). Clickbait (weight watch time and survey signals). See \qref{32.19} for position bias and feedback loops in recommenders.
 
+\begin{interviewanswer}
+I frame it as multi-stage retrieval and ranking optimized for long-term satisfaction rather than clicks: several candidate sources, including two-tower ANN retrieval, narrow billions of videos to thousands, a light ranker and a multi-task heavy ranker score them, and a re-ranker enforces diversity and policy. The hard parts are position bias, feedback loops and cold start, which I handle with position features, exploration traffic and content embeddings.
+\end{interviewanswer}
+
 \section{Design a Machine Learning System for YouTube Video Search.}\label{q:28.3}
 \index{video search}
 
-\textbf{Clarify:} text queries over 1B+ videos, multilingual, p99 latency under 300 ms. Results should be relevant first, then personalized.
+\textbf{Clarify:} text queries over billions of videos, multilingual, p99 latency under 300 ms. Results should be relevant first, then personalized.
 
 \textbf{Framing:} retrieve, then rank. Relevance labels come from human raters (graded 0--4) plus implicit signals such as clicks and long watches. Click-through on search is position-biased, so debias it with inverse propensity weighting or click models (see \qref{32.19}).
 
@@ -110,6 +118,8 @@ Video embeddings are built offline when a video is uploaded (the text encoder us
 \textbf{Serving:} sharded inverted index plus ANN index. The cross-encoder runs only on the top-N (see \qref{20.8}). Cache popular head queries.
 
 \textbf{Pitfalls:} tail queries have little click data, so rely on semantic retrieval. Freshness matters for news and trending queries, so add a freshness feature and a separate index for recent uploads. Spam titles and keyword stuffing call for quality and authority signals. Language mismatch can be handled with a multilingual encoder.
+
+\alsoasked{28.19}
 
 \section{Design a Machine Learning System for Personalized Content Feed.}\label{q:28.4}
 \index{personalized feed ranking}
@@ -235,11 +245,17 @@ Reviewer decisions flow back as training labels (active learning). For the uncer
 
 \textbf{Model:}
 
-\begin{minted}{text}
-candidate gen: same/adjacent category + embedding ANN (text/image) + co-view-not-co-buy graph
-ranker: GBDT or pairwise DNN on (original, candidate, user) features
-hard constraints: dietary/allergen rules, size bounds, price ceiling
-\end{minted}
+\begin{diagram}
+\node[io] (n1) {Out-of-stock item + user};
+\node[box, below=of n1] (n2) {Candidate generation\\[-1pt]{\scriptsize same or adjacent category, text/image embedding ANN,}\\[-1pt]{\scriptsize co-viewed-but-not-co-bought graph}};
+\node[box, hl, below=of n2] (n3) {Ranker\\[-1pt]{\scriptsize GBDT or pairwise DNN on (original, candidate, user) features}};
+\node[box, below=of n3] (n4) {Hard constraints\\[-1pt]{\scriptsize dietary and allergen rules, size bounds, price ceiling}};
+\node[io, below=of n4] (n5) {Ranked substitutes};
+\draw[flow] (n1) -- (n2);
+\draw[flow] (n2) -- (n3);
+\draw[flow] (n3) -- (n4);
+\draw[flow] (n4) -- (n5);
+\end{diagram}
 
 \textbf{Metrics:} offline AUC and acceptance-rate prediction. Online: substitution acceptance rate, refund and return rate, order completion, and customer satisfaction.
 
@@ -300,6 +316,10 @@ hard constraints: dietary/allergen rules, size bounds, price ceiling
 
 \textbf{Pitfalls:} delayed feedback and label leakage, position bias (use a position feature or a separate position model), cold-start ads (content features and an exploration budget), privacy constraints (fewer cross-site signals, aggregated APIs).
 
+\begin{interviewanswer}
+pCTR is a calibrated binary classifier on impressions, because the auction multiplies it by the bid. I start with logistic regression on hashed crosses and move to a deep model with large embedding tables, trained continuously with negative downsampling and recalibration. I evaluate with normalized cross-entropy and calibration, and log features at serving time to avoid skew.
+\end{interviewanswer}
+
 \section{Design a Machine Learning System to Estimate Delivery Time.}\label{q:28.10}
 \index{delivery time estimation}
 
@@ -314,8 +334,9 @@ hard constraints: dietary/allergen rules, size bounds, price ceiling
 \item \emph{Courier and supply:} available couriers nearby, current utilization.
 \item \emph{Route:} distance, routing-engine travel time, traffic, weather.
 \item \emph{Temporal:} hour, day of week, holidays, live demand surge.
-  Real-time features come from streaming aggregates.
 \end{itemize}
+
+Real-time features come from streaming aggregates.
 
 \textbf{Model:} GBDT (LightGBM/XGBoost) is a strong baseline for tabular data (see \qref{9.57}). Graph or sequence models over road segments help the travel component. Re-predict at each state change (order accepted, food ready, courier picked up).
 
@@ -346,7 +367,7 @@ hard constraints: dietary/allergen rules, size bounds, price ceiling
 
 \textbf{Clarify:} query by image (visual search, as in Pinterest Lens) and/or by text. Billions of images, results within 200 ms.
 
-\textbf{Framing:} representation learning plus nearest-neighbor retrieval. Train an embedding model so that similar images, and matching text-image pairs, are close together. Labels: user engagement pairs (query image → clicked or saved image), plus self-supervised augmentation pairs.
+\textbf{Framing:} representation learning plus nearest-neighbor retrieval. Train an embedding model so that similar images, and matching text-image pairs, are close together. Labels: user engagement pairs (query image \(\to\) clicked or saved image), plus self-supervised augmentation pairs.
 
 \textbf{Model:} a CNN or ViT encoder trained with a \textbf{contrastive loss} (SimCLR-style for image-image; CLIP-style InfoNCE for text-image, see \qref{15.28}) or a triplet loss with hard-negative mining. Fine-tune a pretrained CLIP on domain engagement data.
 
@@ -477,8 +498,9 @@ Product quantization compresses embeddings: 512-dimensional float32 is 2 KB, and
 \item \emph{Deviation from the user's profile:} amount z-score, new device, new geo, impossible travel.
 \item \emph{Merchant and device risk:} merchant fraud rate, device fingerprint, IP reputation.
 \item \emph{Graph features:} shared devices, emails and cards across accounts, which expose fraud rings.
-  These need a streaming feature pipeline (Kafka → Flink → online store) with point-in-time-correct offline backfill.
 \end{itemize}
+
+These need a streaming feature pipeline (Kafka \(\to\) Flink \(\to\) online store) with point-in-time-correct offline backfill.
 
 \textbf{Model:} GBDT (XGBoost/LightGBM) is the industry workhorse. Add unsupervised anomaly detection (isolation forest, autoencoders) for new patterns, GNNs for rings, and rules for known patterns and regulatory needs.
 
@@ -506,11 +528,14 @@ Product quantization compresses embeddings: 512-dimensional float32 is 2 KB, and
 
 \textbf{Pitfalls:} class imbalance (class weights, careful undersampling). Adversarial drift as fraudsters adapt (frequent retraining, drift monitoring). Selection bias, because declined transactions never get labels (keep a small random holdout that is approved for counterfactual data; see \qref{12.40}). Explainability needs for disputes and regulators (reason codes via SHAP).
 
+\begin{interviewanswer}
+Fraud detection is real-time, imbalanced, cost-sensitive classification with labels that arrive weeks late. Most of the signal is in streaming velocity, profile-deviation and graph features; a GBDT plus rules scores each transaction within about 50 ms, a cost-based policy chooses approve, step-up or decline, and analyst outcomes flow back as labels. I measure PR-AUC and dollar-weighted recall at a fixed false-positive rate, and keep a small random approved holdout to correct the selection bias from declines.
+\end{interviewanswer}
+
 \section{How would you approach a time series forecasting problem?}\label{q:28.15}
 \index{time series forecasting}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Clarify the decision:} the forecast horizon (next hour or next quarter), granularity, number of series (1 or 100k SKUs), whether a point forecast or prediction intervals are needed, and the cost of over- versus under-forecasting.
 \item \textbf{EDA:} trend, seasonality (daily, weekly, yearly), holidays and events, structural breaks such as COVID, missing data, outliers, and stationarity (ADF test). Decompose with STL.
 \item \textbf{Baselines first:} naive (last value), seasonal naive, and moving average. Many fancy models fail to beat seasonal naive.
@@ -519,11 +544,11 @@ Product quantization compresses embeddings: 512-dimensional float32 is 2 KB, and
   \begin{itemize}
   \item \emph{Statistical:} ETS and ARIMA/SARIMA, which are strong for a few well-behaved series. Prophet when there are many holidays and changepoints.
   \item \emph{ML on lag features:} GBDT with lags, rolling stats, calendar and promotion features. A single \textbf{global model} across many series often wins (M5 competition; see \qref{32.27}).
-  \item \emph{Deep:} DeepAR, N-BEATS/N-HiTS, Temporal Fusion Transformer, and foundation models (TimesFM, Chronos) for zero-shot.
+  \item \emph{Deep:} DeepAR, N-BEATS/N-HiTS, Temporal Fusion Transformer, and pretrained time-series foundation models (for example TimesFM, Chronos or Moirai) for zero-shot forecasts. Benchmark them against the baselines on your own backtests; they do not always win.
   \end{itemize}
 \item \textbf{Validation:} \textbf{time-based backtesting} (rolling-origin cross-validation, see \qref{32.30}), never random splits. Features must only use information available at forecast time.
 \item \textbf{Metrics:} MAE, RMSE, MAPE (breaks near zero), sMAPE/MASE, WAPE for retail, and pinball loss for quantiles.
-\item \textbf{Production:} retrain on a schedule, monitor forecast error and bias by segment, reconcile hierarchical forecasts (store → region → total; see \qref{32.31}), and let planners override with tracked adjustments.
+\item \textbf{Production:} retrain on a schedule, monitor forecast error and bias by segment, reconcile hierarchical forecasts (store \(\to\) region \(\to\) total; see \qref{32.31}), and let planners override with tracked adjustments.
 \end{enumerate}
 
 \begin{minted}{python}
@@ -538,7 +563,6 @@ cv = sf.cross_validation(df=df, h=14, n_windows=4)   # rolling-origin backtest
 \index{convolutional neural network cnn@convolutional neural network (CNN)}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Define the problem:} the classes, single- or multi-label, accuracy versus latency targets, deployment target (cloud GPU or mobile), and data volume.
 \item \textbf{Data:} collect and label (labeling vendors, active learning to prioritize uncertain samples), write clear labeling guidelines, audit inter-annotator agreement, and split by source or time to avoid leakage (near-duplicates across splits inflate metrics). See \qref{15.47} for labeling strategy.
 \item \textbf{Model: use transfer learning.} Start from a pretrained backbone (ResNet-50, EfficientNet, ConvNeXt, ViT). With little data, freeze the backbone and train the head, then unfreeze and fine-tune with a lower learning rate. With very little data, use zero-shot CLIP or a linear probe on CLIP embeddings (see \qref{15.42}).
@@ -562,7 +586,6 @@ opt = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=0.05)
 \textbf{Approach ladder, from cheapest up:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Lexicon / rule-based} (VADER): no training data needed, an instant baseline, but weak on sarcasm and domain slang.
 \item \textbf{Classical ML:} TF-IDF n-grams (see \qref{14.11}) with logistic regression or linear SVM. Fast, interpretable, and a surprisingly strong baseline.
 \item \textbf{Fine-tuned transformer} (DistilBERT/RoBERTa, or XLM-R for multilingual): the best accuracy/cost balance with a few thousand labels.
@@ -585,7 +608,6 @@ clf(["Delivery was late but support fixed it fast"])
 \index{customer churn prediction}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Define churn precisely:} contractual (canceled subscription) or non-contractual (no purchase in 60 days). Fix a \textbf{prediction window} ("will churn in the next 30 days") and an \textbf{observation window} for features. Be clear about the action: a retention offer or a CSM call, which sets the precision and recall needs.
 \item \textbf{Labels and leakage:} build snapshots. For each customer at date T, features use only data before T, and the label looks at T to T+30. Exclude signals that only appear after a churn decision, such as a "cancellation page visited" feature captured after the decision. See \qref{8.39} for the forms of leakage.
 \item \textbf{Features:} tenure, plan and price, usage trends (week-over-week decline is very predictive), engagement recency/frequency/monetary value, support tickets and sentiment, payment failures, feature adoption, NPS, and contract renewal date.
@@ -615,7 +637,7 @@ clf(["Delivery was late but support fixed it fast"])
 
 \textbf{Labels:} human relevance judgements (graded) give clean but expensive labels. Click logs give scale but are biased by position and presentation. Debias them with click models (cascade, DBN) or inverse propensity scoring estimated from randomization experiments (see \qref{32.19}). Treat long clicks and conversions as stronger signals.
 
-\textbf{Learning to rank:} pointwise (regression on relevance), pairwise (RankNet, LambdaRank), or listwise (LambdaMART, ListNet), which optimize NDCG directly. LambdaMART with LightGBM (\texttt{objective=\allowbreak{}"lambdarank"}) is a strong production default.
+\textbf{Learning to rank:} pointwise (regression or classification on relevance), pairwise (RankNet), or listwise (ListNet, ListMLE). NDCG is not differentiable, so none of these optimizes it directly; they optimize surrogates. LambdaRank and LambdaMART weight each pairwise gradient by the change in NDCG from swapping the pair, so they target NDCG in practice. LambdaMART with LightGBM (\texttt{objective=\allowbreak{}"lambdarank"}) is a strong production default.
 
 \textbf{Features:} query-document text match (BM25 per field, embedding cosine), document quality (popularity, authority, freshness, ratings), personalization (user history affinity), and context (location, device).
 
@@ -722,11 +744,11 @@ clf(["Delivery was late but support fixed it fast"])
 \textbf{Modeling choices (cheapest that works):}
 
 \begin{itemize}
-\item \textbf{Baseline:} TF-IDF + logistic regression/linear SVM --- fast, strong, explainable.
-\item \textbf{Fine-tuned encoder} (DeBERTa/BERT/multilingual) for higher accuracy; truncate or chunk long docs and aggregate (max/mean pooling or hierarchical model).
-\item \textbf{Embeddings + lightweight classifier} for many classes and easy retraining.
-\item \textbf{LLMs} zero/few-shot for bootstrapping labels, rare classes or long-tail; distil into a smaller model for volume because LLMs are expensive at millions of docs.
-\item Hierarchical classification for large taxonomies.
+\item \textbf{Baseline:} TF-IDF features with logistic regression or a linear SVM. It is fast, strong and explainable, and sets the bar the other models must beat.
+\item \textbf{Fine-tuned encoder} (DeBERTa, BERT or a multilingual encoder) for higher accuracy. Long documents exceed the context window, so truncate them, or chunk them and aggregate the chunk predictions (max or mean pooling, or a hierarchical model).
+\item \textbf{Embeddings with a lightweight classifier} when there are many classes or the taxonomy changes often, because retraining only the head is cheap.
+\item \textbf{LLMs} zero- or few-shot to bootstrap labels and to cover rare or long-tail classes. At millions of documents they are expensive, so distill them into a smaller model for the volume path.
+\item \textbf{Hierarchical classification} for large taxonomies: predict the top level first, then the leaf within it.
 \end{itemize}
 
 \textbf{Labels:} start with weak supervision / LLM labeling (see \qref{14.42}), then human review via active learning (label the most uncertain samples; see \qref{8.43}).
@@ -734,10 +756,10 @@ clf(["Delivery was late but support fixed it fast"])
 \textbf{Scale and ops:}
 
 \begin{itemize}
-\item Batch inference on Spark/Ray with GPU workers (see \qref{26.84}); streaming path for new docs; ONNX/quantization for throughput.
-\item \textbf{Confidence thresholds:} auto-accept high confidence, route low confidence to humans; their corrections feed retraining.
-\item Calibrate probabilities; per-class precision/recall and confusion matrix, macro-F1 for imbalanced classes.
-\item Monitor class distribution and drift; version models and data; keep audit trail of predictions.
+\item \textbf{Throughput:} batch inference on Spark or Ray with GPU workers (see \qref{26.84}), a streaming path for new documents, and ONNX export and quantization.
+\item \textbf{Confidence routing:} auto-accept high-confidence predictions and send low-confidence ones to human reviewers. Their corrections feed retraining.
+\item \textbf{Evaluation:} calibrate the probabilities so that thresholds mean something, and report per-class precision and recall, the confusion matrix and macro-F1, because the classes are imbalanced.
+\item \textbf{Operations:} monitor the predicted class distribution and input drift, version models and training data, and keep an audit trail of every prediction (model version, score, any human override).
 \end{itemize}
 
 \section{Design a real-time anomaly detection pipeline.}\label{q:28.23}
@@ -765,20 +787,30 @@ clf(["Delivery was late but support fixed it fast"])
 \draw[flow] (a3.south) -- ++(0,-5mm) -| (b1.north);
 \end{diagram}
 
-\textbf{Feature engineering on the stream:} sliding/tumbling windows (see \qref{6.27}) (counts, means, percentiles, rates of change), seasonality-aware baselines (hour-of-day, day-of-week), per-entity state (per device/user/service).
+\textbf{Feature engineering on the stream:} sliding and tumbling windows (see \qref{6.27}) that compute counts, means, percentiles and rates of change; seasonality-aware baselines by hour of day and day of week; and per-entity state for each device, user or service.
 
 \textbf{Detectors (layered, cheap first):}
 
 \begin{itemize}
-\item \textbf{Statistical:} z-score/robust MAD, EWMA, seasonal decomposition (STL), control charts --- fast and explainable.
-\item \textbf{ML:} Isolation Forest, one-class models, autoencoders (reconstruction error), forecasting models (Prophet, LSTM) flagging large residuals. See \qref{9.56} for choosing between detectors.
-\item \textbf{Rules} for known critical conditions.
-\item Models trained offline, scored online; state in a fast store (Redis/RocksDB).
+\item \textbf{Statistical:} z-score or robust MAD, EWMA, seasonal decomposition (STL) and control charts. They are fast, explainable and catch most problems.
+\item \textbf{ML:} Isolation Forest, one-class models, autoencoders (high reconstruction error) and forecasting models (Prophet, LSTM) that flag large residuals. See \qref{9.56} for choosing between detectors.
+\item \textbf{Rules} for known critical conditions, such as a reading outside its physical range.
 \end{itemize}
 
-\textbf{Reducing noise:} require persistence (N anomalous windows), combine signals, group related alerts, severity scoring, suppression during deploys/maintenance, and feedback buttons so operators label alerts.
+Models are trained offline and scored online; per-entity state lives in a fast store (Redis, RocksDB).
 
-\textbf{Challenges:} few labels (mostly unsupervised; evaluate on injected anomalies and historical incidents with precision/recall and detection delay), concept drift (seasonality changes, new normal → periodic retraining or adaptive baselines; see \qref{26.65}), late/out-of-order events (watermarks), and scale (partition by entity key).
+\textbf{Reducing noise:} alert only when the anomaly persists for N windows, combine signals before alerting, group related alerts into one incident, score severity, suppress alerts during deploys and maintenance, and give operators feedback buttons so that alerts become labels.
+
+\textbf{Challenges:}
+
+\begin{itemize}
+\item \textbf{Few labels:} detection is mostly unsupervised, so evaluate on injected anomalies and past incidents, measuring precision, recall and detection delay.
+\item \textbf{Concept drift:} seasonality shifts and a new normal after launches. Use adaptive baselines or periodic retraining (see \qref{26.65}).
+\item \textbf{Late and out-of-order events:} use event-time windows with watermarks.
+\item \textbf{Scale:} partition the stream by entity key so that per-entity state stays local.
+\end{itemize}
+
+\alsoasked{28.20}
 
 \section{Design a personalized search engine.}\label{q:28.24}
 \index{personalized search}
@@ -802,7 +834,6 @@ clf(["Delivery was late but support fixed it fast"])
 \end{diagram}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Query understanding:} spell correction, tokenization, synonym expansion, intent and entity detection, category prediction, query embedding.
 \item \textbf{Candidate retrieval (recall):} BM25 in Elasticsearch/OpenSearch plus dense retrieval via ANN (see \qref{20.7}); filters (availability, locale, permissions); a few hundred to a thousand candidates.
 \item \textbf{Personalized ranking:} learning-to-rank (LambdaMART/GBDT or a neural ranker) with features:
@@ -821,6 +852,8 @@ clf(["Delivery was late but support fixed it fast"])
 \textbf{Evaluation:} offline NDCG/MRR on held-out logs; online A/B and interleaving tests on CTR, conversion, zero-result rate, time to click.
 
 \textbf{Concerns:} cold-start users (fall back to non-personalized ranking), privacy and consent for using history, filter bubbles (keep some exploration), latency budget (precompute user embeddings, cache popular queries).
+
+\alsoasked{28.19}
 
 \section{Design a model serving infrastructure supporting 10,000 requests/second.}\label{q:28.25}
 \index{model serving infrastructure}
@@ -851,18 +884,20 @@ clf(["Delivery was late but support fixed it fast"])
 \textbf{Throughput techniques:}
 
 \begin{itemize}
-\item \textbf{Dynamic batching} in the model server (batch requests arriving within a few ms) --- the biggest GPU win (see \qref{26.82}).
+\item \textbf{Dynamic batching} in the model server (batch requests arriving within a few ms); this is the biggest GPU win (see \qref{26.82}).
 \item \textbf{Model optimization:} ONNX Runtime/TensorRT, quantization (FP16/INT8), distillation, compiled graphs.
 \item \textbf{Caching:} response cache for repeated inputs, precomputed features/embeddings.
 \item \textbf{Async I/O} and gRPC between internal services; connection pooling.
 \item Right-size hardware: CPU for small tabular models, GPUs for deep models.
 \end{itemize}
 
-\textbf{Capacity planning:} benchmark one replica (e.g. 500 RPS at target latency) → \textasciitilde20 replicas at peak, plus 30--50\% headroom and N+1 across availability zones. Autoscale on RPS/queue depth/GPU utilization, not just CPU. See \qref{29.36} for capacity planning in more depth.
+\textbf{Capacity planning:} benchmark one replica (e.g. 500 RPS at target latency), which gives \textasciitilde20 replicas at peak, plus 30--50\% headroom and N+1 across availability zones. Autoscale on RPS/queue depth/GPU utilization, not just CPU. See \qref{29.36} for capacity planning in more depth.
 
 \textbf{Reliability:} health/readiness probes, timeouts, retries with backoff, circuit breakers, load shedding and graceful degradation (fallback to a simpler model or cached/default result; see \qref{26.44}), multi-AZ/region.
 
 \textbf{Deployment and ops:} model registry and versioned images; canary/blue-green rollout; shadow traffic for new models; monitor latency percentiles, error rate, throughput, saturation, prediction distributions and drift; load-test before launch.
+
+\alsoasked{29.9}
 
 \section{Design a feature store and feature platform for many ML teams.}\label{q:28.26}
 \index{feature store}
@@ -945,7 +980,7 @@ clf(["Delivery was late but support fixed it fast"])
 \begin{itemize}
 \item \textbf{Randomization unit:} usually the user. Use sessions only when user-level effects do not matter; use clusters (cities, markets) when there is interference between users, such as marketplaces or social networks (see \qref{32.10}).
 \item \textbf{Power analysis} before launch: minimum detectable effect, baseline variance, and required sample size and duration (cover full weekly cycles; see \qref{1.44}).
-\item \textbf{Variance reduction:} CUPED, which uses pre-experiment behavior as a covariate, often cuts the required sample size by 30\% to 50\%.
+\item \textbf{Variance reduction:} CUPED uses pre-experiment behavior as a covariate. It removes a fraction \(\rho^2\) of the variance, where \(\rho\) is the correlation between the pre-period and in-experiment metric, so the sample-size saving depends on the metric: large for stable per-user metrics such as spend or sessions, small for new users or rare conversions.
 \item \textbf{Ratio metrics} (clicks per session) need the delta method or bootstrap for correct confidence intervals.
 \item \textbf{Multiple testing:} many metrics and segments inflate false positives. Pre-register one primary metric, and use corrections (Benjamini-Hochberg) for the rest.
 \item \textbf{Peeking:} checking results daily and stopping when significant inflates false positives. Use fixed horizons or sequential testing methods (for example, always-valid confidence sequences) if early stopping is needed.
@@ -961,6 +996,10 @@ clf(["Delivery was late but support fixed it fast"])
 
 \textbf{Pitfalls:} novelty and primacy effects (run long enough, look at trends over time); network effects violating independence; metric definitions that differ from the finance view; and launching on a non-significant "positive trend".
 
+\begin{interviewanswer}
+An experimentation platform needs deterministic hash-based assignment, exposure logging, versioned metric definitions and an analysis engine that does power analysis, variance reduction such as CUPED and correct tests for ratio metrics. Trust comes from automatic checks: sample ratio mismatch, A/A tests, guardrail metrics, and protection against peeking and multiple testing.
+\end{interviewanswer}
+
 \section{Design a dynamic pricing system.}\label{q:28.28}
 \index{dynamic pricing}
 
@@ -971,7 +1010,6 @@ clf(["Delivery was late but support fixed it fast"])
 \textbf{Framing:} two parts.
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Demand model:} predict demand as a function of price and context: \(P(\text{booking} \mid \text{price}, x)\) or units sold \(q(p, x)\).
 \item \textbf{Optimization:} choose the price that maximizes expected revenue \(p \cdot q(p, x)\) or margin \((p - c) \cdot q(p, x)\), subject to constraints and inventory (a unit unsold tonight is lost forever, so perishability matters).
 \end{enumerate}
@@ -1006,7 +1044,7 @@ clf(["Delivery was late but support fixed it fast"])
 \draw[flow] (n4) -- (b1);
 \end{diagram}
 
-Contextual bandits (for example, Thompson sampling over price levels) balance exploiting the best known price with exploring to learn elasticity (see \qref{16.74}).
+Contextual bandits (for example, Thompson sampling over price levels) balance exploiting the best known price with exploring to learn elasticity (see \qref{16.28}).
 
 \textbf{Metrics:} offline demand-model log loss and calibration across price levels; online revenue per available unit (RevPAR in hotels), occupancy or sell-through, margin, conversion, host adoption of suggestions, and complaints.
 
@@ -1108,7 +1146,7 @@ Contextual bandits (for example, Thompson sampling over price levels) balance ex
 
 \textbf{Framing:} for each candidate notification, predict the value of sending it now, minus its cost:
 
-\(\text{score} = P(\text{open}) \cdot V(\text{open}) - P(\text{disable or uninstall}) \cdot C\)
+\[\text{score} = P(\text{open}) \cdot V(\text{open}) - P(\text{disable or uninstall}) \cdot C\]
 
 Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{when}, under a per-user volume budget. Each probability comes from a head of a multi-task model (see \qref{8.28}).
 
@@ -1149,7 +1187,7 @@ Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{w
 
 \begin{itemize}
 \item A \textbf{trie} (or finite-state transducer) of historical queries with their frequencies, giving the top-k completions per prefix. Precompute top-k at each node so lookup is \(O(\text{prefix length})\).
-\item Fresh trending queries from a streaming counter (recent time-decayed counts; see \qref{3.26}), merged with the historical trie.
+\item Fresh trending queries from a streaming counter (recent time-decayed counts; see \qref{3.20}), merged with the historical trie.
 \item Fuzzy matching for typos (edit distance one or two), and a language model to generate completions for rare prefixes.
 \end{itemize}
 
@@ -1218,7 +1256,7 @@ Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{w
 \draw[flow] (b4) -- (b5);
 \end{diagram}
 
-\textbf{Blocking} is essential because comparing every pair is impossible (\(n^2\) for \(10^7\) records is \(10^{14}\) pairs). Good blocking keeps recall high while cutting pairs to millions. Measure blocking recall separately. See \qref{14.43} for MinHash and LSH.
+\textbf{Blocking} is essential because comparing every pair is impossible (\(n(n-1)/2\) for \(10^7\) records is about \(5 \times 10^{13}\) pairs). Good blocking keeps recall high while cutting pairs to millions. Measure blocking recall separately. See \qref{14.43} for MinHash and LSH.
 
 \textbf{Matching features:} string similarity per field (Jaro-Winkler for names, token-based for addresses), exact match flags on email and phone, nickname and transliteration handling, date-of-birth agreement, geographic distance, and embedding similarity. A GBDT classifier trained on labeled pairs works well; the Fellegi-Sunter probabilistic model is the classic unsupervised option (open-source tools such as Splink implement it).
 
@@ -1319,7 +1357,7 @@ Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{w
 
 \textbf{Clarify:} a homepage with several slots (hero banner, carousels, promotions) and a frequently changing pool of content. Many items are new and have no history. The goal is engagement or conversion, and we want to learn quickly which content works for which users.
 
-\textbf{Why bandits:} a standard supervised model trained on logged data only learns about content the old system chose to show. Bandits explicitly balance \textbf{exploitation} (show what looks best) with \textbf{exploration} (show uncertain items to learn), which suits fast-changing inventory and cold start. See \qref{16.74} for how the main bandit algorithms compare.
+\textbf{Why bandits:} a standard supervised model trained on logged data only learns about content the old system chose to show. Bandits explicitly balance \textbf{exploitation} (show what looks best) with \textbf{exploration} (show uncertain items to learn), which suits fast-changing inventory and cold start. See \qref{16.28} for how the main bandit algorithms compare.
 
 \textbf{Framing:} a contextual bandit. For each request, observe context \(x\) (user features, time, device), choose an action \(a\) (a content item or layout), and observe reward \(r\) (click, conversion). Learn a policy that maximizes expected reward.
 
@@ -1359,3 +1397,128 @@ Then decide \textbf{whether} to send, \textbf{which} notification, and \textbf{w
 \textbf{Metrics:} cumulative reward and regret, click or conversion rate against a control, exploration cost, and coverage of new content.
 
 \textbf{Pitfalls:} delayed rewards (conversions arrive hours later); non-stationarity (use decay or sliding windows); slot interactions on a page with multiple slots (slate bandits or ranking approaches); optimizing clicks instead of long-term value; and business constraints such as contractual promotion exposure.
+
+\section{Design an internal ML platform for many teams.}\label{q:28.38}
+\index{ml platform@ML platform}
+\index{mlops@MLOps}
+\index{platform strategy@platform strategy}
+
+\textbf{Clarify:} ten to twenty product teams, from a few dozen to a few hundred models: batch scoring, real-time models with latency limits, and a growing number of LLM applications. Today each team has its own scripts and deployment path, nobody can say which model version is in production, and a model takes months to reach production.
+
+\textbf{Goals:} a paved path from idea to production in days for a standard model; every production model reproducible, versioned and monitored; shared compute used efficiently; governance and audit built in rather than added by review; and freedom for teams to leave the paved path when they have a good reason.
+
+\textbf{Architecture:}
+
+\begin{diagram}
+\node[box] (data) {Data and features\\[-1pt]{\scriptsize warehouse, feature store}};
+\node[box, right=of data] (dev) {Development\\[-1pt]{\scriptsize notebooks, templates}};
+\node[box, right=of dev] (train) {Training pipelines\\[-1pt]{\scriptsize orchestrated, tracked}};
+\node[store, below=of train] (reg) {Model registry\\[-1pt]{\scriptsize versions, lineage,}\\[-1pt]{\scriptsize evaluation, approvals}};
+\node[box, left=of reg] (deploy) {Deployment\\[-1pt]{\scriptsize CI/CD, canary,}\\[-1pt]{\scriptsize batch and online}};
+\node[box, left=of deploy] (mon) {Monitoring\\[-1pt]{\scriptsize data, model, cost,}\\[-1pt]{\scriptsize business metrics}};
+\draw[flow] (data) -- (dev);
+\draw[flow] (dev) -- (train);
+\draw[flow] (train) -- (reg);
+\draw[flow] (reg) -- (deploy);
+\draw[flow] (deploy) -- (mon);
+\draw[aux] (mon) -- node[note, left] {retrain triggers} (data);
+\node[box, below=10mm of deploy, minimum width=80mm] (shared) {Shared services: compute and GPU scheduling, identity and access, secrets,\\[-1pt]{\scriptsize LLM gateway, evaluation harness, cost attribution, audit logs}};
+\end{diagram}
+
+\textbf{Key design decisions}
+
+\begin{itemize}
+\item \textbf{Paved path as templates.} A project template creates a repository with a training pipeline, tests, evaluation, a serving wrapper, monitoring dashboards and CI/CD already wired. Most of the platform's value is here, not in any single component.
+\item \textbf{Registry as the system of record.} Every production model has a registry entry with the code commit, data version, training configuration, evaluation results, owner, risk tier and approval (\qref{26.67}). Deployment pulls only from the registry, so ``what is in production?'' always has an answer.
+\item \textbf{Two serving patterns.} Batch scoring writes predictions to tables (\qref{26.84}); online serving runs behind a standard API with autoscaling. LLM applications call models through the gateway (\qref{29.34}) instead of each team holding provider keys.
+\item \textbf{Promotion gates.} Automated checks before production: tests pass, evaluation beats the current champion on agreed metrics (\qref{26.77}), fairness and robustness checks for high-risk models, and human approval where the risk tier requires it (\qref{33.23}).
+\item \textbf{Monitoring by default.} Input drift, prediction distributions, latency, errors, cost and, where labels arrive, model quality; alerts route to the owning team (\qref{26.49}).
+\item \textbf{Compute.} A shared cluster with quotas and priority classes, spot capacity for training that checkpoints, and cost reported per team and per model.
+\item \textbf{Multi-tenancy.} Namespaces or projects per team, with access to data controlled by the data platform's policies rather than copied into the ML platform.
+\end{itemize}
+
+\textbf{Build or adopt:} adopt the components (orchestrator, tracking and registry, serving runtime, monitoring) and build the templates, gates and integrations. Component-level choices and how to staff the team are in \qref{26.90}.
+
+\textbf{Rollout:} start with two or three teams that have real models to ship, build the paved path around their needs, and migrate others when the path is clearly faster than their own scripts. Do not mandate it before it is better.
+
+\textbf{Metrics:} lead time from first commit to production; share of production models on the paved path and in the registry; deployment frequency and rollback rate; incidents caused by missing monitoring; GPU utilization; and user-team satisfaction.
+
+\textbf{Pitfalls:} building every component before any team uses it; a platform so rigid that teams with unusual needs bypass it entirely; separate platforms for classical ML and LLM work that duplicate identity, logging and cost controls; and treating the registry as optional, which leaves production models without owners or lineage.
+
+\begin{interviewanswer}
+I would design the platform around a paved path: a template that gives each team a tested training pipeline, evaluation, serving and monitoring with CI/CD from day one; a registry as the single system of record with promotion gates by risk tier; batch and online serving plus an LLM gateway; and shared compute with quotas and cost per team. I would adopt the components, build the templates and gates, start with two or three real teams, and measure lead time to production and adoption.
+\end{interviewanswer}
+
+\alsoasked{26.90}
+
+\section{Design a dispatch system that assigns couriers to delivery orders in a marketplace.}\label{q:28.39}
+\index{dispatch@marketplace dispatch}
+\index{interference in experiments}
+
+\textbf{Clarify:} a food-delivery marketplace in many cities, thousands of orders per minute at peak, couriers who can accept or reject offers, and a decision needed within seconds of the order being placed. The business trades off customer delivery time, food quality (time the food waits), courier earnings and utilization, and cost per delivery.
+
+\textbf{Framing:} dispatch is an optimization problem, with ML supplying its inputs. Models predict the quantities the optimizer needs: food preparation time, courier travel time to the restaurant and the customer (\qref{28.10}), and the probability that a courier accepts an offer. The optimizer then chooses assignments that minimize a cost across all open orders, not for each order alone.
+
+\textbf{Architecture:}
+
+\begin{diagram}
+\node[io] (ev) {Orders and\\[-1pt]{\scriptsize courier locations}};
+\node[box, right=of ev] (pred) {Prediction services\\[-1pt]{\scriptsize prep time, travel ETA,}\\[-1pt]{\scriptsize acceptance probability}};
+\node[box, hl, right=of pred] (opt) {Batch optimizer\\[-1pt]{\scriptsize every 10--30 s per zone}};
+\node[io, right=of opt] (off) {Offers to\\[-1pt]{\scriptsize couriers}};
+\draw[flow] (ev) -- (pred);
+\draw[flow] (pred) -- (opt);
+\draw[flow] (opt) -- (off);
+\draw[aux] (off.south) -- ++(0,-7mm) -| node[note, below, pos=.25] {rejections and timeouts return orders to the pool} (opt.south);
+\end{diagram}
+
+\textbf{Key design decisions}
+
+\begin{itemize}
+\item \textbf{Batch, not greedy.} Assigning each order to the nearest courier on arrival is simple but locally optimal. Collecting orders and couriers in a zone for a short window and solving an assignment problem lowers total cost; a longer window improves matching but adds waiting. Tune the window per city by simulation.
+\item \textbf{The cost function.} A weighted sum of courier travel time, food waiting time (courier late), courier idle time at the restaurant (courier early), and the risk of rejection; orders close to their promised time get higher weight. The weights encode business priorities and should be agreed with operations.
+\item \textbf{Timing the dispatch.} Sending a courier too early wastes their time at the restaurant; too late leaves food waiting. Predicted preparation time determines when to dispatch, not just whom.
+\item \textbf{Solver.} A bipartite assignment (Hungarian algorithm or min-cost flow) for one order per courier; order bundling (one courier, two orders from nearby restaurants) needs heuristics or integer programming with a time limit.
+\item \textbf{Fallbacks.} If prediction services or the solver fail, fall back to a greedy rule so orders still move.
+\item \textbf{Supply positioning.} Separately, forecast demand by zone (\qref{32.27}) and use incentives to position couriers before peaks.
+\end{itemize}
+
+A minimal batch assignment, where the cost penalizes food waiting twice as much as courier idle time:
+
+\begin{minted}{python}
+import numpy as np
+from scipy.optimize import linear_sum_assignment
+
+pickup_eta = np.array([   # minutes for courier i to reach order j's restaurant
+    [4.0, 9.0, 12.0],
+    [6.0, 3.0, 10.0],
+    [11.0, 7.0, 5.0],
+    [5.0, 6.0, 4.0],
+])
+food_ready_in = np.array([8.0, 2.0, 6.0])   # minutes until each order is ready
+max_pickup_eta = 10.0
+
+wait = np.maximum(pickup_eta - food_ready_in, 0)   # food waits for the courier
+idle = np.maximum(food_ready_in - pickup_eta, 0)   # courier waits for the food
+cost = 2.0 * wait + 1.0 * idle
+cost[pickup_eta > max_pickup_eta] = 1e6
+
+couriers, orders = linear_sum_assignment(cost)
+for c, o in zip(couriers, orders):
+    print(f"courier {c} -> order {o}, pickup ETA {pickup_eta[c, o]:.0f} min, cost {cost[c, o]:.1f}")
+print("total cost", cost[couriers, orders].sum())
+\end{minted}
+
+Order 0 goes to courier 3 rather than courier 0, who is closer: courier 0 would arrive four minutes before the food is ready, courier 3 only three, and courier 0 stays free for the next batch. The total cost is 6.0.
+
+\textbf{Evaluation:} offline, replay historical days through a simulator with the new policy, using the prediction models to simulate travel and preparation. Online, a normal user-level A/B test is biased, because treatment and control orders compete for the same couriers. Use \textbf{switchback experiments} that alternate the policy by city and time window, or randomize by region (\qref{32.10}).
+
+\textbf{Metrics:} delivery time against promise, on-time rate, food waiting time, courier utilization and earnings per hour, offer acceptance rate, cost per delivery, and cancellations.
+
+\textbf{Pitfalls:} optimizing courier efficiency so hard that couriers' earnings or acceptance fall; ignoring prediction uncertainty (a confident but wrong preparation time causes long waits); evaluating with user-level A/B tests; and a single global cost weighting when cities differ in density and traffic.
+
+\begin{interviewanswer}
+I would separate prediction from optimization: models for preparation time, travel time and courier acceptance feed a batch optimizer that, every few seconds per zone, solves an assignment problem minimizing a weighted cost of travel, food waiting and courier idle time. I would tune the batching window and weights by simulation, keep a greedy fallback, and evaluate online with switchback experiments because a user-level A/B test is biased when both groups share couriers.
+\end{interviewanswer}
+
+\alsoasked{28.10}

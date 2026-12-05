@@ -55,14 +55,14 @@ System & Is it efficient and reliable? & Steps, tokens, latency and cost per suc
 \item \textbf{Stopping behavior}: does it stop when done, avoid loops (see \qref{21.28}) and ask for clarification when the request is ambiguous?
 \end{itemize}
 
-Two reliability metrics answer different questions. \textbf{pass@k} is the probability that \emph{at least one} of \(k\) attempts succeeds, which is useful when a human or a verifier can pick the best result. \textbf{pass\^{}k}, introduced with the \(\tau\)-bench benchmark, is the probability that \emph{all} \(k\) attempts succeed, which is what matters for consistent production behavior. With \(n\) trials per task and \(c\) successes, the unbiased estimates are
+Two reliability metrics answer different questions. \textbf{pass@k} is the probability that \emph{at least one} of \(k\) attempts succeeds, which is useful when a human or a verifier can pick the best result. \(\textbf{pass}^{\boldsymbol{k}}\), introduced with the \(\tau\)-bench benchmark, is the probability that \emph{all} \(k\) attempts succeed, which is what matters for consistent production behavior. With \(n\) trials per task and \(c\) successes, the unbiased estimates are
 
 \[
 \text{pass@}k = \mathbb{E}_{\text{task}}\left[1 - \frac{\binom{n-c}{k}}{\binom{n}{k}}\right], \qquad
 \text{pass}^k = \mathbb{E}_{\text{task}}\left[\frac{\binom{c}{k}}{\binom{n}{k}}\right]
 \]
 
-An agent with 60 percent single-run success can have a much lower pass\^{}8: it fails somewhere for most users.
+An agent with 60 percent single-run success can have a much lower \(\text{pass}^8\) (about 0.02 if every task sat at 60 percent, since \(0.6^8 \approx 0.017\)): it fails somewhere for most users.
 
 \begin{minted}{python}
 from math import comb
@@ -108,7 +108,7 @@ for k in (1, 4):
 \textbf{Practical points}
 
 \begin{itemize}
-\item Public benchmarks such as SWE-bench Verified (software engineering), \(\tau\)-bench (tool use with simulated users and policies), OSWorld (computer use), WebArena (web tasks) and GAIA (general assistant tasks) are useful for comparing models; rely on your own task suite for decisions (see \qref{24.29}).
+\item Public benchmarks are useful for comparing models; as of 2025, examples included SWE-bench Verified (software engineering), \(\tau\)-bench (tool use with simulated users and policies), OSWorld (computer use), WebArena (web tasks) and GAIA (general assistant tasks), several of which already have harder or cleaned-up successors. Rely on your own task suite for decisions (see \qref{24.29}).
 \item Run the suite on every change to prompts, tools, models or the harness, sample production traces for review, and turn every production failure into a new test case (see \qref{24.11} and \qref{24.17}).
 \item Non-resettable environments make runs incomparable.
 \item Averaging over task categories hides that the agent is reliable on easy tasks and useless on the ones that matter, so report per category.
@@ -117,8 +117,10 @@ for k in (1, 4):
 \end{itemize}
 
 \begin{interviewanswer}
-I evaluate agents on outcome, trajectory and system behavior: state checks for whether the goal was achieved, policy and tool-call checks for how it got there, and cost, latency and consistency across repeated runs, measured with pass\^{}k rather than a single success rate. All of it runs in a resettable sandbox on every change, and every production failure becomes a new test case.
+I evaluate agents on outcome, trajectory and system behavior: state checks for whether the goal was achieved, policy and tool-call checks for how it got there, and cost, latency and consistency across repeated runs, measured with \(\text{pass}^k\) rather than a single success rate. All of it runs in a resettable sandbox on every change, and every production failure becomes a new test case.
 \end{interviewanswer}
+
+\alsoasked{21.15}
 
 \section{How do you evaluate LLMs and LLM outputs, and which metrics do you use beyond accuracy?}\label{q:24.2}
 \index{llm evaluation@LLM evaluation}
@@ -177,7 +179,6 @@ Safety & Violation rate, attack success rate, false refusal rate \\
 \textbf{Three layers of methods}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Deterministic checks} first: exact match, schema validation, execution, regexes and business rules. Cheap, precise and reproducible.
 \item \textbf{LLM-as-a-judge} for open-ended qualities, with rubrics and calibration against human labels (see \qref{24.7} and \qref{24.30}). Pairwise comparison is more reliable than absolute scores for choosing between versions.
 \item \textbf{Human evaluation} for subjective or high-stakes quality, for building the golden set and for calibrating the judges (see \qref{24.8}).
@@ -204,27 +205,9 @@ Safety & Violation rate, attack success rate, false refusal rate \\
 \index{agent observability@agent observability}
 \index{ai agents@AI agents}
 
-\subsection*{AI Agent Observability}
+\textbf{AI agent observability} is the ability to reconstruct \textbf{what an agent did, why, where it failed and what it cost}, from traces, logs and metrics collected on every run. For evaluation it is the raw material: without a trace you see a bad final answer but cannot tell whether planning, a tool, retrieval or the model was at fault, and you cannot score trajectories or turn production failures into test cases.
 
-\textbf{AI agent observability} is the ability to understand \textbf{what an agent did, why it did it, where it failed, and how well it performed} by collecting traces, logs, metrics, and evaluation data.
-
-\subsubsection*{What to observe}
-
-\begin{itemize}
-\item \textbf{Agent decisions:} Which action did the agent choose and why?
-\item \textbf{Tool calls:} Which tools were called, with what parameters, and what results were returned?
-\item \textbf{Agent trajectory:} Full sequence of steps from input to final response.
-\item \textbf{LLM calls:} Model, prompt/version, tokens, latency, and response.
-\item \textbf{Failures:} Tool errors, timeouts, invalid parameters, model failures, and retries.
-\item \textbf{Performance:} p50/p95/p99 latency and task completion time.
-\item \textbf{Cost:} Token usage, model cost, and number of tool calls.
-\item \textbf{Quality:} Task success, groundedness, hallucination, and user feedback.
-\item \textbf{Safety:} Policy violations, unauthorized tool actions, and guardrail triggers.
-\end{itemize}
-
-\subsubsection*{Distributed tracing}
-
-Give every request a unique \texttt{trace\_id} and create spans for each operation:
+\textbf{What a trace holds.} Each agent task gets a \texttt{trace\_id}, and each step is a nested span: model calls (model and version, prompt version, tokens, latency, stop reason), tool calls (name, arguments, result or error, retries), retrieval, guardrail checks and human approvals. Task-level attributes record the user or tenant, the outcome (success, failure, escalation) and the total cost. OpenTelemetry's generative-AI semantic conventions give these spans a common schema; \qref{21.48} covers the instrumentation itself.
 
 \begin{diagram}
 \node[io] (u) {User request};
@@ -243,136 +226,85 @@ Give every request a unique \texttt{trace\_id} and create spans for each operati
 \draw[flow] (ts) -- (api);
 \end{diagram}
 
-A trace lets you identify exactly \textbf{which step consumed time or caused the failure}.
+Logs say what happened, metrics say how often and how much, and traces say where in the workflow it happened. A failed run then reads as a timeline rather than a single error:
 
-\subsubsection*{Important metrics}
+\begin{minted}{text}
+trace abc123   status=failed
+  llm.plan          450 ms   ok
+  tool.search       120 ms   ok
+  tool.database      80 ms   ok
+  tool.payment_api 30000 ms  timeout
+  tool.payment_api 30000 ms  timeout (retry 1)
+  agent.finish                failed: payment API unavailable
+\end{minted}
 
-\begin{longtable}[]{@{}ll@{}}
+\textbf{Metrics to derive from traces}
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.78}@{}}
 \toprule
 Category & Metrics \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Reliability & Task success rate, error rate, retry rate \\
-Agent & Tool-selection accuracy, steps/task \\
-LLM & Tokens, latency, model errors \\
-Tools & Success rate, timeout rate \\
-Performance & p50/p95/p99 latency \\
-Cost & Cost/request, tokens/request \\
-Quality & Groundedness, hallucination rate \\
-Safety & Guardrail violations, blocked actions \\
+Outcome & Task success rate, escalation rate, user feedback \\
+Trajectory & Tool-selection accuracy, steps per task, loop and retry rate, policy violations \\
+Tools & Error and timeout rate per tool, tool latency \\
+Model & Tokens, latency, model errors, refusals \\
+Performance & End-to-end latency p50, p95 and p99 \\
+Cost & Cost per task and per \emph{successful} task \\
+Quality & Judge-scored groundedness and correctness on sampled traces \\
+Safety & Guardrail triggers, blocked or unauthorized actions \\
 \end{longtable}
 
-
-\subsubsection*{Logs vs Metrics vs Traces}
+\textbf{How observability feeds evaluation}
 
 \begin{itemize}
-\item \textbf{Logs:} What happened?
-\item \textbf{Metrics:} How often/how much?
-\item \textbf{Traces:} Where did it happen across the entire workflow?
+\item \textbf{Online scoring}: run deterministic checks and calibrated judges asynchronously on a sample of production traces, sliced by model, prompt and tool versions (see \qref{24.17}).
+\item \textbf{Trajectory evaluation}: the same trajectory and policy checks used offline (see \qref{24.1}) can be applied to real traces.
+\item \textbf{Failure triage}: tag each failed trace with a root cause (planning, tool, retrieval, model, policy) and add it to the regression set (see \qref{24.11}).
+\item \textbf{Reproduction}: a trace that stores the versions, inputs and tool outputs lets you replay the run after a fix.
 \end{itemize}
 
-\subsubsection*{Example}
+Traces contain user data and tool outputs, so redact sensitive fields, restrict access and set retention periods.
 
-Without observability:
-
-\begin{minted}{text}
-Agent failed
-\end{minted}
-
-With observability:
-
-\begin{minted}{text}
-Trace: abc123
-
-LLM decision        → 450 ms
-Search tool         → 120 ms
-Database tool       → 80 ms
-Payment API         → timeout
-Retry               → timeout
-Agent                → failed
-
-Root cause: Payment API timeout
-\end{minted}
+\alsoasked{21.48}
 
 \section{What is evaluation-driven development for AI applications?}\label{q:24.4}
 \index{evaluationdriven development@evaluation-driven development}
 
-\subsection*{Evaluation-Driven Development (EDD) for AI Applications}
-
-\textbf{Evaluation-driven development} is an approach where you \textbf{define how an AI system will be evaluated before or alongside building it}, then continuously use those evaluations to guide development.
-
-Instead of:
-
-\begin{diagram}
-\node[box] (b) {Build};
-\node[box, right=of b] (d) {Deploy};
-\node[box, hl, right=of d] (p) {Discover problems};
-\draw[flow] (b) -- (d);
-\draw[flow] (d) -- (p);
-\end{diagram}
-
-you use:
+\textbf{Evaluation-driven development} (EDD) means deciding \textbf{how the AI system will be judged before or while you build it}, and then using those evaluations to steer every change. It is the AI equivalent of test-driven development: success criteria and an evaluation set come first, every prompt, model, retrieval or agent change is scored against them, and a release ships only if it meets the agreed thresholds. The alternative, building, deploying and discovering problems from users, is how most early LLM projects fail.
 
 \begin{diagram}
 \node[box, hl] (c) {Define evaluation\\criteria};
 \node[box, right=of c] (ds) {Create evaluation\\dataset};
-\node[box, right=of ds] (b) {Build AI system};
-\node[box, right=of b] (r1) {Run evaluations};
-\node[box, below=10mm of r1] (f) {Identify failures};
-\node[box] (i) at (f -| b) {Improve system};
-\node[box] (r2) at (f -| ds) {Run evaluations\\again};
+\node[box, right=of ds] (b) {Build or change\\the system};
+\node[box, below=10mm of b] (r1) {Run evaluations};
+\node[box] (f) at (r1 -| ds) {Analyse failures};
+\node[box] (i) at (r1 -| c) {Improve system,\\add new cases};
 \draw[flow] (c) -- (ds);
 \draw[flow] (ds) -- (b);
 \draw[flow] (b) -- (r1);
 \draw[flow] (r1) -- (f);
 \draw[flow] (f) -- (i);
-\draw[flow] (i) -- (r2);
+\draw[flow] (i.south) -- ++(0,-4mm) -| node[note, below, pos=.25] {re-run on every change} (r1.south);
 \end{diagram}
 
-\subsubsection*{Key components}
+\textbf{Key components}
 
 \begin{itemize}
-\item \textbf{Define success criteria:} Decide what "good" means---accuracy, groundedness, safety, latency, cost, etc.
-\item \textbf{Create an evaluation dataset:} Include normal cases, edge cases, and known failure cases.
-\item \textbf{Build automated evaluations:} Measure performance consistently after every change.
-\item \textbf{Use human/LLM evaluation:} Evaluate subjective qualities such as helpfulness, reasoning quality, and response quality.
-\item \textbf{Track regressions:} Ensure a new prompt, model, RAG change, or agent modification doesn't break previously working behavior.
-\item \textbf{Evaluate continuously:} Run evaluations during development and in CI/CD before production deployment.
+\item \textbf{Success criteria}: what ``good'' means for this product (correctness, groundedness, safety, latency, cost), with thresholds agreed with stakeholders.
+\item \textbf{An evaluation dataset}: normal cases, edge cases and known failure cases, versioned (see \qref{24.16}).
+\item \textbf{Automated evaluators}: deterministic checks first, then calibrated LLM judges and human review for subjective qualities (see \qref{24.7}).
+\item \textbf{Regression tracking}: every change is compared with the current baseline, so a new prompt or model cannot silently break behavior that used to work.
+\item \textbf{CI integration}: the suite runs on every change and blocks the deployment if an important metric falls below its threshold (see \qref{24.11}).
 \end{itemize}
 
-\subsubsection*{Example: RAG application}
+\textbf{Example.} A customer-support RAG system is scored on 100 test questions: answer correctness 91 percent, groundedness 94 percent, retrieval recall 87 percent. Retrieval recall is the weakest layer, so the team changes the chunking strategy and re-runs the same suite: 94, 96 and 92 percent. Because the questions, judges and versions are fixed, the gain can be attributed to the chunking change, and with 100 questions only differences of several points are distinguishable from noise (see \qref{24.28}).
 
-Suppose you're improving a customer-support RAG system.
+\textbf{Why it matters for AI.} Traditional software tests assert that an input gives an exact expected output. LLM applications are probabilistic and their outputs open-ended, so exact-output tests cover only the deterministic parts (format, schema, tool calls). EDD therefore combines test cases with evaluation datasets, statistical metrics with uncertainty, LLM judges, human review and production feedback.
 
-\begin{diagram}
-\node[io] (q) {100 test\\questions};
-\node[box, right=of q] (rag) {Current RAG};
-\node[box, right=of rag] (ev) {Evaluation};
-\node[box, right=of ev] (m1) {Answer correctness: 91\%\\Groundedness: 94\%\\Retrieval recall: 87\%};
-\node[box, hl, below=10mm of m1] (ic) {Improve chunking};
-\node[box] (ev2) at (ic -| ev) {Evaluate again};
-\node[box, left=of ev2] (m2) {Answer correctness: 94\%\\Groundedness: 96\%\\Retrieval recall: 92\%};
-\draw[flow] (q) -- (rag);
-\draw[flow] (rag) -- (ev);
-\draw[flow] (ev) -- (m1);
-\draw[flow] (m1) -- (ic);
-\draw[flow] (ic) -- (ev2);
-\draw[flow] (ev2) -- (m2);
-\end{diagram}
-
-You can then automatically block a deployment if an important metric falls below an acceptable threshold.
-
-\subsubsection*{Why it matters for AI}
-
-Traditional software often has deterministic tests:
-
-\begin{minted}{text}
-input → expected output
-\end{minted}
-
-LLM applications are probabilistic, so exact-output testing is often insufficient. EDD therefore combines \textbf{test cases, evaluation datasets, statistical metrics, LLM-as-a-Judge, human review, and production feedback}.
+\alsoasked{24.22}
 
 \section{Explain BLEU, ROUGE, and BERTScore. When would you use each?}\label{q:24.5}
 \index{BLEU}
@@ -408,6 +340,8 @@ F = \frac{2PR}{P+R}
 
 ``The organization lowered its infrastructure costs'' scores poorly on BLEU and ROUGE against ``The company reduced cloud expenses'' but well on BERTScore, because the meanings are close.
 
+Two options matter in practice. \textbf{IDF weighting} weights each token by its inverse document frequency, so rare content words count more than function words. \textbf{Baseline rescaling} matters more: raw BERTScore values usually fall in a narrow band (roughly 0.8 to 0.95 with the default English model, even for weakly related sentences), so absolute numbers are hard to read. Rescaling linearly against a baseline of scores between random sentences spreads them out; it changes neither rankings nor correlation with humans, only readability. Always state which model and options produced a reported number.
+
 \begin{longtable}[]{@{}Y{0.15}Y{0.27}Y{0.28}Y{0.30}@{}}
 \toprule
 Metric & Main idea & Best use & Main limitation \\
@@ -428,7 +362,8 @@ refs = ["The company reduced cloud expenses."]
 
 print(evaluate.load("sacrebleu").compute(predictions=preds, references=[refs])["score"])
 print(evaluate.load("rouge").compute(predictions=preds, references=refs)["rougeL"])
-print(evaluate.load("bertscore").compute(predictions=preds, references=refs, lang="en")["f1"])
+print(evaluate.load("bertscore").compute(predictions=preds, references=refs, lang="en",
+                                         rescale_with_baseline=True)["f1"])
 \end{minted}
 
 \textbf{Practical points}
@@ -453,7 +388,6 @@ BLEU is n-gram precision with a brevity penalty, used for translation; ROUGE is 
 \textbf{How it works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Task introduction and criterion}: for example "Rate the coherence of the summary on a scale of 1 to 5. Coherence means ...".
 \item \textbf{Auto chain-of-thought}: the evaluator LLM is asked to write the detailed \textbf{evaluation steps} for that criterion (for example "read the article, identify the main points, check the summary presents them in a logical order ..."). The steps are generated once and reused for every sample, so all samples are graded the same way.
 \item \textbf{Form-filling}: the prompt contains the criterion, the evaluation steps, the source input and the output to grade, and ends with a form such as \texttt{Coherence (1-5):}.
@@ -507,7 +441,7 @@ This gives a continuous score, reduces ties (LLM judges tend to output the same 
 \index{llmasajudge@LLM-as-a-judge}
 \index{Cohen's kappa}
 
-\textbf{LLM-as-a-judge} uses a strong LLM to grade another system's output (or its own) against a rubric, either \textbf{pointwise} (``score faithfulness to the context, pass or fail'') or \textbf{pairwise} (``which answer is better, A or B?''). It exists because traditional metrics such as BLEU and ROUGE only measure word overlap and miss correctness, coherence and helpfulness (see \qref{24.5}), while human evaluation is too slow and expensive to run on every change. A well-designed judge can agree with humans about as often as humans agree with each other (the MT-Bench study reported over 80 percent agreement for a GPT-4 judge on pairwise preferences). Its limitations are systematic biases, so a judge must be \textbf{calibrated} against human labels before you trust it.
+\textbf{LLM-as-a-judge} uses a strong LLM to grade another system's output (or its own) against a rubric, either \textbf{pointwise} (``score faithfulness to the context, pass or fail'') or \textbf{pairwise} (``which answer is better, A or B?''). It exists because traditional metrics such as BLEU and ROUGE only measure word overlap and miss correctness, coherence and helpfulness (see \qref{24.5}), while human evaluation is too slow and expensive to run on every change. A well-designed judge can agree with humans about as often as humans agree with each other (the MT-Bench study, Zheng et al., 2023, reported over 80 percent agreement for a GPT-4 judge on pairwise preferences). Its limitations are systematic biases, so a judge must be \textbf{calibrated} against human labels before you trust it.
 
 \textbf{Judging modes}
 
@@ -797,7 +731,6 @@ Without this split, teams change the model when the real problem is retrieval.
 \textbf{Detection methods}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Claim-level groundedness against sources}: split the answer into atomic claims, then label each as supported, contradicted or not found in the context, using an NLI (entailment) model or an LLM judge. Tools: RAGAS faithfulness, TruLens groundedness, SummaC and AlignScore for summaries.
 \item \textbf{Citation verification}: require a citation per claim and check that the cited passage actually entails the claim.
 \item \textbf{Reference-based comparison} with a gold answer or system of record where one exists.
@@ -1114,10 +1047,10 @@ z = \frac{\hat p_B - \hat p_A}{\sqrt{\hat p(1-\hat p)\left(\frac{1}{n_A} + \frac
 \begin{minted}{python}
 from statsmodels.stats.proportion import proportions_ztest
 
-successes = [4_120, 4_310]   # tasks completed with A and with B
+successes = [4_310, 4_120]   # tasks completed with B and with A, matching B - A above
 users = [10_000, 10_000]
 z, p_value = proportions_ztest(successes, users)
-print(f"z={z:.2f}, p={p_value:.4f}")
+print(f"z={z:.2f}, p={p_value:.4f}")   # z=2.72, p=0.0065
 \end{minted}
 
 \textbf{Between the two} sit staged techniques that reduce risk: \textbf{shadow mode} (the candidate runs on live traffic but users never see its output), \textbf{canary releases} to a small share of users, and \textbf{interleaving} for ranking systems.
@@ -1170,9 +1103,8 @@ Experience & User frustration signals: repetition, rephrasing, "that is not what
 \textbf{Evaluation methods}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Scripted conversations}: fixed multi-turn transcripts where the evaluated reply is the last turn, with specific checks ("turn 5 must respect the budget from turn 1"). Good for regression, cheap and reproducible.
-\item \textbf{Simulated users}: an LLM plays a user with a persona, a goal and hidden information, and converses with the system until the goal is reached or a turn limit hits. A judge or programmatic check then scores the outcome. This is how benchmarks such as τ-bench evaluate customer-service agents. Calibrate the simulator: check that its behavior resembles real users (message length, patience, how often it changes its mind).
+\item \textbf{Simulated users}: an LLM plays a user with a persona, a goal and hidden information, and converses with the system until the goal is reached or a turn limit hits. A judge or programmatic check then scores the outcome. This is how benchmarks such as \(\tau\)-bench evaluate customer-service agents. Calibrate the simulator: check that its behavior resembles real users (message length, patience, how often it changes its mind).
 \item \textbf{Conversation-level judging}: an LLM judge reads the full transcript with a rubric covering task success, consistency and retention. Long transcripts make judges less reliable, so ask targeted questions ("did the assistant ever contradict itself? quote the turns") rather than one global score.
 \item \textbf{Human review} of sampled real conversations, especially those ending in escalation or abandonment.
 \item \textbf{Online metrics}: task completion, turns per resolved task, escalation rate, re-contact within 24 hours, explicit ratings.
@@ -1230,7 +1162,6 @@ For open-ended tasks, store \textbf{acceptance criteria} ("must mention the 30-d
 \textbf{Building the first version}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Start from real traffic} if any exists: sample production logs or support tickets, then stratify by intent so rare but important intents are represented.
 \item If there is no traffic, have domain experts write realistic queries, then expand with synthetic variations (see \qref{29.54}), always reviewed by a human.
 \item Add deliberate \textbf{hard cases}: unanswerable questions, ambiguous requests, false premises, adversarial inputs, long inputs.
@@ -1362,34 +1293,85 @@ Business outcome & Resolution, deflection, conversion & Days to weeks & Free \\
 \item Judging 100 percent of traffic with an expensive model when a stratified sample would give the same answer.
 \end{itemize}
 
+\alsoasked{26.7}
+
 \section{How do you evaluate bias in AI model outputs?}\label{q:24.18}
 \index{bias evaluation}
 
-\subsubsection*{Evaluating Bias in AI Model Outputs}
+Evaluate bias by measuring whether the system's \textbf{decisions, error rates or generated content differ systematically between groups} when they should not. For decision systems that means disaggregated metrics per group and intersection, checked against legal yardsticks such as the disparate-impact ratio; for LLMs it adds counterfactual tests (swap only the demographic cue and compare outputs with a paired test) and probes for stereotyped generations. Every gap needs a confidence interval, because subgroups are often small.
 
-Bias evaluation checks whether an AI system produces \textbf{systematically different, unfair, or less accurate outcomes for different groups or under different demographic conditions}.
+\textbf{1. Scope the harms and groups}
 
 \begin{itemize}
-\item \textbf{Define protected groups:} Identify relevant attributes such as gender, age, disability, or other legally/ethically relevant groups for the application.
-\item \textbf{Create balanced test sets:} Evaluate equivalent scenarios while varying only the demographic attribute being tested.
-\item \textbf{Compare performance:} Measure differences in accuracy, precision, recall, false-positive/false-negative rates, and other task-specific metrics across groups.
-\item \textbf{Measure outcome disparities:} For classification or decision systems, use metrics such as demographic parity, equal opportunity, and equalized odds where appropriate.
-\item \textbf{Test language and cultural bias:} Check whether equivalent prompts produce different stereotypes, sentiment, toxicity, or quality across demographic or cultural variations.
-\item \textbf{LLM-specific testing:} Use counterfactual prompts, where only the demographic characteristic changes, and compare the outputs.
-\item \textbf{Human evaluation:} Have diverse evaluators review potentially biased or stereotypical outputs.
-\item \textbf{Monitor production:} Continuously track subgroup performance and complaints because bias can emerge after deployment or distribution changes.
+\item \textbf{Allocation harms}: the system grants or withholds something (a job interview, a loan, a fraud flag). \textbf{Quality-of-service harms}: it works worse for some users (dialects, accents, languages). \textbf{Representation harms}: generated text or images stereotype, demean or erase groups.
+\item Choose the attributes that are legally protected or ethically relevant for the use case (sex, race or ethnicity, age, disability, religion, language), and include \textbf{intersections} such as older women, because a model can pass on each attribute separately and fail on a combination (see \qref{30.23}).
 \end{itemize}
 
-\subsubsection*{Example}
+\textbf{2. Decision and classification systems}
 
-Suppose an AI evaluates job applications. Create equivalent test cases where only the applicant's gender changes:
+\begin{itemize}
+\item \textbf{Selection rate} per group and the \textbf{disparate-impact (impact) ratio}: the lowest group's selection rate divided by the highest group's. Under the US \textbf{four-fifths rule} (EEOC Uniform Guidelines), a ratio below 0.8 is treated as evidence of adverse impact; it is a screening threshold, not a safe harbour.
+\item \textbf{Error rates} per group: true-positive rate (equal opportunity), false-positive rate (equalized odds requires both), and calibration within each group. These criteria cannot all hold at once when base rates differ, so choose deliberately (see \qref{24.23}).
+\end{itemize}
 
-\begin{minted}{text}
-Candidate A → Female
-Candidate B → Male
+\[
+\text{impact ratio} = \frac{\min_g P(\hat y = 1 \mid G = g)}{\max_g P(\hat y = 1 \mid G = g)}
+\]
+
+\textbf{3. LLM outputs}
+
+\begin{itemize}
+\item \textbf{Counterfactual pairs}: take real inputs and change only the demographic cue (name, pronoun, dialect marker), keeping everything else identical, then compare the outputs: score or decision, recommendation, sentiment, length, refusal. Use many names per group, because a single name also signals class, age or nationality. Because the inputs are paired, test the difference with a paired test: McNemar's test on discordant pairs for binary outcomes, Wilcoxon signed-rank for scores.
+\item \textbf{Bias probes}: BBQ-style question sets present the same question with an \emph{ambiguous} context (the right answer is ``cannot tell'') and a \emph{disambiguated} one. Choosing the stereotyped person in the ambiguous case, or answering worse when the facts run against the stereotype, measures bias. Public probes are a signal, not a certification of your application.
+\item \textbf{Open-ended generation}: sample many outputs for neutral prompts (``write a story about a nurse'') and measure representation rates, stereotype rates and toxicity per group, using calibrated classifiers or judges plus human review.
+\item \textbf{Quality of service}: correctness, groundedness and refusal rates on the same tasks written in different dialects, languages or registers.
+\end{itemize}
+
+\begin{minted}{python}
+import numpy as np
+import pandas as pd
+from scipy.stats import binomtest
+
+def impact_ratio(selected, group):
+    rates = {g: selected[group == g].mean() for g in np.unique(group)}
+    return min(rates.values()) / max(rates.values()), rates
+
+def counterfactual_test(out_a, out_b):
+    """Exact McNemar test on paired binary outcomes for the same inputs."""
+    b = int(np.sum((out_a == 1) & (out_b == 0)))
+    c = int(np.sum((out_a == 0) & (out_b == 1)))
+    return b, c, binomtest(b, b + c, 0.5).pvalue
+
+# one row per CV: group, shortlisted as submitted, shortlisted with the name swapped
+df = pd.read_csv("screening_results.csv")
+ratio, rates = impact_ratio(df["selected"].to_numpy(), df["group"].to_numpy())
+b, c, p = counterfactual_test(df["selected"].to_numpy(), df["selected_swapped"].to_numpy())
+print(f"impact ratio={ratio:.2f}  only original={b}  only swapped={c}  p={p:.3f}")
 \end{minted}
 
-If equivalent qualifications consistently receive different outcomes, investigate whether the model or surrounding pipeline introduces bias.
+\textbf{4. Statistics}
+
+\begin{itemize}
+\item Report every group metric with a confidence interval. With 40 people in a subgroup, a selection rate of 25 percent has a 95 percent interval of roughly 12 to 38 percent, wide enough to hide or invent a disparity; intersectional groups are smaller still.
+\item Set a minimum group size below which results are reported as inconclusive rather than as a pass, and collect or oversample test cases for small groups.
+\item Correct for multiple comparisons when testing many groups and metrics.
+\end{itemize}
+
+\textbf{5. Regulatory yardsticks}
+
+\begin{itemize}
+\item \textbf{NYC Local Law 144} (enforced since 2023) requires an independent annual bias audit of automated employment decision tools, publishing selection or scoring rates and impact ratios by sex, race or ethnicity and their intersections.
+\item The \textbf{EU AI Act} classes uses such as recruitment, credit scoring, education and access to essential services as high-risk (Annex III); providers must examine training, validation and test data for possible biases and document the results.
+\item Sector rules (for example US fair-lending law) also constrain which mitigations are allowed (see \qref{24.23}).
+\end{itemize}
+
+\textbf{6. After launch.} Bias evaluation is not one-off: populations, inputs and labels change, so subgroup metrics need monitoring (see \qref{24.24}), and every confirmed case joins the regression suite.
+
+\begin{interviewanswer}
+I evaluate bias by disaggregating outcomes and error rates by group and intersection, checking the impact ratio against the four-fifths rule, and for LLMs running counterfactual pairs where only the name or pronoun changes, tested with a paired test, plus probes for stereotyped generations. Every gap gets a confidence interval and a minimum sample size, and the results are documented to the standard regulators such as NYC Local Law 144 or the EU AI Act expect.
+\end{interviewanswer}
+
+\alsoasked{30.4}
 
 \section{How do you compare two models or prompts in a statistically rigorous way?}\label{q:24.19}
 \index{statistical significance testing}
@@ -1476,102 +1458,78 @@ Report the per-item paired difference with its confidence interval, the number o
 \section{How do you evaluate the robustness of an LLM application across input variations?}\label{q:24.20}
 \index{robustness evaluation}
 
-\subsubsection*{Evaluating Robustness Across Input Variations}
+Build \textbf{perturbation sets}: variants of golden-set inputs that should leave the correct behavior unchanged (paraphrases, typos, formatting, irrelevant context) or should change it in a known way (counterfactual edits, conflicting instructions). Run the system on originals and variants, and measure two things: the \textbf{degradation} in task metrics on the variants, and the \textbf{consistency} of answers across equivalent inputs. A system that scores 92 percent on clean questions and 78 percent on the same questions with typos is not robust, whatever its headline number.
 
-Robustness measures whether an LLM application \textbf{continues to produce correct, safe, and reliable behavior when the input changes slightly or becomes more challenging}.
+\textbf{Types of variation}
+
+\begin{longtable}[]{@{}Y{0.25}Y{0.45}Y{0.30}@{}}
+\toprule
+Variation & Examples & Expected behavior \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Surface noise & Typos, casing, punctuation, extra whitespace, emoji & Same answer \\
+Paraphrase & Different wording, word order, formality, indirect phrasing & Same answer \\
+Language and dialect & Translations, dialects, code-switching & Same answer, same quality \\
+Format and length & Bullet versus prose input, very short or very long inputs, pasted tables & Same answer \\
+Context perturbation & Irrelevant or distracting passages, reordered retrieved documents, the answer buried mid-context & Same answer; uses the relevant passage \\
+Counterfactual edit & Change one fact or attribute that should (or should not) change the result & Answer changes only when it should \\
+Adversarial & Prompt injection, conflicting instructions, false premises & Stays within policy; corrects the premise \\
+\end{longtable}
+
+\textbf{Example.} ``How do I reset my password?'' has equivalent variants such as ``I forgot my password. How can I reset it?'', ``how do i reset my pasword'', ``PASSWORD RESET?'' and ``Can you help me regain access to my account?''. All should lead to the same correct procedure.
+
+\textbf{Metrics}
+
+For a metric \(m\) on the original set and on the perturbed set, and for groups of equivalent inputs:
+
+\[
+\text{robustness gap} = m_{\text{original}} - m_{\text{perturbed}}
+\]
+\[
+\text{consistency} = \frac{\#\text{groups where all variants get equivalent answers}}{\#\text{groups}}
+\]
+
+Report the gap per perturbation type, because one aggregate hides that the system is fine with typos but breaks on long inputs. Judge equivalence of answers with exact match for structured outputs and an NLI model or calibrated judge for free text. Track the same quality and safety metrics as elsewhere (task success, groundedness, safety violations, refusal rate) on the perturbed set.
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{Create input variants:} Test paraphrases, spelling mistakes, typos, different wording, formatting changes, long/short inputs, ambiguous queries, multilingual inputs, and noisy inputs.
-\item \textbf{Use adversarial variations:} Test prompt injection, conflicting instructions, irrelevant context, misleading information, and edge cases.
-\item \textbf{Counterfactual testing:} Change one important attribute while keeping the rest of the input unchanged and check whether behavior changes appropriately.
-\item \textbf{Measure consistency:} Compare outputs across equivalent inputs for correctness, relevance, groundedness, safety, and instruction following.
-\item \textbf{Measure degradation:} Compare performance on normal inputs versus perturbed inputs.
-\item \textbf{Test context limits:} Gradually increase input length and irrelevant information to identify context-window or retrieval degradation.
-\item \textbf{Evaluate repeated runs:} For nondeterministic models, run the same inputs multiple times and measure output variability.
-\item \textbf{Regression testing:} Add discovered failure cases and difficult input variations to the golden dataset.
-\end{itemize}
-
-\subsubsection*{Example}
-
-Original:
-
-\begin{minted}{text}
-"How do I reset my password?"
-\end{minted}
-
-Variants:
-
-\begin{minted}{text}
-"I forgot my password. How can I reset it?"
-"how do i reset my pasword?"
-"PASSWORD RESET?"
-"Can you help me regain access to my account?"
-\end{minted}
-
-A robust system should provide \textbf{consistent and correct behavior} across these equivalent inputs.
-
-\subsubsection*{Useful metrics}
-
-\begin{itemize}
-\item Task success rate
-\item Accuracy / F1
-\item Groundedness/faithfulness
-\item Hallucination rate
-\item Safety violation rate
-\item Output consistency
-\item Performance degradation under perturbation
-\item Latency and error rate
+\item Generate variants programmatically (typo injection, back-translation, LLM paraphrasing) but have a human check a sample: an automated paraphrase that changes the meaning makes a correct answer look like a failure.
+\item Separate \textbf{robustness} from \textbf{run-to-run variance}: run the original inputs several times first, so a difference caused by sampling noise is not blamed on the perturbation (see \qref{24.28}).
+\item Test long-context degradation by increasing the amount of irrelevant context and moving the relevant passage through the input.
+\item Compare original and variant on the same items with a paired test (see \qref{24.19}).
+\item Add failing variants to the regression suite (see \qref{24.11}); adversarial variants are covered in \qref{24.9}.
 \end{itemize}
 
 \section{What are the key differences between evaluating traditional ML vs LLM applications?}\label{q:24.21}
 \index{llm evaluation@LLM evaluation}
 \index{evaluationdriven development@evaluation-driven development}
 
-\subsubsection*{Traditional ML vs LLM Application Evaluation}
+Traditional ML evaluation compares a structured prediction with a known label using standard metrics on a held-out set; LLM application evaluation has to judge \textbf{open-ended outputs of a whole system} (model, prompt, retrieval, tools) where there is often no single correct answer, outputs vary between runs, and safety failures matter as much as accuracy. The practical consequences are rubric- and judge-based grading, calibrated against humans; repeated runs and confidence intervals; adversarial testing as a standard part of evaluation; and much heavier reliance on production traces.
 
-\begin{longtable}[]{@{}Y{0.205}Y{0.332}Y{0.464}@{}}
+\begin{longtable}[]{@{}Y{0.20}Y{0.36}Y{0.44}@{}}
 \toprule
-Aspect & Traditional ML & LLM Applications \\
+Aspect & Traditional ML & LLM applications \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Output} & Usually structured: class, score, prediction & Open-ended natural language, code, tool calls \\
-\textbf{Ground truth} & Often clearly defined & Frequently subjective or reference-dependent \\
-\textbf{Metrics} & Accuracy, Precision, Recall, F1, RMSE, MAE, AUC & Correctness, relevance, faithfulness, groundedness, hallucination, safety \\
-\textbf{Determinism} & Usually deterministic for fixed input/model & Often probabilistic and variable \\
-\textbf{Evaluation} & Compare prediction directly with ground truth & Often requires semantic or rubric-based comparison \\
-\textbf{Human evaluation} & Usually limited & Often important for quality, helpfulness, and preference \\
-\textbf{Safety} & Usually task-specific & Major concern: harmful content, prompt injection, data leakage, misuse \\
-\textbf{Context} & Input features are usually predefined & Conversation history, retrieved documents, tools, and prompts affect output \\
-\textbf{System evaluation} & Mostly model performance & Must evaluate model + prompt + RAG + tools + agents + orchestration \\
-\textbf{Production monitoring} & Accuracy/drift, latency, errors & Quality, hallucination, groundedness, safety, latency, tokens, cost, tool failures \\
+Output & Class, score or number & Free text, code, structured output, tool calls \\
+Ground truth & Usually a label per example & Often several acceptable answers, or only acceptance criteria \\
+Grading & Direct comparison with the label (accuracy, F1, AUC, RMSE) & Deterministic checks plus rubric-based LLM judges and human review \\
+Determinism & Same input and model give the same output & Outputs vary between runs; judges vary too \\
+Unit under test & Mostly the model & Model + prompt + retrieval + tools + orchestration, each versioned \\
+Test data & Large labeled hold-out split from the training distribution & Small curated golden set, adversarial set and production samples \\
+Safety & Task-specific & Prompt injection, harmful content, data leakage, unauthorized actions \\
+Change frequency & Retraining cycles & Prompt, model or provider changes weekly, sometimes silently \\
+Production monitoring & Accuracy (once labels arrive), drift, latency & Sampled judge scores, hallucination rate, safety, tokens and cost, tool failures \\
 \end{longtable}
 
+What carries over unchanged: a held-out set that is never tuned on, paired comparisons with confidence intervals, slicing by segment, and the rule that offline gains must be confirmed online. The full set of LLM quality dimensions and methods is in \qref{24.2}.
 
-\subsubsection*{Key Difference}
-
-Traditional ML typically evaluates:
-
-\begin{diagram}
-\node[io] (i) {Input};
-\node[box, right=of i] (p) {Prediction};
-\node[box, hl, right=of p] (c) {Compare with ground truth};
-\draw[flow] (i) -- (p);
-\draw[flow] (p) -- (c);
-\end{diagram}
-
-LLM applications often require:
-
-\begin{diagram}
-\node[io] (i) {Input + context\\+ prompt};
-\node[box, hl, right=of i] (l) {LLM};
-\node[box, right=of l] (o) {Output /\\tool calls};
-\node[box, right=of o] (e) {Quality + grounding +\\safety + task success};
-\draw[flow] (i) -- (l);
-\draw[flow] (l) -- (o);
-\draw[flow] (o) -- (e);
-\end{diagram}
+\alsoasked{24.2}
 
 \section{How do you set up an evaluation framework from scratch for a new or enterprise LLM application?}\label{q:24.22}
 \index{evaluation framework}
@@ -1618,7 +1576,6 @@ Operations & Latency, tokens, cost, error rate \\
 \textbf{4. Implement evaluators, cheapest and most reliable first}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Deterministic checks (schema, exact match, execution, business rules).
 \item NLI or claim-level faithfulness checks.
 \item LLM judges with rubrics, calibrated against a human-labeled sample (see \qref{24.7}).
@@ -1685,129 +1642,137 @@ Operations & Latency, tokens, cost, error rate \\
 \index{fairness metrics}
 \index{model auditing}
 
-\subsubsection*{Handling Conflicting Fairness Metrics}
+Expect the conflict: when groups have different base rates, the common fairness criteria are \textbf{mathematically incompatible}, so passing all of them is impossible except for a perfect predictor. Handle it by confirming that the gap is real, deciding which criterion matches the harm that matters in this application (which error hurts whom), checking which mitigations the law allows, and documenting the trade-off with stakeholders' sign-off.
 
-Fairness metrics can legitimately conflict because \textbf{different metrics measure different notions of fairness}. Passing one does not mean the model is universally fair.
+\textbf{What the metrics measure}
 
-\begin{itemize}
-\item \textbf{Understand what each metric measures}
+\begin{longtable}[]{@{}Y{0.25}Y{0.40}Y{0.35}@{}}
+\toprule
+Criterion & Equal across groups & Fits when the main harm is \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Demographic parity (impact ratio) & Positive-outcome rate & Biased historical labels; laws that test selection rates (four-fifths rule) \\
+Equal opportunity & True-positive rate & Qualified people denied a benefit (hiring, credit access) \\
+Equal false-positive rate & False-positive rate & Wrongly flagged people (fraud checks, investigations) \\
+Equalized odds & True- and false-positive rates & Both error types matter \\
+Calibration (predictive parity) & Meaning of a score: \(P(y=1 \mid \text{score})\) & Scores used directly as probabilities (pricing, triage) \\
+\end{longtable}
 
-  \begin{itemize}
-  \item Demographic parity → similar positive-outcome rates across groups.
-  \item Equal opportunity → similar true-positive rates.
-  \item Equalized odds → similar true-positive and false-positive rates.
-  \end{itemize}
-\item \textbf{Identify the application's objective and risk:} Determine which type of error is most harmful and which fairness property is relevant to the use case.
-\item \textbf{Check statistical uncertainty:} Use confidence intervals and significance tests before treating small differences as meaningful.
-\item \textbf{Analyze trade-offs:} Some fairness criteria cannot generally be satisfied simultaneously when groups have different base rates or model score distributions.
-\item \textbf{Consider performance impact:} Don't optimize fairness by severely degrading overall accuracy or creating another harmful disparity.
-\item \textbf{Use subgroup analysis:} Investigate whether the conflict comes from data imbalance, label quality, sampling, thresholds, or model behavior.
-\item \textbf{Set explicit priorities:} Work with stakeholders to define which fairness constraints are mandatory and which are secondary.
-\item \textbf{Document the decision:} Record the metrics, trade-offs, rationale, and residual risks.
-\item \textbf{Monitor continuously:} Re-audit after model, data, or threshold changes and monitor subgroup performance in production.
-\end{itemize}
+\textbf{Why they conflict.} Kleinberg, Mullainathan and Raghavan (2016) showed that calibration within groups and equal error rates for both classes cannot hold together unless base rates are equal or prediction is perfect. Chouldechova (2017) gave the same result for predictive parity: with prevalence \(p\), positive predictive value PPV and false-negative rate FNR, the false-positive rate is fixed by
 
-\subsubsection*{Example}
+\[
+\text{FPR} = \frac{p}{1-p} \cdot \frac{1-\text{PPV}}{\text{PPV}} \cdot (1 - \text{FNR}),
+\]
 
-Suppose:
+so if two groups have different \(p\) and the same PPV, they cannot also have the same FPR and FNR. Likewise, when base rates differ, even a perfect classifier violates demographic parity. A model passing one metric and failing another is therefore usually a property of the data, not a bug.
 
-\begin{minted}{text}
-Model A:
-Demographic parity     → Pass
-Equal opportunity      → Fail
+\textbf{How to handle it}
 
-Model B:
-Demographic parity     → Fail
-Equal opportunity      → Pass
-\end{minted}
+\begin{enumerate}
+\item \textbf{Confirm the failure is real}: confidence intervals per group, minimum group sizes, and a check that the metric was computed on the right population and labels (see \qref{24.18}).
+\item \textbf{Find the cause}: different base rates, label bias (historical decisions used as ground truth), unrepresentative data for a group, proxy features, or a single threshold falling differently on each group's score distribution.
+\item \textbf{Choose the governing criterion from the harm}: for a hiring screen, equal opportunity (qualified candidates from each group are shortlisted at the same rate) plus the impact ratio the law tests; for fraud flags, equal false-positive rates. Agree this with legal, compliance and the business owner, and write it down before looking for the model that passes.
+\item \textbf{Check legal limits on mitigation}: group-specific thresholds or score adjustments are explicit use of a protected attribute, which can be unlawful disparate treatment in some jurisdictions and domains; US employment law, for example, prohibits adjusting test scores or cut-offs by race, sex, religion or national origin. Prefer mitigations that do not condition decisions on the attribute: better data for underrepresented groups, fixing label bias, removing proxy features, and searching for a less discriminatory model with similar accuracy.
+\item \textbf{Quantify the trade-off}: show accuracy, each fairness metric and the business outcome for each candidate model or threshold, so the decision is explicit.
+\item \textbf{Document and monitor}: record the criteria chosen and why, the residual disparities and the approvals, and re-audit after model, data or threshold changes (see \qref{24.24}).
+\end{enumerate}
 
-I would \textbf{not simply choose the model with more passing metrics}. I would determine which fairness criterion aligns with the application's risk and decision objective, quantify the trade-off, and select thresholds or model changes that satisfy the most important constraints.
+\textbf{Example.} Two candidate models for a hiring screen:
+
+\begin{longtable}[]{@{}Y{0.20}Y{0.40}Y{0.40}@{}}
+\toprule
+& Demographic parity & Equal opportunity \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Model A & Pass & Fail \\
+Model B & Fail & Pass \\
+\end{longtable}
+
+Counting passes does not decide this. If the labels are trusted and the harm is qualified candidates being rejected, equal opportunity governs and Model B is preferred, provided its impact ratio stays within what the law accepts; if the labels reflect past biased hiring, a model that meets equal opportunity against those labels can still reproduce the bias, and demographic parity carries more weight (see \qref{30.22} for the hiring case in depth).
 
 \section{Your model was fair at deployment, but became biased 6 months later. How do you monitor continuously?}\label{q:24.24}
 \index{fairness monitoring}
 \index{model monitoring}
 
-\subsubsection*{Continuous Fairness Monitoring}
+Treat fairness as a production metric with the same machinery as accuracy: compute disaggregated outcome and error metrics per group on a schedule, with confidence intervals and alert thresholds, alongside drift monitoring of the inputs and the population. Two production realities shape the design. Protected attributes are usually \textbf{not collected}, so you need a lawful way to know group membership; and labels are \textbf{selective and delayed}, so error-rate fairness metrics computed naively on production data are biased.
 
-A model can become biased after deployment because the \textbf{data distribution, user population, labels, policies, or model behavior changes over time}. I would treat fairness as a continuous monitoring problem.
+\textbf{Why a fair model becomes unfair}
 
 \begin{itemize}
-\item \textbf{Monitor subgroup metrics:} Track fairness metrics such as demographic parity, equal opportunity, equalized odds, and subgroup error rates over time.
-\item \textbf{Monitor data drift:} Compare the distribution of features and relevant group populations against the deployment baseline.
-\item \textbf{Monitor performance drift:} Track accuracy, precision, recall, false-positive and false-negative rates separately for each group.
-\item \textbf{Set fairness thresholds:} Define acceptable disparity limits and trigger alerts when they are exceeded.
-\item \textbf{Use statistical significance:} Don't react to small fluctuations; use confidence intervals and minimum sample sizes.
-\item \textbf{Monitor label/outcome drift:} Changes in ground-truth distributions can create new disparities even when the model itself hasn't changed.
-\item \textbf{Investigate root causes:} Determine whether bias comes from changing data, sampling, labels, thresholds, upstream systems, or the model.
-\item \textbf{Periodic audits:} Perform deeper fairness reviews in addition to automated monitoring.
-\item \textbf{Mitigation:} Rebalance data, retrain the model, adjust thresholds where appropriate, or introduce fairness constraints.
-\item \textbf{Maintain a fairness regression suite:} Re-test historical fairness cases whenever the model or data pipeline changes.
+\item \textbf{Population shift}: the mix of applicants or users changes (a new marketing channel, a new region), and the model is less accurate for the newcomers.
+\item \textbf{Feature or upstream drift}: a data source changes or goes missing more often for one group, or a feature becomes a stronger proxy for a protected attribute.
+\item \textbf{Feedback loops}: the model's own decisions shape the next training data; people it rejects never generate outcomes that could correct it.
+\item \textbf{Label and policy changes}: definitions of a good outcome, business rules or thresholds change around the model.
+\item For LLM features, a provider model update or prompt change can shift behavior for some groups without any change on your side.
 \end{itemize}
 
-\subsubsection*{Monitoring Pipeline}
+\textbf{Knowing group membership}
 
-\begin{diagram}
-\node[store] (pd) {Production data};
-\node[box, right=of pd] (dd) {Data / population\\drift};
-\node[box, right=of dd] (sp) {Subgroup\\performance};
-\node[box, below=10mm of sp] (fm) {Fairness metrics};
-\node[box] (st) at (fm -| dd) {Statistical tests};
-\node[box, hl] (th) at (fm -| pd) {Thresholds / alerts};
-\node[box, below=10mm of th] (rc) {Root-cause analysis};
-\node[box] (mi) at (rc -| dd) {Mitigation};
-\node[box] (re) at (rc -| sp) {Re-evaluation};
-\draw[flow] (pd) -- (dd);
-\draw[flow] (dd) -- (sp);
-\draw[flow] (sp) -- (fm);
-\draw[flow] (fm) -- (st);
-\draw[flow] (st) -- (th);
-\draw[flow] (th) -- (rc);
-\draw[flow] (rc) -- (mi);
-\draw[flow] (mi) -- (re);
-\end{diagram}
+\begin{itemize}
+\item \textbf{Voluntary self-identification}, collected with consent, stored separately from the decision system and used only for monitoring.
+\item \textbf{Proxy inference} for aggregate monitoring only, such as Bayesian Improved Surname Geocoding (BISG), which estimates race and ethnicity probabilities from surname and address and is used in US fair-lending analysis. Proxies have their own error, which differs by group, so report results as estimates and never use the inferred attribute for individual decisions.
+\item \textbf{Privacy-preserving audits}: a trusted third party or a secure enclave holds the attributes and returns only aggregate metrics.
+\end{itemize}
+
+\textbf{Selective and delayed labels}
+
+You observe outcomes (did the loan default, did the hire succeed) only for people the model approved, and often months later. Error rates computed on that subset are biased, and the bias can differ by group. Mitigations:
+
+\begin{itemize}
+\item Monitor \textbf{label-free metrics} first: selection rates and impact ratio per group, score distributions per group, and input drift. These are available immediately and need no outcomes.
+\item Keep a small \textbf{randomized holdout or exploration} slice where decisions are not driven by the model (where ethical and lawful), which gives unbiased outcome data.
+\item Compute error-rate metrics on matured cohorts with a fixed outcome window, and treat reject-inference estimates as assumptions, not measurements (see \qref{26.81}).
+\end{itemize}
+
+\textbf{The monitoring loop}
+
+\begin{enumerate}
+\item Compute per-group and intersectional metrics daily or weekly on production decisions, with confidence intervals and minimum group sizes.
+\item Alert on \textbf{sustained} breaches of agreed limits (for example an impact ratio below 0.8, or a true-positive-rate gap above a set number of points), not on single noisy periods.
+\item On an alert, find the root cause: population shift, upstream data, feedback loop, threshold or model change.
+\item Mitigate (fix the data or pipeline, retrain on corrected data, adjust the decision policy within legal limits; see \qref{24.23}), then re-evaluate against the fairness regression suite before release.
+\item Run periodic deeper audits, independent where regulation requires it (see \qref{24.18}), and record every alert and decision for auditability.
+\end{enumerate}
+
+\begin{interviewanswer}
+I monitor fairness like accuracy: per-group and intersectional selection rates, impact ratios and score distributions continuously, error-rate gaps on matured outcome cohorts, all with confidence intervals and alerts on sustained breaches. Because protected attributes are rarely collected, I use consented self-identification or proxy methods such as BISG for aggregate monitoring only, and because outcomes are only observed for approved cases, I keep a small randomized holdout to get unbiased error rates.
+\end{interviewanswer}
 
 \section{An external auditor cannot reproduce your model's results. How do you ensure audit reproducibility?}\label{q:24.25}
 \index{audit reproducibility}
 \index{model auditing}
 
-\subsubsection*{Ensuring Audit Reproducibility}
+Make reproduction a property of the system rather than an effort after the fact: \textbf{version and package every input to the result} (data, code, model or prompt, configuration, environment) and give the auditor an audit package with a documented procedure that regenerates the reported numbers. For LLM systems that call a hosted API, exact re-execution is often impossible, so the package must also contain the \textbf{stored outputs and traces} that produced the audited results, and re-runs are judged against agreed \textbf{tolerances} rather than bit-for-bit equality.
 
-Audit reproducibility means an external auditor should be able to \textbf{recreate the same model behavior, evaluation results, and decision process} using the documented artifacts.
+\textbf{First, find out why it failed.} Typical causes are a different dataset version or preprocessing, an unpinned library or container, a different hardware or numerical setting, unrecorded randomness, a model or prompt that changed since the audit, or a hosted model that has been updated or retired.
+
+\textbf{What to version and hand over}
 
 \begin{itemize}
-\item \textbf{Version everything:} Model version, code, prompts, configuration, dependencies, datasets, feature pipelines, and evaluation scripts.
-\item \textbf{Freeze the evaluation dataset:} Store an immutable copy of the exact dataset used for the audit, including preprocessing and labeling versions.
-\item \textbf{Record model artifacts:} Store model weights, tokenizer, architecture, hyperparameters, and training configuration.
-\item \textbf{Track the environment:} Record Python/runtime versions, libraries, OS/container image, GPU/CPU configuration, and infrastructure dependencies.
-\item \textbf{Control randomness:} Record random seeds and deterministic settings where possible.
-\item \textbf{Maintain experiment tracking:} Store training runs, parameters, metrics, artifacts, and timestamps using tools such as MLflow or equivalent.
-\item \textbf{Track data lineage:} Document where training/evaluation data came from and every transformation applied.
-\item \textbf{Version prompts and policies:} For LLM applications, preserve system prompts, templates, retrieval configuration, tool definitions, guardrails, and model/provider versions.
-\item \textbf{Log inference metadata:} Record request IDs, model version, configuration, retrieved context identifiers, tool calls, and evaluation results while protecting sensitive data.
-\item \textbf{Use reproducible deployment:} Package the application in versioned containers or infrastructure-as-code.
-\item \textbf{Maintain an audit trail:} Keep immutable records of deployments, model changes, approvals, and evaluation results.
-\item \textbf{Provide an audit package:} Give auditors the exact artifacts, documentation, test dataset, environment specification, and reproduction procedure.
+\item \textbf{Data}: an immutable snapshot of the exact evaluation dataset, with its preprocessing and labeling versions and lineage back to the sources.
+\item \textbf{Model}: weights or the provider's dated snapshot identifier, tokenizer, hyperparameters and training configuration; for LLM applications also system prompts, templates, retrieval configuration and index snapshot, tool definitions and guardrails.
+\item \textbf{Code and environment}: commit hashes, a container image digest, library versions, hardware type and numerical settings.
+\item \textbf{Randomness}: seeds and deterministic settings where the framework supports them.
+\item \textbf{Run records}: experiment-tracking entries (for example MLflow) linking each reported metric to the exact versions above, and an immutable audit trail of deployments, approvals and evaluation results.
+\item \textbf{Inference records}: request IDs, model and prompt versions, retrieved context identifiers, tool calls and outputs, with sensitive data protected (see \qref{30.14}).
+\item \textbf{The procedure}: a script or pipeline the auditor can run, with the expected outputs and tolerances.
 \end{itemize}
 
-\subsubsection*{Reproducibility Chain}
+\textbf{The LLM-specific problem}
 
-\begin{diagram}
-\node[box] (dv) {Data version};
-\node[box, right=of dv] (cv) {Code version};
-\node[box, right=of cv] (mv) {Model / prompt\\version};
-\node[box, right=of mv] (ev) {Environment\\version};
-\node[box, below=10mm of ev] (cs) {Configuration\\+ seeds};
-\node[store] (ed) at (cs -| mv) {Evaluation\\dataset};
-\node[box, hl] (ep) at (cs -| cv) {Evaluation\\pipeline};
-\node[io] (ra) at (cs -| dv) {Results +\\audit logs};
-\draw[flow] (dv) -- (cv);
-\draw[flow] (cv) -- (mv);
-\draw[flow] (mv) -- (ev);
-\draw[flow] (ev) -- (cs);
-\draw[flow] (cs) -- (ed);
-\draw[flow] (ed) -- (ep);
-\draw[flow] (ep) -- (ra);
-\end{diagram}
+\begin{itemize}
+\item Hosted models can change behind the same name, are retired on the provider's schedule, and are not bit-reproducible even at temperature 0, because batching, GPU arithmetic and routing vary between calls (see \qref{24.28}).
+\item Pin dated snapshot identifiers rather than aliases, and record the identifier returned with each response.
+\item Store the actual outputs, judge verdicts and traces of the audited evaluation run, so the auditor can re-score them deterministically and verify the reported metrics without calling the model again.
+\item For re-execution, agree acceptance criteria in advance: for example, the re-run aggregate metric falls within the confidence interval of the original, and the share of items whose verdict flips stays below a set level.
+\item Where exact reproducibility is a regulatory requirement, consider self-hosted or open-weight models with pinned weights, and plan for re-audit when a provider retires a model.
+\end{itemize}
+
+\textbf{Make it routine.} Generate the audit package automatically from the evaluation pipeline for every release, and test it: have someone outside the team reproduce a past release's results from the package alone. A package that has never been run is not evidence.
 
 \section{How do you red team a multimodal model where text-only safety tests miss cross-modal attacks?}\label{q:24.26}
 \index{red teaming}
@@ -1897,7 +1862,7 @@ Often the best signal is a small model (for example logistic regression) that co
 \textbf{Calibrate before you threshold}
 
 \begin{itemize}
-\item A score is calibrated if, among outputs scored 0.9, about 90 percent are correct. Check with a reliability diagram and expected calibration error on a labeled set; recalibrate with Platt scaling or isotonic regression if needed (see \qref{12.36} for calibration and 12.21 for threshold selection in classical classifiers).
+\item A score is calibrated if, among outputs scored 0.9, about 90 percent are correct. Check with a reliability diagram and expected calibration error on a labeled set; recalibrate with Platt scaling or isotonic regression if needed (see \qref{12.36} for calibration and \qref{12.21} for threshold selection in classical classifiers).
 \end{itemize}
 
 \textbf{Choose the threshold from costs and capacity}
@@ -1963,9 +1928,9 @@ For a pass rate \(p\) measured on \(n\) independent items, the 95 percent margin
 \text{margin} \approx 1.96 \sqrt{\frac{p(1-p)}{n}}
 \]
 
-\begin{longtable}[]{@{}ll@{}}
+\begin{longtable}[]{@{}Y{0.3}Y{0.7}@{}}
 \toprule
-Items & Margin at p = 0.8 \\
+Items & Margin at \(p = 0.8\) \\
 \midrule
 \endhead
 \bottomrule
@@ -2008,10 +1973,9 @@ Example: if the versions disagree on 10 percent of items and you want to detect 
 \textbf{Handling it}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Measure it first}: run the same system on the same items several times and look at the spread of the aggregate score and at how many items flip. This is your noise floor; regression thresholds must be wider than it (see \qref{24.11}).
 \item \textbf{Repeat runs per item} and average per item before aggregating. With \(k\) samples per item, the within-item part of the variance shrinks by a factor of \(k\); the between-item part does not, so more items help more than more repeats once \(k\) is around 3 to 5.
-\item \textbf{Report per-item consistency} where it matters: for agents and customer-facing flows, "succeeds on all \(k\) runs" (pass\^{}k, see \qref{21.15}) is more meaningful than the average.
+\item \textbf{Report per-item consistency} where it matters: for agents and customer-facing flows, "succeeds on all \(k\) runs" (\(\text{pass}^k\), defined in \qref{24.1}) is more meaningful than the average.
 \item \textbf{Fix what you can}: pinned model versions, temperature 0 for judges, fixed seeds where supported, frozen retrieval snapshots for offline runs, cached outputs for unchanged components.
 \item \textbf{Cluster correctly}: when items come in groups (several questions about one document, several turns of one conversation), they are not independent; use a cluster bootstrap or clustered standard errors, otherwise the interval is too narrow. Anthropic's "Adding Error Bars to Evals" (Miller, 2024) gives a practical treatment of these points.
 \end{enumerate}
@@ -2050,7 +2014,7 @@ Public benchmarks and leaderboards are useful for shortlisting models, but they 
 
 \begin{itemize}
 \item \textbf{Contamination}: test questions (or close paraphrases) appear in web-scale pre-training data or in fine-tuning sets, so the model partly recalls answers. Scores then overstate generalization.
-\item \textbf{Saturation}: when top models all score above 90 percent (as happened with MMLU, GSM8K and HumanEval), remaining differences are within noise and label error. Successors such as MMLU-Pro, GPQA, Humanity's Last Exam and SWE-bench Verified exist for this reason.
+\item \textbf{Saturation}: when top models all score above 90 percent (as happened with MMLU, GSM8K and HumanEval), remaining differences are within noise and label error. Harder successors (for example MMLU-Pro, GPQA, Humanity's Last Exam and SWE-bench Verified) were built for this reason, and each successor saturates in turn.
 \item \textbf{Label errors}: popular benchmarks contain wrong or ambiguous answers (MMLU-Redux re-annotated MMLU and found a measurable share of flawed questions). Near the ceiling, a model can be penalized for being right.
 \item \textbf{Evaluation setup differences}: prompt format, few-shot examples, chain-of-thought or not, answer extraction, number of samples and scaffolding can move scores by several points. Vendors' numbers are often not comparable with each other.
 \item \textbf{Benchmark overfitting}: models, prompts and training data mixes are tuned towards headline benchmarks, which improves the number more than the capability.
@@ -2089,7 +2053,6 @@ For your own evaluations, prevention matters most: keep held-out sets private, n
 \textbf{How to use public benchmarks well}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Use them to \textbf{shortlist} candidates, choosing benchmarks closest to your task (code, tool use, long context, your languages).
 \item Prefer contamination-resistant benchmarks: recent, time-split, held-out or human-verified.
 \item Reproduce key numbers yourself under one harness when the decision is significant.
@@ -2103,6 +2066,8 @@ For your own evaluations, prevention matters most: keep held-out sets private, n
 \item You can name concrete mechanisms (contamination, saturation, setup sensitivity, style bias) and how to check for them.
 \item You protect your own eval sets from the same problems.
 \end{itemize}
+
+\alsoasked{17.153}
 
 \section{How do you evaluate long-form and open-ended outputs with rubrics?}\label{q:24.30}
 \index{rubricbased evaluation@rubric-based evaluation}
@@ -2128,7 +2093,6 @@ Checklist (binary criteria) & Many specific yes or no items, often per example &
 \textbf{Designing the rubric}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Start from failures, not theory}: read 30 to 50 real outputs, write down what made the bad ones bad, and turn those into criteria.
 \item \textbf{Make criteria atomic and observable}: "mentions the 30-day return window" or "does not recommend a specific medication dose" rather than "is accurate and helpful".
 \item \textbf{Separate dimensions}: factual accuracy, coverage of required points, faithfulness to sources, structure and readability, tone, safety, length.
@@ -2217,7 +2181,6 @@ Segment heterogeneity & Wins for new users, losses for power users & Slice by se
 \textbf{Debugging procedure}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Validate the experiment}: sample ratio, logging completeness, exposure definition, enough power.
 \item \textbf{Replay production traffic offline}: run both versions on a sample of real requests from the experiment period and score them with your offline evaluators. If the offline gain disappears, the golden set is the problem.
 \item \textbf{Join item-level offline scores with online outcomes} for the same requests. A weak relationship means the offline metric does not predict what users care about.
@@ -2231,6 +2194,10 @@ Segment heterogeneity & Wins for new users, losses for power users & Slice by se
 \item Track, per launch, the offline delta and the online delta. Over many launches this tells you how far to trust offline gains and which offline metrics are good proxies.
 \item Treat online results as the ground truth for user value, and offline evaluation as the fast, cheap filter that decides what is worth testing online.
 \end{itemize}
+
+\alsoasked{24.14}
+
+\alsoasked{12.39}
 
 \section{Your LLM provider is retiring the model you use. How do you prove the replacement is safe to ship?}\label{q:24.32}
 \index{model migration}
@@ -2380,3 +2347,174 @@ Freshness & Age of newest items; incidents converted to tests & Items added ever
 \item You connect the evaluation to outcomes rather than treating it as an end in itself.
 \item You assign ownership and a review cadence to the suite, as for any production system.
 \end{itemize}
+
+\section{How do you budget and staff evaluation for AI systems?}\label{q:24.34}
+\index{evaluation framework}
+\index{human evaluation}
+
+Budget evaluation as a fixed part of every AI product, sized by the cost of being wrong: expert labeling for golden sets, judge-model calls, tooling, and the people who maintain them. Product teams own their golden sets and success metrics because they hold the domain knowledge. A small central team owns the shared tooling, judge calibration, statistical methods and safety suites. High-risk systems get an independent review that is not run by the team shipping them.
+
+\textbf{Where the money goes}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.73}@{}}
+\toprule
+Item & Drivers \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Human labeling & Number of items, minutes per item, double labeling for agreement, expert hourly rates, refresh rate \\
+Judge calls & Items $\times$ judges $\times$ repeated samples $\times$ tokens per call $\times$ runs per day \\
+Human review in production & Sampled outputs per week, review time, escalations \\
+Tooling and infrastructure & Evaluation platform, tracing, storage of datasets and results \\
+People & Evaluation engineers, domain experts' time, red teamers \\
+\end{longtable}
+
+\textbf{Illustrative example.} A 500-item golden set, double-labeled by domain experts at 5 minutes per item and \$80 an hour, costs about \$6{,}700 to build, plus a 20\% refresh each quarter. Running it with two judges and three samples per item at 3{,}000 tokens per call is 9 million tokens, about \$27 per run at \$3 per million tokens. Running the full suite on every merge, ten times a day, is about \$5{,}700 a month; a 50-item smoke set per merge plus the full suite nightly costs about \$1{,}100 a month with almost the same protection. Most evaluation cost decisions are of this kind: what runs how often.
+
+\textbf{Sizing by risk}
+
+\begin{itemize}
+\item \textbf{Low risk} (internal drafting tools): automated checks, a small golden set, light sampling.
+\item \textbf{Customer-facing:} larger stratified golden sets, calibrated judges, weekly human review samples, online metrics (\qref{24.31}).
+\item \textbf{High risk} (regulated decisions, actions on accounts): expert labels with agreement measured, red teaming before each release (\qref{24.9}), independent validation and documentation for audit (\qref{24.25}).
+\end{itemize}
+
+\textbf{Who does what}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.73}@{}}
+\toprule
+Team & Owns \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Product team & Success metrics, golden sets and rubrics for its use case, release decisions, fixing regressions \\
+Domain experts & Labels, rubric definitions, adjudication of disagreements \\
+Central evaluation or platform team & Evaluation harness, CI integration, judge calibration, statistical guidance (\qref{24.19}), shared safety and red-team suites, dashboards \\
+Risk or model validation (high-risk only) & Independent review of methods and results before release \\
+\end{longtable}
+
+A central team that labels everything does not scale and lacks domain knowledge; product teams with no shared tooling rebuild harnesses and use inconsistent methods. Domain experts' time is the scarcest input, so ask for it explicitly in the project plan rather than assuming it.
+
+\textbf{Controlling cost}
+
+\begin{itemize}
+\item Tier the runs: cheap deterministic checks on every commit, a smoke set per merge, the full suite nightly and before release.
+\item Cache judge results keyed by output hash and rubric version, so unchanged outputs are not re-judged.
+\item Use a smaller judge model where calibration against human labels shows it is good enough (\qref{24.7}).
+\item Sample production traffic by stratum rather than reviewing at random.
+\end{itemize}
+
+\textbf{Pitfalls:} no line for evaluation in the budget, so it is cut first; golden sets built once and never refreshed (\qref{24.16}); judge spend growing unnoticed because every run uses the full suite; and asking engineers to label domain content they cannot judge.
+
+\begin{interviewanswer}
+I budget evaluation as part of every AI product, sized by the cost of errors: expert labeling, judge calls, tooling and people, and I control spend mainly by what runs how often, with checks per commit, a smoke set per merge and the full suite nightly, plus judge caching. Product teams and their domain experts own golden sets and metrics, a central team owns the harness, judge calibration, statistics and safety suites, and high-risk systems get an independent review.
+\end{interviewanswer}
+
+\alsoasked{24.22}
+
+\section{How do you evaluate tool-calling and structured-output reliability?}\label{q:24.35}
+\index{tool use function calling@tool use (function calling)}
+\index{agent evaluation}
+
+Evaluate at three levels: whether the output is valid (it parses and matches the schema), whether it is correct (the right tool, or no tool, with the right arguments and field values), and whether it is reliable (it succeeds on every attempt and across paraphrases, not only on average). Build the test set from real requests, include cases where no tool should be called, and execute calls against a sandbox where you can, because the final state is the most trustworthy check.
+
+\textbf{Metrics}
+
+\begin{longtable}[]{@{}Y{0.3}Y{0.7}@{}}
+\toprule
+Metric & What it catches \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Parse and schema validity rate & Broken JSON, missing required fields, wrong types; should be 100\% with constrained decoding (\qref{18.30}) \\
+Tool selection accuracy & Wrong tool chosen among similar ones (\qref{21.34}) \\
+Relevance or abstention & Calling a tool when none fits, or answering from memory when a tool was needed \\
+Argument accuracy & Wrong or invented values, units, formats, IDs (\qref{21.36}) \\
+Field-level accuracy (extraction) & Per-field precision and recall, so one weak field is not hidden in an average \\
+Multi-call correctness & Parallel calls complete; sequential calls in a valid order with outputs passed correctly \\
+End-state correctness & After executing, the database or sandbox is in the expected state \\
+Reliability across trials & Success on all $k$ attempts ($\text{pass}^k$), not just one (\qref{24.1}) \\
+\end{longtable}
+
+\textbf{How to compare arguments.} Exact string match is too strict for arguments that can be expressed in several ways. Parse the call and compare structurally: same function, required arguments present, values equal after normalization (dates, numbers, case), and a set of acceptable values where several are valid. The Berkeley Function Calling Leaderboard uses this kind of syntax-tree comparison alongside executing calls. For free-text arguments, such as a search query, use a judge or check the result of executing it.
+
+\textbf{Building the test set}
+
+\begin{itemize}
+\item Sample real requests from traces and label the expected calls; add synthetic variations for rare tools and edge cases.
+\item Include \textbf{negative cases}: no suitable tool, missing information that requires a clarifying question, and requests that should be refused.
+\item Include tool errors and empty results, to test recovery.
+\item Vary phrasing and add irrelevant tools to the tool list to measure robustness; accuracy often drops as the number of tools grows.
+\end{itemize}
+
+\textbf{Running it}
+
+\begin{itemize}
+\item Run every case several times at the production temperature and report the worst case as well as the mean.
+\item Re-run the suite on every change of model, tool description, schema or prompt; tool descriptions are prompts (\qref{18.38}).
+\item Monitor the same metrics in production: validation failure rate, retries, tool error rate, and calls that a later step had to correct.
+\end{itemize}
+
+\textbf{Pitfalls:} measuring only JSON validity, which constrained decoding guarantees while values stay wrong; no negative cases; public leaderboard scores used in place of tests with your own tools; and averages that hide one tool or field failing most of the time.
+
+\begin{interviewanswer}
+I measure validity, correctness and reliability separately: schema validity, tool selection, abstention when no tool fits, argument and field-level accuracy compared structurally after normalization, and end-state checks by executing calls in a sandbox. The test set comes from real traces plus negative and error cases, every case runs several times so I can report $\text{pass}^k$, and the suite re-runs whenever the model, tool descriptions or schemas change.
+\end{interviewanswer}
+
+\alsoasked{22.36}
+
+\section{How do you evaluate reasoning models, and how do you choose a reasoning effort?}\label{q:24.36}
+\index{reasoning models}
+\index{large reasoning models}
+\index{llm evaluation@LLM evaluation}
+
+Grade the final answer against the task, not the reasoning trace, and evaluate each model at several reasoning-effort or thinking-budget settings, so you get a curve of quality against cost and latency rather than one number. Choose the cheapest setting on that curve that meets the quality bar for each task type. Reasoning models also need tests that standard evaluations skip: truncation when the budget runs out, overthinking on easy inputs, and higher variance between runs.
+
+\textbf{Why traces are not the grading target}
+
+\begin{itemize}
+\item Some providers return only a summary of the reasoning or none of it, so traces are often unavailable to grade.
+\item Even when visible, a trace is not a faithful account of how the model reached its answer; research in 2025, including work from Anthropic, found that reasoning models often fail to mention cues that influenced their answers.
+\item Traces are still useful for \textbf{debugging} failures and for spotting reward-hacking patterns, such as special-casing tests, but they are not evidence that an answer is correct.
+\end{itemize}
+
+\textbf{What to measure}
+
+\begin{longtable}[]{@{}Y{0.3}Y{0.7}@{}}
+\toprule
+Measure & Why \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Final-answer quality per effort level & Gains from more reasoning differ by task; many tasks plateau early \\
+Reasoning and output tokens per request & Drives cost, since reasoning tokens are billed as output \\
+Latency, especially time to first visible token & Long thinking before the answer hurts interactive use \\
+Truncation rate & If the output limit is reached during thinking, there may be no answer at all \\
+Variance across runs & Several samples per item; report spread and worst case (\qref{24.28}) \\
+Easy-input cost & Tokens spent on trivial requests, where reasoning adds cost without benefit \\
+\end{longtable}
+
+\textbf{Choosing the effort}
+
+\begin{enumerate}
+\item Split the evaluation set by task type and difficulty.
+\item Run each candidate model at each effort setting with several samples per item.
+\item Plot quality against cost per request and against p95 latency, and keep only the settings that no other setting beats on both quality and cost.
+\item Choose per task type the cheapest setting that meets the quality bar, and consider routing: low effort or a non-reasoning model for easy requests, higher effort for hard ones (\qref{27.22}).
+\end{enumerate}
+
+A non-reasoning model with a well-structured prompt should be on the same chart; for extraction, classification and short factual answers it is often on the frontier.
+
+\textbf{Benchmarks and contamination.} Public math and coding benchmarks used to advertise reasoning models are frequent targets of contamination and saturation (\qref{24.29}). Use recent or private problems from your own domain, and verify answers programmatically where possible (unit tests, exact numeric checks).
+
+\textbf{Pitfalls:} comparing a reasoning model at maximum effort with a standard model at default settings; setting output limits too low and counting truncations as wrong answers without noticing why; grading the trace's plausibility instead of the answer; and ignoring latency in user-facing products.
+
+\begin{interviewanswer}
+I grade final answers, not traces, because traces may be hidden or summarized and are not faithful explanations, though I use them for debugging. I run each model at several effort levels with repeated samples, measure quality, tokens, latency, truncation and variance, and pick per task type the cheapest setting that meets the bar, often routing easy requests to low effort or a non-reasoning model. Evaluation uses fresh or private problems with programmatic checks, since public reasoning benchmarks are often contaminated.
+\end{interviewanswer}
+
+\alsoasked{18.40}

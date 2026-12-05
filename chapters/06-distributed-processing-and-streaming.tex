@@ -57,7 +57,7 @@ Start-up overhead & A new JVM per task & Long-lived executors reuse JVMs \\
 
 The driver runs on a single node: the client machine in \textbf{client mode}, or a node inside the cluster in \textbf{cluster mode}. If it fails, the whole application fails, so it is a single point of failure for the job.
 
-\textbf{Cluster Manager.} The external service that allocates CPU and memory and launches executor processes on worker nodes at the driver's request, while sharing the cluster among applications. Options are \textbf{Standalone} (Spark's own, simple), \textbf{YARN} (Hadoop clusters), \textbf{Kubernetes} (containers, increasingly common for cloud-native deployments) and \textbf{Mesos} (deprecated in recent Spark versions). Managed platforms such as Databricks, EMR and Dataproc wrap one of these.
+\textbf{Cluster Manager.} The external service that allocates CPU and memory and launches executor processes on worker nodes at the driver's request, while sharing the cluster among applications. Options are \textbf{Standalone} (Spark's own, simple), \textbf{YARN} (Hadoop clusters), \textbf{Kubernetes} (containers, increasingly common for cloud-native deployments) and \textbf{Mesos} (deprecated in Spark 3.2 and removed in Spark 4.0). Managed platforms such as Databricks, EMR and Dataproc wrap one of these.
 
 \textbf{Executors.} JVM processes launched on worker nodes, owned by one application for its lifetime (or until dynamic allocation releases them). Each executor has a fixed number of \textbf{cores}, which is how many tasks it runs at once, and a fixed amount of \textbf{memory}, split between execution, cached data and overhead (see \qref{6.36}). Executors run tasks, keep cached partitions (\texttt{.cache()}, \texttt{.persist()}), write and serve shuffle files, and report status and results to the driver.
 
@@ -76,7 +76,6 @@ Executor & Many processes on worker nodes & Runs tasks, caches data, serves shuf
 \subsection*{Execution flow}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item You submit an application; the \textbf{Driver} starts and creates a \texttt{SparkSession}.
 \item The Driver asks the \textbf{Cluster Manager} for resources.
 \item The Cluster Manager launches \textbf{Executors} on worker nodes, which register with the Driver.
@@ -200,7 +199,6 @@ totals = (spark.read.option("header", True).csv("s3://raw/sales.csv")
 \textbf{How it works.} A shuffle splits the job into two stages:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Map side (write):} each task in the upstream stage computes a target partition for every record, typically \(\text{partition} = \text{hash}(\text{key}) \bmod N\) where \(N\) is the number of shuffle partitions, then sorts, serializes and writes its output to local shuffle files, one block per target partition.
 \item \textbf{Reduce side (read):} each task in the downstream stage fetches its block from every map task over the network, deserializes and merges them, and continues the computation.
 \end{enumerate}
@@ -280,7 +278,7 @@ Spark classifies transformations by the dependency between input (parent) and ou
 }
 \foreach \i in {1,2,3} \foreach \j in {1,2,3} \draw[flow] ($(wi\i.east)+(0,{(2-\j)*1.5mm})$) -- ($(wo\j.west)+(0,{(2-\i)*1.5mm})$);
 \node[note, below=1mm of wo3] (sk) {shuffled by key};
-\node[grouplabel, anchor=south west, align=left] (nl) at ($(ni1.north west)+(0,3mm)$) {Narrow\\[-1pt]{\mdseries each input partition → one output partition, same stage}};
+\node[grouplabel, anchor=south west, align=left] (nl) at ($(ni1.north west)+(0,3mm)$) {Narrow\\[-1pt]{\mdseries each input partition $\to$ one output partition, same stage}};
 \node[group, fit=(nl)(ni1)(no3)] {};
 \node[grouplabel, anchor=south west, align=left] (wl) at ($(wi1.north west)+(0,3mm)$) {Wide\\[-1pt]{\mdseries each output partition needs data from every input partition}};
 \node[group, fit=(wl)(wi1)(wo3)(sk)] {};
@@ -345,7 +343,6 @@ Until \texttt{.show()} is called, Spark has not touched the data; it has only bu
 \textbf{Why Spark does this:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Whole-plan optimization.} Seeing the entire chain before running lets Catalyst combine filters, reorder operations, push filters and column selection down into the Parquet or JDBC reader (predicate pushdown and column pruning; see \qref{6.17}) and choose join strategies.
 \item \textbf{Avoiding unnecessary work.} Columns and rows that the final result does not need are never read; \texttt{df.limit(10).show()} may read only a few files.
 \item \textbf{Pipelining.} Consecutive narrow transformations are fused into one stage and run in a single pass over each partition (see \qref{6.5}).
@@ -419,9 +416,8 @@ Data skew means a few partitions hold far more data than the rest, usually becau
 \textbf{Fixes, from cheapest to most invasive}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Remove the junk key.} Null or placeholder keys (\texttt{-1}, \texttt{"unknown"}) are the most common cause. Filter them out, or handle them separately and union the result back.
-\item \textbf{Let AQE split skewed joins.} With \texttt{spark.\allowbreak{}sql.\allowbreak{}adaptive.\allowbreak{}skewJoin.\allowbreak{}enabled=\allowbreak{}true} (on by default), Spark splits oversized sort-merge join partitions automatically (see \qref{6.34}). Lower the thresholds if needed.
+\item \textbf{Let AQE split skewed joins.} With \texttt{spark.\allowbreak{}sql.\allowbreak{}adaptive.\allowbreak{}skewJoin.\allowbreak{}enabled=\allowbreak{}true} (on by default), Spark splits oversized sort-merge and shuffled hash join partitions automatically (see \qref{6.34}). Lower the thresholds if needed.
 \item \textbf{Broadcast the small side} so no shuffle by key happens at all (see \qref{6.33}).
 \item \textbf{Salt the hot keys.} Add a random suffix to the skewed side and replicate the other side once per suffix, so one hot key spreads across N tasks.
 \item \textbf{Two-phase aggregation} for skewed \texttt{groupBy}: aggregate on \texttt{(key, salt)} first, then on \texttt{key}. AQE does not fix aggregation skew.
@@ -432,7 +428,7 @@ Data skew means a few partitions hold far more data than the rest, usually becau
 from pyspark.sql import functions as F
 
 N = 16  # salt buckets for hot keys
-facts_s = facts.withColumn("salt", (F.rand() * N).cast("int"))
+facts_s = facts.withColumn("salt", (F.rand(seed=42) * N).cast("int"))
 dim_s = dim.crossJoin(spark.range(N).withColumnRenamed("id", "salt"))
 joined = facts_s.join(dim_s, ["customer_id", "salt"]).drop("salt")
 
@@ -446,6 +442,7 @@ totals = partial.groupBy("customer_id").agg(F.sum("part").alias("amount"))
 
 \begin{itemize}
 \item Salting multiplies the dimension side by N. Salt only the known hot keys if the dimension is large.
+\item Unseeded \texttt{F.rand()} is not deterministic across task retries: a recomputed partition can draw different salts. That is harmless for a sum, but can duplicate or drop rows in a salted join if only part of the lineage is recomputed (see \qref{6.8}). Use \texttt{F.rand(seed)} as in the snippet; since even a seeded \texttt{rand} depends on row order within the partition, which can change after a shuffle, the safest salt is a hash of a row identifier, for example \texttt{F.abs(F.hash("event\_id")) \% N}.
 \item Skew also appears \textbf{before} any shuffle: one 20 GB gzip file is read by one task because gzip is not splittable. Fix the input layout.
 \item Skewed writes (partitioning output by a skewed column) produce one giant file. Use \texttt{repartition} on a higher-cardinality expression or AQE's \texttt{REBALANCE} hint.
 \item Window functions partitioned by a hot key cannot be salted easily; consider pre-aggregation or a different partitioning of the problem.
@@ -547,7 +544,6 @@ A broadcast variable ships a read-only value (a lookup dictionary, a small model
 \textbf{How it works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item The driver serializes the value and splits it into chunks.
 \item Executors fetch chunks with a BitTorrent-like protocol (from the driver and from each other), so the driver is not the only source.
 \item Each executor deserializes it once and keeps it in its block manager (storage memory). Tasks read the local copy through \texttt{.value}.
@@ -1131,7 +1127,7 @@ Controller & Manages metadata and leader election. KRaft (Kafka's own Raft quoru
 \item \textbf{Schemas:} use Avro or Protobuf with a schema registry (see \qref{6.29}), not ad hoc JSON.
 \end{itemize}
 
-\textbf{What Kafka is not:} a database for ad hoc queries, or a task queue with per-message acknowledgment in classic consumer groups (Kafka 4.x share groups add queue semantics). Durability and delivery guarantees are covered in \qref{6.40}, and consumer groups in 6.22 and 6.42.
+\textbf{What Kafka is not:} a database for ad hoc queries, or a task queue with per-message acknowledgment in classic consumer groups (share groups, production-ready since Kafka 4.2, add queue semantics). Durability and delivery guarantees are covered in \qref{6.40}, and consumer groups in \qref{6.22} and \qref{6.42}.
 
 \section{What is a "Consumer Group" in Kafka?}\label{q:6.22}
 \index{consumer groups kafka@consumer groups (Kafka)}
@@ -1204,7 +1200,7 @@ while True:
 \item Plan partition counts for the maximum consumer parallelism you will need.
 \item Monitor \textbf{lag per partition} for every group, ideally in time units (see \qref{6.42}).
 \item Use one group per independent application. Sharing a group id across two different applications means each sees only part of the data, which is a common and confusing bug.
-\item Kafka 4.x \textbf{share groups} relax the one-consumer-per-partition rule for queue-style work where ordering does not matter.
+\item \textbf{Share groups} (KIP-932, production-ready since Kafka 4.2) relax the one-consumer-per-partition rule for queue-style work where ordering does not matter.
 \end{itemize}
 
 \section{What is "Exactly-Once Semantics" (EOS), and how do you achieve it end to end?}\label{q:6.23}
@@ -1244,7 +1240,6 @@ Exactly-once (effectively) & Replayable source, plus output and progress committ
 Each hop needs its own answer:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Producer to Kafka:} idempotent producers (default since Kafka 3.0) remove duplicates from retries within a producer session. Application-level retries after a crash still create duplicates, so give every event a unique \texttt{event\_id} at source.
 \item \textbf{Inside the processor:} state and input offsets are checkpointed together (Flink checkpoint barriers, Spark Structured Streaming offset log plus state store) so a restart resumes from a consistent point (see \qref{6.38}).
 \item \textbf{Processor to sink}, the hardest part:
@@ -1298,7 +1293,7 @@ Need & Relational (MySQL, PostgreSQL) & Cassandra / wide-column \\
 \bottomrule
 \endlastfoot
 Ad hoc queries, joins, aggregations & Strong & Poor (no joins; queries must hit a partition key) \\
-Transactions across rows and tables & ACID & Lightweight transactions per partition only, and slow \\
+Transactions across rows and tables & ACID & Lightweight transactions per partition only, and slow (general multi-partition transactions, Accord/CEP-15, were not part of Cassandra 5.0) \\
 Write scale & Vertical, plus sharding by hand & Linear horizontal scaling \\
 Multi-region writes & Hard (conflicts, failover) & Built in, active-active \\
 Schema changes and new query patterns & Easy & Often a new table and a backfill \\
@@ -1321,7 +1316,7 @@ Consistency & Strong by default & Tunable, eventual by default \\
 \textbf{Pitfalls}
 
 \begin{itemize}
-\item \textbf{Modeling it like SQL.} Using \texttt{ALLOW FILTERING} or secondary indexes to answer new questions leads to cluster-wide scans.
+\item \textbf{Modeling it like SQL.} Using \texttt{ALLOW FILTERING} or legacy secondary indexes to answer new questions leads to cluster-wide scans. Cassandra 5.0's Storage-Attached Indexes (SAI, which also back its vector search) make non-key filtering much cheaper, but a query that does not restrict the partition key still fans out to many nodes, so design tables around the read path first.
 \item \textbf{Large or hot partitions} (all events for one big customer in a single partition) cause latency spikes; bucket by time (\texttt{device\_id, day}).
 \item \textbf{Tombstones} from deletes and TTLs slow reads until compaction removes them.
 \item \textbf{Analytics:} do not run reports on Cassandra. Stream changes (CDC) to a lakehouse or warehouse for analytics.
@@ -1458,7 +1453,7 @@ Global (with triggers) & One window per key, emitted on a custom trigger & n/a &
 \node[anchor=east, font=\sffamily\small] at (-2mm,-22mm) {Sliding 10/5};
 \win{0}{10}{-18mm} \win{5}{15}{-23mm} \win{10}{20}{-28mm}
 \node[anchor=east, font=\sffamily\small, align=right] at (-2mm,-38mm) {Session gap 3\\[-1pt]{\scriptsize one key}};
-\foreach \t in {0,2,5,15,17} \node[text=accent, font=\small\bfseries] at (\t*\u+.5mm,-35mm) {×};
+\foreach \t in {0,2,5,15,17} \node[text=accent, font=\small\bfseries] at (\t*\u+.5mm,-35mm) {$\times$};
 \draw[draw=accent, fill=accent!6, thick] (-.6mm,-41.5mm) rectangle (5*\u+1.6mm,-38.5mm);
 \draw[draw=accent, fill=accent!6, thick] (15*\u-.6mm,-41.5mm) rectangle (17*\u+1.6mm,-38.5mm);
 \node[note, anchor=west] at (19*\u,-38mm) {gap > 3 starts\\a new session};
@@ -1626,8 +1621,8 @@ Stream-table duality says that a stream and a table are two views of the same da
 \node[box, below=2mm of s2, minimum width=24mm] (s3) {(alice, 25)};
 \node[grouplabel, anchor=south west] (sl) at ($(s1.north west)+(0,1.5mm)$) {Stream {\mdseries (changelog)}};
 \node[group, fit=(sl)(s1)(s3)] (st) {};
-\node[box, hl, minimum width=24mm] (t1) at ($(s1)+(70mm,-4mm)$) {alice → 25};
-\node[box, hl, below=2mm of t1, minimum width=24mm] (t2) {bob → 5};
+\node[box, hl, minimum width=24mm] (t1) at ($(s1)+(70mm,-4mm)$) {alice $\to$ 25};
+\node[box, hl, below=2mm of t1, minimum width=24mm] (t2) {bob $\to$ 5};
 \node[grouplabel, anchor=south west] (tl) at ($(t1.north west)+(0,1.5mm)$) {Table {\mdseries (latest per key)}};
 \node[group, fit=(tl)(t1)(t2)] (tb) {};
 \draw[flow] ([yshift=4mm]st.east) -- node[note, above] {aggregate} ([yshift=4mm]st.east -| tb.west);
@@ -1697,7 +1692,6 @@ Apache Flink is a distributed engine for stateful computation over unbounded and
 \textbf{How exactly-once state works: checkpoint barriers}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item The JobManager injects a \textbf{barrier} into every source at a checkpoint.
 \item Barriers flow with the data. When an operator has received the barrier from all its inputs, it snapshots its state asynchronously and forwards the barrier.
 \item When all operators and sinks acknowledge, the checkpoint is complete. Two-phase-commit sinks (Kafka transactions, file sinks) commit their pending output at this point.
@@ -1769,7 +1763,6 @@ Reactive libraries, gRPC, HTTP & Bounded queues, request-n semantics, 429 respon
 \textbf{Fixes}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Fix the bottleneck operator:} batch writes, use async I/O for lookups (Flink \texttt{AsyncDataStream}), cache reference data, replace UDFs with built-ins.
 \item \textbf{Scale out} the slow stage (more parallelism or partitions) and fix skew.
 \item \textbf{Absorb bursts with a durable buffer.} Kafka between stages turns a temporary overload into temporary lag instead of a failure.
@@ -1806,7 +1799,6 @@ Cartesian product & Yes & No & Explicit cross joins & Output explodes \\
 \textbf{How the planner decides}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Hints first.} \texttt{BROADCAST} \textgreater{} \texttt{MERGE} \textgreater{} \texttt{SHUFFLE\_HASH} \textgreater{} \texttt{SHUFFLE\_\allowbreak{}REPLICATE\_\allowbreak{}NL}. A hint is honored only if the strategy supports the join type (for example, you cannot broadcast the preserved side of a left outer join).
 \item \textbf{Equi-join without hints:} broadcast if one side's estimated size is below \texttt{spark.\allowbreak{}sql.\allowbreak{}autoBroadcastJoinThreshold} (10 MB by default); otherwise shuffle hash if \texttt{spark.\allowbreak{}sql.\allowbreak{}join.\allowbreak{}preferSortMergeJoin=\allowbreak{}false} and one side is clearly smaller; otherwise sort-merge.
 \item \textbf{Non-equi join:} broadcast nested loop if one side can be broadcast, otherwise cartesian (for inner joins).
@@ -1849,7 +1841,7 @@ The plan is cut into query stages at exchanges. Spark runs the leaf stages, mate
 \textbf{What AQE does not fix}
 
 \begin{itemize}
-\item Skew inside \textbf{aggregations} or window functions. Skew-join handling covers sort-merge joins only, so salting or two-phase aggregation is still needed there.
+\item Skew inside \textbf{aggregations} or window functions. Skew-join handling covers sort-merge and shuffled hash joins only (not aggregations or windows), so salting or two-phase aggregation is still needed there.
 \item Skew on a side that cannot be split for that join type (for example the non-preserved side of an outer join).
 \item Problems before the first shuffle, such as a few huge input files or poor file layout.
 \item Streaming queries. AQE is not applied to Structured Streaming queries.
@@ -1905,7 +1897,7 @@ Executors per node & (node cores \ensuremath{-} 1) / cores per executor & Leave 
 
 A node has 16 cores and 128 GB of RAM. Reserve 1 core and about 8 GB. That leaves 15 cores, so run 3 executors with 5 cores each. About 40 GB per executor, minus 10\% overhead, gives \texttt{executor.memory} of roughly 36 GB and \texttt{memoryOverhead} of roughly 4 GB.
 
-\textbf{Containers that get killed on YARN or Kubernetes} (exit code 137, "container killed for exceeding memory limits") usually point to overhead being too small, not the heap. This is common in PySpark, where Python worker memory lives outside the JVM. Raise \texttt{memoryOverhead} or set \texttt{spark.\allowbreak{}executor.\allowbreak{}pyspark.\allowbreak{}memory}.
+\textbf{Containers that get killed on YARN or Kubernetes} (exit code 137, "container killed for exceeding memory limits") usually point to overhead being too small, not the heap. This is common in PySpark, where Python worker memory lives outside the JVM. Raise \texttt{memoryOverhead} or set \texttt{spark.\allowbreak{}executor.\allowbreak{}pyspark.\allowbreak{}memory} (the full OOM triage is in \qref{6.14}).
 
 \textbf{Driver sizing.} The driver needs more memory when you \texttt{collect()}, broadcast large tables, or plan queries with many files or partitions. Set \texttt{spark.\allowbreak{}driver.\allowbreak{}maxResultSize} as a guardrail.
 
@@ -1962,19 +1954,7 @@ For a 10 GB heap: usable memory is \(10240 - 300 = 9940\) MB, and \(M = 0.6 \tim
 
 \textbf{How this shows up in production}
 
-\begin{longtable}[]{@{}Y{0.307}Y{0.343}Y{0.350}@{}}
-\toprule
-Symptom & Likely cause & Fix \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-\texttt{java.\allowbreak{}lang.\allowbreak{}OutOfMemoryError:\allowbreak{} Java heap space} in a task & One huge partition, skewed key, or a large object in user memory & More partitions, salting, avoid collecting into lists \\
-Container killed (exit code 137 / 143) & Overhead too small & Raise \texttt{memoryOverhead} or \texttt{pyspark.memory} \\
-Cache keeps getting evicted & Execution-heavy job borrowing storage & Cache less, persist with \texttt{MEMORY\_AND\_DISK}, or raise \texttt{storageFraction} \\
-Long GC pauses & Huge heaps with many objects & Smaller executors, off-heap, G1GC \\
-\end{longtable}
-
+The out-of-memory symptoms (heap \texttt{OutOfMemoryError}, containers killed with exit code 137 or 143, long GC pauses) and their fixes are tabulated in \qref{6.14}. The symptom specific to the unified model is a cache that keeps getting evicted: an execution-heavy job is borrowing storage memory. Cache less, persist with \texttt{MEMORY\_AND\_DISK}, or raise \texttt{storageFraction}.
 
 Most teams should leave \texttt{memory.fraction} and \texttt{storageFraction} at their defaults and fix partition sizes and overhead first.
 
@@ -2003,10 +1983,12 @@ In Spark Structured Streaming:
 \]
 
 \begin{minted}{python}
+from pyspark.sql import functions as F
+
 (events
   .withWatermark("event_time", "15 minutes")
-  .groupBy(window("event_time", "5 minutes"), "store_id")
-  .agg(sum("amount").alias("revenue")))
+  .groupBy(F.window("event_time", "5 minutes"), "store_id")
+  .agg(F.sum("amount").alias("revenue")))
 \end{minted}
 
 \begin{itemize}
@@ -2061,7 +2043,6 @@ Folder & Purpose \\
 \textbf{Recovery flow}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item On restart, Spark reads the latest entry in \texttt{offsets/} and checks \texttt{commits/}.
 \item If batch N has an offsets entry but no commit, it \textbf{re-runs batch N with exactly the same offsets}, so the input is deterministic.
 \item State is restored to version N\ensuremath{-}1, so aggregations do not double count.
@@ -2078,15 +2059,25 @@ Folder & Purpose \\
 \end{itemize}
 
 \begin{minted}{python}
+from delta.tables import DeltaTable
+from pyspark.sql import Window, functions as F
+
 def upsert(batch_df, batch_id):
+    latest = (batch_df
+        .withColumn("rn", F.row_number().over(
+            Window.partitionBy("order_id").orderBy(F.col("updated_at").desc())))
+        .filter("rn = 1").drop("rn"))
     (DeltaTable.forName(spark, "silver.orders").alias("t")
-       .merge(batch_df.alias("s"), "t.order_id = s.order_id")
+       .merge(latest.alias("s"), "t.order_id = s.order_id")
        .whenMatchedUpdateAll().whenNotMatchedInsertAll().execute())
 
-stream.writeStream.foreachBatch(upsert) \
-      .option("checkpointLocation", "s3://chk/orders_silver") \
-      .start()
+(stream.writeStream
+    .foreachBatch(upsert)
+    .option("checkpointLocation", "s3://chk/orders_silver")
+    .start())
 \end{minted}
+
+The deduplication step matters: if one micro-batch carries two updates for the same \texttt{order\_id}, Delta's \texttt{MERGE} fails because multiple source rows match one target row, so keep only the latest row per key first.
 
 \textbf{Production gotchas}
 
@@ -2158,7 +2149,7 @@ Left semi & Same as left outer & Supported since Spark 3.1 \\
 \textbf{Production concerns}
 
 \begin{itemize}
-\item \textbf{State size} grows with throughput multiplied by retention. Estimate it: 50k events/s × 3 hours × 200 bytes is about 100 GB of state. Use RocksDB, and size local disks and checkpoint storage accordingly.
+\item \textbf{State size} grows with throughput multiplied by retention. Estimate it: 50k events/s $\times$ 3 hours $\times$ 200 bytes is about 100 GB of state. Use RocksDB, and size local disks and checkpoint storage accordingly.
 \item \textbf{Skewed join keys} concentrate state on one task.
 \item \textbf{Clock-skewed events} push the watermark forward and silently drop matches.
 \item Often the better design is not a stream-stream join at all: enrich against a compacted dimension topic or a lookup table (stream-table join), which keeps state small.
@@ -2200,6 +2191,8 @@ Setting & Meaning & Production default \\
 \texttt{acks=all} alone is not enough: if the ISR shrinks to just the leader, "all" means one copy. With RF=3 and \texttt{min.\allowbreak{}insync.\allowbreak{}replicas=\allowbreak{}2}, every acknowledged write exists on at least two brokers. You can lose one broker without losing data or availability. If you lose two, producers get \texttt{NotEnoughReplicas} errors instead of writes being silently under-replicated.
 
 Kafka acknowledges after the write reaches the page cache, not after \texttt{fsync}. It relies on replication across failure domains (racks or availability zones, using \texttt{broker.rack}) rather than on disk flushes.
+
+Object-storage-backed designs change this model. WarpStream, and proposals in Apache Kafka such as KIP-1150 (diskless topics), write data directly to object storage, so durability comes from the object store rather than broker replication. They trade higher produce latency for much lower cross-zone replication traffic and cost, which is a growing consideration when choosing a streaming platform.
 
 \textbf{Idempotent producer}
 
@@ -2327,7 +2320,7 @@ Measure lag per partition (\texttt{kafka-\allowbreak{}consumer-\allowbreak{}grou
 
 \begin{itemize}
 \item In a classic consumer group, parallelism cannot exceed the number of partitions. Extra consumers sit idle, so plan the partition count for peak throughput.
-\item For work-queue style processing where per-key order does not matter, \textbf{share groups} (Kafka queues, KIP-932, production-ready in Kafka 4.2) let many consumers read the same partition, with per-record acknowledgment.
+\item For work-queue style processing where per-key order does not matter, \textbf{share groups} (Kafka queues, KIP-932, production-ready since Kafka 4.2) let many consumers read the same partition, with per-record acknowledgment.
 \item When a downstream system is the bottleneck, process records in parallel within a consumer (for example with a parallel consumer library that keeps per-key ordering) instead of adding partitions.
 \end{itemize}
 
@@ -2404,7 +2397,7 @@ Dimension & Spark Structured Streaming & Apache Flink & Kafka Streams \\
 \endhead
 \bottomrule
 \endlastfoot
-Model & Micro-batch by default; real-time mode (Spark 4.1+) for low-latency stateless pipelines & Record-at-a-time, continuous & Record-at-a-time library \\
+Model & Micro-batch by default; real-time mode (open source since Spark 4.1, initially for stateless Scala queries) for low-latency pipelines & Record-at-a-time, continuous & Record-at-a-time library \\
 Typical latency & About 100 ms to seconds (lower in real-time mode) & Milliseconds & Milliseconds \\
 Deployment & Spark cluster (Databricks, EMR, Kubernetes) & Flink cluster (Kubernetes operator, managed services) & Embedded in your Java/Kotlin application; no separate cluster \\
 Sources/sinks & Very broad, strong with Delta/Iceberg & Very broad, Kafka, CDC, lakehouse & Kafka in and Kafka out only \\
@@ -2443,7 +2436,6 @@ Languages & Python, SQL, Scala, Java & Java, SQL, Python (PyFlink) & Java/Scala 
 \textbf{Decision questions to ask}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item What latency does the business actually need: milliseconds, seconds, or minutes? Minutes often means a scheduled incremental batch is enough.
 \item How large and long-lived is the state, and how often will the logic change? Think about state migration on upgrades.
 \item Where do the data come from and go to: Kafka only, or the lakehouse and databases?
@@ -2518,7 +2510,7 @@ Infrastructure & Lost executors on spot nodes, slow object-store throughput, dri
 \item Enable AQE and set \texttt{spark.\allowbreak{}sql.\allowbreak{}adaptive.\allowbreak{}coalescePartitions.\allowbreak{}initialPartitionNum} high, so Spark coalesces down.
 \item Size \texttt{spark.\allowbreak{}sql.\allowbreak{}shuffle.\allowbreak{}partitions} and executors from data volume (see \qref{6.35}).
 \item Check \texttt{spark.\allowbreak{}sql.\allowbreak{}files.\allowbreak{}maxPartitionBytes} for input split size.
-\item Use a vectorized engine (Photon, Gluten with Velox or Comet) where available; they speed up scans, joins and aggregations without code changes.
+\item Use a vectorized engine (Photon, Apache Gluten with Velox, or Apache DataFusion Comet) where available; they speed up scans, joins and aggregations without code changes.
 \end{itemize}
 
 \textbf{5. Verify and prevent regressions}
@@ -2585,6 +2577,7 @@ Grouped map (\texttt{groupBy(\allowbreak{}).\allowbreak{}applyInPandas}) & Good,
 import pandas as pd
 from pyspark.sql import functions as F
 from pyspark.sql.functions import pandas_udf
+from pyspark.sql.types import DoubleType, StructField, StructType
 
 # Avoid: row-at-a-time Python UDF
 @F.udf("double")
@@ -2606,8 +2599,12 @@ def score(batches):
         pdf["churn_score"] = model.predict_proba(pdf[FEATURES])[:, 1]
         yield pdf
 
-scored = features.mapInPandas(score, schema=features.schema.add("churn_score", "double"))
+out_schema = StructType(features.schema.fields
+                        + [StructField("churn_score", DoubleType())])
+scored = features.mapInPandas(score, schema=out_schema)
 \end{minted}
+
+\texttt{StructType.add} mutates the schema in place, so calling \texttt{features.schema.add(...)} would also change the schema object that \texttt{features} keeps; build a new \texttt{StructType} as above.
 
 \textbf{Pitfalls}
 

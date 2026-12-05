@@ -7,6 +7,8 @@
 \index{transformer@Transformer}
 \index{sequencetosequence models@sequence-to-sequence models}
 
+Transformers replace recurrence with self-attention, so every token can attend to every other token in one step and the whole sequence is processed in parallel during training. That removes the two weaknesses of RNN/LSTM encoder-decoders: slow sequential training and poor handling of long-range dependencies through a fixed-length context. The result is a model family that scales with data and compute, which is why it underlies BERT, GPT and T5.
+
 \begin{longtable}[]{@{}Y{0.212}Y{0.249}Y{0.328}Y{0.212}@{}}
 \toprule
 Aspect & Transformers & Traditional Seq2Seq (RNN/LSTM/GRU) & Advantage of Transformers \\
@@ -14,21 +16,26 @@ Aspect & Transformers & Traditional Seq2Seq (RNN/LSTM/GRU) & Advantage of Transf
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Parallelization} & Processes the sequence in parallel using self-attention during training & Processes tokens sequentially across time steps & \textbf{Much faster training and better GPU/TPU utilization} \\
-\textbf{Long-range dependencies} & Directly connects any two tokens through self-attention & Information passes through a sequential hidden-state chain and can decay over long sequences & \textbf{Captures long-range dependencies more effectively} \\
-\textbf{Context bottleneck} & Decoder can attend directly to relevant encoder representations & Classic encoder-decoder compresses input into a fixed-length context vector; RNN attention improves this but remains less flexible & \textbf{Avoids the traditional fixed-length bottleneck} \\
-\textbf{Gradient flow} & Residual connections and layer normalization provide more stable optimization & Deep recurrent chains can suffer from vanishing/exploding gradients & \textbf{More stable training of deep models} \\
-\textbf{Contextual representations} & Multi-head attention captures multiple relationships between tokens simultaneously & Primarily relies on sequential hidden-state representations & \textbf{Richer semantic, syntactic, and contextual representations} \\
-\textbf{Scalability} & Scales effectively with large datasets, model sizes, and compute & Sequential computation makes large-scale scaling more difficult & \textbf{Better suited to large-scale models such as GPT, BERT, and T5} \\
-\textbf{Training efficiency} & Highly parallelizable and optimized for modern accelerators & Limited by sequential dependencies & \textbf{Higher training throughput} \\
-\textbf{Flexibility} & Attention architecture works across NLP, vision, audio, and multimodal tasks & More naturally suited to sequential/temporal data & \textbf{More flexible across modalities and tasks} \\
-\textbf{Transfer learning} & Excellent for large-scale pretraining followed by fine-tuning or PEFT & Traditionally less effective for modern large-scale pretrained models & \textbf{Strong reuse of pretrained models across tasks} \\
-\textbf{Overall performance} & Generally provides stronger performance for modern large-scale sequence tasks & Effective for many sequence tasks but less competitive at scale & \textbf{Better performance and scalability for modern AI systems} \\
+\textbf{Parallel training} & All positions are processed at once with self-attention & Tokens are processed one time step after another & \textbf{Much higher training throughput and better GPU/TPU utilization} \\
+\textbf{Long-range dependencies} & Any two tokens are connected directly through self-attention & Information passes through a chain of hidden states and can fade over long sequences & \textbf{Captures long-range dependencies more effectively} \\
+\textbf{Context bottleneck} & The decoder attends directly to all encoder representations & The classic encoder-decoder compresses the input into one fixed-length vector; RNN attention eases this but remains sequential & \textbf{No fixed-length bottleneck} \\
+\textbf{Gradient flow} & Residual connections and layer normalization give stable optimization of deep stacks & Long recurrent chains suffer from vanishing or exploding gradients & \textbf{Deeper models train reliably} \\
+\textbf{Representations} & Multi-head attention models several relationships between tokens at once & One hidden state per step carries everything & \textbf{Richer contextual representations} \\
+\textbf{Scalability} & Quality keeps improving with more data, parameters and compute & Sequential computation makes very large models impractical to train & \textbf{Basis of large pretrained models} \\
+\textbf{Transfer learning} & Well suited to large-scale pretraining followed by fine-tuning or PEFT & Pretrained RNN models transferred less well & \textbf{One pretrained model serves many tasks} \\
+\textbf{Flexibility} & The same architecture works for text, vision, audio and multimodal input & Mainly used for sequential data & \textbf{One architecture across modalities} \\
 \end{longtable}
 
+The advantages come with costs: attention is quadratic in sequence length, generation is still one token at a time, and the KV cache makes inference memory-hungry for long contexts. RNNs keep a constant-size state per step, which is why recurrent and state-space models return for very long sequences. See \qref{14.2} for the limitations and their fixes.
+
+\begin{interviewanswer}
+Transformers use self-attention instead of recurrence, so training is parallel across the sequence and any two tokens are one step apart. That gives faster training, better long-range modelling and an architecture that scales to large pretrained models. The price is quadratic attention cost and memory-heavy autoregressive inference.
+\end{interviewanswer}
 
 \section{What are the limitations of Transformers, and how can they be addressed?}\label{q:14.2}
 \index{transformer limitations@Transformer limitations}
+
+The main limits are cost and context: self-attention is quadratic in sequence length, generation is sequential and memory-bound, and large models are expensive to train and serve. On the modelling side, Transformers need large data because of weak inductive biases, have no built-in notion of order, and generative models can hallucinate and go stale. Each limitation has a standard family of mitigations.
 
 \begin{longtable}[]{@{}Y{0.224}Y{0.445}Y{0.331}@{}}
 \toprule
@@ -37,48 +44,23 @@ Limitation & Explanation & Solutions \\
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Quadratic complexity with sequence length} & Self-attention computes pairwise interactions between all tokens, resulting in \textbf{\(O(n^2)\)} time and memory complexity. This becomes expensive for long sequences. & Sparse attention, linear attention, FlashAttention, hierarchical/chunked processing \\
-\textbf{High memory and compute requirements} & Large Transformer models require significant GPU/TPU resources for training and inference, making them expensive at scale. & Quantization, pruning, knowledge distillation, smaller models, Mixture-of-Experts \\
-\textbf{Lack of inherent positional awareness} & Self-attention does not inherently understand token order, so positional information must be added. & RoPE, ALiBi, and improved positional encoding techniques \\
-\textbf{Data hunger} & Transformers have relatively weak inductive biases and often require large datasets when trained from scratch. & Large-scale pretraining, transfer learning, fine-tuning, data augmentation, hybrid architectures \\
-\textbf{Limited context length} & Practical context windows can limit tasks requiring extremely long context, such as whole-book reasoning. & Long-context architectures, memory mechanisms, chunking, RAG \\
-\textbf{Sequential autoregressive decoding} & Although Transformer training is highly parallelizable, autoregressive generation produces one token at a time, increasing inference latency. & KV caching, speculative decoding, parallel/non-autoregressive decoding \\
-\textbf{Interpretability challenges} & Transformers are complex, and attention weights alone do not always provide reliable explanations of model decisions. & Probing, attribution methods, Integrated Gradients, interpretability techniques \\
-\textbf{Hallucination} & Generative Transformers can produce fluent but factually incorrect or unsupported information. & RAG, tool calling, grounding, verification, output evaluation \\
-\textbf{Stale knowledge} & A pretrained model's knowledge is limited by its training data and may become outdated. & RAG, external search/tools, databases, periodic updates \\
-\textbf{Bias and safety issues} & Models can learn biases from training data and may produce undesirable outputs. & Data filtering, safety training, guardrails, evaluation, human feedback \\
-\textbf{High inference cost and latency} & Large models can be expensive and slow when serving many users or high request volumes. & Quantization, batching, KV caching, model compression, optimized inference engines \\
+\textbf{Quadratic complexity with sequence length} & Self-attention scores every pair of tokens, so time and memory grow as \(O(n^2)\). This becomes expensive for long sequences. & Sparse or sliding-window attention, linear attention and state-space hybrids, chunked or hierarchical processing; FlashAttention keeps exact attention but removes the quadratic memory traffic \\
+\textbf{High memory and compute requirements} & Large models need significant GPU/TPU resources for training and inference. & Quantization, pruning, knowledge distillation, smaller models, Mixture-of-Experts \\
+\textbf{No inherent positional awareness} & Self-attention is permutation-invariant, so order must be injected. & Positional encodings such as RoPE and ALiBi \\
+\textbf{Data hunger} & Weak inductive biases mean large datasets are needed when training from scratch. & Large-scale pretraining, transfer learning, fine-tuning, data augmentation \\
+\textbf{Limited context length} & The context window caps how much text the model can use at once, and quality often drops for information in the middle of long contexts. & Long-context training, chunking, RAG, memory mechanisms \\
+\textbf{Sequential autoregressive decoding} & Training is parallel, but generation produces one token at a time, so latency grows with output length. & KV caching, speculative decoding, parallel or non-autoregressive decoding \\
+\textbf{Interpretability} & Attention weights alone are not reliable explanations of model decisions. & Probing, attribution methods such as Integrated Gradients, mechanistic interpretability \\
+\textbf{Hallucination} & Generative models can produce fluent but unsupported content. & RAG, tool calling, grounding, verification, output evaluation \\
+\textbf{Stale knowledge} & Knowledge is fixed at the training cut-off. & RAG, search and tools, periodic retraining \\
+\textbf{Bias and safety} & Models absorb biases and harmful patterns from training data. & Data filtering, safety training, guardrails, evaluation \\
+\textbf{Serving cost and latency} & Serving many users with large models is expensive. & Quantization, continuous batching, KV-cache management, optimized inference engines \\
 \end{longtable}
-
 
 \section{What is BERT, and how does it improve language understanding?}\label{q:14.3}
 \index{bert@BERT}
 
-\subsubsection*{BERT}
-
-\textbf{BERT (Bidirectional Encoder Representations from Transformers)} is a Transformer-based language model developed by Google. It uses the \textbf{Transformer encoder} to understand the meaning of words based on the words appearing \textbf{before and after them}.
-
-\begin{longtable}[]{@{}Y{0.285}Y{0.715}@{}}
-\toprule
-\textbf{Aspect} & \textbf{BERT} \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-\textbf{Full form} & Bidirectional Encoder Representations from Transformers \\
-\textbf{Architecture} & Transformer \textbf{Encoder} \\
-\textbf{Main purpose} & Understand the meaning and context of text \\
-\textbf{Key feature} & \textbf{Bidirectional} context understanding \\
-\textbf{Pre-training} & Mainly trained using \textbf{Masked Language Modeling (MLM)} and originally \textbf{Next Sentence Prediction (NSP)} \\
-\textbf{Context understanding} & Looks at both left and right context \\
-\textbf{Example} & \texttt{"I went to the bank to deposit money"} → understands \textbf{bank} as a financial institution \\
-\textbf{Representation} & Produces contextual representations of tokens \\
-\textbf{Fine-tuning} & Can be adapted to specific NLP tasks \\
-\textbf{Applications} & Sentiment analysis, text classification, NER, question answering, search \\
-\end{longtable}
-
-
-\subsubsection*{How BERT Improves Language Understanding}
+\textbf{BERT} (Bidirectional Encoder Representations from Transformers, Google, 2018) is an encoder-only Transformer pre-trained with masked language modeling, so each token's representation is built from the words on \textbf{both} sides of it. Earlier language models read left to right, and static word vectors gave a word one meaning regardless of context. BERT produces contextual representations that can be fine-tuned with a small task head, which raised the state of the art on classification, NER and question answering when it was released.
 
 \begin{longtable}[]{@{}Y{0.354}Y{0.646}@{}}
 \toprule
@@ -87,216 +69,139 @@ Limitation & Explanation & Solutions \\
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Bidirectional attention} & Understands a word using context from both directions \\
-\textbf{Self-attention} & Captures relationships between words, even when they are far apart \\
-\textbf{Masked Language Modeling} & Learns to infer missing words from surrounding context \\
-\textbf{Contextual representations} & The same word can have different representations in different sentences \\
-\textbf{Transfer learning} & A pre-trained BERT can be fine-tuned for many NLP tasks \\
+\textbf{Bidirectional self-attention} & Each word is interpreted using context from both directions \\
+\textbf{Masked language modeling} & Predicting hidden words from surrounding context forces the model to learn syntax and meaning \\
+\textbf{Contextual representations} & The same word gets different vectors in different sentences \\
+\textbf{Transfer learning} & One pre-trained model is fine-tuned for many tasks with little labeled data \\
 \end{longtable}
 
+For example, in ``The bank approved my loan'' and ``The boat reached the bank of the river'', BERT gives ``bank'' different representations because the surrounding words differ; Word2Vec would give it one vector for both.
 
-\subsubsection*{Example}
+BERT is an understanding model, not a generator: it is used for classification, NER, extractive QA, embeddings and reranking. The architecture, input format and pre-training objectives are covered in \qref{14.24} and \qref{14.26}.
 
-Consider:
-
-\begin{quote}
-\textbf{"The bank approved my loan."}
-\end{quote}
-
-and
-
-\begin{quote}
-\textbf{"The boat reached the bank of the river."}
-\end{quote}
-
-BERT uses the surrounding words to understand that \textbf{"bank" has different meanings} in these two sentences.
+\alsoasked{14.26}
 
 \section{How are Transformers trained (pre-training and fine-tuning)?}\label{q:14.4}
 \index{pretraining}
 \index{finetuning@fine-tuning}
 
-\subsection*{How Transformers Are Trained --- Pre-training}
+Transformers are trained in two main stages. \textbf{Pre-training} teaches a general model of language from a very large unlabeled corpus with a self-supervised objective. \textbf{Fine-tuning} then continues training the pre-trained weights on a much smaller labeled dataset for a specific task or behaviour. For chat models, fine-tuning is followed or extended by preference-based post-training (see \qref{14.5}).
 
-\textbf{Pre-training is the first major stage where a Transformer learns general language patterns, knowledge, and relationships from a very large dataset.}
+\subsection*{Pre-training}
 
-\begin{longtable}[]{@{}Y{0.240}Y{0.413}Y{0.347}@{}}
-\toprule
-\textbf{Step} & \textbf{What happens} & \textbf{Example} \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-\textbf{1. Collect data} & Gather a very large text dataset & Books, websites, articles, code \\
-\textbf{2. Clean data} & Remove duplicates, corrupted text, and low-quality content & Data filtering and deduplication \\
-\textbf{3. Tokenization} & Convert text into tokens & \texttt{"I love AI"} → tokens \\
-\textbf{4. Create training examples} & Prepare input and target tokens according to the training objective & GPT: predict the next token \\
-\textbf{5. Embeddings} & Convert tokens into numerical vectors & Token IDs → embedding vectors \\
-\textbf{6. Transformer processing} & Tokens pass through attention and feed-forward layers & Self-attention learns relationships between tokens \\
-\textbf{7. Predict tokens} & Model predicts the target/next token & \texttt{"The capital of Nepal is"} → \texttt{"Kathmandu"} \\
-\textbf{8. Calculate loss} & Compare predicted tokens with correct tokens & Cross-entropy loss \\
-\textbf{9. Backpropagation} & Calculate gradients showing how weights should change & Gradient computation \\
-\textbf{10. Update weights} & Optimizer adjusts model parameters & Adam/AdamW \\
-\textbf{11. Repeat} & Repeat across huge amounts of training data for many iterations & Model gradually improves \\
-\textbf{12. Final pre-trained model} & The model learns general language representations and knowledge & A base GPT-style or BERT-style model \\
-\end{longtable}
+\begin{itemize}
+\item \textbf{Data:} trillions of tokens of web text, books, code and other sources, filtered for quality, deduplicated (see \qref{14.43}) and decontaminated against evaluation sets. Data quality and mixture decide much of the final model quality.
+\item \textbf{Tokenization:} text is split into subword tokens with a fixed vocabulary (BPE, WordPiece, SentencePiece; see \qref{17.11}).
+\item \textbf{Objective:} decoder-only models (GPT) predict the next token; encoder models (BERT) predict masked tokens; encoder-decoder models (T5) reconstruct corrupted spans. The loss is cross-entropy on the predicted tokens.
+\item \textbf{Optimization:} AdamW with warm-up and a decaying learning rate, mixed precision, and data, tensor and pipeline parallelism across many accelerators. Model size and token count are set by a compute budget using scaling laws (see \qref{17.136}).
+\item \textbf{Output:} a base model that predicts text well but does not reliably follow instructions.
+\end{itemize}
 
+\subsection*{Fine-tuning}
 
-\subsection*{Fine-tuning a Pre-trained Transformer}
+\begin{itemize}
+\item \textbf{Start from the pre-trained weights} and the same tokenizer.
+\item \textbf{Task data:} labeled examples, typically thousands rather than billions, such as reviews with sentiment labels or instruction-response pairs.
+\item \textbf{Output layer:} encoder models get a small task head (a classifier on \texttt{[CLS]}, per-token tags for NER, span start and end for QA). Generative models are usually fine-tuned with the same next-token loss on target responses (supervised fine-tuning).
+\item \textbf{Training:} a small learning rate and a few epochs, updating all weights (full fine-tuning) or only small added parameters such as LoRA adapters (PEFT; see \qref{22.2}).
+\item \textbf{Evaluation:} on a held-out test set with the task metric (accuracy, F1, ROUGE, human or LLM-judge ratings).
+\end{itemize}
 
-\textbf{Fine-tuning means taking an already pre-trained Transformer and continuing its training on a smaller, task-specific dataset.}
-
-\begin{longtable}[]{@{}Y{0.272}Y{0.401}Y{0.327}@{}}
-\toprule
-\textbf{Step} & \textbf{What happens} & \textbf{Example} \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-\textbf{1. Start with pre-trained model} & Load a model that already learned general language patterns & BERT, T5, GPT \\
-\textbf{2. Prepare task-specific data} & Collect and label data for the target task & Customer reviews → Positive/Negative \\
-\textbf{3. Tokenize data} & Convert the text into tokens using the model's tokenizer & \texttt{"This product is good"} → tokens \\
-\textbf{4. Add task-specific output} & Add/adapt a suitable output layer or task head when needed & Classification head for sentiment \\
-\textbf{5. Forward pass} & Input passes through the Transformer & Attention + feed-forward layers \\
-\textbf{6. Make prediction} & Model produces an output for the task & Positive = 0.92 \\
-\textbf{7. Calculate loss} & Compare prediction with the correct answer & Predicted: Positive; Actual: Positive \\
-\textbf{8. Backpropagation} & Calculate gradients from the loss & Determine which parameters need adjustment \\
-\textbf{9. Update parameters} & Optimizer updates model weights & AdamW updates the parameters \\
-\textbf{10. Repeat} & Train for several epochs/batches & Continue until performance is good \\
-\textbf{11. Evaluate} & Test on unseen validation/test data & Accuracy, F1, BLEU, etc. \\
-\textbf{12. Final model} & Obtain a model specialized for the target task & Fine-tuned sentiment classifier \\
-\end{longtable}
-
+\textbf{Trade-offs and pitfalls:} pre-training costs orders of magnitude more than fine-tuning, so most teams only fine-tune or prompt existing models. Fine-tuning can overfit small datasets and cause catastrophic forgetting of general skills (see \qref{22.11}); a lower learning rate, PEFT and mixing in general data reduce it. Leakage between the fine-tuning data and the test set gives misleading results, so keep the evaluation set separate from the start.
 
 \section{What is the difference between pre-training, fine-tuning and post-training?}\label{q:14.5}
 \index{pretraining}
 \index{finetuning@fine-tuning}
 \index{posttraining@post-training}
 
+\textbf{Pre-training} is the first, most expensive stage, in which a model learns general language and world knowledge from huge unlabeled corpora. \textbf{Post-training} is the set of stages applied to that base model to turn it into a useful assistant: supervised fine-tuning on instructions (SFT), then preference or reinforcement learning stages such as RLHF, DPO or RL on verifiable rewards. \textbf{Fine-tuning} is the generic technique of continuing training on new data; SFT inside post-training is one use of it, and adapting a model to a company's task or domain is another.
+
 \begin{longtable}[]{@{}Y{0.137}Y{0.261}Y{0.269}Y{0.333}@{}}
 \toprule
-\textbf{Aspect} & \textbf{Pre-training} & \textbf{Fine-tuning} & \textbf{Post-training} \\
+\textbf{Aspect} & \textbf{Pre-training} & \textbf{Fine-tuning (task or domain)} & \textbf{Post-training} \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Main goal} & Learn general language/world knowledge & Adapt the model to a specific task or domain & Improve the model's behavior, instruction following, reasoning, safety, and usefulness \\
-\textbf{When it happens} & First major training stage & After pre-training; can be part of post-training & After pre-training, usually before deployment \\
-\textbf{Data} & Huge, diverse datasets & Smaller, task/domain-specific datasets & Curated instruction, preference, reasoning, safety, and feedback data \\
-\textbf{What model learns} & Language patterns, facts, syntax, general representations & Specific task/domain behavior & How to respond to users and follow desired behaviors \\
-\textbf{Typical objective} & Next-token prediction or masked-token prediction & Task-specific loss or supervised next-token prediction & Instruction tuning, preference optimization, RL-based objectives, etc. \\
-\textbf{Human feedback} & Usually minimal/directly absent & Usually not required & Often important \\
-\textbf{Model weights} & Trained extensively, often from random initialization & Existing pre-trained weights are adapted & Existing model is further optimized \\
-\textbf{Dataset size} & Very large & Relatively small & Usually smaller and highly curated \\
-\textbf{Compute cost} & \textbf{Very high} & \textbf{Lower} & \textbf{Moderate to high}, depending on method \\
-\textbf{Example} & Train a GPT-style model on large-scale text & Fine-tune a model for medical text classification & Train an LLM to follow instructions and prefer helpful, safe answers \\
-\textbf{Common methods} & Self-supervised learning & Supervised fine-tuning (SFT), domain fine-tuning, LoRA/QLoRA & SFT, RLHF, DPO, RLAIF, preference optimization, reasoning/post-training \\
-\textbf{Simple meaning} & \textbf{Teach the model language and knowledge} & \textbf{Teach it a specific task} & \textbf{Teach it how to behave and perform better for users} \\
+\textbf{Main goal} & Learn general language and world knowledge & Adapt the model to a specific task or domain & Make the model follow instructions, reason, and behave helpfully and safely \\
+\textbf{Who does it} & Model providers & Usually the model user & Usually the model provider \\
+\textbf{Data} & Huge, diverse, unlabeled corpora & Smaller task- or domain-specific datasets & Curated instruction, preference, reasoning and safety data \\
+\textbf{Typical objective} & Next-token or masked-token prediction & Task loss or supervised next-token loss & SFT, then preference optimization or RL objectives \\
+\textbf{Human feedback} & Absent & Usually not required beyond labels & Central (human or AI preference data) \\
+\textbf{Starting weights} & Usually random initialization & A pre-trained or post-trained model & A pre-trained base model \\
+\textbf{Compute cost} & \textbf{Very high} & \textbf{Low} (especially with LoRA/QLoRA) & \textbf{Moderate to high}, depending on method \\
+\textbf{Example} & Train a GPT-style model on web-scale text & Fine-tune a model for medical text classification & Turn a base model into a chat assistant \\
+\textbf{Common methods} & Self-supervised learning & SFT, continued domain pre-training, LoRA/QLoRA & SFT, RLHF, DPO, RLAIF, RL for reasoning \\
 \end{longtable}
 
+In practice the boundaries blur: providers also run mid-training (continued pre-training on curated or long-context data), and teams fine-tune already post-trained chat models, which can weaken their instruction following or safety behaviour if done carelessly. See \qref{17.130} for instruction tuning and alignment in LLMs.
 
 \section{Explain transfer learning in the context of Transformers.}\label{q:14.6}
 \index{transfer learning}
 \index{finetuning@fine-tuning}
 
-\subsection*{Transfer Learning in Transformers}
+Transfer learning means reusing a Transformer that was pre-trained on a large general corpus and adapting it to a new task, instead of training from scratch. Pre-training learns general features of language (syntax, word meaning, facts), and those features carry over, so the target task needs far less labeled data and compute. For example, a sentiment classifier is built by fine-tuning a pre-trained BERT on a few thousand labeled reviews rather than training a model on reviews alone.
 
-\textbf{Transfer learning} means taking a Transformer model that has already been \textbf{pre-trained on a large dataset} and adapting it to a specific task instead of training a model from scratch.
+\textbf{Ways to transfer}, from cheapest to most flexible:
 
-\begin{longtable}[]{@{}Y{0.242}Y{0.457}Y{0.301}@{}}
+\begin{longtable}[]{@{}Y{0.27}Y{0.38}Y{0.35}@{}}
 \toprule
-\textbf{Step} & \textbf{Process} & \textbf{Example} \\
+Method & What changes & When to use \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{1. Pre-training} & Train a Transformer on a large text dataset to learn general language patterns & BERT learns from large amounts of text \\
-\textbf{2. Learned knowledge} & The model learns grammar, vocabulary, relationships, and language patterns & Understands relationships between words \\
-\textbf{3. Select pre-trained model} & Choose a model suitable for the task & BERT, T5, GPT, etc. \\
-\textbf{4. Fine-tuning} & Train the pre-trained model on a smaller task-specific dataset & Fine-tune BERT for sentiment analysis \\
-\textbf{5. Task-specific output} & Add or adapt an output layer for the target task & Positive/Negative classification \\
-\textbf{6. Inference} & Use the adapted model on new data & Classify new customer reviews \\
+\textbf{Prompting / in-context learning} & Nothing; the task is described in the prompt & Large generative models, few or no labels, fast iteration \\
+\textbf{Feature extraction} & A new head is trained on frozen embeddings & Little data, many tasks sharing one encoder, low cost \\
+\textbf{Parameter-efficient fine-tuning} (LoRA, adapters) & Small added weights are trained & Large models, limited GPU memory, many task variants \\
+\textbf{Full fine-tuning} & All weights are updated & Enough labeled data and a clear quality gain to justify it \\
+\textbf{Continued (domain-adaptive) pre-training} & Self-supervised training on domain text before fine-tuning & Large domain gap, such as clinical, legal or code \\
 \end{longtable}
 
+\textbf{Benefits:} less labeled data, lower training cost, faster development, and usually better accuracy than a model trained from scratch on the same task data.
 
-\subsection*{Example}
+\textbf{When transfer works less well:} the target domain or language is far from the pre-training data, the tokenizer splits domain terms badly (see \qref{17.48}), or the task needs knowledge the model never saw. Aggressive fine-tuning can also erase general abilities (catastrophic forgetting). Measure against a simple baseline and the zero-shot model before committing to a fine-tune.
 
-Instead of training a sentiment-analysis Transformer from scratch:
-
-\textbf{Large general dataset → Pre-trained BERT → Fine-tune on review data → Sentiment classifier}
-
-\subsection*{Why Transfer Learning Is Useful}
-
-\begin{longtable}[]{@{}Y{0.334}Y{0.666}@{}}
-\toprule
-\textbf{Benefit} & \textbf{Explanation} \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-\textbf{Less training data} & Requires much less task-specific data \\
-\textbf{Lower training cost} & Avoids training the entire model from scratch \\
-\textbf{Faster development} & Start with an already-trained model \\
-\textbf{Better performance} & Leverages knowledge learned from large datasets \\
-\textbf{Adaptability} & One pre-trained model can be adapted to many different tasks \\
-\end{longtable}
-
+\alsoasked{13.44}
 
 \section{Describe the process of text generation using Transformer-based language models.}\label{q:14.7}
 \index{text generation}
 \index{sampling techniques}
 
-\subsection*{Text Generation Using Transformer-Based Language Models}
+A decoder-only language model generates text autoregressively: it reads the prompt, produces a probability distribution over the next token, picks one token with a decoding rule, appends it to the input, and repeats until it emits an end token or reaches a length limit.
 
-\begin{longtable}[]{@{}Y{0.216}Y{0.277}Y{0.507}@{}}
-\toprule
-\textbf{Step} & \textbf{Process} & \textbf{What Happens} \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-\textbf{1. Input text} & User provides a prompt & Example: \texttt{"Machine learning is"} \\
-\textbf{2. Tokenization} & Text → tokens & The prompt is split into tokens such as \texttt{["Machine",\allowbreak{} "learning",\allowbreak{} "is"]} \\
-\textbf{3. Token embeddings} & Tokens → vectors & Each token is converted into a numerical vector \\
-\textbf{4. Positional information} & Add position information & The model knows the order/position of each token \\
-\textbf{5. Transformer processing} & Self-attention + neural network layers & The model analyzes relationships between tokens and builds contextual representations \\
-\textbf{6. Predict next token} & Generate probability distribution & The model calculates probabilities for possible next tokens, e.g. \texttt{["important":\allowbreak{} 0.\allowbreak{}4,\allowbreak{} "useful":\allowbreak{} 0.\allowbreak{}3,\allowbreak{} .\allowbreak{}.\allowbreak{}.\allowbreak{}]} \\
-\textbf{7. Select next token} & Choose a token & The next token is selected using greedy decoding, sampling, temperature, top-k, top-p, etc. \\
-\textbf{8. Add token to input} & Extend the sequence & The selected token is added to the existing text \\
-\textbf{9. Repeat} & Predict the next token again & The model continues generating tokens one at a time \\
-\textbf{10. Stop} & End generation & Generation stops when an end token, length limit, or stopping condition is reached \\
-\end{longtable}
+\begin{diagram}
+\node[io] (p) {Prompt};
+\node[box, right=of p] (t) {Tokenizer};
+\node[box, hl, right=of t] (m) {Transformer\\[-1pt]{\scriptsize with KV cache}};
+\node[box, right=of m] (d) {Next-token\\probabilities};
+\node[box, right=of d] (s) {Decoding rule\\[-1pt]{\scriptsize greedy, sampling}};
+\node[io, below=of s] (o) {Generated text};
+\draw[flow] (p) -- (t);
+\draw[flow] (t) -- (m);
+\draw[flow] (m) -- (d);
+\draw[flow] (d) -- (s);
+\draw[flow] (s.north) -- ++(0,5mm) -| node[note, pos=0.25, above] {append token and repeat} (m.north);
+\draw[flow] (s) -- node[note, right] {end token or limit} (o);
+\end{diagram}
 
+\begin{enumerate}
+\item \textbf{Tokenize} the prompt into token IDs, for example ``Machine learning is'' into three tokens.
+\item \textbf{Embed} the tokens and add positional information (or apply rotary position encoding inside attention).
+\item \textbf{Run the Transformer.} Causal self-attention lets each position see only earlier tokens. The first pass over the whole prompt is the \textbf{prefill}; its keys and values are stored in the \textbf{KV cache} so later steps only compute the new token (see \qref{17.112}).
+\item \textbf{Produce logits} for the last position and turn them into probabilities with softmax, for example \texttt{important: 0.4, useful: 0.3, ...}
+\item \textbf{Select the next token} with greedy decoding, beam search, or sampling controlled by temperature, top-k and top-p (see \qref{14.37} and \qref{17.27}).
+\item \textbf{Append and repeat} until an end-of-sequence token, a stop sequence or a maximum length.
+\end{enumerate}
 
-\subsection*{Simple Flow}
+For the prompt ``The capital of Nepal is'', the model assigns high probability to ``Kathmandu'', appends it, and continues from ``The capital of Nepal is Kathmandu''.
 
-\textbf{Prompt → Tokenization → Embeddings → Transformer → Next-token probabilities → Token selection → Add token → Repeat → Generated text}
-
-\subsection*{Example}
-
-\textbf{Prompt:}
-
-\begin{quote}
-\texttt{The capital of Nepal is}
-\end{quote}
-
-The model may predict:
-
-\begin{quote}
-\texttt{Kathmandu}
-\end{quote}
-
-Then the sequence becomes:
-
-\begin{quote}
-\texttt{The capital of Nepal is Kathmandu}
-\end{quote}
-
-The model can then predict the next token and continue until the generation stops.
+\textbf{Practical points:} generation latency is dominated by the per-token decode steps, which are memory-bandwidth-bound, so output length drives cost more than prompt length. Decoding settings change behaviour as much as the model does: low temperature for extraction and code, higher temperature with top-p for creative text. Repetition penalties, stop sequences and constrained (structured-output) decoding control the shape of the output.
 
 \section{What are Seq2Seq models?}\label{q:14.8}
 \index{sequencetosequence models@sequence-to-sequence models}
 
-\textbf{Seq2Seq (Sequence-to-Sequence) models} are neural network models that \textbf{convert one sequence into another sequence}, where the input and output can have different lengths.
+\textbf{Sequence-to-sequence (Seq2Seq) models} map an input sequence to an output sequence of possibly different length, such as an English sentence to its French translation. They usually have an \textbf{encoder} that reads the input into contextual representations and a \textbf{decoder} that generates the output one token at a time, attending to the encoder states.
 
 \begin{longtable}[]{@{}Y{0.268}Y{0.732}@{}}
 \toprule
@@ -305,38 +210,25 @@ The model can then predict the next token and continue until the generation stop
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Definition} & A model that maps an input sequence to an output sequence \\
-\textbf{Architecture} & Traditionally consists of an \textbf{Encoder} and a \textbf{Decoder} \\
 \textbf{Encoder} & Reads and represents the input sequence \\
-\textbf{Decoder} & Generates the output sequence step by step \\
-\textbf{Input/Output} & Input and output can have different lengths \\
-\textbf{Example} & English: \texttt{"How are you?"} → French: \texttt{"Comment allez-\allowbreak{}vous ?"} \\
-\textbf{Traditional models} & RNN, LSTM, GRU-based Seq2Seq \\
-\textbf{Modern approach} & Transformers are widely used for Seq2Seq tasks \\
-\textbf{Attention} & Helps the decoder focus on relevant parts of the input \\
-\textbf{Applications} & Machine translation, text summarization, chatbot systems, question answering \\
-\textbf{Main advantage} & Can handle variable-length input and output sequences \\
-\textbf{Main limitation} & Traditional RNN-based models struggle with long sequences; Transformers address this much better \\
+\textbf{Decoder} & Generates the output sequence step by step, conditioned on the encoder output and on the tokens generated so far \\
+\textbf{Example} & English \texttt{"How are you?"} \(\to\) French \texttt{"Comment allez-\allowbreak{}vous ?"} \\
+\textbf{Early models} & RNN, LSTM and GRU encoder-decoders (Sutskever et al., 2014), first with a single fixed-length context vector \\
+\textbf{Attention} & Lets the decoder look at all encoder states at each step, removing the fixed-length bottleneck (see \qref{14.36}) \\
+\textbf{Modern models} & Transformer encoder-decoders such as T5, BART and Whisper; decoder-only LLMs also do Seq2Seq tasks by treating the input as a prompt \\
+\textbf{Applications} & Machine translation, summarization, speech recognition, question answering, data-to-text \\
+\textbf{Main limitation} & RNN versions struggled with long sequences and trained slowly; Transformers fixed both \\
 \end{longtable}
 
+When to prefer an encoder-decoder over a decoder-only model is covered in \qref{14.23}.
 
-\subsection*{Simple Example}
-
-\textbf{Input:}
-
-\texttt{"I love machine learning"}
-
-\textbf{Seq2Seq model:}
-
-\texttt{Input sequence → Encoder → Decoder → Output sequence}
-
-\textbf{Output:}
-
-\texttt{"J\textquotesingle{}aime l\textquotesingle{}apprentissage automatique"}
+\alsoasked{14.23}
 
 \section{Compare N-gram models and deep learning models (trade-offs).}\label{q:14.9}
 \index{ngram model@n-gram model}
 \index{deep learning}
+
+N-gram models predict a word from counts of the previous \(N-1\) words: they are cheap, fast and transparent, but see only a short window and cannot generalize to word sequences they have not seen. Neural models learn dense representations, so they share statistics across similar words and contexts, handle long-range dependencies (especially Transformers), and reach far lower perplexity, at much higher training and serving cost.
 
 \begin{longtable}[]{@{}Y{0.220}Y{0.410}Y{0.371}@{}}
 \toprule
@@ -345,89 +237,70 @@ The model can then predict the next token and continue until the generation stop
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Basic idea} & Predicts text using a fixed number of previous words & Uses neural networks to learn complex language patterns \\
-\textbf{Context} & \textbf{Short context} --- limited to \(N\) words & Can capture \textbf{longer context}, especially Transformers \\
-\textbf{Representation} & Word sequences/counts and probabilities & Learned numerical representations (embeddings) \\
-\textbf{Learning method} & Statistical frequency/probability & Neural network training on large datasets \\
-\textbf{Semantic understanding} & Very limited & Much better at capturing meaning and relationships \\
-\textbf{Word order} & Considers local word order & Can model complex word relationships \\
-\textbf{Long-range dependencies} & Poor & Much better \\
-\textbf{Data requirement} & Relatively smaller datasets can work & Usually requires large datasets \\
-\textbf{Computational cost} & Low & High, especially during training \\
-\textbf{Training} & Simple counting/statistical estimation & Computationally intensive neural network training \\
-\textbf{Handling unseen words} & Poor; suffers from data sparsity & Better, especially with subword/token-based models \\
-\textbf{Examples} & Unigram, Bigram, Trigram & RNN, LSTM, GRU, Transformer, BERT, GPT \\
-\textbf{Applications} & Basic autocomplete, spelling correction, simple language modeling & Translation, chatbots, text generation, QA, modern LLMs \\
-\textbf{Main limitation} & Cannot effectively understand long-range context & Requires significant data and computational resources \\
-\textbf{Overall} & \textbf{Simple and fast but limited} & \textbf{Powerful and context-aware but more expensive} \\
+\textbf{Basic idea} & Count-based probabilities over a fixed window & Neural networks learn language patterns \\
+\textbf{Context} & Short, limited to \(N-1\) previous words & Long; whole context window for Transformers \\
+\textbf{Representation} & Discrete word sequences and counts & Learned embeddings \\
+\textbf{Generalization} & None across similar words: ``cat sat'' says nothing about ``dog sat'' & Similar words and contexts share statistics \\
+\textbf{Sparsity} & Most long n-grams are never seen; needs smoothing and backoff & Subword tokens and embeddings handle rare and unseen words \\
+\textbf{Training} & Counting in one pass, CPU & Gradient training, often on GPUs \\
+\textbf{Serving cost} & Microseconds, small models (or large count tables) & Higher latency and memory \\
+\textbf{Interpretability} & Each probability traces back to counts & Hard to explain \\
+\textbf{Typical uses} & Fast autocomplete, spelling correction, ASR rescoring, corpus perplexity filtering & Translation, chat, generation, QA, modern LLMs \\
 \end{longtable}
 
+N-gram models are still useful where latency and cost dominate or as features and filters in data pipelines; see \qref{14.10} for how they are estimated and smoothed.
+
+\alsoasked{14.10}
 
 \section{What is the n-gram model?}\label{q:14.10}
 \index{ngram model@n-gram model}
 
-\subsection*{N-gram Model}
+An \textbf{n-gram model} is a statistical language model that predicts the next word from the previous \(N-1\) words, using probabilities estimated by counting n-grams in a corpus. It rests on the Markov assumption that only the last \(N-1\) words matter:
 
-An \textbf{n-gram model} is an NLP language model that predicts the \textbf{next word/token based on the previous \(N-1\) words}.
+\[
+P(w_1, \ldots, w_m) \approx \prod_{i=1}^{m} P(w_i \mid w_{i-N+1}, \ldots, w_{i-1})
+\]
 
-\begin{longtable}[]{@{}Y{0.263}Y{0.737}@{}}
-\toprule
-\textbf{Aspect} & \textbf{Explanation} \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-\textbf{Definition} & A model that uses sequences of \textbf{N words/tokens} to predict or analyze text \\
-\textbf{N} & Number of words/tokens in the sequence \\
-\textbf{Unigram (\(N=1\))} & Considers one word at a time \\
-\textbf{Bigram (\(N=2\))} & Considers two consecutive words \\
-\textbf{Trigram (\(N=3\))} & Considers three consecutive words \\
-\textbf{Example sentence} & \texttt{"I love machine learning"} \\
-\textbf{Bigrams} & \texttt{"I love"}, \texttt{"love machine"}, \texttt{"machine learning"} \\
-\textbf{Trigrams} & \texttt{"I love machine"}, \texttt{"love machine learning"} \\
-\textbf{Main purpose} & Predict the next word based on previous words \\
-\textbf{Example} & \texttt{"I want to"} → predicts \texttt{"learn"} \\
-\textbf{Advantages} & Simple, fast, easy to implement \\
-\textbf{Limitations} & Struggles with long-range context and requires large amounts of data for larger \(N\) \\
-\textbf{Applications} & Text prediction, speech recognition, spelling correction, autocomplete, language modeling \\
-\end{longtable}
+For ``I love machine learning'', the bigrams are ``I love'', ``love machine'' and ``machine learning''; the trigrams are ``I love machine'' and ``love machine learning''.
 
+\textbf{Estimation.} The maximum-likelihood estimate for a trigram is a ratio of counts:
+
+\[
+P(w_n \mid w_{n-2}, w_{n-1}) = \frac{C(w_{n-2}\,w_{n-1}\,w_n)}{C(w_{n-2}\,w_{n-1})}
+\]
+
+If ``want to'' occurs 3 times in the corpus and ``want to learn'' twice, then \(P(\text{learn} \mid \text{want to}) = 2/3\).
+
+\textbf{Smoothing and backoff.} Any n-gram missing from the training data gets probability zero under MLE, which makes the probability of a whole sentence zero. Smoothing moves some probability mass to unseen events:
+
+\begin{itemize}
+\item \textbf{Add-one (Laplace):} \(\frac{C(w_{n-2}w_{n-1}w_n) + 1}{C(w_{n-2}w_{n-1}) + |V|}\). Simple, but takes too much mass from frequent events.
+\item \textbf{Backoff and interpolation:} fall back to, or mix in, bigram and unigram estimates when the trigram is rare (Katz backoff, linear interpolation; ``stupid backoff'' for web-scale counts).
+\item \textbf{Kneser-Ney:} subtracts a fixed discount from each count and gives the lower-order model a \emph{continuation} probability, based on how many different contexts a word follows. ``Francisco'' is frequent but almost only after ``San'', so it gets a low continuation probability. Modified Kneser-Ney is the standard choice (for example in KenLM).
+\end{itemize}
+
+\textbf{Trade-offs:} larger \(N\) captures more context but the number of possible n-grams grows as \(|V|^N\), so counts become sparse and memory grows; trigrams to 5-grams are typical. N-gram models ignore meaning, so similar words share nothing. They remain useful for fast autocomplete, spelling correction, rescoring in speech recognition, and perplexity-based filtering of training corpora, and they are evaluated with perplexity (see \qref{14.13}).
 
 \section{What is TF-IDF, and how does it differ from word embeddings?}\label{q:14.11}
 \index{embeddings@embeddings}
 \index{tfidf@TF-IDF}
 \index{word embeddings@word embeddings}
 
-\subsection*{What is TF-IDF (Term Frequency-Inverse Document Frequency)?}
+\textbf{TF-IDF} (term frequency-inverse document frequency) weights each word in a document by how often it appears there and how rare it is across the corpus, giving a sparse, vocabulary-sized vector per document. \textbf{Word embeddings} are dense, learned vectors in which words with similar meanings lie close together. TF-IDF measures which words make a document distinctive; embeddings capture what words mean.
 
-\begin{itemize}
-\item \textbf{Core idea:} A statistical measure used to evaluate how important a word is to a document within a collection (corpus), balancing how often a word appears in a document against how common it is across all documents.
-\item \textbf{Term Frequency (TF):} Measures how frequently a word appears in a document.
-\end{itemize}
+\textbf{Term frequency} measures how often term \(t\) appears in document \(d\):
 
 \[
 \text{TF}(t, d) = \frac{\text{Number of times term } t \text{ appears in document } d}{\text{Total terms in } d}
 \]
 
-\begin{itemize}
-\item \textbf{Inverse Document Frequency (IDF):} Measures how rare/common a word is across the entire corpus --- words appearing in many documents get a lower score (less informative).
-\end{itemize}
+\textbf{Inverse document frequency} down-weights words that appear in many documents:
 
 \[
 \text{IDF}(t) = \log \frac{\text{Total number of documents}}{\text{Number of documents containing term } t}
 \]
 
-\begin{itemize}
-\item \textbf{TF-IDF score:} \(\text{TF-IDF}(t, d) = \text{TF}(t, d) \cdot \text{IDF}(t)\)
-
-  \begin{itemize}
-  \item High score → word is frequent in this document but rare across the corpus (likely important/distinctive).
-  \item Low score → word is either rare in the document or very common across all documents (e.g., "the," "is" --- stopwords naturally get low scores).
-  \end{itemize}
-\item \textbf{Output:} Produces a sparse vector representation of a document, where each dimension corresponds to a word in the vocabulary, and the value is its TF-IDF score.
-\end{itemize}
-
-\subsection*{How TF-IDF Differs from Word Embeddings}
+The score is \(\text{TF-IDF}(t, d) = \text{TF}(t, d) \cdot \text{IDF}(t)\). A high score means the word is frequent in this document but rare in the corpus, so it is likely distinctive. Stop words such as ``the'' and ``is'' get low scores automatically. Libraries use variants: scikit-learn smooths IDF as \(\log\frac{1+N}{1+\text{df}(t)} + 1\), uses raw counts for TF, and L2-normalizes each document vector; \texttt{sublinear\_tf} replaces counts with \(1 + \log \text{tf}\).
 
 \begin{longtable}[]{@{}Y{0.224}Y{0.365}Y{0.412}@{}}
 \toprule
@@ -436,21 +309,17 @@ An \textbf{n-gram model} is an NLP language model that predicts the \textbf{next
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Basic idea} & Measures how important a word is in a document & Represents words as vectors that capture meaning \\
-\textbf{Representation} & Sparse, high-dimensional vector & Dense, low-dimensional vector \\
-\textbf{Vector size} & Vocabulary size & Fixed size, e.g. 100, 300, 768+ \\
-\textbf{Semantic meaning} & Does not capture meaning well & Captures semantic relationships \\
-\textbf{Word similarity} & \texttt{good} and \texttt{great} are separate features & \texttt{good} and \texttt{great} can have similar vectors \\
-\textbf{Context} & Ignores word order and context & Can capture context, especially BERT/GPT-style embeddings \\
-\textbf{How generated} & Calculated using word frequency statistics & Learned from large text datasets \\
-\textbf{Training required} & No & Usually yes \\
-\textbf{Computational cost} & Low and fast & Higher \\
-\textbf{Interpretability} & High --- easy to understand word importance & Lower --- vector dimensions are not directly interpretable \\
-\textbf{Typical use cases} & Search, keyword extraction, basic text classification & Semantic search, similarity, QA, classification, NLP applications \\
-\textbf{Examples} & TF-IDF & Word2Vec, GloVe, FastText, BERT \\
-\textbf{Key question} & \textbf{"How important is this word?"} & \textbf{"What does this word mean and how is it related to other words?"} \\
+\textbf{Representation} & Sparse, one dimension per vocabulary word & Dense, fixed size such as 100, 300 or 768+ \\
+\textbf{Semantic meaning} & Not captured & Captures semantic relationships \\
+\textbf{Word similarity} & \texttt{good} and \texttt{great} are separate features & \texttt{good} and \texttt{great} have similar vectors \\
+\textbf{Context} & Ignores word order and context & Contextual models (BERT) adapt vectors to the sentence \\
+\textbf{How generated} & Counted from the corpus, no training & Learned from large text corpora \\
+\textbf{Cost} & Low and fast & Higher \\
+\textbf{Interpretability} & High: each weight maps to a word & Low: dimensions are not directly meaningful \\
+\textbf{Typical use cases} & Keyword search, keyword extraction, baseline classifiers & Semantic search, similarity, clustering, neural models \\
 \end{longtable}
 
+In practice the two are complementary: hybrid search combines lexical scores (TF-IDF or BM25) with dense embeddings, because lexical matching catches exact names, codes and rare terms that embeddings blur (see \qref{19.3}).
 
 \section{What is Bag-of-Words?}\label{q:14.12}
 \index{bag of words@bag of words}
@@ -461,7 +330,6 @@ An \textbf{n-gram model} is an NLP language model that predicts the \textbf{next
 \textbf{How it works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Tokenize and normalize} each document (lowercasing, optionally removing punctuation, stop words, or applying stemming or lemmatization; see \qref{14.14}).
 \item \textbf{Build a vocabulary} \(V\) of the \(|V|\) distinct terms seen in the training corpus.
 \item \textbf{Represent each document} \(d\) as a vector \(x_d \in \mathbb{R}^{|V|}\) where \(x_{d,t} = \text{count}(t, d)\), the number of times term \(t\) occurs in \(d\). Variants use binary presence (\(x_{d,t} \in \{0,1\}\)) or reweight counts with TF-IDF (see \qref{14.11}).
@@ -529,43 +397,47 @@ Bag-of-Words represents a document as a vector of word counts over a fixed vocab
 \section{What is perplexity used for in NLP?}\label{q:14.13}
 \index{perplexity@perplexity}
 
-\textbf{Perplexity (PPL)} is a metric used to measure \textbf{how well a language model predicts a sequence of words/tokens}.
+\textbf{Perplexity (PPL)} measures how well a language model predicts held-out text. It is the exponential of the average negative log-likelihood per token, that is, the exponentiated cross-entropy:
 
-\begin{longtable}[]{@{}Y{0.277}Y{0.723}@{}}
-\toprule
-Aspect & Explanation \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-\textbf{Purpose} & Evaluates how well a language model predicts text \\
-\textbf{What it measures} & The model's uncertainty when predicting the next token \\
-\textbf{Lower perplexity} & Better prediction / less uncertainty \\
-\textbf{Higher perplexity} & Worse prediction / more uncertainty \\
-\textbf{Used for} & Comparing and evaluating language models \\
-\textbf{Common in} & LLMs, language modeling, text generation \\
-\textbf{Example} & A model with PPL = 20 is generally better than one with PPL = 50 on the same dataset \\
-\end{longtable}
+\[
+\text{PPL}(x_1, \ldots, x_N) = \exp\left( -\frac{1}{N} \sum_{i=1}^{N} \log p(x_i \mid x_{\lt i}) \right)
+\]
 
+Lower is better. Perplexity can be read as the \textbf{effective branching factor}: a model with PPL 20 is, on average, as uncertain as if it were choosing uniformly among 20 tokens at each step. A model that predicts every token with probability 1 has PPL 1, and a uniform guess over a vocabulary of size \(|V|\) has PPL \(|V|\).
 
-\textbf{Example:}
+\begin{minted}{python}
+import math
 
-\begin{quote}
-"The cat is sitting on the \_\_\_."
-\end{quote}
+token_logprobs = [-0.1, -2.3, -0.7, -1.2]   # log p(x_i | x_<i), natural log
+nll = -sum(token_logprobs) / len(token_logprobs)
+print(math.exp(nll))                        # about 2.93
+\end{minted}
 
-If the model assigns a high probability to \textbf{"mat"}, it has low uncertainty → \textbf{lower perplexity}.
+\textbf{What it is used for}
 
-If it assigns similar probabilities to many unrelated words, it has high uncertainty → \textbf{higher perplexity}.
+\begin{itemize}
+\item Tracking pre-training and comparing checkpoints or architectures on the same validation set.
+\item Measuring domain fit: perplexity of a model on your legal or clinical text shows how well it already ``knows'' the domain, and whether continued pre-training helped.
+\item Data filtering: pipelines score web documents with a small language model trained on clean text and drop high-perplexity (noisy, garbled) pages.
+\item Evaluating n-gram and smaller language models, where it is the standard metric (see \qref{14.10}).
+\end{itemize}
 
-\subsection*{Interview Answer}
+\textbf{Caveats}
 
-\begin{quote}
-\textbf{Perplexity is an evaluation metric for language models that measures how well a model predicts the next token. Lower perplexity indicates that the model is less uncertain and generally predicts the text better.}
-\end{quote}
+\begin{itemize}
+\item \textbf{Only comparable with the same tokenizer and the same test set.} Perplexity is per token, so a model with a different vocabulary splits the same text into a different number of tokens. To compare across tokenizers, normalize per character or byte (bits per byte).
+\item \textbf{It does not measure usefulness.} Instruction-tuned and RLHF models often have \emph{higher} perplexity on raw text than their base models while being far more useful; perplexity says nothing about factuality, instruction following or safety. Use task metrics and human or LLM-judge evaluation for those (see \qref{24.2}).
+\item \textbf{Evaluation details change the number:} context length, sliding-window stride, and whether the test set leaked into training data. Report them alongside the score.
+\end{itemize}
+
+\begin{interviewanswer}
+Perplexity is the exponential of the average per-token cross-entropy on held-out text, so lower means the model predicts the text better; it is roughly the number of tokens the model is choosing between at each step. It is useful for comparing language models on the same tokenizer and test set, but it does not tell you whether a chat model is helpful or factual.
+\end{interviewanswer}
 
 \section{What is stemming vs. lemmatization?}\label{q:14.14}
 \index{stemming and lemmatization@stemming and lemmatization}
+
+Both reduce inflected words to a common base form so that ``studies'' and ``study'' count as one term. \textbf{Stemming} chops affixes with fixed rules and may produce non-words (\texttt{studies} \(\to\) \texttt{studi}); \textbf{lemmatization} uses a dictionary and the word's part of speech to return the real dictionary form, the lemma (\texttt{studies} \(\to\) \texttt{study}, \texttt{better} \(\to\) \texttt{good}). Stemming is faster and cruder; lemmatization is slower and more accurate.
 
 \begin{longtable}[]{@{}Y{0.224}Y{0.359}Y{0.417}@{}}
 \toprule
@@ -574,63 +446,17 @@ If it assigns similar probabilities to many unrelated words, it has high uncerta
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Core idea} & Reduces words by chopping off prefixes/suffixes & Reduces words to their actual dictionary/base form \\
-\textbf{Approach} & Rule-based suffix/prefix stripping & Dictionary + morphological analysis \\
-\textbf{How it works} & Applies simple rules to modify the word & Uses vocabulary, morphology, and often Part-of-Speech (POS) context \\
-\textbf{Output} & May not be a real word & Usually a valid dictionary word \\
-\textbf{Meaning awareness} & No understanding of word meaning & Can consider word meaning and grammatical role \\
-\textbf{Accuracy} & Lower & Higher \\
-\textbf{Speed} & Faster & Slower \\
-\textbf{Computational cost} & Low & Higher \\
-\textbf{Example 1} & \texttt{running → run} & \texttt{running → run} \\
-\textbf{Example 2} & \texttt{studies → studi} & \texttt{studies → study} \\
-\textbf{Example 3} & \texttt{better → better} & \texttt{better → good} \\
-\textbf{Common algorithms/tools} & Porter Stemmer, Snowball Stemmer, Lancaster Stemmer & WordNet Lemmatizer, spaCy, Stanford CoreNLP \\
-\textbf{Main advantage} & Fast and simple & More linguistically accurate \\
-\textbf{Main disadvantage} & Can produce meaningless words or miss relationships & More computationally expensive \\
-\textbf{Best suited for} & Large-scale processing where speed is important & Tasks where linguistic accuracy and meaning matter \\
-\textbf{Typical use cases} & Search engines, information retrieval, text indexing & Sentiment analysis, chatbots, NLP classification \\
+\textbf{Approach} & Rule-based suffix/prefix stripping & Dictionary lookup plus morphological analysis \\
+\textbf{Uses context} & No & Often uses the part-of-speech tag (``meeting'' as noun or verb) \\
+\textbf{Output} & May not be a real word & A valid dictionary word \\
+\textbf{Accuracy} & Lower; over-stems (\texttt{universe}, \texttt{university} \(\to\) \texttt{univers}) and under-stems & Higher \\
+\textbf{Speed and cost} & Very fast, no resources needed & Slower, needs a lexicon and usually a POS tagger \\
+\textbf{Example} & \texttt{running} \(\to\) \texttt{run}; \texttt{better} \(\to\) \texttt{better} & \texttt{running} \(\to\) \texttt{run}; \texttt{better} \(\to\) \texttt{good} \\
+\textbf{Tools} & Porter, Snowball, Lancaster stemmers & WordNet lemmatizer, spaCy, Stanza \\
+\textbf{Typical use} & Search indexing and retrieval, where recall matters & Linguistic analysis, feature engineering where readable terms matter \\
 \end{longtable}
 
-
-\subsection*{Stemming vs Lemmatization}
-
-Both \textbf{stemming} and \textbf{lemmatization} are NLP techniques used to reduce words to their \textbf{base or root form}, but they work differently.
-
-\begin{longtable}[]{@{}Y{0.223}Y{0.383}Y{0.395}@{}}
-\toprule
-Aspect & Stemming & Lemmatization \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-\textbf{Approach} & Removes prefixes/suffixes using rules & Uses vocabulary and linguistic analysis \\
-\textbf{Output} & May produce an invalid word & Produces a valid dictionary word \\
-\textbf{Accuracy} & Generally lower & Generally higher \\
-\textbf{Speed} & Faster & Slower \\
-\textbf{Context} & Usually does not consider context & Can consider context and part of speech \\
-\textbf{Example} & \texttt{studies → studi} & \texttt{studies → study} \\
-\textbf{Another example} & \texttt{running → run} & \texttt{running → run} \\
-\end{longtable}
-
-
-\subsection*{Example}
-
-\textbf{Stemming:}
-
-\begin{quote}
-\texttt{connection}, \texttt{connected}, \texttt{connecting} → \texttt{connect}
-\end{quote}
-
-It simply removes word endings according to predefined rules.
-
-\textbf{Lemmatization:}
-
-\begin{quote}
-\texttt{better} → \texttt{good}
-\end{quote}
-
-It uses linguistic knowledge to identify the correct \textbf{lemma} (base dictionary form).
+\textbf{Where they matter today:} both are preprocessing steps for sparse methods such as BoW, TF-IDF, BM25 and topic models, where they shrink the vocabulary and merge variants. Transformer models use subword tokenizers and learn morphology themselves, so stemming or lemmatizing their input usually hurts. For morphologically rich languages (Finnish, Turkish, Arabic), lemmatization helps sparse methods much more than for English, and simple English stemmers do not apply.
 
 \section{What is Latent Semantic Indexing (LSI)?}\label{q:14.15}
 \index{latent semantic indexing lsi@latent semantic indexing (LSI)}
@@ -640,7 +466,7 @@ It uses linguistic knowledge to identify the correct \textbf{lemma} (base dictio
 
 \subsection*{How LSI works}
 
-\textbf{Documents \(\rightarrow\) term-document matrix \(\rightarrow\) TF-IDF weighting \(\rightarrow\) truncated SVD \(\rightarrow\) latent semantic representation}
+LSI builds a term-document matrix, weights it with TF-IDF, and applies a truncated SVD to obtain the latent semantic representation.
 
 For a weighted term-document matrix \(A \in \mathbb{R}^{m \times n}\) (\(m\) terms, \(n\) documents), SVD factorizes it as (see \qref{17.72}):
 
@@ -707,41 +533,40 @@ LSI applies a truncated SVD to a TF-IDF term-document matrix, keeping the top \(
 \section{What is dependency parsing?}\label{q:14.16}
 \index{dependency parsing@dependency parsing}
 
+\textbf{Dependency parsing} finds the grammatical structure of a sentence as a set of directed, labelled links between words: each word except the root is attached to exactly one \textbf{head} that it modifies, and the link is labelled with the relation, such as subject, object or determiner. The result is a dependency tree, usually rooted at the main verb, rather than the nested phrases of a constituency tree.
+
+\textbf{Key concepts}
+
 \begin{itemize}
-\item \textbf{Core idea:} A syntactic analysis technique that identifies \textbf{grammatical relationships between words} in a sentence. It represents these relationships as \textbf{head--dependent pairs}, typically forming a directed dependency tree rather than a phrase-structure tree.
-\item \textbf{Key concepts:}
-
-  \begin{itemize}
-  \item \textbf{Head:} The word that governs or determines the grammatical role of another word.
-  \item \textbf{Dependent:} A word that modifies or is grammatically related to the head.
-  \item \textbf{Dependency relation:} A label describing the relationship between the head and dependent, such as subject, object, modifier, or determiner.
-  \end{itemize}
-\item \textbf{Structure:} The output is usually a \textbf{dependency tree} with a single \textbf{root} and labeled directed edges connecting all other words. The root is often the main verb, although this depends on the sentence.
-\item \textbf{Example:}Sentence: \emph{``The dog chased the cat.''}
-
-  \begin{itemize}
-  \item \textbf{``chased''} → root
-  \item \textbf{``dog''} → nominal subject (\texttt{nsubj}) of ``chased''
-  \item \textbf{``cat''} → object (\texttt{obj}) of ``chased''
-  \item \textbf{``The''} → determiner (\texttt{det}) of ``dog''
-  \item \textbf{``the''} → determiner (\texttt{det}) of ``cat''
-  \end{itemize}
-\item \textbf{Common Universal Dependencies labels:}
-
-  \begin{itemize}
-  \item \texttt{nsubj} → nominal subject
-  \item \texttt{obj} → object
-  \item \texttt{amod} → adjectival modifier
-  \item \texttt{advmod} → adverbial modifier
-  \item \texttt{det} → determiner
-  \item \texttt{case} → case marker, often associated with prepositions
-  \item \texttt{conj} → conjunction
-  \item \texttt{aux} → auxiliary
-  \item \texttt{root} → root of the sentence
-  \end{itemize}
+\item \textbf{Head:} the word that governs another word, such as a verb governing its subject.
+\item \textbf{Dependent:} the word that modifies or completes the head.
+\item \textbf{Relation label:} the grammatical function of the link. Universal Dependencies (UD) defines a cross-lingual label set and treebanks for over 100 languages.
 \end{itemize}
 
-\subsection*{Dependency Parsing vs. Constituency Parsing}
+\textbf{Example.} In \emph{``The dog chased the cat.''}, ``chased'' is the root, ``dog'' is its nominal subject (\texttt{nsubj}), ``cat'' is its object (\texttt{obj}), and each ``the'' is a determiner (\texttt{det}) of the following noun.
+
+\textbf{Common UD labels}
+
+\begin{longtable}[]{@{}Y{0.2}Y{0.8}@{}}
+\toprule
+Label & Meaning \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\texttt{nsubj} & Nominal subject \\
+\texttt{obj} & Direct object \\
+\texttt{amod} & Adjectival modifier (``\emph{red} car'') \\
+\texttt{advmod} & Adverbial modifier \\
+\texttt{det} & Determiner \\
+\texttt{case} & Case marker; in English, mostly prepositions attached to their noun \\
+\texttt{conj} & Conjunct: the second of two coordinated words (``cats and \emph{dogs}'') \\
+\texttt{cc} & Coordinating conjunction (``and'', ``or'') \\
+\texttt{aux} & Auxiliary verb \\
+\texttt{root} & Root of the sentence \\
+\end{longtable}
+
+\subsection*{Dependency vs.\ constituency parsing}
 
 \begin{longtable}[]{@{}Y{0.467}Y{0.533}@{}}
 \toprule
@@ -750,38 +575,27 @@ Dependency Parsing & Constituency Parsing \\
 \endhead
 \bottomrule
 \endlastfoot
-Focuses on \textbf{word-to-word relationships} & Focuses on \textbf{phrase structure} \\
-Uses \textbf{head--dependent relationships} & Uses \textbf{nested constituents/phrases} \\
-No explicit phrase nodes are required & Explicit phrase nodes such as NP and VP \\
-Output is a dependency tree & Output is a constituency/phrase-structure tree \\
-Example: \texttt{dog → chased} & Example: \texttt{[The dog] [chased the cat]} \\
+Word-to-word head-dependent relations & Nested phrases (constituents) \\
+No phrase nodes & Phrase nodes such as NP and VP \\
+Works well for free-word-order languages & Natural for languages with fixed phrase structure \\
+Example: \texttt{chased} \(\to\) \texttt{dog} (\texttt{nsubj}) & Example: \texttt{[The dog] [chased [the cat]]} \\
 \end{longtable}
 
-
-\subsection*{How Dependency Parsing Is Computed}
-
-\begin{itemize}
-\item \textbf{Traditional approaches:} Rule-based and statistical parsing methods.
-\item \textbf{Transition-based parsing:} Builds the dependency tree incrementally using actions such as shift and reduce/arc operations. Modern systems commonly use neural networks to predict these actions.
-\item \textbf{Graph-based parsing:} Scores possible head--dependent relationships and searches for the highest-scoring valid dependency tree.
-\item \textbf{Modern NLP:} Neural and Transformer-based models are commonly trained on manually annotated treebanks, such as \textbf{Universal Dependencies}.
-\end{itemize}
-
-\subsection*{Applications}
+\subsection*{How parsers work}
 
 \begin{itemize}
-\item \textbf{Information extraction:} Extract subject--verb--object relationships and structured facts.
-\item \textbf{Question answering:} Understand grammatical roles to identify relevant entities and relationships.
-\item \textbf{Machine translation:} Help preserve grammatical relationships across different word orders.
-\item \textbf{Sentiment analysis:} Handle relationships such as negation, e.g., \emph{``not good.''}
-\item \textbf{Relation extraction:} Identify relationships between entities based on their syntactic connections.
-\item \textbf{Text understanding:} Provide syntactic information for downstream NLP tasks.
+\item \textbf{Transition-based:} read the sentence left to right with a stack and a buffer, and predict actions (shift, left-arc, right-arc) with a classifier. Linear time and fast.
+\item \textbf{Graph-based:} score every possible head-dependent pair and find the highest-scoring tree (maximum spanning tree). Biaffine scoring over Transformer or BiLSTM encodings is the common neural version, and is more accurate on long-distance attachments.
+\item \textbf{Evaluation:} unlabelled and labelled attachment scores (UAS, LAS): the share of words with the correct head, and with the correct head and label.
+\item \textbf{Tools:} spaCy, Stanza and UDPipe, trained on UD treebanks.
 \end{itemize}
+
+\textbf{Applications:} extracting subject-verb-object facts and relations for information extraction, scoping negation in sentiment (``not good''), and rule-based extraction from domain text such as clinical notes or contracts. Many of these tasks are now done end to end by fine-tuned encoders or LLMs, but a parser is still a cheap, deterministic and explainable component when latency, cost or auditability matter.
 
 \section{What are some approaches for text summarization?}\label{q:14.17}
 \index{text summarization@text summarization}
 
-Text summarization approaches can be broadly divided into \textbf{extractive} and \textbf{abstractive} methods, with modern systems often combining both.
+Text summarization approaches divide into \textbf{extractive} methods, which select the most important sentences from the source, and \textbf{abstractive} methods, which write new text; modern systems often combine both, and LLM prompting is now the usual abstractive method.
 
 \begin{longtable}[]{@{}Y{0.187}Y{0.166}Y{0.224}Y{0.212}Y{0.212}@{}}
 \toprule
@@ -790,40 +604,22 @@ Approach & How it works & Common techniques / models & Advantages & Limitations 
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Extractive summarization} & Selects the most important \textbf{sentences or phrases directly from the original text} & TF-IDF, TextRank, LexRank, graph-based methods & Simple, fast, preserves original wording, less likely to introduce new facts & May produce disconnected or repetitive summaries \\
-\textbf{Abstractive summarization} & \textbf{Generates new text} that captures the main meaning rather than simply copying sentences & Seq2Seq, LSTM, Transformer, BART, T5, LLMs & More natural, concise, and human-like summaries & More computationally expensive and can hallucinate information \\
-\textbf{Hybrid summarization} & Combines extraction and generation & Extract important content first, then use a generative model to rewrite it & Can improve relevance while reducing generation cost & More complex pipeline \\
-\textbf{Query-focused summarization} & Generates a summary focused on information relevant to a \textbf{specific query or topic} & Retrieval + summarization, attention-based models, RAG & Useful when users need only specific information & Requires a well-defined query \\
-\textbf{Single-document summarization} & Summarizes one document & TextRank, BART, T5, LLMs & Straightforward & Limited to information in one document \\
-\textbf{Multi-document summarization} & Combines information from multiple documents into one summary & Clustering, retrieval, Transformer/LLM-based methods & Removes redundancy and combines information across sources & More difficult due to redundancy and conflicting information \\
+\textbf{Extractive} & Selects the most important \textbf{sentences or phrases from the source} & TF-IDF scoring, TextRank, LexRank, supervised sentence scorers & Fast, preserves original wording, faithful by construction & Choppy, repetitive or incoherent summaries \\
+\textbf{Abstractive} & \textbf{Generates new text} that captures the main meaning & Fine-tuned seq2seq (BART, T5, PEGASUS), prompted LLMs & Natural, concise, human-like summaries & Costlier and can hallucinate \\
+\textbf{Hybrid} & Extracts key content, then rewrites it & Extract-then-generate pipelines & Better relevance at lower generation cost & More complex pipeline \\
+\textbf{Query-focused} & Summarizes only what is relevant to a \textbf{query or topic} & Retrieval plus summarization, RAG & Gives users only what they asked for & Needs a well-defined query \\
+\textbf{Multi-document} & Combines several documents into one summary & Clustering, retrieval, map-reduce with LLMs & Removes redundancy across sources & Conflicting and duplicate information \\
 \end{longtable}
 
+Extractive methods have lower hallucination risk and cost; abstractive methods read better but need faithfulness checks. Evaluation with ROUGE, BERTScore and LLM judges is covered in \qref{24.5}, and the end-to-end approach to a summarization project in \qref{14.28}.
 
-\subsection*{Extractive vs. Abstractive}
-
-\begin{longtable}[]{@{}lll@{}}
-\toprule
-Feature & Extractive & Abstractive \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-Output & Sentences/phrases from source & Newly generated text \\
-Rewriting & No & Yes \\
-Naturalness & Usually lower & Usually higher \\
-Hallucination risk & Lower & Higher \\
-Computational cost & Lower & Higher \\
-Example methods & TextRank, LexRank & BART, T5, LLMs \\
-\end{longtable}
-
+\alsoasked{14.28}
 
 \section{What are word embeddings?}\label{q:14.18}
 \index{embeddings@embeddings}
 \index{word embeddings@word embeddings}
 
-\textbf{Word embeddings} are \textbf{dense, low-dimensional vector representations of words that capture their semantic and syntactic relationships}.
-
-Instead of representing words as unrelated one-hot vectors, embeddings place words with similar meanings \textbf{close together in a vector space}.
+\textbf{Word embeddings} are dense, low-dimensional vectors, learned from large corpora, in which words used in similar contexts get similar vectors. Unlike one-hot or bag-of-words vectors, where every pair of words is equally unrelated, embeddings place ``good'' near ``great'' and ``king'' near ``queen'', so models can generalize across related words.
 
 \begin{longtable}[]{@{}Y{0.316}Y{0.684}@{}}
 \toprule
@@ -832,55 +628,25 @@ Aspect & Description \\
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Representation} & Dense numerical vector \\
-\textbf{Purpose} & Capture word meaning and relationships \\
-\textbf{Typical size} & 100--300+ dimensions for traditional embeddings \\
-\textbf{Learning principle} & Words appearing in similar contexts tend to have similar meanings \\
-\textbf{Similarity} & Often measured using cosine similarity \\
-\textbf{Examples} & Word2Vec, GloVe, FastText, BERT, GPT \\
+\textbf{Learning principle} & Distributional hypothesis: words appearing in similar contexts tend to have similar meanings \\
+\textbf{Typical size} & 100 to 300 dimensions for static embeddings; 768 and more for Transformer hidden states \\
+\textbf{Similarity} & Usually cosine similarity \\
+\textbf{Static models} & Word2Vec, GloVe, fastText: one vector per word type \\
+\textbf{Contextual models} & ELMo, BERT, GPT: a different vector for each occurrence, depending on the sentence \\
 \end{longtable}
 
+Some static embeddings capture relationships as vector offsets, so \(\text{king} - \text{man} + \text{woman}\) lands near \(\text{queen}\). The effect is real but weaker than often shown: the standard evaluation excludes the input words from the answers, and many analogies fail.
 
-\subsection*{Example}
+\textbf{Pitfalls:} static vectors merge all senses of a word into one vector, and they inherit social biases from their training text (gender and occupation associations). Contextual embeddings fix the first problem (see \qref{14.35}); bias needs explicit evaluation. For search and RAG, use sentence- or passage-level embedding models rather than averaged word vectors (see \qref{19.1}).
 
-Words such as \textbf{"king"} and \textbf{"queen"} will generally have similar vectors, while \textbf{"king"} and \textbf{"banana"} will be much less similar.
-
-Some embeddings can even capture relationships through vector arithmetic:
-
-\[
-\text{king} - \text{man} + \text{woman} \approx \text{queen}
-\]
-
-\subsection*{Static vs Contextual Embeddings}
-
-\begin{itemize}
-\item \textbf{Static:} Word2Vec, GloVe, FastText --- one fixed vector for each word.
-\item \textbf{Contextual:} BERT, GPT, ELMo --- the representation changes depending on the surrounding context.
-\end{itemize}
-
-For example, \textbf{"bank"} has different meanings in:
-
-\begin{itemize}
-\item "I deposited money in the \textbf{bank}."
-\item "We sat beside the river \textbf{bank}."
-\end{itemize}
-
-Contextual embeddings can represent these meanings differently.
+\alsoasked{19.1}
 
 \section{What is Word2Vec?}\label{q:14.19}
 \index{word2vec@Word2Vec}
 
-\textbf{Word2Vec} is a \textbf{neural-network-based word embedding technique} that learns dense vector representations of words from their surrounding context.
+\textbf{Word2Vec} (Mikolov et al., 2013) learns static word embeddings by training a shallow network to predict words from their neighbours in a sliding window. Words that appear in similar contexts end up with similar vectors. Its main contribution was making this cheap enough to train on billions of words.
 
-Its main idea is the \textbf{distributional hypothesis}:
-
-\begin{quote}
-Words that appear in similar contexts tend to have similar meanings.
-\end{quote}
-
-\subsection*{How Word2Vec Works}
-
-Word2Vec has two main architectures:
+\textbf{Two architectures}
 
 \begin{longtable}[]{@{}Y{0.262}Y{0.386}Y{0.352}@{}}
 \toprule
@@ -889,122 +655,90 @@ Approach & Description & Example \\
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{CBOW (Continuous Bag of Words)} & Predicts a target word from its surrounding context words & \texttt{The cat \_\allowbreak{}\_\allowbreak{}\_\allowbreak{} on the mat} → predicts \texttt{sat} \\
-\textbf{Skip-gram} & Predicts surrounding context words from a target word & \texttt{cat} → predicts nearby words such as \texttt{the}, \texttt{sat}, \texttt{mat} \\
+\textbf{CBOW (Continuous Bag of Words)} & Predicts the centre word from the average of its context words; faster, good for frequent words & \texttt{the cat \_\_\_ on the mat} \(\to\) \texttt{sat} \\
+\textbf{Skip-gram} & Predicts each context word from the centre word; slower, better for rare words & \texttt{sat} \(\to\) \texttt{cat}, \texttt{on}, \texttt{the} \\
 \end{longtable}
 
-
-\subsection*{Key Characteristics}
-
-\begin{itemize}
-\item Produces \textbf{dense, low-dimensional vectors}.
-\item Learns semantic and syntactic relationships from large text corpora.
-\item Similar words tend to have similar vectors.
-\item Can capture relationships through vector arithmetic, such as: \(\text{king} - \text{man} + \text{woman} \approx \text{queen}\)
-\item Word2Vec embeddings are \textbf{static}, meaning each word normally has one vector regardless of its context.
-\end{itemize}
-
-\subsection*{Limitation}
-
-Word2Vec cannot properly distinguish different meanings of the same word.
-
-For example:
+\textbf{Training tricks that make it fast}
 
 \begin{itemize}
-\item \textbf{"bank"} in "river bank"
-\item \textbf{"bank"} in "bank account"
+\item \textbf{Negative sampling (SGNS):} instead of a softmax over the whole vocabulary, train a binary classifier to tell the true (word, context) pair from \(k\) random ``negative'' words. For centre word \(w\), context \(c\) and negatives \(n_1, \ldots, n_k\) drawn from the unigram distribution raised to the power \(3/4\), the objective maximizes
+\[
+\log \sigma(v_c^\top v_w) + \sum_{i=1}^{k} \log \sigma(-v_{n_i}^\top v_w)
+\]
+with \(k\) around 5 to 20.
+\item \textbf{Hierarchical softmax:} an alternative that replaces the full softmax with a binary tree over the vocabulary, costing \(O(\log |V|)\) per prediction.
+\item \textbf{Subsampling of frequent words} such as ``the'', which speeds training and improves rare-word vectors.
+\item \textbf{Hyperparameters that matter:} window size (small windows give more syntactic similarity, large ones more topical), dimension (100 to 300), minimum count.
 \end{itemize}
 
-Both receive essentially the \textbf{same embedding}.
-
-Modern contextual models such as \textbf{BERT and GPT} address this by producing representations that depend on context.
+\textbf{Limitations:} one vector per word, so ``bank'' (river) and ``bank'' (money) share a vector (see \qref{14.35} for how contextual embeddings fix this); no vector for out-of-vocabulary words, which fastText addresses with character n-grams; and learned social biases. Word2Vec vectors are still a cheap feature for classical models and for keyword expansion, and the same skip-gram idea is reused outside text, for example item embeddings from user sessions in recommender systems.
 
 \section{What is t-SNE, and how is it used for NLP?}\label{q:14.20}
 \index{tsne@t-SNE}
 \index{dimensionality reduction}
 
-\textbf{t-SNE (t-distributed Stochastic Neighbor Embedding)} is a \textbf{dimensionality-reduction technique used to visualize high-dimensional data in 2D or 3D} while preserving local similarities between data points.
+\textbf{t-SNE (t-distributed Stochastic Neighbor Embedding)} is a non-linear dimensionality-reduction method for \textbf{visualizing} high-dimensional data in 2D or 3D while keeping points that are neighbours in the original space close together. In NLP it is used to inspect embeddings: whether related words, documents or classes form clusters.
 
-\subsection*{How t-SNE Works}
+\subsection*{How t-SNE works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item Starts with high-dimensional vectors, such as \textbf{Word2Vec or BERT embeddings}.
-\item Measures which data points are close to each other in the original high-dimensional space.
-\item Maps them into a low-dimensional space, usually \textbf{2D}.
-\item Optimizes the 2D representation so that similar points remain close together.
+\item Convert distances between high-dimensional vectors (for example Word2Vec or BERT embeddings) into probabilities that two points are neighbours, using a Gaussian around each point. The \textbf{perplexity} parameter (typically 5 to 50) sets the effective number of neighbours.
+\item Place the points randomly in 2D and define similar neighbour probabilities there with a heavy-tailed Student-t distribution, which lets dissimilar points spread out and avoids crowding.
+\item Move the 2D points by gradient descent to minimize the KL divergence between the two sets of probabilities.
 \end{enumerate}
 
-\subsection*{Use of t-SNE in NLP}
-
-\begin{longtable}[]{@{}Y{0.348}Y{0.652}@{}}
-\toprule
-Application & Use \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-\textbf{Word embeddings} & Visualize Word2Vec, GloVe, or FastText vectors \\
-\textbf{Sentence embeddings} & Explore relationships between sentences/documents \\
-\textbf{Document clustering} & Identify groups of semantically similar documents \\
-\textbf{Semantic analysis} & See whether words with related meanings form clusters \\
-\textbf{Model analysis} & Explore how embeddings from NLP models are distributed \\
-\end{longtable}
-
-
-\subsection*{Example}
-
-Suppose we have thousands of Word2Vec vectors:
-
-\texttt{king,\allowbreak{} queen,\allowbreak{} prince,\allowbreak{} car,\allowbreak{} bus,\allowbreak{} truck,\allowbreak{} apple,\allowbreak{} banana.\allowbreak{}.\allowbreak{}.}
-
-t-SNE can reduce these high-dimensional vectors to 2D so we can visualize whether related words form clusters, such as:
+\subsection*{Uses in NLP}
 
 \begin{itemize}
-\item \textbf{Royalty:} king, queen, prince
-\item \textbf{Vehicles:} car, bus, truck
-\item \textbf{Fruits:} apple, banana
+\item Visualizing word embeddings: ``king'', ``queen'' and ``prince'' cluster together, away from ``car'', ``bus'' and ``truck''.
+\item Exploring sentence or document embeddings, for example to see whether support tickets of different categories separate.
+\item Debugging models: looking for mislabeled examples, duplicated data or classes that an encoder cannot separate.
 \end{itemize}
 
-The visualization helps us \textbf{explore patterns}, but the 2D distances should not be interpreted as an exact representation of the original embedding space.
-
-\subsection*{Important Limitations}
+\subsection*{Limitations}
 
 \begin{itemize}
-\item Mainly used for \textbf{visualization}, not as a general-purpose feature transformation.
-\item Results can depend on parameters such as \textbf{perplexity} and random initialization.
-\item Can be computationally expensive for very large datasets.
-\item Primarily preserves \textbf{local structure}, so global distances between clusters may be misleading.
+\item It is for \textbf{visualization only}: it has no transform for new points, so it cannot be used as a feature step in a pipeline.
+\item It preserves \textbf{local} structure; cluster sizes and the distances between clusters in the plot are not meaningful.
+\item Results change with perplexity and the random seed; compare several runs before drawing conclusions.
+\item It is slow on large datasets. Reduce to about 50 dimensions with PCA first, or use \textbf{UMAP}, which is faster, keeps more global structure and can transform new points.
 \end{itemize}
 
 \section{Explain ColBERT}\label{q:14.21}
 \index{colbert@ColBERT}
 
-\begin{itemize}
-\item \textbf{ColBERT (Contextualized Late Interaction over BERT)} is a neural \textbf{information retrieval} model used to find relevant documents for a query.
-\item It uses \textbf{BERT to encode the query and documents separately}, producing an embedding for \textbf{each token} rather than one embedding for the entire text.
-\item \textbf{Documents are encoded and stored in advance}, making retrieval faster.
-\item At search time, ColBERT compares each \textbf{query token} with all document tokens and finds its \textbf{best match}.
-\item It uses \textbf{MaxSim (Maximum Similarity)} to combine these token-level matches into an overall relevance score.
-\item This is called \textbf{late interaction} because the query and document interact only \textbf{after they have already been independently encoded}.
-\item \textbf{Compared with other retrieval methods:}
+\textbf{ColBERT} (Contextualized Late Interaction over BERT, Khattab and Zaharia, 2020) is a neural retrieval model that encodes queries and documents separately, like a bi-encoder, but keeps \textbf{one vector per token} instead of one per text. Relevance is computed by \textbf{late interaction}: each query token finds its most similar document token, and these maximum similarities are summed. This gives accuracy close to a cross-encoder while documents can still be encoded and indexed offline.
 
-  \begin{itemize}
-  \item \textbf{Bi-encoder:} one vector for the entire query/document → very fast, but less precise.
-  \item \textbf{Cross-encoder:} query and document processed together → highly accurate, but slow.
-  \item \textbf{ColBERT:} token-level representations + late interaction → a good balance between \textbf{speed and accuracy}.
-  \end{itemize}
-\end{itemize}
+\textbf{Scoring (MaxSim).} With query token vectors \(q_i\) and document token vectors \(d_j\):
 
-\section{Text encoding in Natural Language Processing?}\label{q:14.22}
+\[
+s(q, d) = \sum_{i} \max_{j} \; q_i^\top d_j
+\]
+
+\textbf{Compared with other retrievers}
+
+\begin{longtable}[]{@{}Y{0.2}Y{0.4}Y{0.4}@{}}
+\toprule
+Model & How it scores & Trade-off \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{Bi-encoder} & One vector per query and per document, dot product & Fastest and smallest index; loses fine-grained token matches \\
+\textbf{ColBERT} & Token vectors, MaxSim & Better accuracy and out-of-domain robustness than bi-encoders; much larger index \\
+\textbf{Cross-encoder} & Query and document read together by one model & Most accurate; too slow to run over a corpus, so used only to rerank a short list \\
+\end{longtable}
+
+\textbf{Production cost.} Storing a vector for every token makes the index much larger than a bi-encoder's, often by an order of magnitude or more, and search needs an extra step to gather and score candidate documents. ColBERTv2 compresses token vectors with centroids plus quantized residuals, and the PLAID engine prunes candidates using those centroids, which together make it practical at large scale. Many teams use ColBERT-style models as a \textbf{reranker} over candidates from BM25 or a bi-encoder, which avoids building the full multi-vector index. Comparison with bi- and cross-encoders in a RAG stack is in \qref{19.30}.
+
+\alsoasked{19.30}
+
+\section{What is text encoding in NLP?}\label{q:14.22}
 \index{text encoding}
 \index{tokenization}
 
-\textbf{Text encoding} is the process of \textbf{converting human-readable text into a numerical representation that machine-learning models can process}.
-
-Since ML models work with numbers rather than raw text, NLP systems first encode text into numerical forms such as tokens, vectors, or embeddings.
-
-\subsection*{Common Text Encoding Techniques}
+\textbf{Text encoding} is converting text into numbers that a model can process. At the lowest level, characters are stored as bytes (UTF-8). For machine learning, ``encoding'' means mapping text to tokens and token IDs, and then to vectors, either sparse (one-hot, bag-of-words, TF-IDF) or dense (embeddings).
 
 \begin{longtable}[]{@{}Y{0.231}Y{0.460}Y{0.309}@{}}
 \toprule
@@ -1013,46 +747,62 @@ Technique & Description & Example \\
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{One-Hot Encoding} & Represents each word as a binary vector & \texttt{cat → [1,\allowbreak{}0,\allowbreak{}0,\allowbreak{}0]} \\
-\textbf{Bag-of-Words (BoW)} & Represents text using word occurrence/counts & \texttt{[2,1,0,3]} \\
-\textbf{TF-IDF} & Represents words based on their importance within documents & Higher value = more important word \\
-\textbf{Word Embeddings} & Represents words as dense vectors capturing semantic relationships & Word2Vec, GloVe, FastText \\
-\textbf{Contextual Embeddings} & Generates representations based on surrounding context & BERT, GPT \\
-\textbf{Token Encoding} & Converts text into token IDs that a model's tokenizer understands & \texttt{"Hello world" → [15496,\allowbreak{} 995]} \\
+\textbf{One-hot encoding} & Each word is a binary vector with a single 1 & \texttt{cat} \(\to\) \texttt{[1,\allowbreak{}0,\allowbreak{}0,\allowbreak{}0]} \\
+\textbf{Bag-of-Words} & Word counts per document (see \qref{14.12}) & \texttt{[2,1,0,3]} \\
+\textbf{TF-IDF} & Counts reweighted by rarity across documents (see \qref{14.11}) & Higher value = more distinctive word \\
+\textbf{Static word embeddings} & Dense vectors capturing word similarity & Word2Vec, GloVe, fastText \\
+\textbf{Contextual embeddings} & Vectors that depend on the surrounding text & BERT, GPT hidden states \\
+\textbf{Token encoding} & A tokenizer maps text to subword token IDs & GPT-2: \texttt{"Hello world"} \(\to\) \texttt{[15496,\allowbreak{} 995]} \\
 \end{longtable}
 
+\textbf{Example.} The GPT-2 tokenizer splits ``I love machine learning'' into the tokens \texttt{"I"}, \texttt{" love"}, \texttt{" machine"}, \texttt{" learning"} (the leading space is part of the token) and maps them to the IDs \texttt{[40,\allowbreak{} 1842,\allowbreak{} 4572,\allowbreak{} 4673]}. The model then looks up an embedding vector for each ID and processes the sequence through its layers.
 
-\subsection*{Example}
-
-Suppose we have:
-
-\begin{quote}
-\textbf{"I love machine learning."}
-\end{quote}
-
-A tokenizer might convert it into:
-
-\texttt{["I",\allowbreak{} "love",\allowbreak{} "machine",\allowbreak{} "learning"]}
-
-Then each token is mapped to a numerical \textbf{token ID}:
-
-\texttt{[40,\allowbreak{} 1842,\allowbreak{} 4521,\allowbreak{} 7890]}
-
-A Transformer can then convert these token representations into \textbf{embeddings} and process them using its neural network layers.
+\textbf{Practical points:} token IDs are specific to one tokenizer, so a model must always be used with the tokenizer it was trained with. The number of tokens per word varies by language and domain, which affects cost and context usage: languages and scripts that are under-represented in the tokenizer's training data need more tokens for the same text. Subword tokenization is covered in \qref{17.11}.
 
 \section{Why is an encoder-decoder model used for NLP?}\label{q:14.23}
 \index{encoderdecoder architecture@encoder-decoder architecture}
 
-\subsection*{Why Use an Encoder-Decoder Model for NLP?}
+An encoder-decoder model is used when a task maps a complete, distinct input to an output: translation, summarization, speech recognition, data-to-text. The \textbf{encoder} reads the whole input once with bidirectional attention, and the \textbf{decoder} generates the output token by token, using \textbf{cross-attention} to look at the encoder's representations at every step. Most general-purpose generative LLMs today are decoder-only, but encoder-decoders remain a strong choice for input-to-output tasks with a clear source.
+
+\textbf{How it works}
+
+\begin{diagram}
+\node[io] (in) {Source text\\[-1pt]{\scriptsize English}};
+\node[box, right=of in] (enc) {Encoder\\[-1pt]{\scriptsize bidirectional attention}};
+\node[box, hl, right=24mm of enc] (dec) {Decoder\\[-1pt]{\scriptsize causal attention}};
+\node[io, right=of dec] (out) {Target text\\[-1pt]{\scriptsize French}};
+\draw[flow] (in) -- (enc);
+\draw[flow] (enc) -- node[note, above] {cross-attention} (dec);
+\draw[flow] (dec) -- (out);
+\draw[aux] (out.south) -- ++(0,-5mm) -| node[note, pos=0.25, below] {previous output tokens} (dec.south);
+\end{diagram}
+
+\textbf{Why choose it}
 
 \begin{itemize}
-\item \textbf{Encoder:} Converts the input sequence into a meaningful \textbf{contextual representation}.
-\item \textbf{Decoder:} Generates the output sequence \textbf{token by token} based on that representation.
-\item \textbf{Handles variable-length sequences:} Input and output can have different lengths.
-\item \textbf{Captures context:} The encoder understands relationships between words in the input.
-\item \textbf{Suitable for sequence-to-sequence tasks:} Such as \textbf{machine translation, text summarization, and question answering}.
-\item \textbf{Example:}\texttt{English sentence → Encoder → Context representation → Decoder → French sentence}
+\item \textbf{Bidirectional source encoding:} every source token sees the full input, which suits understanding the whole input before writing.
+\item \textbf{Separation of roles:} the encoder can be large and the decoder small, or vice versa; the source representation is computed once and reused at every decoding step.
+\item \textbf{Cheaper for long input and short output:} the decoder's self-attention and KV cache cover only the output tokens, while a decoder-only model carries the whole prompt in its cache.
+\item \textbf{Strong results at modest size} on translation and summarization; examples include T5 and Flan-T5, BART, MarianMT and NLLB for translation, and Whisper for speech recognition.
 \end{itemize}
+
+\textbf{Compared with the alternatives}
+
+\begin{longtable}[]{@{}Y{0.2}Y{0.4}Y{0.4}@{}}
+\toprule
+Architecture & Best for & Limits \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{Encoder-only} (BERT) & Classification, NER, embeddings, reranking & Cannot generate text \\
+\textbf{Encoder-decoder} (T5, BART, Whisper) & Translation, summarization, ASR, structured input-to-output tasks & Two stacks to train and serve; less natural for open-ended chat and multi-turn context \\
+\textbf{Decoder-only} (GPT, Llama) & General-purpose generation, chat, in-context learning, any task phrased as a prompt & Recomputes and caches the whole prompt; no bidirectional view of the input \\
+\end{longtable}
+
+Decoder-only models came to dominate general LLMs because one stack trained on next-token prediction gets a training signal from every token, scales simply, and handles any task by putting the input in the prompt (see \qref{17.129}). For a fixed, high-volume task such as translating product catalogues or transcribing calls, a fine-tuned encoder-decoder is often cheaper and as accurate.
+
+\alsoasked{17.128}
 
 \section{Explain the BERT architecture.}\label{q:14.24}
 \index{bert@BERT}
@@ -1068,16 +818,13 @@ A Transformer can then convert these token representations into \textbf{embeddin
 \item \textbf{Sizes:} BERT-Base: 12 layers, hidden 768, 12 heads, \textasciitilde110M parameters. BERT-Large: 24 layers, hidden 1024, 16 heads, \textasciitilde340M.
 \end{itemize}
 
-\textbf{Pre-training objectives:}
+\textbf{Pre-training and fine-tuning:} pre-trained with masked language modeling and next-sentence prediction, then fine-tuned with a small task head on \texttt{[CLS]} or on per-token outputs; the objectives are detailed in \qref{14.26} and NSP in \qref{14.25}.
 
-\begin{itemize}
-\item \textbf{Masked Language Modeling (MLM):} mask 15\% of tokens (80\% \texttt{[MASK]}, 10\% random, 10\% unchanged) and predict them using both left and right context.
-\item \textbf{Next Sentence Prediction (NSP):} predict whether sentence B follows A.
-\end{itemize}
+\textbf{Design consequences:} the absence of a causal mask is what makes the representations bidirectional, and also what makes BERT unsuited to left-to-right text generation. Learned absolute positions fix the maximum input at 512 tokens, and full attention is quadratic in length, so long documents must be chunked. Post-LayerNorm made very deep stacks harder to train; later encoders moved to Pre-LayerNorm and relative or rotary positions.
 
-\textbf{Fine-tuning:} add a small head: \texttt{[CLS]} vector → classifier for sentence classification; per-token outputs for NER; start/end span prediction for extractive QA.
+\textbf{Strengths and limits:} excellent for understanding tasks (classification, NER, retrieval, reranking as a cross-encoder). Successors include RoBERTa, ALBERT, DistilBERT, DeBERTa and, more recently, ModernBERT with an 8,192-token context. BERT-family models are still widely used in production for embeddings, classifiers and rerankers because they are cheap to serve compared with LLMs.
 
-\textbf{Strengths and limits:} excellent for understanding tasks (classification, NER, retrieval, reranking as a cross-encoder); bidirectionality makes it unsuited to text generation; 512-token limit; quadratic attention. Successors: RoBERTa, ALBERT, DistilBERT, DeBERTa, ModernBERT. In production, BERT-family models remain the workhorses for embeddings, classifiers and rerankers because they're cheap compared with LLMs.
+\alsoasked{14.26}
 
 \section{What is next-sentence prediction in BERT?}\label{q:14.25}
 \index{bert@BERT}
@@ -1107,7 +854,11 @@ A Transformer can then convert these token representations into \textbf{embeddin
 \item \textbf{ALBERT} replaced it with \textbf{Sentence Order Prediction (SOP)}: the two segments are consecutive, but sometimes swapped, forcing the model to learn discourse coherence.
 \end{itemize}
 
-\textbf{Interview takeaway:} NSP is a good example of a pre-training objective that sounded useful but whose benefit came mostly from confounding signals; ablations (RoBERTa) revealed it.
+NSP is an example of a pre-training objective that sounded useful but whose benefit came mostly from a confounding signal; careful ablations (RoBERTa) revealed it.
+
+\begin{interviewanswer}
+NSP trained BERT's \texttt{[CLS]} output to say whether sentence B really follows sentence A, with half the pairs taken from random documents. Later work, starting with RoBERTa, dropped it because the model could solve it by topic detection and removing it did not hurt; ALBERT replaced it with the harder sentence-order prediction.
+\end{interviewanswer}
 
 \section{How does BERT work, and what are its pre-training objectives (MLM, NSP)?}\label{q:14.26}
 \index{bert@BERT}
@@ -1123,9 +874,8 @@ A Transformer can then convert these token representations into \textbf{embeddin
 \textbf{Pre-training objectives}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Masked Language Modeling (MLM):} randomly select 15\% of tokens. Of those, 80\% become \texttt{[MASK]}, 10\% become a random token, and 10\% stay unchanged (this reduces the pretrain/fine-tune mismatch, since \texttt{[MASK]} never appears at fine-tuning time). The model predicts the original tokens with cross-entropy. This is what makes deep bidirectional context possible; a left-to-right LM cannot "see the answer".
-\item \textbf{Next Sentence Prediction (NSP):} given sentences A and B, predict from \texttt{[CLS]} whether B actually follows A (50\% real, 50\% random). It was meant to teach inter-sentence relationships for QA and NLI.
+\item \textbf{Next Sentence Prediction (NSP):} given sentences A and B, predict from \texttt{[CLS]} whether B actually follows A (50\% real, 50\% random). It was meant to teach inter-sentence relationships for QA and NLI (see \qref{14.25} for why later models dropped it).
 \end{enumerate}
 
 Training data was BooksCorpus plus English Wikipedia (about 3.3B words).
@@ -1150,7 +900,11 @@ Training data was BooksCorpus plus English Wikipedia (about 3.3B words).
 
 \textbf{Result:} state-of-the-art on GLUE, SQuAD and RACE at the time, with zero architecture changes.
 
-\textbf{Interview takeaway:} data scale, training duration and objective choices can matter as much as architecture, and ablations should be done carefully (the NSP finding). In practice RoBERTa, and DeBERTa after it, became the default encoder backbones for classification, NER and cross-encoder rerankers.
+Data scale, training duration and objective choices can matter as much as architecture, and the NSP result shows why ablations must be run carefully. RoBERTa and later DeBERTa were widely used encoder backbones for classification, NER and cross-encoder rerankers; newer encoders such as ModernBERT continue the same line.
+
+\begin{interviewanswer}
+RoBERTa is BERT with a better training recipe and no architecture change: no next-sentence prediction, dynamic masking, about ten times more data, larger batches and longer training, and a byte-level BPE tokenizer. It showed that BERT was undertrained.
+\end{interviewanswer}
 
 \section{How do you approach text summarization?}\label{q:14.28}
 \index{text summarization}
@@ -1162,7 +916,7 @@ Training data was BooksCorpus plus English Wikipedia (about 3.3B words).
 \begin{itemize}
 \item \textbf{Extractive:} select the key sentences (TextRank / LexRank, or a supervised sentence scorer such as BERTSum). Faithful by construction, cheap and explainable, but choppy and redundant.
 \item \textbf{Abstractive with seq2seq models:} fine-tuned BART, T5 or PEGASUS. Fluent and good for fixed domains with training data, but can hallucinate.
-\item \textbf{LLM prompting (the default today):} instruction-tuned LLMs with clear prompts (audience, length, format, "only use information in the text"), few-shot examples, and structured output (JSON fields such as decisions and action items).
+\item \textbf{LLM prompting (the usual default as of 2025):} instruction-tuned LLMs with clear prompts (audience, length, format, "only use information in the text"), few-shot examples, and structured output (JSON fields such as decisions and action items).
 \end{itemize}
 
 \textbf{3. Long documents}
@@ -1170,7 +924,7 @@ Training data was BooksCorpus plus English Wikipedia (about 3.3B words).
 \begin{itemize}
 \item \textbf{Map-reduce:} summarize chunks, then summarize the summaries.
 \item \textbf{Refine:} iteratively update a running summary chunk by chunk.
-\item \textbf{Hierarchical:} section → document → corpus.
+\item \textbf{Hierarchical:} section \(\to\) document \(\to\) corpus.
 \item \textbf{Long-context models:} simpler, but watch for lost-in-the-middle effects and cost.
 \item \textbf{Query-focused summarization:} retrieve only the relevant parts first (RAG).
 \end{itemize}
@@ -1178,7 +932,7 @@ Training data was BooksCorpus plus English Wikipedia (about 3.3B words).
 \textbf{4. Evaluation}
 
 \begin{itemize}
-\item ROUGE or BERTScore against references (weak signal for LLM outputs).
+\item ROUGE or BERTScore against references (a weak signal for LLM outputs; see \qref{24.5}).
 \item \textbf{Faithfulness:} NLI-based checks (SummaC, AlignScore), QA-based checks (QAGS, QuestEval), LLM-as-judge with a rubric (coverage, faithfulness, conciseness, coherence).
 \item Human review on a sample, especially in high-stakes domains.
 \end{itemize}
@@ -1190,7 +944,7 @@ Training data was BooksCorpus plus English Wikipedia (about 3.3B words).
 
 A \textbf{knowledge graph (KG)} stores facts as entities and typed relations, e.g. \texttt{(\allowbreak{}Marie Curie,\allowbreak{} wonPrize,\allowbreak{} Nobel Prize in Physics)}. NLP and KGs help each other in both directions.
 
-\textbf{NLP → building KGs}
+\textbf{Using NLP to build KGs}
 
 \begin{itemize}
 \item \textbf{Named Entity Recognition} to find entities, and \textbf{entity linking / disambiguation} to map each mention to a canonical node ("Apple" the company vs. the fruit; Wikidata IDs).
@@ -1198,7 +952,7 @@ A \textbf{knowledge graph (KG)} stores facts as entities and typed relations, e.
 \item \textbf{Coreference resolution}, \textbf{entity resolution} (deduplicating nodes), and \textbf{schema/ontology alignment}.
 \end{itemize}
 
-\textbf{KGs → improving NLP}
+\textbf{Using KGs to improve NLP}
 
 \begin{itemize}
 \item \textbf{Question answering over KGs (KGQA):} translate natural language to SPARQL or Cypher (text-to-query with LLMs), giving precise answers for multi-hop and aggregate questions.
@@ -1220,8 +974,7 @@ A \textbf{knowledge graph (KG)} stores facts as entities and typed relations, e.
 \textbf{Pipeline}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Standardize / clean:} normalize case, punctuation, addresses (libpostal), phone numbers (E.164), names (nicknames such as Bob → Robert), company suffixes (Inc, Ltd).
+\item \textbf{Standardize / clean:} normalize case, punctuation, addresses (libpostal), phone numbers (E.164), names (nicknames such as Bob \(\to\) Robert), company suffixes (Inc, Ltd).
 \item \textbf{Blocking / candidate generation:} comparing all pairs is \(O(n^2)\), which is infeasible. Group by blocking keys (zip code, first 3 letters plus year), sorted neighborhood, \textbf{LSH/MinHash}, or \textbf{embedding ANN search} to produce candidate pairs. Tune for high recall.
 \item \textbf{Pairwise matching:} compute similarity features per field (Jaro-Winkler, Levenshtein, TF-IDF cosine, phonetic codes such as Soundex/Metaphone, numeric and date distances, embedding similarity). Then classify:
 
@@ -1265,9 +1018,8 @@ Example: \texttt{Tim/\allowbreak{}B-\allowbreak{}PER Cook/\allowbreak{}I-\allowb
 \textbf{How the approaches evolved}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Rules and gazetteers.} Regular expressions, dictionaries of known names, and patterns such as "Mr. + capitalized word". High precision, zero training data, easy to audit. They still win for structured entities (IBANs, emails, ICD-10 codes, order numbers). They break on new names, ambiguity ("Jordan" the person, country or brand) and noisy text.
-\item \textbf{Feature-based statistical models.} HMMs, maximum-entropy taggers and especially \textbf{linear-chain CRFs} over hand-made features: the word, its shape (\texttt{Xxxx}, \texttt{dd-dd}), prefixes and suffixes, POS tags, gazetteer hits and neighboring words. The CRF learns which tag transitions are legal, so \texttt{O → I-PER} is penalized.
+\item \textbf{Feature-based statistical models.} HMMs, maximum-entropy taggers and especially \textbf{linear-chain CRFs} over hand-made features: the word, its shape (\texttt{Xxxx}, \texttt{dd-dd}), prefixes and suffixes, POS tags, gazetteer hits and neighboring words. The CRF learns which tag transitions are legal, so \texttt{O \(\to\) I-PER} is penalized.
 \item \textbf{Neural sequence models.} Lample et al. (2016) replaced feature engineering with a \textbf{BiLSTM-CRF}: word embeddings plus a character-level BiLSTM (which captures capitalization and morphology) feed a bidirectional LSTM, and a CRF layer on top decodes the best tag sequence. It reached about 91 F1 on CoNLL-2003 English without gazetteers.
 \item \textbf{Transformer token classification.} Fine-tune a pretrained encoder (BERT, RoBERTa, DeBERTa-v3, ModernBERT, XLM-R for multilingual) with a linear layer that predicts a tag for every token, as proposed in the original BERT paper. Contextual representations largely remove the need for the CRF, although a CRF head can still add a little on small datasets.
 \item \textbf{LLMs and generalist extractors.} Prompting an LLM to return JSON spans, or using span-based zero-shot models such as GLiNER, handles new entity types with no labeled data. They are useful for bootstrapping labels, but slower, costlier and less consistent on exact boundaries than a fine-tuned encoder.
@@ -1361,9 +1113,10 @@ Decoding & Viterbi & Viterbi \\
 \item HMMs remain important for teaching dynamic programming, and their ideas live on in speech recognition, bioinformatics and constrained decoding.
 \end{itemize}
 
-\textbf{Interview point:} be ready to write Viterbi. Keep a table \texttt{score[t][k]} of the best path score ending in tag \texttt{k} at position \texttt{t}, plus back-pointers, then trace back from the best final tag.
+\textbf{Writing Viterbi:} keep a table \texttt{score[t][k]} of the best path score ending in tag \texttt{k} at position \texttt{t}, plus back-pointers, then trace back from the best final tag.
 
 \section{How do you choose an approach for a text classification problem, from TF-IDF baselines to fine-tuned encoders and LLMs?}\label{q:14.33}
+\index{text classification}
 \index{tfidf@TF-IDF}
 
 Start from the constraints, not the model: how many labeled examples you have, how many classes, the latency and cost budget, how often the labels change, and how much an error costs. Then climb a ladder, stopping at the first rung that meets the target, because every step up adds cost and operational burden.
@@ -1398,7 +1151,6 @@ Approach & Labels needed & Strengths & Weaknesses \\
 \textbf{How I decide in practice}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Build a gold test set first} (a few hundred human-labeled, stratified examples). Without it nothing else can be compared.
 \item \textbf{Run TF-IDF + logistic regression} in an afternoon. It sets the floor and often reveals label noise.
 \item \textbf{Try an LLM zero-shot} on the same test set to see the ceiling for unlabeled approaches and to find ambiguous label definitions.
@@ -1509,7 +1261,7 @@ J = \sum_{i,j} f(X_{ij}) \left( w_i^\top \tilde{w}_j + b_i + \tilde{b}_j - \log 
 \begin{itemize}
 \item In the paper \(f(x) = (x / x_{\max})^{3/4}\) below \(x_{\max} = 100\) and 1 above it.
 \item \textbf{Intuition:} ratios of co-occurrence probabilities carry meaning ("ice" co-occurs with "solid" far more than "steam" does), and a log-bilinear model turns those ratios into vector differences, which is why analogies work.
-\item \textbf{Relation to Word2Vec:} skip-gram with negative sampling has been shown to implicitly factorize a shifted PMI matrix, so the two are closer than they look. GloVe makes the matrix explicit and trains on it in a single pass over non-zero entries.
+\item \textbf{Relation to Word2Vec:} skip-gram with negative sampling has been shown to implicitly factorize a shifted PMI matrix, so the two are closer than they look. GloVe makes the matrix explicit: one pass over the corpus builds the co-occurrence counts, then training runs for many epochs over the non-zero entries only (the paper used 50 to 100 iterations), so training cost depends on the number of non-zero pairs rather than on corpus size.
 \end{itemize}
 
 \textbf{fastText (Bojanowski et al., 2017)}
@@ -1619,7 +1371,6 @@ Cost & More parameters, slower & Dot product is a fast matrix multiply \\
 \textbf{The algorithm}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Start with one hypothesis: the start token, score 0.
 \item For each of the \(B\) hypotheses, compute next-token log-probabilities and form candidates with score \(\sum_{t} \log P(y_t \mid y_{\lt t}, x)\).
 \item Keep the top \(B\) candidates overall. Move any hypothesis that emits the end token into a finished list.
@@ -1693,7 +1444,6 @@ LDA assumes a generative story. For \(K\) topics, each topic \(k\) has a word di
 \textbf{How BERTopic works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Embed} each document with a sentence-transformer.
 \item \textbf{Reduce} dimensions with UMAP, which keeps local neighbourhood structure so density clustering works.
 \item \textbf{Cluster} with HDBSCAN, which picks the number of clusters itself and puts unclear documents in an outlier topic (labeled -1).
@@ -1775,7 +1525,7 @@ Information extraction (IE) turns unstructured text into structured records: ent
 \item \textbf{Small generalist models:} GLiNER-style encoders take entity or relation type names as input and do zero-shot extraction at a fraction of LLM cost.
 \end{itemize}
 
-\textbf{What did not change:} zero-shot LLMs still trail well-tuned supervised models on benchmark NER and RE, especially for rare types and precise span boundaries. LLMs also hallucinate entities not in the text, normalize values inconsistently, and cost far more per document.
+\textbf{What did not change:} in published benchmark comparisons, zero-shot LLMs have generally trailed well-tuned supervised models on NER and RE, especially for rare types and precise span boundaries. LLMs also hallucinate entities not in the text, normalize values inconsistently, and cost far more per document.
 
 \textbf{5. Production pattern I would use.}
 
@@ -1809,8 +1559,8 @@ Coreference resolution finds all expressions in a text that refer to the same re
 \begin{itemize}
 \item \textbf{Rule-based and statistical (pre-2017):} hand-crafted sieves (exact match, then head match, then pronouns) and mention-pair classifiers with features such as gender, number and distance.
 \item \textbf{End-to-end neural (Lee et al., 2017):} treat every text span up to a maximum length as a possible mention, score how likely it is to be a mention, prune, then for each remaining span score each earlier span as its antecedent (or "no antecedent"). Training uses only the gold clusters, with no separate mention detector or parser. Later work replaced the encoder with SpanBERT and Longformer and made the model cheaper.
-\item \textbf{Current encoder models:} recent encoder-only systems (for example LingMess, Maverick, and the fast library fastcoref) reach the low 80s CoNLL F1 on OntoNotes and run quickly on a single GPU.
-\item \textbf{LLMs:} a prompted LLM can resolve references reasonably well, and it is often done implicitly when the LLM answers questions over a document. But zero-shot LLMs still trail specialized models on benchmarks by double-digit F1, and they cost far more per document.
+\item \textbf{Current encoder models:} as of 2025, encoder-only systems (for example LingMess, Maverick, and the fast library fastcoref) reach roughly the low 80s CoNLL F1 on OntoNotes and run quickly on a single GPU.
+\item \textbf{LLMs:} a prompted LLM can resolve references reasonably well, and it is often done implicitly when the LLM answers questions over a document. But in published comparisons zero-shot LLMs have trailed specialized coreference models on the standard benchmarks, and they cost far more per document; measure on your own data before replacing a dedicated model.
 \end{itemize}
 
 \textbf{Evaluation:} there is no single correct metric, so the standard is the \textbf{CoNLL F1}, the average of MUC (link-based), \(B^3\) (mention-based) and CEAF (entity alignment). Report it alongside errors on the mention types your product depends on.
@@ -1904,8 +1654,7 @@ Both replace part of expensive expert labeling with cheaper, noisier sources and
 \textbf{Weak supervision (data programming, Snorkel)}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item Experts write \textbf{labeling functions (LFs)}: small programs that vote a label or abstain. Examples: a keyword rule ("refund" → \texttt{BILLING}), a regex for order numbers, a lookup in a list of known product names (distant supervision), an old model's prediction, or an LLM prompt treated as one more LF.
+\item Experts write \textbf{labeling functions (LFs)}: small programs that vote a label or abstain. Examples: a keyword rule ("refund" \(\to\) \texttt{BILLING}), a regex for order numbers, a lookup in a list of known product names (distant supervision), an old model's prediction, or an LLM prompt treated as one more LF.
 \item Apply all LFs to the unlabeled corpus to get a matrix of votes, mostly abstains.
 \item A \textbf{label model} estimates each LF's accuracy and correlations from their agreements and conflicts, \textbf{without ground truth}, and outputs a probabilistic label per example. This beats a simple majority vote when LFs differ in quality.
 \item Train an \textbf{end model} (for example, a fine-tuned transformer) on the probabilistic labels. It generalizes beyond the LFs, because it learns from context, not just the keywords that fired.
@@ -1918,7 +1667,7 @@ Failure modes: LFs that are correlated (three rules on the same keyword count as
 \textbf{LLM-assisted labeling}
 
 \begin{itemize}
-\item \textbf{LLM as annotator:} prompt with the label guide and a few examples, use low temperature, and request structured output with a short rationale. Studies (for example, on tweet and news classification) found zero-shot ChatGPT beat crowd workers on accuracy at a much lower cost, and its agreement with itself was high at low temperature.
+\item \textbf{LLM as annotator:} prompt with the label guide and a few examples, use low temperature, and request structured output with a short rationale. Gilardi, Alizadeh and Kubli (``ChatGPT outperforms crowd workers for text-annotation tasks'', PNAS, 2023) found that a zero-shot GPT-3.5 model was more accurate than crowd workers on several tweet and news classification tasks at a much lower cost, and its agreement with itself was high at low temperature. Results vary by task, so check on your own gold set.
 \item \textbf{LLM as pre-annotator:} the model proposes labels or spans and humans accept or correct them. In practice this can substantially cut the time per item, so measure it on a pilot batch.
 \item \textbf{LLM as one labeling function:} combine it with rules in a label model, so its errors are weighted by its estimated accuracy.
 \item \textbf{Distillation:} label tens of thousands of examples with the LLM, then fine-tune a small classifier for cheap, fast, private inference.
@@ -1937,7 +1686,6 @@ Failure modes: LFs that are correlated (three rules on the same keyword count as
 \textbf{Workflow I would use}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Write a label guide; have experts label 300--500 examples as a gold set, and measure inter-annotator agreement (Cohen's kappa).
 \item Run the LLM and rules on the gold set; measure per-class precision and recall for each source.
 \item Combine sources (label model, or LLM with rules as checks); route low-confidence and disagreement cases to humans.
@@ -2020,3 +1768,159 @@ Embedding similarity & Paraphrases, translations & Semantic, expensive, needs AN
 
 
 \textbf{Pitfalls:} shingle size changes what counts as "similar" (short shingles make unrelated documents look alike); threshold choice trades data volume against redundancy, so inspect sampled pairs at several thresholds; and all signatures must use the same number of permutations and seeds, or comparisons are meaningless.
+
+\section{How do you build NLP for many languages, including low-resource ones?}\label{q:14.44}
+\index{multilingual nlp@multilingual NLP}
+\index{cross-lingual transfer}
+\index{tokenization}
+
+Start from a multilingual pretrained model, measure quality per language on native test sets, and add target-language data where zero-shot transfer from English falls short; a few hundred labeled examples in the target language usually help more than any modeling trick. Check the tokenizer, because languages it splits into many tokens cost more, fit less into the context window and are often handled worse. Rank languages by business value and set a quality bar for each, rather than reporting one global score.
+
+\textbf{The main strategies}
+
+\begin{longtable}[]{@{}Y{0.24}Y{0.40}Y{0.36}@{}}
+\toprule
+Strategy & How it works & When it fits \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Zero-shot cross-lingual transfer & Fine-tune a multilingual encoder (XLM-R, mDeBERTa) on English labels and apply it to other languages & High-resource languages close to the training language; a quick baseline \\
+Few-shot target data & Add a few hundred labeled examples per target language & Almost always worth it for priority languages \\
+Translate-test & Machine-translate inputs into English and use the English model & Fast to ship; adds MT latency and cost, and errors in names and idioms \\
+Translate-train & Machine-translate the training set into the target language and fine-tune & When target-language inputs must be processed natively \\
+Multilingual LLM, prompted & Zero- or few-shot with target-language examples (see \qref{18.28}) & Low volume, many languages, changing tasks \\
+Language adaptation & Continued pretraining or adapters on target-language text, then task fine-tuning & Low-resource languages that the base model handles poorly \\
+\end{longtable}
+
+\textbf{Tokenizer fertility}
+
+A tokenizer trained mostly on English and European text splits other scripts into many more pieces. The same sentence (``The weather is very nice today, so we will walk to the market'') measured with two OpenAI tokenizers:
+
+\begin{longtable}[]{@{}Y{0.30}Y{0.35}Y{0.35}@{}}
+\toprule
+Language & \texttt{cl100k\_base} tokens (vs English) & \texttt{o200k\_base} tokens (vs English) \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+English & 15 (1.0\(\times\)) & 15 (1.0\(\times\)) \\
+Spanish & 15 (1.0\(\times\)) & 13 (0.9\(\times\)) \\
+German & 16 (1.1\(\times\)) & 15 (1.0\(\times\)) \\
+Hindi & 60 (4.0\(\times\)) & 17 (1.1\(\times\)) \\
+Nepali & 65 (4.3\(\times\)) & 19 (1.3\(\times\)) \\
+\end{longtable}
+
+One sentence is only an illustration; measure on your own traffic. Research across many languages (Petrov et al., 2023) found gaps of more than an order of magnitude for some tokenizers. The consequences are direct: per-token API prices, latency and context limits all scale with token count, so a Hindi user could cost four times as much under the older tokenizer. Tokenizer choice is part of model selection for a global product (see \qref{17.96}).
+
+\textbf{Practical pipeline}
+
+\begin{enumerate}
+\item \textbf{Language identification} on every input (fastText's language-ID model, CLD3 or similar), with explicit handling of short texts and mixed-language input.
+\item \textbf{Normalization:} Unicode normalization, script variants, and romanized text (Hindi or Nepali typed in Latin script is common in chat and needs its own test data).
+\item \textbf{Per-language evaluation sets} written or checked by native speakers, not machine-translated from English, which hides the errors you most need to see.
+\item \textbf{Baseline:} zero-shot transfer and translate-test; compare per language.
+\item \textbf{Close gaps} for priority languages with target-language labels, LLM-generated data reviewed by native speakers, or language adaptation.
+\end{enumerate}
+
+\textbf{Low-resource languages}
+
+\begin{itemize}
+\item Check whether the language appears in the pretraining data of your candidate models; coverage claims vary widely in quality.
+\item Monolingual text, even unlabeled, enables continued pretraining or adapters; parallel text enables translation-based approaches.
+\item Expect lower ceilings and plan human review for high-stakes outputs.
+\end{itemize}
+
+\textbf{Leadership trade-offs}
+
+\begin{itemize}
+\item Tier languages by users and revenue: tier 1 gets native evaluation, labels and launch gates; tier 2 gets zero-shot with monitoring; tier 3 may be served with translate-test or not supported, and the product should say so.
+\item Budget native-speaker reviewers per language; they are the bottleneck more often than models.
+\item Report quality, cost per request and latency per language, so that a cheaper path for one language is not hiding a worse product.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item A single aggregated metric dominated by English traffic.
+\item Assuming that a model that ``supports 100 languages'' supports yours at production quality.
+\item Ignoring code-switching (``mera order kab aayega?'', Hindi in Latin script mixed with English) and local formats for names, dates, addresses and numbers.
+\end{itemize}
+
+\begin{interviewanswer}
+I start with a multilingual model and native, per-language test sets, use zero-shot transfer and translate-test as baselines, and then add a few hundred target-language labels or language adaptation for the languages that matter most. I check tokenizer fertility because it drives cost, latency and context per language; with an older English-centric tokenizer a Hindi sentence can take four times the tokens of its English version. I tier languages by business value and report quality and cost per language, not one global score.
+\end{interviewanswer}
+
+\section{When should you not use an LLM for an NLP task?}\label{q:14.45}
+\index{llm vs specialized nlp models@LLM vs specialized NLP models}
+\index{knowledge distillation}
+\index{text classification}
+
+Do not put a generative LLM on the request path when a smaller model or a deterministic method meets the quality bar and the task has high volume, a tight latency budget, a need for exact reproducibility and audit, or data that may not leave your environment. Rules, regular expressions, classical search, small fine-tuned encoders and dedicated models (language ID, translation, NER) are often cheaper by orders of magnitude, faster and easier to control. LLMs remain the best tool for open-ended generation, long-tail inputs, fast prototyping and producing training labels.
+
+\textbf{Decision criteria}
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+Factor & Favors a smaller model or rules & Favors an LLM \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Volume & Millions of requests per day & Low or bursty volume \\
+Latency & Under about 50 ms, or on device & Seconds are acceptable \\
+Task stability & Fixed labels and formats & Labels and instructions change often \\
+Output & A label, a span or a score & Free text, reasoning, many output formats \\
+Reproducibility & Same input must give the same output, auditable logic & Some variation is acceptable \\
+Data & Must stay on premises; strict residency & Approved provider, or a self-hosted LLM \\
+Labeled data & Thousands of examples available & Few or none \\
+\end{longtable}
+
+\textbf{Cost at volume}
+
+Daily API cost is approximately
+
+\[
+\text{requests} \times (\text{input tokens} \times p_{\text{in}} + \text{output tokens} \times p_{\text{out}}).
+\]
+
+Five million short texts a day at 400 input tokens is 2 billion input tokens daily, every day, plus output tokens. A fine-tuned encoder of around 100 to 400 million parameters processes short texts at hundreds to thousands per second on one GPU, so the same load fits on a few GPUs or CPU nodes at a fixed cost. At low volume the comparison reverses: the LLM costs little and saves building and maintaining a model. Include engineer time and retraining in both columns (see \qref{26.11}).
+
+\textbf{Task by task}
+
+\begin{longtable}[]{@{}Y{0.28}Y{0.72}@{}}
+\toprule
+Task & Often better without an LLM on the request path \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Structured identifiers & Regular expressions with validation (checksums, format rules), for card numbers, IBANs, dates, codes \\
+Classification at scale & Fine-tuned encoder, possibly trained on LLM-generated labels (see \qref{14.33}) \\
+Named entities and PII & NER model plus patterns (see \qref{14.31} and \qref{30.48}) \\
+Search & BM25 plus a bi-encoder and a cross-encoder re-ranker; LLMs only for query rewriting or answer synthesis (see \qref{20.7}) \\
+Language identification & A dedicated language-ID model, well under a millisecond per text \\
+Translation at volume & A dedicated machine translation model, with an LLM for post-editing or difficult segments \\
+Deduplication & MinHash and locality-sensitive hashing (see \qref{14.43}) \\
+\end{longtable}
+
+\textbf{Hybrid patterns that usually win}
+
+\begin{itemize}
+\item \textbf{LLM as teacher:} use the LLM offline to label data or draft rules, check a sample with humans, then train a small model (distillation).
+\item \textbf{Cascade:} a cheap model handles confident cases; low-confidence or out-of-distribution inputs go to the LLM, and the rarest to humans. Choose the threshold so the share sent to the LLM fits the budget.
+\item \textbf{LLM for the long tail and for new categories} while the small model is retrained with the examples the LLM handled.
+\end{itemize}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Choosing the LLM from a demo rather than from a test set with cost and latency measured.
+\item Ignoring the maintenance cost of the small model: labels, retraining, drift monitoring. If volume is low and the task changes weekly, the LLM is the cheaper system overall.
+\item Using a generative model where a wrong but fluent answer is worse than no answer, without validation of its outputs.
+\item Being unable to reproduce an old decision after the provider updates or retires the model.
+\end{itemize}
+
+\begin{interviewanswer}
+I avoid an LLM on the request path when volume is high, latency is tight, outputs must be reproducible and auditable, data cannot leave our environment, or the task is a fixed label or span that a fine-tuned encoder, rules or a dedicated model handles well. LLMs win for open-ended generation, changing tasks and the long tail. The usual answer is hybrid: the LLM labels data offline for a small model, and a cascade sends only low-confidence cases to the LLM.
+\end{interviewanswer}

@@ -53,9 +53,9 @@ Time to change & Minutes & Re-index & A new training run \\
 from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForCausalLM
 
-base = AutoModelForCausalLM.from_pretrained("meta-llama/Llama-3.1-8B")
+base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-7B")
 config = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05,
-                    target_modules=["q_proj", "v_proj"], task_type="CAUSAL_LM")
+                    target_modules="all-linear", task_type="CAUSAL_LM")
 model = get_peft_model(base, config)   # base weights frozen, adapters trainable
 model.print_trainable_parameters()     # well under 1% of the parameters
 \end{minted}
@@ -77,308 +77,177 @@ Fine-tuning continues training a pretrained model on a smaller task-specific dat
 \index{finetuning@fine-tuning}
 \index{parameterefficient finetuning peft@parameter-efficient fine-tuning (PEFT)}
 
-\subsection*{Full Fine-Tuning vs PEFT}
+\textbf{Full fine-tuning} updates every weight of the pretrained model. \textbf{Parameter-efficient fine-tuning (PEFT)} freezes the base model and trains a small number of added or selected parameters, typically well under 1\% of the total. The two differ mainly in memory, storage per task and how far the model can move from the base.
 
-\begin{longtable}[]{@{}Y{0.293}Y{0.404}Y{0.304}@{}}
+\begin{longtable}[]{@{}Y{0.28}Y{0.36}Y{0.36}@{}}
 \toprule
-Aspect & Full Fine-Tuning & PEFT \\
+Aspect & Full fine-tuning & PEFT \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Parameters updated} & All/most model parameters & Only a small subset of parameters \\
-\textbf{GPU memory} & Very high & Much lower \\
-\textbf{Training cost} & Expensive & Cheaper \\
-\textbf{Training speed} & Slower & Faster \\
-\textbf{Storage} & Requires a full model copy per task & Stores only small adapter weights \\
-\textbf{Risk of catastrophic forgetting} & Higher & Generally lower \\
-\textbf{Typical use} & Large-scale specialization with substantial resources & Most practical LLM customization \\
+Parameters updated & All & A small added or selected subset \\
+Training memory & About 16 bytes per parameter with Adam in mixed precision (see \qref{22.32}) & Frozen weights plus a small trainable set; QLoRA also quantizes the frozen base \\
+Storage per task & A full copy of the model & An adapter of a few to a few hundred MB \\
+Serving many tasks & One deployment per model & One base model with many adapters (see \qref{22.35}) \\
+Capacity to change the model & Highest & Lower; enough for most format, style and task adaptation \\
+Forgetting & Higher risk & Lower risk, because the base weights do not move \\
 \end{longtable}
 
-
-\subsection*{Full Fine-Tuning}
-
-\begin{itemize}
-\item Updates \textbf{the model's existing weights} using task-specific training data.
-\item Can significantly change the model's behavior and capabilities.
-\item Requires substantial \textbf{GPU memory, compute, and training data}.
-\item Each specialized model typically requires storing another full set of weights.
-\end{itemize}
-
-\subsection*{PEFT --- Parameter-Efficient Fine-Tuning}
+\textbf{Main PEFT families}
 
 \begin{itemize}
-\item Keeps most of the original model \textbf{frozen} and trains only a small number of additional or selected parameters.
-\item Popular methods include:
-
-  \begin{itemize}
-  \item \textbf{LoRA:} learns low-rank weight updates.
-  \item \textbf{QLoRA:} applies LoRA while keeping the base model quantized.
-  \item \textbf{Adapters:} add small trainable modules to the model.
-  \item \textbf{Prompt/Prefix Tuning:} learns trainable representations that influence the model's behavior.
-  \end{itemize}
-\item Multiple task-specific adapters can share the same base model.
+\item \textbf{Low-rank updates:} LoRA and its variants learn a low-rank change to existing weight matrices (see \qref{22.3}, \qref{22.34}); QLoRA does this on a 4-bit base (see \qref{22.4}).
+\item \textbf{Adapters:} small bottleneck modules inserted into each block (see \qref{22.7}).
+\item \textbf{Soft prompts:} prompt tuning and prefix tuning learn vectors that are prepended to the input or to each layer's attention (see \qref{22.6}).
+\item \textbf{Selective tuning:} train only a chosen subset of existing parameters, such as biases (BitFit) or the top layers.
 \end{itemize}
+
+LoRA dominates in practice because the update can be merged into the base weights, so it adds no inference latency, and because it gets close to full fine-tuning on most product tasks. Full fine-tuning is worth its cost mainly when the model must absorb a large amount of new knowledge or capability, as in continued pretraining. Note that PEFT saves memory far more than compute: the forward and backward passes still run through the whole frozen model. For how to choose between them for a given project, see \qref{22.23}.
 
 \section{What is LoRA (Low-Rank Adaptation), and how does it work?}\label{q:22.3}
 \index{lora@LoRA}
 
-\subsection*{What is LoRA?}
+\textbf{LoRA} is a parameter-efficient fine-tuning method that freezes the pretrained weights and learns, for selected weight matrices, a \textbf{low-rank update} \(\Delta W = BA\). It rests on the observation that the change fine-tuning needs has low intrinsic rank, so a rank of 8 to 64 is usually enough.
 
+\textbf{Mechanics.} For a frozen weight \(W_0 \in \mathbb{R}^{d \times k}\), LoRA adds two trainable matrices
+\[
+B \in \mathbb{R}^{d \times r}, \qquad A \in \mathbb{R}^{r \times k}, \qquad r \ll \min(d, k),
+\]
+and the layer computes
+\[
+h = W_0 x + \frac{\alpha}{r} B A x .
+\]
 \begin{itemize}
-\item \textbf{LoRA (Low-Rank Adaptation)} is a \textbf{PEFT technique} for fine-tuning large language models efficiently.
-\item Instead of updating the model's original weights, LoRA \textbf{freezes the pre-trained weights} and learns a small set of additional parameters.
-\item It is especially useful when fine-tuning large LLMs with limited GPU memory.
+\item \textbf{Scaling.} \(\alpha\) is a constant and \(\alpha / r\) scales the update, so changing \(r\) does not require retuning the learning rate from scratch (rsLoRA uses \(\alpha / \sqrt{r}\); see \qref{22.34}).
+\item \textbf{Initialization.} \(A\) is initialized randomly and \(B\) to zero, so \(\Delta W = 0\) at step 0 and training starts exactly from the base model's behavior.
+\item \textbf{Where.} Adapters are placed on the attention projections and, in current practice, on the MLP projections as well (``all linear layers''), which brings quality closer to full fine-tuning.
 \end{itemize}
 
-\subsection*{How does LoRA work?}
+\textbf{Why it is cheap.} A full update of one matrix has \(dk\) parameters; LoRA has \(r(d + k)\). For \(d = k = 4096\) and \(r = 16\), that is \(131{,}072\) parameters instead of \(16.8\) million, about 0.8\%. Gradients and Adam states are needed only for these parameters, so optimizer memory almost disappears, and each task's checkpoint is a small adapter file. Compute is not reduced much, because the forward and backward passes still run through the frozen model.
 
-For an existing weight matrix \textbf{\(W\)}, LoRA keeps \textbf{\(W\) frozen} and learns a low-rank update:
-
-\[
-W' = W + \Delta W
-\]
-
-Instead of directly learning the large \textbf{\(\Delta W\)}, LoRA represents it as:
-
-\[
-\Delta W = BA
-\]
-
-where \textbf{\(A\)} and \textbf{\(B\)} are much smaller matrices.
-
-During training:
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Freeze the original LLM weights.}
-\item Insert LoRA adapters into selected layers, commonly the \textbf{attention projections} such as Q, K, V, or O.
-\item Train only the small \textbf{\(A\) and \(B\) matrices}.
-\item During inference, the LoRA update is combined with the original weights.
-\end{enumerate}
-
-\subsection*{Why is LoRA efficient?}
-
+\textbf{Inference.} Two options:
 \begin{itemize}
-\item \textbf{Far fewer trainable parameters}
-\item \textbf{Lower GPU memory usage}
-\item \textbf{Faster training}
-\item \textbf{Smaller fine-tuning checkpoints}
-\item Multiple LoRA adapters can be trained for different tasks while sharing the same base model.
+\item \textbf{Merge} \(W = W_0 + \frac{\alpha}{r} BA\) once after training. The model has the original shape, so there is no added latency.
+\item \textbf{Keep the adapter separate} and compute \(W_0 x + \frac{\alpha}{r} B(Ax)\). This adds a little latency but lets one base model serve many adapters and switch per request (see \qref{22.35}).
 \end{itemize}
 
-\subsection*{Simple example}
+\textbf{Trade-offs and pitfalls}
+\begin{itemize}
+\item LoRA learns less than full fine-tuning when the task needs a lot of new knowledge, but it also forgets less of the base model's abilities.
+\item An adapter only works with the exact base model (and version) it was trained on.
+\item LoRA typically needs a higher learning rate than full fine-tuning (around \(10^{-4}\) to \(2 \times 10^{-4}\)); too low a rate is a common reason a LoRA run seems to learn nothing.
+\end{itemize}
 
-Instead of fine-tuning a \textbf{7B-parameter model}, you might freeze all 7B parameters and train only a small fraction of additional LoRA parameters.
+\begin{interviewanswer}
+LoRA freezes the base weights and learns a low-rank update \(BA\) for selected matrices, scaled by \(\alpha/r\), with \(B\) initialized to zero so training starts from the base model. With \(d = k = 4096\) and rank 16 that is under 1\% of the parameters of the matrix, so optimizer memory and checkpoints shrink dramatically, and the update can be merged into the weights for zero-latency serving or kept separate to serve many adapters on one base.
+\end{interviewanswer}
 
 \section{What is QLoRA, and how does it enable fine-tuning on consumer hardware?}\label{q:22.4}
 \index{qlora@QLoRA}
 \index{lora@LoRA}
 \index{quantization}
 
-\subsection*{What is QLoRA?}
+\textbf{QLoRA} (Dettmers et al., 2023) is LoRA trained on top of a base model whose frozen weights are stored in \textbf{4-bit precision}. Gradients flow through the quantized model into 16-bit LoRA adapters, which cuts the memory for the base weights by about four times compared with bf16. That is what lets an 8B model be fine-tuned on a 24 GB consumer GPU and a 65--70B model on a single 48 GB GPU.
 
-\begin{itemize}
-\item \textbf{QLoRA (Quantized Low-Rank Adaptation)} combines \textbf{quantization} with \textbf{LoRA} to fine-tune large LLMs using much less GPU memory.
-\item The \textbf{base model is loaded in low-bit precision}, commonly \textbf{4-bit}, while LoRA adapters are trained in higher precision.
-\item The original quantized model weights remain \textbf{frozen}; only the small LoRA parameters are updated.
-\end{itemize}
-
-\subsection*{How does QLoRA work?}
+\textbf{What QLoRA adds beyond ``LoRA on a 4-bit model''}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Quantize the base LLM} to 4-bit precision.
-\item \textbf{Freeze} the quantized base-model weights.
-\item Add \textbf{LoRA adapters} to selected layers.
-\item Train only the LoRA parameters.
-\item During the forward/backward pass, the quantized weights are used while gradients update the LoRA adapters.
+\item \textbf{NF4 (4-bit NormalFloat).} A 4-bit data type whose 16 levels are placed at quantiles of a normal distribution, which suits pretrained weights (roughly normal within each block). Weights are quantized in blocks of 64 with one scale per block.
+\item \textbf{Double quantization.} The per-block scales are themselves quantized to 8 bits, which reduces their overhead from about 0.5 to about 0.127 bits per parameter, a saving of roughly 0.37 bits per parameter (about 3 GB on a 65B model).
+\item \textbf{Paged optimizers.} Optimizer states use unified memory that can be paged to CPU RAM, so memory spikes from long sequences do not cause out-of-memory errors.
 \end{enumerate}
 
-A key technique in QLoRA is \textbf{NF4 (NormalFloat 4-bit)} quantization, designed for neural-network weights and particularly effective for normally distributed weights.
+\textbf{How a training step works.} The 4-bit weights are stored, not computed with. For each layer the weights are \textbf{dequantized to the compute dtype} (usually bf16) on the fly, the matmul runs in bf16, and the LoRA branch is added. In the backward pass, gradients are computed with respect to the activations through the dequantized weights and with respect to the LoRA parameters only; the 4-bit weights never receive updates.
 
-\subsection*{Why can it run on consumer hardware?}
+\textbf{Memory for the weights of a 7B model}
 
-The biggest memory savings come from storing the huge base model in \textbf{4-bit instead of 16-bit or 32-bit precision}.
-
-For example, a \textbf{7B-parameter model} requires roughly:
-
-\begin{itemize}
-\item FP32: \textbf{\textasciitilde28 GB} just for weights
-\item FP16/BF16: \textbf{\textasciitilde14 GB}
-\item 4-bit: \textbf{\textasciitilde3.5 GB}
-\end{itemize}
-
-Actual training memory is higher because of activations, gradients, optimizer states, and other overhead, but QLoRA avoids maintaining full-precision trainable copies of the entire model.
-
-\subsection*{LoRA vs QLoRA}
-
-\begin{itemize}
-\item \textbf{LoRA:} Base model stays in normal precision; train small LoRA adapters.
-\item \textbf{QLoRA:} Base model is \textbf{quantized}, then train small LoRA adapters.
-\item \textbf{Result:} QLoRA significantly reduces memory requirements while retaining much of the performance of full fine-tuning.
-\end{itemize}
-
-\section{How does fine-tuning work?}\label{q:22.5}
-\index{finetuning@fine-tuning}
-
-Fine-tuning takes a \textbf{pre-trained LLM} and trains it further on a smaller, task-specific dataset.
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Start with a pre-trained model}
-
-  \begin{itemize}
-  \item The model already understands language, patterns, and general knowledge.
-  \end{itemize}
-\item \textbf{Prepare a fine-tuning dataset}
-
-  \begin{itemize}
-  \item Provide examples of the desired behavior.
-  \item Example: instruction → ideal response.
-  \end{itemize}
-\item \textbf{Tokenize the data}
-
-  \begin{itemize}
-  \item Text is converted into tokens that the model can process.
-  \end{itemize}
-\item \textbf{Forward pass}
-
-  \begin{itemize}
-  \item The model generates predictions from the input.
-  \end{itemize}
-\item \textbf{Calculate the loss}
-
-  \begin{itemize}
-  \item Compare the model's prediction with the target output.
-  \item The loss measures how far the prediction is from the desired answer.
-  \end{itemize}
-\item \textbf{Backpropagation}
-
-  \begin{itemize}
-  \item Calculate how each trainable parameter contributed to the error.
-  \end{itemize}
-\item \textbf{Update parameters}
-
-  \begin{itemize}
-  \item An optimizer adjusts the model's trainable weights to reduce the loss.
-  \end{itemize}
-\item \textbf{Repeat}
-
-  \begin{itemize}
-  \item The process runs over many batches and epochs until the model learns the desired behavior.
-  \end{itemize}
-\end{enumerate}
-
-\subsection*{Full Fine-Tuning vs PEFT}
-
-\begin{itemize}
-\item \textbf{Full fine-tuning:} Updates most or all model weights.
-\item \textbf{LoRA/PEFT:} Keeps the base model frozen and updates only a small number of additional parameters.
-\end{itemize}
-
-\subsection*{Simple Flow}
-
-\textbf{Pre-trained LLM → Training Data → Forward Pass → Loss → Backpropagation → Parameter Updates → Fine-Tuned LLM}
-
-\section{Explain Prefix Tuning and Prompt Tuning. How are they different from LoRA?}\label{q:22.6}
-\index{lora@LoRA}
-
-All three are \textbf{Parameter-Efficient Fine-Tuning (PEFT)} methods. They keep the original LLM mostly or completely frozen and train a small number of parameters.
-
-\subsection*{1. Prompt Tuning}
-
-\begin{itemize}
-\item Learns a small set of \textbf{trainable virtual token embeddings}.
-\item These embeddings are added to the input prompt.
-\item The LLM's original weights remain \textbf{frozen}.
-\item The learned tokens are not necessarily readable words; they are optimized vectors.
-\item Very parameter-efficient.
-\end{itemize}
-
-\textbf{Example:}
-
-\texttt{[Learned tokens] + "Translate this sentence to French.\allowbreak{}"}
-
-The learned tokens steer the model toward the desired task.
-
-\subsection*{2. Prefix Tuning}
-
-\begin{itemize}
-\item Similar to prompt tuning, but more powerful.
-\item Learns \textbf{trainable prefix vectors} that are injected into the Transformer layers, particularly the attention mechanism.
-\item The base model remains frozen.
-\item The learned prefix influences the model throughout its processing rather than only at the input.
-\end{itemize}
-
-\subsection*{3. How are they different from LoRA?}
-
-\begin{longtable}[]{@{}lll@{}}
+\begin{longtable}[]{@{}Y{0.4}Y{0.3}@{}}
 \toprule
-Method & What is trained? & Where is it added? \\
+Precision & Weights only \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Prompt Tuning} & Virtual token embeddings & Input \\
-\textbf{Prefix Tuning} & Trainable prefix vectors & Transformer attention layers \\
-\textbf{LoRA} & Low-rank weight updates & Model weight matrices \\
+fp32 & about 28 GB \\
+bf16 & about 14 GB \\
+NF4 with double quantization & about 3.5--4 GB \\
 \end{longtable}
 
+Activations, the LoRA parameters and their optimizer states come on top of this (see \qref{22.32}).
 
-\textbf{Key distinction:}
-
+\textbf{Trade-offs and pitfalls}
 \begin{itemize}
-\item \textbf{Prompt Tuning:} "Learn how to modify the input."
-\item \textbf{Prefix Tuning:} "Learn information that guides attention throughout the model."
-\item \textbf{LoRA:} "Learn a small update to the model's weights."
+\item \textbf{Slower} than bf16 LoRA, because every layer is dequantized on every forward and backward pass.
+\item Quality is usually close to 16-bit LoRA, but quantization error is real; check on your evaluation set rather than assuming parity.
+\item \textbf{Merging:} to merge the adapter, load the base in bf16 (not the 4-bit copy), merge, and then re-quantize for serving if needed. Merging into the 4-bit weights adds rounding error, and serving the adapter on a base with different precision than it was trained on can shift quality, so evaluate the final serving configuration.
 \end{itemize}
+
+\begin{interviewanswer}
+QLoRA trains LoRA adapters on a frozen base model stored in 4-bit NF4, with double quantization of the scale factors and paged optimizers to avoid memory spikes. The weights are dequantized to bf16 layer by layer for computation, so the memory for the base falls by about four times at some cost in speed, which is how a 70B model fits on one 48 GB GPU.
+\end{interviewanswer}
+
+\section{How does fine-tuning work?}\label{q:22.5}
+\index{finetuning@fine-tuning}
+
+Fine-tuning continues gradient descent from pretrained weights on a smaller dataset of examples of the desired behavior, usually with a much lower learning rate than pretraining and often with only a small set of adapter parameters trainable. Each training step works as follows:
+
+\begin{enumerate}
+\item \textbf{Format and tokenize} an example (for chat models, render it with the model's chat template) and build a label mask so that only the response tokens count in the loss (see \qref{22.33}).
+\item \textbf{Forward pass:} the model predicts a distribution over the next token at every position.
+\item \textbf{Loss:} cross-entropy between the predictions and the actual response tokens,
+\(\mathcal{L} = -\sum_{t \in \text{response}} \log p_\theta(y_t \mid x, y_{<t})\).
+\item \textbf{Backward pass:} compute gradients for the trainable parameters (all weights in full fine-tuning, only adapter weights in LoRA).
+\item \textbf{Update:} an optimizer, usually AdamW with warmup and a decaying schedule, adjusts those parameters.
+\item \textbf{Repeat} over batches for one to a few epochs, checking validation loss and task metrics to choose the checkpoint.
+\end{enumerate}
+
+What separates fine-tuning from pretraining is not the mechanism but the data (curated and task-shaped rather than raw text), the scale (thousands to millions of examples rather than trillions of tokens) and the learning rate (small, so the model adapts without losing what it already knows).
+
+\alsoasked{22.1}
+
+\section{Explain Prefix Tuning and Prompt Tuning. How are they different from LoRA?}\label{q:22.6}
+\index{lora@LoRA}
+
+\textbf{Prompt tuning} learns a few continuous ``virtual token'' embeddings that are prepended to the input; \textbf{prefix tuning} learns vectors that are prepended to the keys and values in \textbf{every} attention layer; \textbf{LoRA} learns a low-rank change to the weight matrices themselves. All three freeze the base model, but they intervene at different places, which changes their capacity and their serving cost.
+
+\textbf{Prompt tuning} (Lester et al., 2021). Learn a matrix \(P \in \mathbb{R}^{m \times d}\) of \(m\) soft-token embeddings (\(m\) is typically 10 to 100) and prepend it to the embedded input. Only \(md\) parameters are trained, for example 20 tokens \(\times\) 4096 dimensions, about 82k. The vectors do not correspond to words. Its quality approached full fine-tuning only for very large models in the original experiments and lags on smaller ones.
+
+\textbf{Prefix tuning} (Li and Liang, 2021). Learn prefix key and value vectors for each layer, so every attention layer can attend to learned context, not just the input layer. It is more expressive than prompt tuning but less stable to train, so the prefix is often produced by a small MLP during training and then stored directly.
+
+\begin{longtable}[]{@{}Y{0.18}Y{0.27}Y{0.27}Y{0.28}@{}}
+\toprule
+Method & What is trained & Where it acts & Serving cost \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Prompt tuning & Soft-token embeddings & Input embeddings only & Uses \(m\) positions of the context on every call \\
+Prefix tuning & Key and value prefixes per layer & Every attention layer & Uses prefix positions in every layer's KV cache \\
+LoRA & Low-rank matrices \(B, A\) & Selected weight matrices & None after merging \\
+\end{longtable}
+
+\textbf{How to choose.} Soft prompts are tiny and make it trivial to serve many tasks from one model in one batch, but they consume context, are sensitive to initialization and learning rate, and usually lose to LoRA on hard tasks. LoRA changes the computation inside each layer, has more capacity for the same parameter budget, and can be merged to remove all overhead, which is why it has become the default (see \qref{22.3}).
 
 \section{What is adapter-based fine-tuning?}\label{q:22.7}
 \index{adapters finetuning@adapters (fine-tuning)}
 
-\subsection*{What is Adapter-Based Fine-Tuning?}
+\textbf{Adapter-based fine-tuning} (Houlsby et al., 2019) freezes the pretrained model and inserts small trainable \textbf{bottleneck modules} into each Transformer block, usually after the attention and feed-forward sublayers. Only the adapters are trained, typically 0.5\% to a few percent of the model's parameters, and each task gets its own small set of adapters on a shared base.
 
+\textbf{Structure.} An adapter projects the hidden state \(h \in \mathbb{R}^d\) down to a small dimension \(m\), applies a nonlinearity, projects back up and adds the result to the input:
+\[
+h \leftarrow h + W_{\text{up}}\, \sigma\!\left(W_{\text{down}}\, h\right), \qquad W_{\text{down}} \in \mathbb{R}^{m \times d},\ W_{\text{up}} \in \mathbb{R}^{d \times m}.
+\]
+Each adapter has about \(2md\) parameters. With \(W_{\text{up}}\) initialized near zero, the adapter starts as the identity, so training begins from the base model's behavior.
+
+\textbf{Adapters versus LoRA}
 \begin{itemize}
-\item \textbf{Adapter-based fine-tuning} is a \textbf{Parameter-Efficient Fine-Tuning (PEFT)} technique.
-\item Instead of modifying the entire pre-trained LLM, you \textbf{freeze the original model weights} and insert small trainable \textbf{adapter modules} into selected Transformer layers.
-\item Only the adapter parameters are trained.
+\item Adapters add \textbf{new sequential layers}; LoRA adds a parallel low-rank update to \textbf{existing} weight matrices.
+\item Because adapters sit in sequence and include a nonlinearity, they \textbf{cannot be merged} into the base weights, so they add inference latency (noticeable at small batch sizes). A LoRA update can be merged and then costs nothing.
+\item Both keep the base frozen, give small per-task checkpoints and limit forgetting.
 \end{itemize}
 
-\subsection*{How does it work?}
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item Start with a \textbf{pre-trained LLM}.
-\item Freeze the model's original weights.
-\item Insert small adapter layers into Transformer blocks.
-\item Train only these adapters on task-specific data.
-\item During inference, the adapters work together with the frozen base model.
-\end{enumerate}
-
-A typical adapter uses a \textbf{bottleneck architecture}:
-
-\textbf{Hidden State → Down-Projection → Nonlinearity → Up-Projection → Residual Connection}
-
-The down-projection reduces the dimensionality, so the adapter contains far fewer parameters than the original layer.
-
-\subsection*{Advantages}
-
-\begin{itemize}
-\item Much lower \textbf{memory and compute requirements} than full fine-tuning.
-\item Small task-specific checkpoints.
-\item Multiple adapters can share one base model.
-\item Easy to switch between different tasks by loading different adapters.
-\item Reduces the risk of changing the original model's behavior.
-\end{itemize}
-
-\subsection*{Adapter vs LoRA}
-
-\begin{itemize}
-\item \textbf{Adapters:} Add new trainable neural-network modules to the Transformer.
-\item \textbf{LoRA:} Learns low-rank updates to existing weight matrices.
-\item Both \textbf{freeze the base model} and train only a small number of parameters.
-\end{itemize}
+Adapters were the main PEFT method for BERT-era models and are still used for multi-task and multilingual setups (for example, composing language and task adapters). For LLMs, LoRA has largely replaced them because of the zero-overhead merge.
 
 \section{What is RLHF (Reinforcement Learning from Human Feedback), and how is it used to align LLMs?}\label{q:22.8}
 \index{rlhf@RLHF}
@@ -489,80 +358,22 @@ Instruction tuning is supervised fine-tuning on a broad set of instruction and r
 \index{finetuning datasets@fine-tuning datasets}
 \index{finetuning@fine-tuning}
 
+Start from the behavior you want and the evaluation that will measure it, then build a small, clean, representative set of examples in the exact format the model will see in production. Quality, consistency and coverage matter far more than size: a few hundred to a few thousand well-checked examples usually beat tens of thousands of noisy ones.
+
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Define the objective}
-
-  \begin{itemize}
-  \item Decide what behavior or task you want to improve.
-  \item Examples: instruction following, classification, summarization, extraction, coding, or domain-specific responses.
-  \end{itemize}
-\item \textbf{Collect high-quality examples}
-
-  \begin{itemize}
-  \item Gather representative \textbf{instruction--input--output} examples.
-  \item Use reliable and relevant data.
-  \item Quality is generally more important than simply having a large dataset.
-  \end{itemize}
-\item \textbf{Clean the data}
-
-  \begin{itemize}
-  \item Remove duplicates, irrelevant samples, corrupted text, spam, and low-quality responses.
-  \item Normalize formatting where appropriate.
-  \end{itemize}
-\item \textbf{Remove sensitive or unsafe information}
-
-  \begin{itemize}
-  \item Remove unnecessary PII, credentials, confidential information, and problematic content.
-  \item Check licensing and data-use rights.
-  \end{itemize}
-\item \textbf{Format the dataset}
-
-  \begin{itemize}
-  \item Convert examples into the format expected by the training framework/model.
-  \item For chat models, a common structure is:
-
-    \begin{itemize}
-    \item \texttt{system}
-    \item \texttt{user}
-    \item \texttt{assistant}
-    \end{itemize}
-  \end{itemize}
-\item \textbf{Ensure consistency}
-
-  \begin{itemize}
-  \item Use consistent instructions, response formats, terminology, and style.
-  \item Make sure examples demonstrate the behavior you actually want the model to learn.
-  \end{itemize}
-\item \textbf{Tokenize and check sequence length}
-
-  \begin{itemize}
-  \item Tokenize the examples using the model's tokenizer.
-  \item Identify samples that exceed the model's context window and handle them appropriately.
-  \end{itemize}
-\item \textbf{Split the dataset}
-
-  \begin{itemize}
-  \item Create \textbf{training}, \textbf{validation}, and optionally \textbf{test} sets.
-  \item Avoid leakage or near-duplicate examples across splits.
-  \end{itemize}
-\item \textbf{Balance the dataset}
-
-  \begin{itemize}
-  \item Ensure important tasks, classes, domains, and difficulty levels are adequately represented.
-  \item Avoid allowing one type of example to dominate unnecessarily.
-  \end{itemize}
-\item \textbf{Validate before training}
+\item \textbf{Define the objective and the evaluation first.} Name the task (extraction, classification, a support style, tool calling) and build a held-out evaluation set from real inputs before collecting training data (see \qref{22.13}).
+\item \textbf{Collect representative examples.} Sources are real logs with corrected outputs, expert-written answers, and synthetic data from a stronger model that is then verified (see \qref{22.14}). Cover the real input distribution, including edge cases, refusals and ``no answer'' cases.
+\item \textbf{Clean and deduplicate.} Remove broken, contradictory and low-quality examples; deduplicate exact and near-duplicate examples (for example with MinHash), because duplicates drive memorization.
+\item \textbf{Remove sensitive data and check rights.} Strip PII, credentials and confidential content that the model does not need; confirm licences and consent for every source and record provenance.
+\item \textbf{Make outputs consistent.} One style, one format, one terminology. Inconsistent targets teach the model to be inconsistent.
+\item \textbf{Format with the model's chat template.} Use the same system prompt, roles and special tokens that will be used in serving, and mask prompt tokens out of the loss (see \qref{22.33}).
+\item \textbf{Check lengths.} Tokenize with the model's tokenizer, look at the length distribution, and handle examples that would be truncated so that responses and their end-of-turn token are not cut off.
+\item \textbf{Balance.} Make sure important tasks, classes and difficulty levels are represented, and that no single template or source dominates.
+\item \textbf{Split without leakage.} Split by source document, user or time rather than by row, so near-duplicates do not land in both training and evaluation sets.
+\item \textbf{Validate before training.} Read a random sample by hand, decode a few tokenized batches with the loss mask shown, and check label correctness, duplicates and the length and class distribution.
 \end{enumerate}
 
-\begin{itemize}
-\item Manually inspect samples.
-\item Check formatting, label correctness, duplicates, token lengths, and data distribution.
-\end{itemize}
-
-\subsection*{Simple Pipeline}
-
-\textbf{Define objective → Collect → Clean → Deduplicate → Validate → Format → Tokenize → Split → Quality check → Fine-tune}
+Version the dataset with the model it produces, so any behavior can be traced back to the data that caused it.
 
 \section{What is catastrophic forgetting, and how do you prevent it during fine-tuning?}\label{q:22.11}
 \index{catastrophic forgetting}
@@ -570,14 +381,14 @@ Instruction tuning is supervised fine-tuning on a broad set of instruction and r
 
 \textbf{Catastrophic forgetting} is when fine-tuning a pretrained model on a new task overwrites the weights that encoded earlier knowledge, so performance on the original capabilities (general reasoning, other languages, safety behavior, instruction following) drops sharply.
 
-\textbf{Why it happens:} gradient descent only optimizes the loss in front of it. With a narrow fine-tuning dataset, a high learning rate or many epochs, parameters drift far from the pretrained solution in directions the new loss doesn't penalize but old tasks depended on. Full fine-tuning of all weights makes this worse than parameter-efficient methods.
+\textbf{Why it happens:} gradient descent only optimizes the loss in front of it. With a narrow fine-tuning dataset, a high learning rate or many epochs, parameters drift far from the pretrained solution in directions the new loss does not penalize but old tasks depended on. Full fine-tuning of all weights makes this worse than parameter-efficient methods.
 
 \textbf{Typical symptoms in production:}
 
 \begin{itemize}
 \item A model fine-tuned on support tickets now writes everything in ticket style and fails at simple maths.
-\item Safety/refusal behavior from alignment degrades ("fine-tuning removes guardrails").
-\item General benchmarks (MMLU, your own general eval set) drop several points.
+\item Safety/refusal behavior from alignment degrades: fine-tuning can remove guardrails (see \qref{22.39}).
+\item General benchmarks (MMLU, your own general evaluation set) drop several points.
 \end{itemize}
 
 \textbf{Mitigations:}
@@ -586,7 +397,7 @@ Instruction tuning is supervised fine-tuning on a broad set of instruction and r
 \item \textbf{Parameter-efficient fine-tuning} (LoRA/adapters): base weights stay frozen, so drift is bounded by the low-rank update.
 \item \textbf{Replay / data mixing:} mix 5--30\% general instruction data into the fine-tuning set.
 \item \textbf{Regularize towards the base model:} lower learning rate, fewer epochs, EWC (penalize changes to parameters important for old tasks), or a KL penalty to the reference model.
-\item \textbf{Measure it:} always run a "general capability" regression suite alongside the task eval before shipping.
+\item \textbf{Measure it:} always run a general-capability regression suite alongside the task eval before shipping.
 \end{itemize}
 
 \textbf{Tradeoff:} stronger protection against forgetting usually means less specialization; tune the mix ratio and LoRA rank against both evals.
@@ -595,916 +406,435 @@ Instruction tuning is supervised fine-tuning on a broad set of instruction and r
 \index{RAG vs fine-tuning}
 \index{prompting}
 
-\begin{longtable}[]{@{}Y{0.137}Y{0.446}Y{0.417}@{}}
+Diagnose what kind of failure you have, then use the cheapest option that fixes it: \textbf{prompting} when the model can already do the task but needs instructions, \textbf{RAG} when it lacks knowledge that is private, changing or must be cited, \textbf{fine-tuning} when it must behave in a consistent way that prompts cannot hold, and \textbf{training from scratch} almost never. In short, prompting tells the model what to do, RAG gives it information it does not have, and fine-tuning teaches it how to behave.
+
+\begin{longtable}[]{@{}Y{0.16}Y{0.44}Y{0.40}@{}}
 \toprule
-Approach & Choose when & Best for \\
+Approach & Choose when & Typical examples \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Prompting} & The model already has the knowledge/capability, but needs better instructions or context & Behavior, formatting, reasoning instructions, simple tasks \\
-\textbf{RAG} & The model needs \textbf{external, private, current, or large amounts of knowledge} & Company documents, policies, databases, knowledge bases \\
-\textbf{Fine-tuning} & You need to change the model's \textbf{learned behavior or output patterns} consistently & Domain-specific style, classification, structured outputs, specialized behavior \\
+Prompting & The model has the knowledge and capability but needs instructions, examples or context & Formatting, tone, simple reasoning instructions, prototypes \\
+RAG & The model needs external, private, current or large amounts of knowledge, with citations & Company documents, policies, product catalogues, knowledge bases \\
+Fine-tuning & You need consistent behavior, format or a narrow skill, or a smaller model to match a larger one & Classification, extraction into a schema, domain style, tool calling, distillation for cost \\
+Pretraining & Existing models handle the language, modality or domain badly and you have massive data & Genomics, proprietary sensor data, low-resource scripts \\
 \end{longtable}
 
+For a company support assistant, for example: prompting sets the tone and asks for citations, RAG retrieves the current HR and IT policies, and a fine-tuned small model routes tickets into categories cheaply and consistently.
 
-\subsection*{Simple rule}
-
-\textbf{Prompting → tell the model what to do}
-
-\textbf{RAG → give the model information it doesn't know}
-
-\textbf{Fine-tuning → teach the model how to consistently behave}
-
-\subsection*{Example}
-
-Suppose you're building a \textbf{company support chatbot}:
-
-\begin{itemize}
-\item \textbf{Prompting:} "Answer professionally and cite the relevant policy."
-\item \textbf{RAG:} Retrieve the company's latest HR policies and provide them to the LLM.
-\item \textbf{Fine-tuning:} Train the model to consistently classify tickets into \texttt{HR}, \texttt{IT}, \texttt{Finance}, etc.
-\end{itemize}
-
-\textbf{Train from scratch (pretraining your own model)} is the fourth option, and rarely the right one:
-
-\begin{itemize}
-\item \textbf{Choose it only when:} you have a genuinely different modality or language/tokenization that existing models handle badly (e.g., genomics, proprietary time-series, a low-resource script); you have \textbf{massive in-domain data} (hundreds of billions of tokens or more); strict sovereignty, licensing or IP rules forbid using third-party weights; or a tiny, highly specialized model must run on the edge.
-\item \textbf{Cost:} millions of dollars of compute, a dedicated research/infra team, months of time, and you must also rebuild instruction tuning, safety alignment and evaluation. Continued pretraining (domain-adaptive pretraining) of an open model usually captures most of the benefit at a fraction of the cost.
-\end{itemize}
-
-\textbf{Decision order (escalate only when the cheaper option fails your eval):}
+\textbf{Decision order (escalate only when the cheaper option fails the evaluation)}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Prompt engineering} --- always first; establish a baseline with a golden eval set.
-\item \textbf{RAG} --- if failures are about missing, private, changing or citable knowledge.
-\item \textbf{Fine-tuning (LoRA/PEFT, then full)} --- if failures are about behavior, format, style, latency/cost (distilling into a smaller model), or a narrow task with enough labeled examples (hundreds to thousands).
-\item \textbf{Continued pretraining} --- if the domain vocabulary and distribution are far from the base model's.
-\item \textbf{Train from scratch} --- only if all of the above fail \emph{and} the data, budget and strategic need exist.
+\item \textbf{Prompt engineering:} always first; establish a baseline on a golden evaluation set.
+\item \textbf{RAG:} if failures are about missing, private, changing or citable knowledge.
+\item \textbf{Fine-tuning (LoRA first, then full):} if failures are about behavior, format, style, latency or cost, or a narrow task with hundreds to thousands of good examples.
+\item \textbf{Continued pretraining:} if the domain's vocabulary and text distribution are far from the base model's (see \qref{22.17}).
+\item \textbf{Train from scratch:} only if all of the above fail and the data, budget and strategic need exist. It costs large amounts of compute, a dedicated research and infrastructure team and months of work, and you must rebuild instruction tuning, safety alignment and evaluation. Continued pretraining of an open model usually captures most of the benefit at a fraction of the cost.
 \end{enumerate}
 
-\textbf{Combine them:} most production systems use prompting + RAG + a fine-tuned model together. Decide with data: measure each failure category on the eval set and pick the option that addresses the dominant one at the lowest total cost (build plus ongoing inference plus maintenance).
+\textbf{Combine them.} Most production systems use prompting, RAG and a fine-tuned model together. Decide with data: label the failures on the evaluation set by category and address the dominant one at the lowest total cost, counting build cost, inference cost and the cost of retraining whenever the base model changes.
+
+\begin{interviewanswer}
+I start with prompting and a golden evaluation set, add RAG when the failures are about missing or changing knowledge, and fine-tune only when the failures are about consistent behavior, format or cost that prompting cannot fix. Pretraining from scratch is a last resort, because continued pretraining of an open model gets most of the benefit far more cheaply.
+\end{interviewanswer}
 
 \section{How do you evaluate a fine-tuned model's performance?}\label{q:22.13}
 \index{finetuning@fine-tuning}
 \index{offline evaluation}
 
+Evaluate it against the baseline it has to beat, on a task-specific golden set drawn from real inputs, with metrics that match the task, and check that nothing else got worse. For generative LLM tasks the core measures are \textbf{pairwise win rate against the baseline} (judged by people or by a calibrated LLM judge), \textbf{format or schema validity}, and a \textbf{regression suite} for general ability and safety. N-gram metrics such as BLEU and ROUGE correlate weakly with quality for open-ended LLM output and should not be the headline number.
+
+\textbf{1. Build the evaluation set first}
 \begin{itemize}
-\item \textbf{Define evaluation metrics}
+\item A few hundred to a few thousand held-out examples sampled from real production inputs, including edge cases and known failure modes, with no overlap with training data (split by source, not by row).
+\item Reference answers or grading rubrics written or checked by domain experts.
+\end{itemize}
 
-  \begin{itemize}
-  \item Choose metrics based on the task.
-  \item Classification: \textbf{Accuracy, Precision, Recall, F1}
-  \item Generation: \textbf{BLEU, ROUGE, BERTScore}
-  \item LLM/chat: \textbf{helpfulness, correctness, relevance, safety, instruction following}
-  \end{itemize}
-\item \textbf{Use a held-out test set}
+\textbf{2. Compare against baselines}
+\begin{itemize}
+\item The base model with the best prompt, the prompted model plus RAG if relevant, and the current production model. Fine-tuning is only worth shipping if it beats these on the metric that matters, or matches them at lower cost or latency.
+\end{itemize}
 
-  \begin{itemize}
-  \item Keep evaluation data separate from training data.
-  \item Avoid data leakage and duplicates.
-  \end{itemize}
-\item \textbf{Compare against a baseline}
+\textbf{3. Choose metrics by task}
 
-  \begin{itemize}
-  \item Compare the fine-tuned model against:
+\begin{longtable}[]{@{}Y{0.26}Y{0.74}@{}}
+\toprule
+Task & Metrics \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Classification, routing & Accuracy, per-class precision, recall and F1, calibration \\
+Extraction, structured output & Schema-validity rate, field-level exact match or F1 \\
+Open-ended generation & Pairwise win rate against the baseline, rubric scores from people or a calibrated LLM judge (see Chapter~\ref{ch:24}) \\
+Code, SQL, math & Execution-based pass rate (tests pass, query returns the right result) \\
+Tool calling & Correct tool and arguments, task success when the calls are executed \\
+\end{longtable}
 
-    \begin{itemize}
-    \item Original base model
-    \item Prompt-engineered baseline
-    \item Existing production model
-    \end{itemize}
-  \end{itemize}
-\item \textbf{Evaluate task performance}
+\textbf{4. Check for regressions}
+\begin{itemize}
+\item General capability: a small fixed suite of general benchmarks and real prompts outside the task, to catch catastrophic forgetting (see \qref{22.11}).
+\item Safety: refusal rate on harmful requests and over-refusal on benign ones (see \qref{22.39}).
+\item Robustness: paraphrased inputs, out-of-distribution inputs, and probes for verbatim memorization of training data.
+\end{itemize}
 
-  \begin{itemize}
-  \item Measure whether fine-tuning actually improves the target task.
-  \item Use domain-specific test cases that represent real-world usage.
-  \end{itemize}
-\item \textbf{Perform human evaluation}
-
-  \begin{itemize}
-  \item Have humans compare responses for qualities such as correctness, relevance, helpfulness, and style.
-  \item Pairwise comparison is often useful for LLM outputs.
-  \end{itemize}
-\item \textbf{Check general capabilities}
-
-  \begin{itemize}
-  \item Make sure fine-tuning hasn't caused \textbf{catastrophic forgetting}.
-  \item Test general reasoning, instruction following, and other important capabilities.
-  \end{itemize}
-\item \textbf{Evaluate safety and robustness}
-
-  \begin{itemize}
-  \item Test harmful or adversarial prompts, unexpected inputs, hallucination, and edge cases.
-  \item Check whether the model behaves consistently outside the training distribution.
-  \end{itemize}
-\item \textbf{Measure production metrics}
-
-  \begin{itemize}
-  \item Monitor \textbf{latency, throughput, token usage, cost, failure rate}, and user feedback.
-  \end{itemize}
+\textbf{5. Report it properly}
+\begin{itemize}
+\item Report confidence intervals; differences of a point or two on a few hundred examples are often noise.
+\item Calibrate an LLM judge against human labels on a sample before trusting it, and randomize answer order to control position bias.
+\item Measure latency, throughput and cost per request, and confirm the gains online with a canary or A/B test.
 \end{itemize}
 
 \section{What is synthetic data generation, and how do you use it for fine-tuning?}\label{q:22.14}
 \index{synthetic data generation}
 \index{finetuning@fine-tuning}
 
-\subsection*{What is Synthetic Data Generation?}
+\textbf{Synthetic data generation} creates training examples with a model, templates or a simulator instead of collecting and labeling every example by hand. For LLM fine-tuning it usually means a strong model writes instructions, responses or both, and a filtering step keeps only the examples that are correct and diverse. It is now a standard part of most fine-tuning pipelines, but it is only as good as its verification.
 
-\begin{itemize}
-\item \textbf{Synthetic data generation} is the process of creating artificial training examples using an LLM, simulator, templates, or other generative methods instead of collecting every example from real-world data.
-\item For LLM fine-tuning, a stronger model can generate \textbf{instruction--response pairs} that are then used to train another model.
-\end{itemize}
-
-\subsection*{How is it used for fine-tuning?}
-
+\textbf{How to use it}
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Define the target task}
-
-  \begin{itemize}
-  \item Example: customer support, SQL generation, document extraction, or code generation.
-  \end{itemize}
-\item \textbf{Create seed examples}
-
-  \begin{itemize}
-  \item Provide a small set of high-quality examples or detailed instructions.
-  \end{itemize}
-\item \textbf{Generate synthetic examples}
-
-  \begin{itemize}
-  \item Use a capable LLM to generate diverse inputs and corresponding ideal responses.
-  \end{itemize}
-\item \textbf{Filter and validate}
-
-  \begin{itemize}
-  \item Remove incorrect, duplicated, low-quality, or unsafe examples.
-  \item Use rule-based checks, another model, or human review.
-  \end{itemize}
-\item \textbf{Fine-tune the target model}
-
-  \begin{itemize}
-  \item Train the model on the filtered synthetic dataset.
-  \end{itemize}
-\item \textbf{Evaluate on real-world data}
-
-  \begin{itemize}
-  \item Use a separate real test set to verify that synthetic-data training actually improves performance.
-  \end{itemize}
+\item \textbf{Seed.} Start from a small set of high-quality real examples, a task description and, if possible, real input distributions (user queries, documents).
+\item \textbf{Generate inputs and outputs.} Common patterns are Self-Instruct (the model proposes new tasks from seeds), Evol-Instruct (rewrite tasks to be harder or more varied), persona or topic conditioning to increase diversity, and generating answers for real unlabeled inputs.
+\item \textbf{Verify and filter.} Execute code and SQL, check math answers, validate JSON against the schema, score with a judge model, and send a sample to human review. Rejection sampling (generate several answers, keep only the verified ones) is the most reliable way to raise quality.
+\item \textbf{Deduplicate and decontaminate.} Remove near-duplicates and anything that overlaps the evaluation set.
+\item \textbf{Mix and train.} Combine with real data; synthetic data is best for coverage of rare cases and formats, real data for the true input distribution.
+\item \textbf{Evaluate on real data only.} A model trained and tested on synthetic data can look excellent and fail on real inputs.
 \end{enumerate}
 
-\subsection*{Why use synthetic data?}
+\textbf{Benefits:} cheap scale, coverage of rare and difficult scenarios, consistent formats, and data for tasks where real examples are sensitive or scarce.
 
+\textbf{Risks}
 \begin{itemize}
-\item \textbf{Scales data collection}
-\item Creates examples for \textbf{rare or difficult scenarios}
-\item Provides consistent \textbf{instruction-response formats}
-\item Can reduce the need for expensive manual annotation
-\item Helps create targeted examples for specific behaviors
+\item \textbf{Errors become labels.} Unverified generator mistakes are learned confidently.
+\item \textbf{Low diversity.} Generated data clusters around the generator's habits and phrasing, so the student overfits to that style.
+\item \textbf{Bias transfer} from the generator to the student.
+\item \textbf{Model collapse.} Training repeatedly on model-generated data without fresh real data narrows the distribution over generations.
+\item \textbf{Terms of use.} Some providers restrict using their outputs to train competing models (see \qref{22.21}).
 \end{itemize}
 
-\subsection*{Main risks}
-
-\begin{itemize}
-\item \textbf{Model-generated errors} can become training data.
-\item \textbf{Biases} from the generating model can be transferred.
-\item Low diversity can cause \textbf{overfitting or reduced generalization}.
-\item Training repeatedly on model-generated content can cause quality degradation.
-\end{itemize}
+\alsoasked{22.21}
 
 \section{What are the key hyperparameters for fine-tuning (learning rate, epochs, batch size, LoRA rank)?}\label{q:22.15}
 \index{lora@LoRA}
 
-\subsection*{Key Hyperparameters for Fine-Tuning}
+The learning rate matters most, then the number of epochs, then the LoRA rank and alpha; batch size mostly trades memory for gradient noise. Typical starting points for LLM fine-tuning are a learning rate of about \(10^{-4}\) to \(2 \times 10^{-4}\) for LoRA or \(10^{-5}\) to \(2 \times 10^{-5}\) for full fine-tuning, 1 to 3 epochs, an effective batch of 16 to 128 sequences, and rank 16 to 64 with alpha equal to the rank or twice it. Tune them against validation metrics, not training loss.
 
-\begin{longtable}[]{@{}Y{0.199}Y{0.384}Y{0.417}@{}}
+\begin{longtable}[]{@{}Y{0.17}Y{0.27}Y{0.26}Y{0.30}@{}}
 \toprule
-Hyperparameter & What it controls & Typical consideration \\
+Hyperparameter & Controls & Typical range & Failure modes \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Learning Rate} & Size of each parameter update & Too high → unstable/forgetting; too low → slow learning \\
-\textbf{Epochs} & Number of times the model sees the training data & Too many → overfitting; too few → underfitting \\
-\textbf{Batch Size} & Number of samples processed before an update & Larger → more stable gradients but higher memory usage \\
-\textbf{LoRA Rank (r)} & Capacity of the LoRA adapter & Higher → more expressive but more parameters/memory \\
+Learning rate & Step size of each update & LoRA \(1\text{--}2 \times 10^{-4}\); full \(1\text{--}2 \times 10^{-5}\) & Too high: loss spikes, forgetting. Too low: the model barely changes \\
+Epochs & Passes over the data & 1--3 (more for very small datasets) & Too many: memorization and overfitting \\
+Effective batch size & Sequences per optimizer step & 16--128 & Too small: noisy updates. Too large: fewer steps for the same data \\
+LoRA rank \(r\) & Adapter capacity & 8--16 for style or format; 32--128 for harder tasks & Too high on small data: overfitting \\
+LoRA alpha \(\alpha\) & Scale \(\alpha/r\) of the update & \(\alpha = r\) or \(2r\) & Acts like a learning-rate multiplier \\
 \end{longtable}
 
-
-\subsection*{1. Learning Rate}
-
+\textbf{Notes on each}
 \begin{itemize}
-\item One of the \textbf{most important hyperparameters}.
-\item Controls how aggressively model parameters are updated.
-\item For LLM fine-tuning, learning rates are generally much lower than those used when training a model from scratch.
-\item With LoRA, a somewhat higher learning rate can often be used because only the adapter parameters are being trained.
-\end{itemize}
-
-\textbf{Too high:} unstable training, degraded model behavior, catastrophic forgetting.
-
-\textbf{Too low:} slow learning or insufficient adaptation.
-
-\subsection*{2. Epochs}
-
-\begin{itemize}
-\item An \textbf{epoch} is one complete pass through the training dataset.
-\item More epochs allow the model to learn the task more deeply.
-\item Too many epochs can cause \textbf{overfitting}, especially with small datasets.
-\item Monitor validation performance and use \textbf{early stopping} when appropriate.
-\end{itemize}
-
-\subsection*{3. Batch Size}
-
-\begin{itemize}
-\item Determines how many training examples contribute to each gradient update.
-\item Larger batches generally provide more stable gradient estimates but require more memory.
-\item If GPU memory is limited, use \textbf{gradient accumulation} to achieve a larger effective batch size.
-\end{itemize}
-
+\item \textbf{Learning rate.} LoRA needs a rate about ten times higher than full fine-tuning because only a small, zero-initialized update is trained. Use warmup (a few percent of steps) and cosine or linear decay.
+\item \textbf{Epochs.} Watch validation loss and task metrics per checkpoint and stop when they plateau; rising validation loss with falling training loss is the overfitting signal (see \qref{22.24}).
+\item \textbf{Batch size.} When memory is tight, use gradient accumulation:
 \[
-\text{Effective batch size} \approx \text{batch size} \times \text{gradient accumulation steps} \times \text{number of GPUs}
+\text{effective batch} = \text{micro-batch} \times \text{accumulation steps} \times \text{number of GPUs}.
 \]
-
-\subsection*{4. LoRA Rank}
-
-\begin{itemize}
-\item \textbf{LoRA rank (\(r\))} controls the size/capacity of the low-rank update.
-\item \textbf{Lower rank:} fewer parameters, lower memory usage, but potentially less adaptation capacity.
-\item \textbf{Higher rank:} more parameters and capacity, but higher memory/compute requirements.
-\item Common values include \textbf{4, 8, 16, 32, or 64}, depending on the task and model.
+If you change the effective batch substantially, retune the learning rate.
+\item \textbf{Rank and alpha.} With standard scaling the update is multiplied by \(\alpha / r\), so raising \(r\) without raising \(\alpha\) shrinks the update; rsLoRA's \(\alpha / \sqrt{r}\) scaling avoids that (see \qref{22.34}).
 \end{itemize}
 
-\subsection*{Other Important Hyperparameters}
+\textbf{Other settings that matter:} target modules (all linear layers is the common default), LoRA dropout (0 to 0.1), weight decay (0 to 0.1), gradient clipping (around 1.0), maximum sequence length (set from the real data, not the model's maximum), and for preference tuning the \(\beta\) of DPO (see \qref{22.37}).
 
-\begin{itemize}
-\item \textbf{LoRA alpha:} scales the LoRA update.
-\item \textbf{LoRA dropout:} regularizes the adapter.
-\item \textbf{Weight decay:} helps reduce overfitting.
-\item \textbf{Warmup ratio/steps:} gradually increases the learning rate at the beginning.
-\item \textbf{Optimizer:} commonly AdamW or variants.
-\item \textbf{Maximum sequence length:} determines how much context is used during training.
-\end{itemize}
+\textbf{Process:} first overfit a tiny subset to prove the pipeline works, then sweep the learning rate on a short run, then the number of epochs and the rank, changing one thing at a time.
 
 \section{How do you fine-tune a model for a specific domain (legal, medical, finance)?}\label{q:22.16}
 \index{domainspecific finetuning@domain-specific fine-tuning}
 \index{finetuning@fine-tuning}
 
-For domains such as \textbf{legal, medical, or finance}, I would use a controlled pipeline:
+Use fine-tuning to teach the domain's behavior (terminology, reasoning style, output formats, when to refuse or escalate) and RAG to supply the domain's facts, which change and must be cited. In regulated domains the work is dominated by data rights, expert validation and safety controls, not by the training run itself.
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Define the domain task}
-
-  \begin{itemize}
-  \item Determine what the model should improve.
-  \item Examples: legal document classification, medical summarization, financial report extraction.
-  \end{itemize}
-\item \textbf{Collect domain-specific data}
-
-  \begin{itemize}
-  \item Use high-quality, representative domain documents and instruction--response examples.
-  \item Ensure the data is legally usable and appropriately licensed.
-  \end{itemize}
-\item \textbf{Clean and preprocess}
-
-  \begin{itemize}
-  \item Remove duplicates, corrupted data, irrelevant content, and unnecessary sensitive information.
-  \item Normalize terminology and formatting.
-  \end{itemize}
-\item \textbf{Create instruction-tuning examples}
-
-  \begin{itemize}
-  \item Convert domain knowledge into examples such as:
-
-    \begin{itemize}
-    \item User question → expert answer
-    \item Document → summary
-    \item Document → structured extraction
-    \item Scenario → recommended analysis
-    \end{itemize}
-  \end{itemize}
-\item \textbf{Use domain experts for validation}
-
-  \begin{itemize}
-  \item Especially important for \textbf{medical and legal} applications.
-  \item Experts should verify correctness, terminology, and safety.
-  \end{itemize}
-\item \textbf{Choose the adaptation method}
-
-  \begin{itemize}
-  \item Start with \textbf{LoRA/QLoRA} when practical.
-  \item Use full fine-tuning only when there is a strong reason and sufficient data/compute.
-  \end{itemize}
-\item \textbf{Fine-tune and validate}
-
-  \begin{itemize}
-  \item Tune learning rate, epochs, batch size, LoRA rank, etc.
-  \item Monitor validation loss and domain-specific metrics.
-  \end{itemize}
-\item \textbf{Evaluate against a baseline}
-
-  \begin{itemize}
-  \item Compare the fine-tuned model with the original model and a RAG/prompting baseline.
-  \item Test factual accuracy, hallucination, robustness, and domain-specific performance.
-  \end{itemize}
-\item \textbf{Use RAG for changing knowledge}
-
-  \begin{itemize}
-  \item Fine-tuning teaches the model \textbf{how to behave in the domain}.
-  \item RAG provides \textbf{current or private domain knowledge}.
-  \item For example, a legal assistant might be fine-tuned for legal reasoning/output style while RAG retrieves the latest laws and case documents.
-  \end{itemize}
-\item \textbf{Add domain-specific safety controls}
+\item \textbf{Define the task and the evaluation with domain experts}, for example clause extraction from contracts, discharge-summary drafting or extraction from financial filings. Write the rubric and collect a held-out test set before training.
+\item \textbf{Collect domain data with clear rights.} Internal documents, expert-written answers and verified synthetic examples. Check licences, consent and regulatory constraints (patient data, client privilege, market-sensitive information) and remove identifying data the task does not need.
+\item \textbf{Build instruction examples} in the shapes the product needs: question to expert answer, document to summary, document to structured fields, scenario to analysis with stated uncertainty. Include refusals and ``refer to a professional'' cases.
+\item \textbf{Validate with experts.} Have qualified reviewers check a sample of every source, especially synthetic data, for correctness and terminology.
+\item \textbf{Choose the method.} Start with LoRA or QLoRA on a strong instruction model. If the base model handles the domain language poorly and you have billions of tokens of domain text, add continued pretraining first (see \qref{22.17}).
+\item \textbf{Train and compare} against the prompted base model and a RAG baseline, on domain metrics, factual accuracy, hallucination rate and general-capability and safety regressions.
+\item \textbf{Combine with RAG} for current or private knowledge, such as the latest regulations, case law or market data, so answers can be updated without retraining and can cite sources.
+\item \textbf{Add domain safety controls:} access control, audit logs, output checks, human review for high-stakes outputs, and monitoring in production. The model supports professionals; it does not replace their judgment.
 \end{enumerate}
 
-\begin{itemize}
-\item Medical and legal systems require stronger validation, access controls, monitoring, and human oversight.
-\item The model should not be treated as a substitute for qualified professionals in high-stakes decisions.
-\end{itemize}
-
-\subsection*{Example: Finance LLM}
-
-\textbf{Financial documents → Clean \& validate → Instruction dataset → QLoRA fine-tuning → Domain evaluation → RAG for current financial data → Production monitoring}
+For a finance assistant, for example, a QLoRA-tuned open model can learn to read filings and produce a fixed analysis format, RAG supplies current prices and filings, and every answer that could drive a decision is reviewed and logged.
 
 \section{What is continual pre-training, and when would you use it?}\label{q:22.17}
 \index{continual pretraining@continual pre-training}
 
-\subsection*{What is Continual Pre-Training?}
+\textbf{Continual (or continued) pre-training (CPT)}, also called domain-adaptive pretraining, keeps training a pretrained model with the ordinary next-token objective on a large corpus of \textbf{unlabeled} domain text, such as legal documents, biomedical papers, a company's code or a new language. Use it when the base model handles the domain's language badly and you have \textbf{billions of tokens} of good domain text; for most product work, LoRA fine-tuning plus RAG is cheaper and enough.
 
+\textbf{When it pays off}
 \begin{itemize}
-\item \textbf{Continual pre-training (CPT)} is the process of taking an already pre-trained LLM and \textbf{continuing its pre-training on additional unlabeled data}.
-\item Unlike supervised fine-tuning, the data does not need instruction--response pairs.
-\item The model typically continues using the same \textbf{next-token prediction objective}.
+\item The domain's vocabulary, notation or language is poorly covered: specialised medicine or chemistry, a low-resource language, an internal programming language or DSL.
+\item Fine-tuning has plateaued because the model lacks underlying domain knowledge rather than the right behavior.
+\item You have the data (typically billions of tokens; a few million tokens is a fine-tuning set, not a CPT corpus) and the budget to redo the later training stages.
 \end{itemize}
 
-\subsection*{How does it work?}
-
-\textbf{Pre-trained LLM → Domain-specific corpus → Continued next-token training → Domain-adapted LLM → Instruction tuning}
-
-For example:
-
+\textbf{Practical issues}
 \begin{itemize}
-\item Start with a general-purpose LLM.
-\item Continue training it on a large corpus of \textbf{legal documents}.
-\item The model becomes more familiar with legal terminology, writing patterns, and domain-specific language.
-\item You can then instruction-tune it for specific legal tasks.
+\item \textbf{It erodes chat and instruction-following ability.} CPT is usually applied to a base model and must be followed by SFT and preference alignment again. A shortcut when only an instruction model's weights are available is to add back the ``chat vector'' (instruct weights minus base weights) after CPT, or to merge with the instruct model, then evaluate.
+\item \textbf{Forgetting.} Mix in general replay data, commonly in the range of 5\% to 25\% of tokens, and track general benchmarks alongside domain perplexity and tasks.
+\item \textbf{Learning-rate schedule.} The original schedule has already decayed, so re-warm the learning rate to a value below the original peak and decay it again. Too high a peak causes a sharp loss spike and forgetting.
+\item \textbf{Tokenizer.} If the domain text tokenizes very inefficiently (a new script, chemical notation), extend the vocabulary and initialize the new embeddings sensibly, for example as the mean of the sub-token embeddings. This adds risk and should be justified by measured token efficiency.
+\item \textbf{Data quality.} Deduplicate and filter the corpus as carefully as for pretraining; CPT will learn boilerplate and noise as readily as knowledge.
+\item \textbf{Cost.} It is full-parameter training at scale (LoRA learns less in this setting), so estimate compute with \(6ND\) (see \qref{22.32}).
 \end{itemize}
 
-\subsection*{When would you use it?}
-
-Use continual pre-training when:
-
-\begin{itemize}
-\item The model lacks familiarity with a \textbf{specialized domain's language}.
-\item You have a \textbf{large amount of high-quality unlabeled domain text}.
-\item You want deeper domain adaptation than instruction tuning alone provides.
-\item You are adapting a general model to areas such as \textbf{law, medicine, finance, science, or programming}.
-\item The domain has specialized terminology, syntax, or writing patterns.
-\end{itemize}
-
-\subsection*{Continual Pre-Training vs Fine-Tuning}
-
-\begin{itemize}
-\item \textbf{Continual pre-training:} Learns from large amounts of \textbf{unlabeled text} and improves domain knowledge/language understanding.
-\item \textbf{Instruction fine-tuning:} Learns from \textbf{labeled instruction--response examples} and improves task following and behavior.
-\end{itemize}
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+& Continued pretraining & Instruction fine-tuning \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Data & Unlabeled domain text, billions of tokens & Instruction--response pairs, thousands to millions \\
+Teaches & Domain language and knowledge & Task behavior and format \\
+Method & Usually full-parameter & Usually LoRA \\
+Afterwards & Needs SFT and alignment again & Ready to evaluate and serve \\
+\end{longtable}
 
 \section{How do you merge multiple LoRA adapters?}\label{q:22.18}
 \index{lora@LoRA}
 
-\subsection*{How do you merge multiple LoRA adapters?}
+Form each adapter's full update \(\Delta W_i = \frac{\alpha_i}{r_i} B_i A_i\) first and combine those, either into the base weights or into one new adapter. For more than a couple of adapters, use an interference-aware method such as \textbf{TIES} or \textbf{DARE} rather than a plain weighted sum, and evaluate the merged model on every task it should still do. Often the better answer is not to merge and to serve the adapters separately.
 
-\begin{itemize}
-\item \textbf{LoRA adapters} contain low-rank weight updates that can be combined with the same base model.
-\item Merging means combining the adapters' updates into a \textbf{single adapter or the base model}.
-\end{itemize}
-
-\subsection*{Common approaches}
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Weighted adapter merging}
-
-  \begin{itemize}
-  \item Assign each adapter a weight and combine their updates.
-  \item Conceptually:
-  \end{itemize}
-\end{enumerate}
-
+\textbf{1. Weighted sum of updates (task arithmetic).} With weights \(\lambda_i\):
 \[
-\Delta W = \alpha_1 \Delta W_1 + \alpha_2 \Delta W_2 + \cdots + \alpha_n \Delta W_n
+W' = W + \sum_i \lambda_i \, B_i A_i .
 \]
-
-\begin{itemize}
-\item This allows you to control how strongly each adapter contributes.
-\end{itemize}
-
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\setcounter{enumi}{1}
-\item \textbf{Merge into the base model}
-
-  \begin{itemize}
-  \item Combine the LoRA updates with the original model weights:
-  \end{itemize}
-\end{enumerate}
-
+This is correct only when each product \(B_i A_i\) is formed before summing. Averaging the \(A\) matrices and the \(B\) matrices separately gives
 \[
-W' = W + \Delta W
+\Big(\sum_i \lambda_i B_i\Big)\Big(\sum_j \lambda_j A_j\Big) = \sum_i \lambda_i^2 B_i A_i + \sum_{i \neq j} \lambda_i \lambda_j B_i A_j ,
 \]
+which contains cross terms \(B_i A_j\) that neither adapter learned. Concatenating the adapters along the rank dimension (rank \(\sum_i r_i\)) or taking an SVD of the summed update gives an exact or near-exact single adapter instead. In Hugging Face PEFT, these correspond to different \texttt{combination\_type} options of \texttt{add\_weighted\_adapter}, so choose deliberately.
 
+\textbf{2. Interference-aware merging}
 \begin{itemize}
-\item The resulting model no longer needs the separate LoRA adapter for inference.
+\item \textbf{TIES:} trim each update to its largest-magnitude entries, elect a sign per parameter by total magnitude, and average only the values that agree with that sign. This reduces the cancellation and interference between tasks.
+\item \textbf{DARE:} randomly drop a large fraction of each update's entries and rescale the rest, which makes updates sparser and easier to combine; often used together with TIES.
 \end{itemize}
 
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\setcounter{enumi}{2}
-\item \textbf{Keep adapters separate}
+\textbf{3. Merge into the base for serving.} \(W' = W + \Delta W\) gives a model of the original size with no adapter overhead. For an adapter trained with QLoRA, load the base model in bf16, merge there, and only then quantize for serving; merging into the 4-bit weights loses accuracy.
 
-  \begin{itemize}
-  \item Instead of permanently merging them, some frameworks allow multiple adapters to remain separate and activate or combine them dynamically.
-  \item Useful when you want to switch between domains or tasks.
-  \end{itemize}
-\end{enumerate}
+\textbf{4. Keep adapters separate.} Serve one base with many adapters and select per request, or apply several adapters at once at inference with chosen weights (see \qref{22.35}). This avoids interference entirely and keeps each adapter independently versioned.
 
-\subsection*{Example}
-
-Suppose you have:
-
+\textbf{Considerations}
 \begin{itemize}
-\item \textbf{Legal LoRA}
-\item \textbf{Finance LoRA}
-\item \textbf{Medical LoRA}
-\end{itemize}
-
-You could combine their updates with appropriate weights to create a model influenced by multiple domains.
-
-\subsection*{Important considerations}
-
-\begin{itemize}
-\item Adapters should generally be trained from the \textbf{same or compatible base model}.
-\item Combining unrelated adapters can cause \textbf{parameter conflicts} or degrade performance.
-\item The adapter weights should be tuned and evaluated rather than assuming equal weighting works.
-\item After merging, evaluate the model on \textbf{each target capability} and general capabilities.
+\item All adapters must come from the same base model and version.
+\item Tasks that conflict (for example two styles, or a refusal policy and an always-answer task) interfere; merging works best for complementary skills.
+\item Tune the weights \(\lambda_i\) on a validation set, and compare the merged model with multi-task training on the combined data, which is often better when the data is available.
 \end{itemize}
 
 \section{What is the difference between SFT (Supervised Fine-Tuning) and alignment training?}\label{q:22.19}
 \index{supervised finetuning sft@supervised fine-tuning (SFT)}
 
-\subsection*{SFT vs Alignment Training}
+\textbf{SFT} trains the model to imitate demonstrations: it learns from examples of correct responses with a next-token loss. \textbf{Alignment training} (preference tuning) learns from \textbf{comparative or reward signals} about which responses are better, so it can teach what to avoid and can push quality beyond the demonstrations. In the standard pipeline SFT comes first and alignment second: pretraining, then SFT, then preference alignment.
 
-\begin{longtable}[]{@{}Y{0.186}Y{0.411}Y{0.402}@{}}
+\begin{longtable}[]{@{}Y{0.20}Y{0.40}Y{0.40}@{}}
 \toprule
-Aspect & SFT & Alignment Training \\
+Aspect & SFT & Alignment training \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Goal} & Teach the model to follow instructions and perform tasks & Make model behavior match human preferences and values \\
-\textbf{Training signal} & Demonstrations / correct answers & Preferences, rankings, rewards, or critiques \\
-\textbf{Typical data} & Instruction → response & Response A preferred over Response B \\
-\textbf{Examples} & Instruction tuning, supervised fine-tuning & RLHF, DPO, preference optimization \\
-\textbf{Main focus} & Capability and instruction following & Helpfulness, safety, style, and preference alignment \\
+Goal & Follow instructions, perform tasks, use formats & Prefer responses people judge helpful, honest and safe \\
+Data & Prompt and ideal response & Prompt with a preferred and a rejected response, or a reward \\
+Loss & Cross-entropy on the response tokens & Reward maximization with a KL penalty (RLHF) or a preference loss (DPO and variants) \\
+Strength & Simple, stable, cheap & Learns from comparisons, which are easier to collect than perfect answers \\
+Limitation & Capped by demonstration quality; no signal about bad outputs & More complex; reward hacking and over-refusal risks \\
 \end{longtable}
 
+For example, SFT shows the model ``Summarize this document'' followed by a good summary. Alignment shows it two summaries and says that the shorter one without the unsupported claim is better.
 
-\subsection*{SFT --- Supervised Fine-Tuning}
-
-\begin{itemize}
-\item Trains the model using \textbf{high-quality input-output examples}.
-\item The model learns to reproduce desirable responses.
-\item Commonly used to teach:
-
-  \begin{itemize}
-  \item Instruction following
-  \item Specific tasks
-  \item Output formats
-  \item Domain-specific behavior
-  \end{itemize}
-\item Example:
-\end{itemize}
-
-\textbf{Instruction:} "Summarize this document."
-
-\textbf{Target:} "The document discusses..."
-
-The model learns from the target response.
-
-\subsection*{Alignment Training}
-
-\begin{itemize}
-\item Goes beyond simply showing the model correct answers.
-\item Teaches the model \textbf{which behaviors or responses humans prefer}.
-\item Common approaches include:
-
-  \begin{itemize}
-  \item \textbf{RLHF:} Uses human preferences and a reward model.
-  \item \textbf{DPO:} Directly optimizes preference pairs without a separate RL loop.
-  \item \textbf{RLAIF:} Uses AI-generated feedback instead of exclusively human feedback.
-  \end{itemize}
-\end{itemize}
-
-\subsection*{Typical LLM Training Pipeline}
-
-\textbf{Pre-training → SFT → Alignment Training}
-
-\begin{itemize}
-\item \textbf{Pre-training:} Learn general language and knowledge.
-\item \textbf{SFT:} Learn to follow instructions.
-\item \textbf{Alignment:} Learn to produce responses that better match desired human preferences and safety requirements.
-\end{itemize}
+\alsoasked{22.27}
 
 \section{What is RLAIF (RL from AI Feedback), and how does it differ from RLHF?}\label{q:22.20}
 \index{rlhf@RLHF}
 
-\subsection*{What is RLAIF?}
+\textbf{RLAIF} replaces most human preference labels with labels from an AI judge: a capable model, guided by a rubric or a written set of principles, compares or scores the policy's responses, and those labels train a reward model or feed a preference method such as DPO. The pipeline is the same as RLHF (see \qref{22.8}); only the source of the feedback changes.
 
+\textbf{Origin and evidence}
 \begin{itemize}
-\item \textbf{RLAIF (Reinforcement Learning from AI Feedback)} is an alignment technique where an \textbf{AI model provides feedback} on LLM outputs instead of relying primarily on human annotators.
-\item The AI feedback can be used to create \textbf{preference data} or train a \textbf{reward model}, which is then used to optimize the target LLM.
+\item The idea comes from Anthropic's \textbf{Constitutional AI} (Bai et al., 2022), where the model critiques and revises its own outputs against a list of principles and an AI judge provides the harmlessness preferences.
+\item Lee et al. (2023) compared RLAIF and RLHF directly on summarization and dialogue tasks and found that RLAIF reached roughly comparable quality as judged by people.
 \end{itemize}
 
-\subsection*{How does RLAIF work?}
-
+\textbf{How it works}
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item Start with a pre-trained and usually instruction-tuned LLM.
-\item Generate multiple responses to prompts.
-\item A \textbf{judge/critic AI model} evaluates or ranks the responses.
-\item Use those AI preferences to create a reward signal or preference dataset.
-\item Optimize the target model using methods such as \textbf{RL or preference optimization}.
-\item Evaluate the resulting model with human evaluation and safety tests.
+\item Sample two or more responses per prompt from the SFT model.
+\item Ask a judge model to choose the better one according to a rubric or constitution, often with chain-of-thought and with both answer orders to cancel position bias.
+\item Train a reward model on these labels (or use the judge's scores directly) and run RL, or train with DPO on the pairs.
+\item Validate the result with human evaluation on a held-out sample.
 \end{enumerate}
 
-\subsection*{RLAIF vs RLHF}
-
-\begin{longtable}[]{@{}lll@{}}
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
 \toprule
 Aspect & RLHF & RLAIF \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Feedback source} & Humans & AI model \\
-\textbf{Cost} & Higher & Usually lower \\
-\textbf{Scalability} & Limited by human annotation & Highly scalable \\
-\textbf{Consistency} & Can vary between annotators & More consistent \\
-\textbf{Potential issue} & Human bias & AI/judge bias and errors \\
+Feedback source & Human annotators & An AI judge with a rubric or constitution \\
+Cost and speed & Expensive and slow & Cheap and fast to scale \\
+Noise & Annotator disagreement & Lower variance, but systematic bias \\
+Main risks & Inconsistent labels, annotator bias & Position, verbosity and self-preference bias; judge errors amplified by optimization \\
 \end{longtable}
 
-
-\subsection*{Example}
-
-Suppose an LLM generates two answers:
-
-\begin{itemize}
-\item \textbf{Response A:} Accurate but overly verbose
-\item \textbf{Response B:} Accurate, concise, and directly answers the question
-\end{itemize}
-
-In \textbf{RLHF}, human annotators choose B.
-
-In \textbf{RLAIF}, an AI judge evaluates A and B and selects B based on predefined criteria.
-
-\subsection*{Key challenge}
-
-RLAIF can \textbf{amplify the biases or mistakes of the feedback model}. Therefore, human evaluation is still important for validating the final model and the AI feedback process.
+\textbf{Pitfalls.} AI judges are consistent, but consistently wrong in specific ways: they favor the first or longer answer and responses that resemble their own style. The policy then optimizes for those biases. Calibrate the judge against human labels, randomize order, control for length, and keep a human-labeled evaluation set as the final authority. RLAIF works best where the criteria can be written down clearly; it is weaker for subtle domain judgments that the judge model itself gets wrong.
 
 \section{What is knowledge distillation for fine-tuning, and what are the legal considerations?}\label{q:22.21}
 \index{knowledge distillation@knowledge distillation}
 
-\subsection*{What is Knowledge Distillation?}
+\textbf{Knowledge distillation} trains a smaller \textbf{student} model to reproduce the behavior of a larger \textbf{teacher}, so you get most of the teacher's quality on your task at a fraction of the inference cost and latency. The main legal question is whether you are allowed to train on the teacher's outputs: commercial terms of service and open-model licences both constrain it.
 
+\textbf{Forms of distillation}
 \begin{itemize}
-\item \textbf{Knowledge distillation} is a technique where a smaller \textbf{student model} learns from a larger, more capable \textbf{teacher model}.
-\item Instead of learning only from hard labels, the student learns to reproduce the teacher's \textbf{outputs or probability distribution}.
-\item For LLMs, the teacher can generate high-quality responses, reasoning traces where appropriate, rankings, or probability/logit information, which are then used to train the student.
+\item \textbf{Logit (soft-label) distillation.} The student matches the teacher's full next-token distribution, softened with temperature \(T\):
+\[
+\mathcal{L} = (1 - \lambda)\, \mathcal{L}_{\text{CE}}(y, p_s) + \lambda\, T^2\, \mathrm{KL}\!\left(p_t^{(T)} \,\|\, p_s^{(T)}\right),
+\]
+where \(p^{(T)} = \mathrm{softmax}(z / T)\). The soft labels carry more information per token than the single correct token. This needs access to the teacher's logits and a shared tokenizer (or a mapping between vocabularies), so it is mainly possible with open-weight teachers.
+\item \textbf{Sequence-level distillation.} The teacher generates complete responses and the student is fine-tuned on them with ordinary SFT. This is the only option with API-only teachers and is what most ``distilled'' models use, including reasoning models trained on a teacher's reasoning traces.
+\item \textbf{On-policy distillation.} The student generates, and the teacher scores or provides token-level targets on the student's own outputs. This fixes the mismatch between the teacher-written training data and what the student actually produces at inference, at the cost of running the teacher during training.
 \end{itemize}
 
-\subsection*{How is it used for fine-tuning?}
+\textbf{Pipeline.} Collect real task inputs, generate teacher outputs (several per input if possible), filter them with verifiers or a judge, fine-tune the student, and evaluate it against the teacher on the same held-out set. See \qref{22.14} for generating and filtering synthetic data.
 
-A common pipeline is:
-
-\textbf{Large Teacher LLM → Generate/score domain examples → Filter \& validate → Fine-tune Student LLM → Evaluate}
-
-For example:
-
+\textbf{Legal considerations}
 \begin{itemize}
-\item Teacher: large general-purpose LLM
-\item Student: smaller 7B model
-\item Dataset: domain-specific questions and high-quality teacher answers
-\item Fine-tuning: train the student to produce responses similar to the teacher.
-\end{itemize}
-
-This can produce a \textbf{smaller, cheaper, lower-latency model} while retaining much of the teacher's useful behavior.
-
-\subsection*{Knowledge Distillation vs Regular Fine-Tuning}
-
-\begin{itemize}
-\item \textbf{Fine-tuning:} Usually learns from human-created target examples.
-\item \textbf{Distillation:} Learns from the behavior or outputs of a \textbf{teacher model}.
-\item They can also be combined: use teacher-generated synthetic data and then fine-tune the student.
-\end{itemize}
-
-\subsection*{Legal Considerations}
-
-This is particularly important when the teacher is a \textbf{commercial or third-party model}.
-
-\begin{itemize}
-\item \textbf{Terms of service:} Check whether the teacher provider permits using its outputs to train another model. Some providers restrict or prohibit this.
-\item \textbf{Copyright:} Generated outputs can potentially raise copyright issues depending on the jurisdiction, source material, and how the outputs are used.
-\item \textbf{Training-data rights:} If your distillation dataset contains copyrighted, licensed, confidential, or proprietary material, you need appropriate rights to use it.
-\item \textbf{Privacy:} Don't include personal or confidential information unnecessarily. Consider privacy obligations when processing user data.
-\item \textbf{Trade secrets/confidential information:} Avoid using confidential enterprise data or proprietary model outputs in ways that violate agreements.
-\item \textbf{Model licenses:} Check both the teacher's terms and the student's license, including restrictions on commercial use or derivative models.
-\item \textbf{Regulated domains:} Medical, financial, and legal applications may have additional regulatory and professional obligations.
-\item \textbf{Data provenance:} Keep records of where training examples came from and what permissions apply.
+\item \textbf{Provider terms of service.} Several commercial API providers prohibit using their outputs to develop models that compete with theirs. Read the current terms for the exact model and plan you use, and get legal review before shipping a distilled model.
+\item \textbf{Open-model licences.} Some open licences attach conditions to derivatives trained on their outputs, such as naming or attribution requirements, acceptable-use policies or user-count thresholds (Llama's licences are an example). Permissive licences such as Apache 2.0 or MIT impose far fewer conditions.
+\item \textbf{Input data rights.} The prompts you send to the teacher (customer data, licensed documents) must be usable for this purpose, and sending them to a third party must be allowed under your privacy and data-processing agreements.
+\item \textbf{Copyright.} Whether model outputs are protected, and whether they reproduce protected material, is unsettled and varies by jurisdiction; filter verbatim copies of known sources.
+\item \textbf{Provenance.} Record which teacher, version, terms and prompts produced each training example, so you can answer an audit or remove data later.
 \end{itemize}
 
 \section{Your fine-tuned LLM produces factually wrong outputs due to training data quality issues. How do you fix it?}\label{q:22.22}
 \index{training data quality}
 \index{finetuning@fine-tuning}
 
-\subsection*{How do you fix factual errors caused by poor training data?}
+Find the bad examples behind the errors, fix or remove them, retrain on the cleaned data with regression tests in place, and move facts that change out of the weights into RAG. Fine-tuning teaches behavior; it is not a reliable database.
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Identify the root cause}
-
-  \begin{itemize}
-  \item Analyze incorrect outputs and trace them back to specific training examples.
-  \item Determine whether the problem is incorrect labels, outdated information, noisy data, duplication, or insufficient coverage.
-  \end{itemize}
-\item \textbf{Audit and clean the dataset}
-
-  \begin{itemize}
-  \item Remove incorrect and contradictory examples.
-  \item Remove duplicates and low-quality synthetic data.
-  \item Verify important facts against \textbf{trusted sources}.
-  \item Remove outdated information where appropriate.
-  \end{itemize}
-\item \textbf{Improve data quality}
-
-  \begin{itemize}
-  \item Add high-quality, verified examples.
-  \item Include difficult and edge cases.
-  \item Use domain experts for validation in specialized domains.
-  \end{itemize}
-\item \textbf{Retrain or fine-tune again}
-
-  \begin{itemize}
-  \item Fine-tune on the corrected dataset.
-  \item Use appropriate learning rates and fewer epochs to avoid further degradation.
-  \item Consider \textbf{LoRA/PEFT} if appropriate.
-  \end{itemize}
-\item \textbf{Use RAG for factual knowledge}
-
-  \begin{itemize}
-  \item If the issue is missing or frequently changing knowledge, don't rely solely on fine-tuning.
-  \item Use \textbf{RAG} to retrieve authoritative information at inference time.
-  \item This is particularly useful for policies, regulations, documentation, and current information.
-  \end{itemize}
-\item \textbf{Add evaluation and regression tests}
-
-  \begin{itemize}
-  \item Build a curated factual evaluation set.
-  \item Measure factual accuracy before and after retraining.
-  \item Add previously failed cases as regression tests.
-  \end{itemize}
-\item \textbf{Monitor production}
-
-  \begin{itemize}
-  \item Track hallucinations, user feedback, and factual errors.
-  \item Periodically refresh the data and evaluation set.
-  \end{itemize}
+\item \textbf{Characterize the errors.} Collect failing outputs and group them: wrong labels in the data, outdated facts, contradictions between examples, noisy synthetic data, or questions the data never covered.
+\item \textbf{Trace them to the data.} Search the training set for the wrong facts and similar examples (string and embedding search). Errors that appear verbatim in the data are data bugs; errors on uncovered topics are hallucination caused by training the model to always answer confidently.
+\item \textbf{Clean the dataset.} Correct or remove wrong and contradictory examples, verify important facts against trusted sources with domain experts, remove stale content and drop low-quality synthetic batches. Add examples that say ``I don't know'' or ask for context where the answer is not in the input.
+\item \textbf{Retrain from the base model} on the cleaned data, rather than fine-tuning the faulty model further, which leaves its errors in place.
+\item \textbf{Use RAG for factual content} that changes or must be authoritative (policies, prices, regulations), so updates do not need a training run and answers can cite sources.
+\item \textbf{Add regression tests.} Turn every confirmed failure into an evaluation case, and measure factual accuracy before and after the fix.
+\item \textbf{Prevent recurrence.} Put validation checks and expert sampling into the data pipeline, version the datasets, and monitor factual errors and user reports in production.
 \end{enumerate}
-
-\subsection*{Key principle}
-
-\textbf{Fine-tuning teaches the model behavior; it should not be treated as a reliable database.}
-
-For frequently changing or authoritative facts, \textbf{RAG + source verification} is generally preferable to repeatedly fine-tuning the model.
 
 \section{You must choose between LoRA and full fine-tuning for a domain-specific assistant. How do you decide?}\label{q:22.23}
 \index{lora@LoRA}
 
-\subsection*{LoRA vs Full Fine-Tuning: How do you decide?}
+Start with LoRA, and move to full fine-tuning only if an evaluation shows a gap that LoRA cannot close and the data and compute justify it. For a domain assistant, the change needed is usually style, format, terminology and task behavior, which LoRA handles well; full fine-tuning earns its cost when the model must absorb a large amount of new domain knowledge.
 
-I would make the decision based on \textbf{data size, task complexity, compute budget, and how much of the model's behavior needs to change}.
-
-\begin{longtable}[]{@{}Y{0.260}Y{0.358}Y{0.382}@{}}
-\toprule
-Factor & LoRA & Full Fine-Tuning \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-\textbf{Compute} & Low & Very high \\
-\textbf{GPU memory} & Low & High \\
-\textbf{Trainable parameters} & Small fraction & Most/all parameters \\
-\textbf{Training data} & Works well with modest datasets & Usually benefits from substantial data \\
-\textbf{Model adaptation} & Targeted adaptation & Maximum adaptation \\
-\textbf{Storage} & Small adapter & Full model copy \\
-\textbf{Multiple domains} & Easy to maintain separate adapters & Separate model per domain \\
-\textbf{Risk of forgetting} & Generally lower & Higher \\
-\textbf{Best starting point} & Usually yes & Only when justified \\
-\end{longtable}
-
-
-\subsection*{Choose LoRA when}
-
+\textbf{Factors that favor LoRA}
 \begin{itemize}
-\item You have \textbf{limited GPU/compute resources}.
-\item You want to adapt a large model to a specific domain or task.
-\item You have a relatively modest amount of high-quality training data.
-\item You want separate adapters for different domains.
-\item You want lower training and storage costs.
-\item You want to preserve the base model's general capabilities.
+\item Limited GPU memory or budget (see \qref{22.32} for the arithmetic).
+\item Modest data: hundreds to tens of thousands of examples.
+\item Several domains or customers, each with its own adapter on a shared base.
+\item General abilities must be preserved; LoRA forgets less.
+\item Frequent retraining, for example on every base-model upgrade.
 \end{itemize}
 
-\textbf{Example:}
-
-A general LLM needs to become better at answering questions using a company's particular support style and workflows.
-
-\subsection*{Choose Full Fine-Tuning when}
-
+\textbf{Factors that favor full fine-tuning}
 \begin{itemize}
-\item You have \textbf{substantial high-quality training data}.
-\item You have sufficient compute and memory.
-\item You need \textbf{deep changes to the model's behavior or capabilities}.
-\item LoRA has been evaluated and doesn't provide sufficient performance.
-\item You need the entire model to adapt rather than just targeted parameter updates.
+\item Large, high-quality domain datasets (hundreds of thousands of examples or continued pretraining on billions of tokens).
+\item A capability gap, not a behavior gap: the base model lacks domain knowledge or reasoning.
+\item A single high-value model where the extra quality is worth multi-GPU training and a full checkpoint per version.
 \end{itemize}
 
-\subsection*{Practical decision process}
+\textbf{Decision process}
+\begin{enumerate}
+\item Establish a baseline with prompting and, if relevant, RAG on a domain evaluation set.
+\item Fine-tune with LoRA on all linear layers with a tuned learning rate and rank (see \qref{22.34}).
+\item If LoRA meets the requirement, ship it: it is cheaper to train, store, serve and retrain.
+\item If it falls short, check that the problem is not data quality or rank first, then run full fine-tuning on the same data and compare task gain against general-capability regression and total cost.
+\end{enumerate}
 
-\textbf{1. Establish a baseline}
-
-Compare the base model using prompting and, where appropriate, RAG.
-
-\textbf{2. Try LoRA first}
-
-Fine-tune with LoRA and evaluate against the baseline.
-
-\textbf{3. Analyze the gap}
-
-If LoRA meets the business requirements, use it because it is cheaper and easier to maintain.
-
-\textbf{4. Consider full fine-tuning}
-
-If LoRA consistently fails because the model requires deeper adaptation, and you have enough data and compute, evaluate full fine-tuning.
+\alsoasked{22.2}
 
 \section{Your fine-tuned model memorized training data verbatim instead of learning patterns. How do you fix overfitting?}\label{q:22.24}
 \index{overfitting}
 \index{memorization}
 \index{finetuning@fine-tuning}
 
-\subsection*{How do you fix overfitting during LLM fine-tuning?}
+Confirm it first, then reduce how often and how hard the model sees each example: deduplicate, train for fewer epochs at a lower learning rate, and add diverse data. Verbatim memorization in LLM fine-tuning is mostly a data problem (duplicates, small or templated datasets) combined with too many epochs.
 
-If the model memorizes training examples verbatim, I would first confirm overfitting by comparing \textbf{training vs. validation loss} and testing on unseen examples.
+\textbf{Confirm the diagnosis}
+\begin{itemize}
+\item Training loss far below validation loss, with validation loss rising after an early minimum.
+\item Generations reproduce training targets verbatim (measure n-gram overlap or exact-match against the training set) and break on paraphrased or new inputs.
+\item Check the split: near-duplicates across training and validation hide overfitting and must be removed first.
+\end{itemize}
 
+\textbf{Fixes, roughly in order of impact}
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Reduce the number of epochs}
-
-  \begin{itemize}
-  \item Too many epochs can cause the model to memorize the training set.
-  \item Use \textbf{early stopping} based on validation performance.
-  \end{itemize}
-\item \textbf{Lower the learning rate}
-
-  \begin{itemize}
-  \item Prevents the model from making overly aggressive updates.
-  \end{itemize}
-\item \textbf{Increase dataset size and diversity}
-
-  \begin{itemize}
-  \item Add more varied examples rather than repeatedly training on similar samples.
-  \item Include different phrasings, scenarios, and edge cases.
-  \end{itemize}
-\item \textbf{Remove duplicates and near-duplicates}
-
-  \begin{itemize}
-  \item Duplicate or highly similar examples make memorization much easier.
-  \end{itemize}
-\item \textbf{Use regularization}
-
-  \begin{itemize}
-  \item Techniques such as \textbf{weight decay} and \textbf{dropout} can reduce overfitting.
-  \end{itemize}
-\item \textbf{Use data augmentation}
-
-  \begin{itemize}
-  \item Generate diverse variations of training examples while preserving their correct meaning.
-  \end{itemize}
-\item \textbf{Use PEFT such as LoRA}
-
-  \begin{itemize}
-  \item Training a smaller number of parameters can reduce the tendency to over-specialize.
-  \item Tune the \textbf{LoRA rank} and dropout appropriately.
-  \end{itemize}
-\item \textbf{Reduce model capacity if appropriate}
-
-  \begin{itemize}
-  \item If a smaller model can solve the task, it may generalize better with a limited dataset.
-  \end{itemize}
-\item \textbf{Check the data split}
-
-  \begin{itemize}
-  \item Ensure validation/test examples are genuinely unseen.
-  \item Avoid leakage between training and evaluation sets.
-  \end{itemize}
-\item \textbf{Test for memorization explicitly}
+\item \textbf{Deduplicate} exact and near-duplicate examples (MinHash or embedding similarity). Repeated examples are memorized first.
+\item \textbf{Fewer epochs and early stopping.} One to three epochs is usually enough; pick the checkpoint by validation metrics.
+\item \textbf{Lower the learning rate}, with warmup and decay.
+\item \textbf{More and more diverse data:} vary phrasing, inputs and edge cases; paraphrase or generate verified variations so the model learns the pattern rather than the string.
+\item \textbf{Reduce capacity:} use LoRA rather than full fine-tuning, or lower the LoRA rank on small datasets.
+\item \textbf{Regularize:} weight decay, LoRA dropout, and NEFTune-style noise on embeddings are cheap to try.
+\item \textbf{Test memorization explicitly} before shipping: prompt with prefixes of training examples and measure verbatim continuation, especially if the data contains anything sensitive.
 \end{enumerate}
 
-\begin{itemize}
-\item Search for verbatim or near-verbatim reproduction of training examples.
-\item Evaluate on paraphrased and completely unseen inputs.
-\end{itemize}
+If the training data contains PII or confidential text, memorization is also a privacy and security risk: remove that content from the data rather than relying on regularization.
 
 \section{Your fine-tuned LLM forgot its general capabilities after domain-specific fine-tuning. How do you fix catastrophic forgetting?}\label{q:22.25}
 \index{catastrophic forgetting}
 \index{finetuning@fine-tuning}
 
-\subsection*{How do you fix catastrophic forgetting?}
-
-If a domain-specific fine-tuned LLM loses its general capabilities, I would use a combination of \textbf{better data, gentler training, and PEFT}.
+Retrain rather than patch: go back to the base model and fine-tune again with general replay data mixed into the domain data, a gentler schedule and LoRA, and select the checkpoint on a domain and a general evaluation together. The causes and mitigations are covered in \qref{22.11}; this answer is the recovery procedure.
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Mix general-purpose data with domain data}
-
-  \begin{itemize}
-  \item Combine domain-specific examples with representative general instruction data.
-  \item This helps preserve general language and reasoning capabilities.
-  \end{itemize}
-\item \textbf{Reduce the learning rate}
-
-  \begin{itemize}
-  \item A high learning rate can cause large changes to the pre-trained weights.
-  \item Use a smaller learning rate for full fine-tuning.
-  \end{itemize}
-\item \textbf{Reduce training epochs}
-
-  \begin{itemize}
-  \item Avoid excessive training on the narrow domain dataset.
-  \item Use validation performance and early stopping.
-  \end{itemize}
-\item \textbf{Use LoRA/PEFT}
-
-  \begin{itemize}
-  \item Keep the base model \textbf{frozen} and train only adapter parameters.
-  \item This preserves the original model while adding domain-specific behavior.
-  \end{itemize}
-\item \textbf{Use regularization}
-
-  \begin{itemize}
-  \item Weight decay and other regularization techniques can discourage excessive movement away from the pre-trained solution.
-  \end{itemize}
-\item \textbf{Increase data diversity}
-
-  \begin{itemize}
-  \item Avoid a narrow or repetitive domain dataset.
-  \item Include diverse tasks, instructions, and examples.
-  \end{itemize}
-\item \textbf{Use replay data}
-
-  \begin{itemize}
-  \item Periodically train on samples representing the model's original capabilities.
-  \item This is sometimes called \textbf{rehearsal} or \textbf{experience replay}.
-  \end{itemize}
-\item \textbf{Evaluate general capabilities}
-
-  \begin{itemize}
-  \item Maintain a general-purpose evaluation suite alongside the domain-specific test set.
-  \item Don't optimize solely for domain performance.
-  \end{itemize}
+\item \textbf{Measure the damage.} Run the general regression suite (general benchmarks, instruction following, safety and refusal tests, real non-domain prompts) on the base model and the fine-tuned model, and find which abilities dropped.
+\item \textbf{Mix in replay data.} Add general instruction data, plus safety examples if refusal behavior degraded, typically 5\% to 30\% of the mix, weighted toward the abilities that dropped.
+\item \textbf{Train more gently.} Lower the learning rate, fewer epochs, early stopping on the combined evaluation; switch from full fine-tuning to LoRA if you were not already using it.
+\item \textbf{Consider merging.} Interpolating the fine-tuned weights with the base model (or applying the LoRA update at a reduced scale) often recovers much of the general ability for a small domain cost; tune the mixing weight on both evaluations (see \qref{22.18}).
+\item \textbf{Route instead of compromise.} If one model cannot hold both, serve the domain adapter only for domain traffic and the base model for everything else.
+\item \textbf{Gate future runs} on a regression budget, for example no more than a one-point drop on the general suite.
 \end{enumerate}
 
-\subsection*{Practical approach}
-
-\textbf{Base LLM → Domain + General Data → LoRA/controlled fine-tuning → Domain + General Evaluation → Adjust training}
+\alsoasked{22.11}
 
 \section{Your RLHF preference data has low annotator agreement. How do you ensure data quality?}\label{q:22.26}
 \index{rlhf@RLHF}
 
-\subsection*{How do you ensure RLHF preference data quality?}
+Low agreement is usually a symptom of an unclear task, not of bad annotators: tighten the rubric and calibrate the annotators, measure agreement continuously, and treat genuinely ambiguous pairs differently from labeling errors. Then check that the reward model trained on the data agrees with expert judgments. Preference data for chat models typically has fairly low agreement even when done well (published RLHF datasets report pairwise agreement of roughly 60--75\%), so the goal is to raise it where it is fixable and handle the rest explicitly.
 
+\textbf{Diagnose}
 \begin{itemize}
-\item \textbf{Clarify the labeling rubric:} Give annotators precise criteria for helpfulness, correctness, relevance, safety, and style, with clear examples and edge cases.
-\item \textbf{Train annotators:} Provide calibration exercises and feedback before they label production data.
-\item \textbf{Measure agreement:} Track metrics such as \textbf{Cohen's \(\kappa\)}, \textbf{Fleiss' \(\kappa\)}, or \textbf{Krippendorff's \(\alpha\)} to identify ambiguous tasks or inconsistent annotators.
-\item \textbf{Use multiple annotators:} Have multiple independent annotators rank the same responses rather than relying on a single judgment.
-\item \textbf{Resolve disagreements:} Send low-agreement examples to expert reviewers or adjudication.
-\item \textbf{Remove ambiguous samples:} If reasonable annotators cannot agree because the prompt is inherently subjective, exclude or separately categorize the example.
-\item \textbf{Monitor annotator quality:} Use gold-standard questions, consistency checks, and agreement statistics to detect unreliable labeling.
-\item \textbf{Balance the dataset:} Ensure preference data covers different tasks, difficulty levels, domains, and failure modes.
-\item \textbf{Check for bias:} Look for systematic preferences caused by annotator demographics, wording, response length, or stylistic bias rather than actual quality.
-\item \textbf{Iterate on the rubric:} If disagreement is concentrated around specific cases, refine the labeling guidelines and retrain annotators.
-\item \textbf{Validate the reward model:} Evaluate whether the trained reward model agrees with expert judgments on a held-out dataset.
+\item Measure agreement with Cohen's \(\kappa\) (two annotators), Fleiss' \(\kappa\) or Krippendorff's \(\alpha\) (many), broken down by task type, annotator and prompt category, to find where disagreement concentrates.
+\item Read a sample of disagreements: are the guidelines unclear, are the two responses nearly equal, is the question subjective, or is one annotator inconsistent?
+\end{itemize}
+
+\textbf{Fix the process}
+\begin{itemize}
+\item \textbf{Rubric:} define the criteria and their priority order (for example correctness, then safety, then helpfulness, then style), with worked examples of hard cases.
+\item \textbf{Calibration:} train annotators on gold examples with known answers and give feedback before production labeling; keep gold items in the stream to monitor each annotator.
+\item \textbf{Redundancy:} have three or more annotators label each pair, aggregate by majority or a model such as Dawid--Skene, and send close calls to expert adjudication.
+\item \textbf{Allow ties and confidence:} let annotators mark ``about the same'' or give a strength of preference, rather than forcing a choice between near-identical responses.
+\end{itemize}
+
+\textbf{Use the data carefully}
+\begin{itemize}
+\item Drop or down-weight pairs with low consensus, or use the vote share as a soft label, rather than training on noisy hard labels.
+\item Check for systematic biases, especially a preference for longer responses, and balance or control for them.
+\item Validate the reward model (or DPO-trained model) on a held-out set labeled by experts; if it cannot beat annotator agreement on that set, the data is not good enough yet.
 \end{itemize}
 
 \section{What is the difference between SFT and RL-based tuning (RLHF/DPO)?}\label{q:22.27}
@@ -1512,7 +842,7 @@ If a domain-specific fine-tuned LLM loses its general capabilities, I would use 
 \index{rlhf@RLHF}
 \index{supervised finetuning sft@supervised fine-tuning (SFT)}
 
-\textbf{SFT (Supervised Fine-Tuning):} train on curated (prompt, ideal response) pairs with standard next-token cross-entropy on the response tokens. It is \textbf{imitation learning}: "write like this demonstration."
+\textbf{SFT (Supervised Fine-Tuning):} train on curated (prompt, ideal response) pairs with standard next-token cross-entropy on the response tokens. It is \textbf{imitation learning}: ``write like this demonstration''.
 
 \begin{itemize}
 \item Pros: simple, stable, cheap, and good for teaching format, style, domain and instruction-following.
@@ -1536,12 +866,14 @@ If a domain-specific fine-tuned LLM loses its general capabilities, I would use 
 \endlastfoot
 Signal & Absolute demos & Relative preferences / rewards \\
 Learns & Imitation & Ranking of good vs bad; can exceed demo quality \\
-Stability / cost & High / low & Lower (PPO) to medium (DPO) / higher \\
+Stability & High & Low for PPO; high for DPO \\
+Cost & Low & Higher: preference data, plus a reward model and RL loop for PPO \\
 Typical use & First stage & After SFT, for helpfulness, harmlessness, reasoning \\
 \end{longtable}
 
+\textbf{Practice:} the standard pipeline is pretraining, then SFT, then preference tuning. SFT gets the model into the right distribution, and preference/RL tuning refines it. Comparisons are also easier for humans to give than perfect demonstrations.
 
-\textbf{Practice:} the standard pipeline is pretrain → SFT → preference tuning. SFT gets the model into the right distribution, and preference/RL tuning refines it. Comparisons are also easier for humans to give than perfect demonstrations.
+\alsoasked{22.29}
 
 \section{How would you fine-tune an LLM while preserving its general capabilities?}\label{q:22.28}
 \index{catastrophic forgetting}
@@ -1550,11 +882,10 @@ Typical use & First stage & After SFT, for helpfulness, harmlessness, reasoning 
 The goal is task gains without regressing general skills, so I treat it as a two-sided optimization with evaluation on both sides.
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Check fine-tuning is needed.} Try prompting, few-shot examples and RAG first; fine-tune for consistent behavior/format, latency or cost.
 \item \textbf{Use parameter-efficient methods.} LoRA/QLoRA on attention (and optionally MLP) projections keeps base weights frozen, limits drift and lets you hot-swap adapters per task.
 \item \textbf{Curate and mix data.} High-quality, deduplicated, diverse task examples (a few thousand clean examples beat 100k noisy ones); mix in general instruction and safety data (replay); keep the base model's chat template.
-\item \textbf{Optimize conservatively.} Low learning rate (\ensuremath{\approx}1e-4 for LoRA, \ensuremath{\leq}1e-5 for full FT), warmup + cosine decay, 1--3 epochs, early stopping on validation. For preference tuning (DPO/PPO) keep a KL constraint to the reference model.
+\item \textbf{Optimize conservatively.} Low learning rate (\(\approx 10^{-4}\) for LoRA, \(\leq 10^{-5}\) for full fine-tuning), warmup + cosine decay, 1--3 epochs, early stopping on validation. For preference tuning (DPO/PPO) keep a KL constraint to the reference model.
 \item \textbf{Evaluate both axes.}
 
   \begin{itemize}
@@ -1566,6 +897,8 @@ The goal is task gains without regressing general skills, so I treat it as a two
 \end{enumerate}
 
 If forgetting is unacceptable, route only task traffic to the adapter, or use model merging (e.g. TIES/DARE) and re-evaluate.
+
+\alsoasked{22.11}
 
 \section{Explain RLHF, PPO, DPO, and reward hacking.}\label{q:22.29}
 \index{direct preference optimization dpo@direct preference optimization (DPO)}
@@ -1634,35 +967,32 @@ RLHF aligns a model with human preferences by training a reward model on compari
 \index{reinforcement learning with verifiable rewards rlvr@reinforcement learning with verifiable rewards (RLVR)}
 \index{reinforcement learning}
 
-\textbf{RLVR} uses rewards that can be \textbf{automatically verified} rather than relying primarily on subjective human preferences.
-
-For example:
+\textbf{RLVR} trains a model with reinforcement learning where the reward comes from a program that checks the output, not from human preferences or a learned reward model. It works for tasks whose answers can be verified automatically, and it is the main technique behind recent reasoning models.
 
 \begin{itemize}
-\item Mathematics → verify whether the final answer is correct.
-\item Coding → run unit tests.
-\item Formal reasoning → check a proof.
-\item Structured output → validate against a schema.
+\item \textbf{Mathematics:} compare the final answer with the reference, allowing equivalent forms.
+\item \textbf{Code:} run unit tests in a sandbox.
+\item \textbf{Formal reasoning:} check a proof with a proof assistant.
+\item \textbf{Structured output:} validate against a schema, or compare extracted fields with ground truth.
 \end{itemize}
 
-\subsection*{RLHF vs RLVR}
-
-\begin{longtable}[]{@{}lll@{}}
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
 \toprule
 Aspect & RLHF & RLVR \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Reward source & Human preferences & Verifiable outcome \\
-Reward quality & Subjective & More objective \\
-Scalability & Expensive & Highly scalable \\
-Example & Helpful response & Correct mathematical answer \\
-Main challenge & Human preference modeling & Designing reliable verifiers \\
+Reward source & A reward model trained on human preferences & A program that checks the outcome \\
+Reward quality & Subjective and approximate & Exact where the verifier is correct \\
+Scalability & Limited by labeling & Unlimited, given problems with answers \\
+Main risk & Reward model exploitation & Verifier bugs and loopholes \\
+Scope & Any behavior people can judge & Only tasks with checkable answers \\
 \end{longtable}
 
+Because the reward is hard to fool when the verifier is sound, RLVR is much less prone to reward hacking than RLHF and can be run for many more steps, which is why it can improve multi-step reasoning. It is usually run with GRPO-style algorithms that compare several sampled answers per prompt. The practical recipe is in \qref{22.38}.
 
-RLVR is particularly attractive for reasoning tasks because the reward can be generated automatically at large scale.
+\alsoasked{22.38}
 
 \section{What is RLCD (Reinforcement Learning from Contrastive Distillation)?}\label{q:22.31}
 \index{reinforcement learning from contrastive distillation rlcd@reinforcement learning from contrastive distillation (RLCD)}
@@ -1673,13 +1003,12 @@ RLVR is particularly attractive for reasoning tasks because the reward can be ge
 \textbf{How it works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Take a prompt from the training set.
 \item Create two versions of the context:
 
   \begin{itemize}
-  \item a \textbf{positive} prompt \(p^+\) that encourages the desired behavior (for example, "give a harmless, helpful response"),
-  \item a \textbf{negative} prompt \(p^-\) that encourages the opposite (for example, "give a harmful or unhelpful response").
+  \item a \textbf{positive} prompt \(p^+\) that encourages the desired behavior (for example, ``give a harmless, helpful response''),
+  \item a \textbf{negative} prompt \(p^-\) that encourages the opposite (for example, ``give a harmful or unhelpful response'').
   \end{itemize}
 \item Generate one response from each: \(o^+\) from \(p^+\) and \(o^-\) from \(p^-\).
 \item \textbf{Label the pair automatically:} \(o^+\) is preferred to \(o^-\) because of how it was generated. No human or AI judge scores the pair.
@@ -1725,13 +1054,12 @@ Adam first and second moments (fp32) & 8 \\
 \textbf{Total} & \textbf{about 16} \\
 \end{longtable}
 
-
-For an 8B-parameter model: 8B × 16 bytes \ensuremath{\approx} \textbf{128 GB} before activations. That needs several 80 GB GPUs with sharding (FSDP or DeepSpeed ZeRO), which split these states across GPUs.
+For an 8B-parameter model: \(8 \times 10^9 \times 16\) bytes \(\approx\) \textbf{128 GB} before activations. That needs several 80 GB GPUs with sharding (FSDP or DeepSpeed ZeRO), which split these states across GPUs.
 
 \textbf{2. LoRA}
 
 \begin{itemize}
-\item The frozen base model only needs its weights: 8B × 2 bytes \ensuremath{\approx} \textbf{16 GB} in bf16.
+\item The frozen base model only needs its weights: \(8 \times 10^9 \times 2\) bytes \(\approx\) \textbf{16 GB} in bf16.
 \item Adapters are tiny (often 10 to 100M parameters), so their gradients and optimizer states add well under 2 GB.
 \item Fits on a single 24 to 48 GB GPU for moderate sequence lengths.
 \end{itemize}
@@ -1746,7 +1074,7 @@ For an 8B-parameter model: 8B × 16 bytes \ensuremath{\approx} \textbf{128 GB} b
 \textbf{4. Activations}
 
 \begin{itemize}
-\item Grow with \textbf{batch size × sequence length × number of layers × hidden size}. For long sequences they can exceed the weights.
+\item Grow with \textbf{batch size \(\times\) sequence length \(\times\) number of layers \(\times\) hidden size}. For long sequences they can exceed the weights.
 \item Reduce them with \textbf{gradient checkpointing} (recompute activations in the backward pass, trading about 20\% to 30\% more compute for much less memory), smaller micro-batches with gradient accumulation, and memory-efficient attention kernels (FlashAttention).
 \end{itemize}
 
@@ -1754,7 +1082,7 @@ For an 8B-parameter model: 8B × 16 bytes \ensuremath{\approx} \textbf{128 GB} b
 
 \begin{itemize}
 \item Training costs about \(6 \times N \times D\) FLOPs, where \(N\) is parameters and \(D\) is training tokens (2 for the forward pass, 4 for the backward pass).
-\item Example: 8B parameters on 10M tokens: 6 × 8×10⁹ × 10⁷ \ensuremath{\approx} 4.8×10¹⁷ FLOPs. An H100 delivers roughly 10¹⁵ dense bf16 FLOP/s at peak; at a realistic 40\% utilization that is 4×10¹⁴ FLOP/s, so about 1,200 seconds, or \textbf{20 minutes per epoch} on one GPU.
+\item Example: 8B parameters on 10M tokens: \(6 \times 8 \times 10^9 \times 10^7 \approx 4.8 \times 10^{17}\) FLOPs. An H100 SXM delivers roughly \(10^{15}\) dense bf16 FLOP/s at peak (the PCIe card is lower); at a realistic 40\% utilization that is \(4 \times 10^{14}\) FLOP/s, so about 1,200 seconds, or \textbf{about 20 GPU-minutes per epoch}. For full fine-tuning that time is spread across the several GPUs needed to hold the model; with LoRA the FLOPs are about the same and the job fits on one GPU.
 \item LoRA still runs the full forward and backward pass through the frozen model (it needs gradients with respect to activations), so it saves memory far more than it saves compute.
 \end{itemize}
 
@@ -1768,7 +1096,7 @@ Two data-loading details cause many silent SFT bugs: \textbf{which tokens the lo
 \textbf{Loss masking (train on responses only)}
 
 \begin{itemize}
-\item An SFT example is a formatted conversation: system prompt, user turns and assistant turns, rendered with the model's chat template (see the question on chat templates in Chapter~\ref{ch:17}).
+\item An SFT example is a formatted conversation: system prompt, user turns and assistant turns, rendered with the model's chat template (see \qref{17.148}).
 \item Usually the loss is computed \textbf{only on assistant tokens}. Prompt tokens are masked, for example by setting their labels to \texttt{-100} in PyTorch and Hugging Face, so they are ignored by the cross-entropy loss.
 \item Why: the model should learn to produce responses, not to predict user messages or memorize the system prompt. Training on prompts wastes capacity and can make the model imitate user text.
 \item In multi-turn data, include all assistant turns in the loss (or only the final turn, if earlier turns are lower quality).
@@ -1811,7 +1139,7 @@ Plain LoRA (see \qref{22.3}) has several choices that strongly affect quality, p
 \item \textbf{Rank \(r\)} sets adapter capacity. 8 to 16 is often enough for style or format tasks; 32 to 128 helps for harder tasks or more new knowledge. Higher rank costs more memory and can overfit small datasets.
 \item \textbf{Alpha \(\alpha\)} scales the update as \(\frac{\alpha}{r} BA\). A common heuristic is \(\alpha = r\) or \(\alpha = 2r\).
 \item \textbf{rsLoRA} scales by \(\frac{\alpha}{\sqrt{r}}\) instead. With the standard scaling, the update shrinks as rank grows, so high ranks learn slowly; rank-stabilized scaling makes higher ranks actually useful.
-\item \textbf{Learning rate} for LoRA is typically about 10 times higher than for full fine-tuning (for example 1e-4 to 2e-4).
+\item \textbf{Learning rate} for LoRA is typically about 10 times higher than for full fine-tuning (for example \(10^{-4}\) to \(2 \times 10^{-4}\)).
 \end{itemize}
 
 \textbf{Variants}
@@ -1830,7 +1158,6 @@ VeRA & Share frozen random matrices across layers and learn only small scaling v
 QLoRA & LoRA on a 4-bit quantized frozen base model & Large memory savings \\
 \end{longtable}
 
-
 \textbf{LoRA versus full fine-tuning}
 
 \begin{itemize}
@@ -1838,7 +1165,7 @@ QLoRA & LoRA on a 4-bit quantized frozen base model & Large memory savings \\
 \item For most product use cases (format, style, domain behavior, classification), LoRA with all linear layers targeted gets very close to full fine-tuning at a fraction of the cost.
 \end{itemize}
 
-\textbf{Practical recipe:} all linear layers, rank 16 to 64, alpha equal to rank or twice it (or rsLoRA for high ranks), learning rate around 1e-4 to 2e-4, and compare against a full fine-tuning run only if the evaluation shows a meaningful gap.
+\textbf{Practical recipe:} all linear layers, rank 16 to 64, alpha equal to rank or twice it (or rsLoRA for high ranks), learning rate around \(10^{-4}\) to \(2 \times 10^{-4}\), and compare against a full fine-tuning run only if the evaluation shows a meaningful gap.
 
 \section{How do you serve many fine-tuned LoRA adapters efficiently?}\label{q:22.35}
 \index{lora@LoRA}
@@ -1848,7 +1175,6 @@ A common product pattern is \textbf{one base model with many adapters}: one per 
 \textbf{Options}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Merge each adapter into the base weights} (\(W' = W + BA\)) and deploy a separate model per adapter.
 
   \begin{itemize}
@@ -1858,7 +1184,7 @@ A common product pattern is \textbf{one base model with many adapters}: one per 
 
   \begin{itemize}
   \item The base weights are loaded once. For each request, the server adds the request's adapter computation (\(xBA\)) alongside the base computation (\(xW\)).
-  \item Requests for \textbf{different adapters can be batched together}, using specialized kernels that apply a different adapter to each row of the batch (the Punica SGMV kernels and S-LoRA are well-known designs). vLLM, SGLang, TGI and LoRAX support this.
+  \item Requests for \textbf{different adapters can be batched together}, using specialized kernels that apply a different adapter to each row of the batch (the Punica SGMV kernels and S-LoRA are well-known designs). Open serving engines such as vLLM and SGLang support this.
   \item Adapters live in GPU memory with an LRU cache, with the rest in CPU memory or storage, loaded on demand. Thousands of adapters can be served from one deployment.
   \end{itemize}
 \end{enumerate}
@@ -1907,7 +1233,7 @@ Strong frontier models usually handle tool calling well with good prompts and to
 \begin{itemize}
 \item \textbf{Static checks:} correct tool selection, argument match against references (compare parsed structures, not raw strings), valid JSON.
 \item \textbf{Execution-based checks:} run the calls and check that the final task outcome is correct.
-\item Public benchmarks such as the Berkeley Function Calling Leaderboard give a general signal; your own task suite matters more.
+\item Public benchmarks such as the Berkeley Function Calling Leaderboard (which is revised in numbered versions) give a general signal; your own task suite matters more.
 \item Track over-calling and under-calling rates, hallucinated arguments, and number of steps per task.
 \end{itemize}
 
@@ -1916,7 +1242,7 @@ Strong frontier models usually handle tool calling well with good prompts and to
 \section{How do you choose among preference optimization methods such as DPO, IPO, KTO, ORPO and SimPO?}\label{q:22.37}
 \index{direct preference optimization dpo@direct preference optimization (DPO)}
 
-DPO (covered in Chapter~\ref{ch:17}) made preference tuning simple and stable, and several variants followed. Each changes the loss or the data it needs. Choosing among them is mostly about \textbf{what data you have} and \textbf{what failure you are seeing}.
+DPO (see \qref{17.65}) made preference tuning simple and stable, and several variants followed. Each changes the loss or the data it needs. Choosing among them is mostly about \textbf{what data you have} and \textbf{what failure you are seeing}.
 
 \begin{longtable}[]{@{}Y{0.100}Y{0.182}Y{0.407}Y{0.311}@{}}
 \toprule
@@ -1931,7 +1257,6 @@ KTO & \textbf{Unpaired} good or bad labels & A loss inspired by prospect theory,
 ORPO & Paired & Adds an odds-ratio preference term to the normal SFT loss; \textbf{no reference model} and no separate SFT stage & Want one training stage and less memory \\
 SimPO & Paired & \textbf{Reference-free}; uses length-normalized average log-probability as the reward, plus a target margin & Want lower memory and less length bias \\
 \end{longtable}
-
 
 \textbf{Offline versus online}
 
@@ -1955,7 +1280,7 @@ SimPO & Paired & \textbf{Reference-free}; uses length-normalized average log-pro
 \index{reinforcement learning with verifiable rewards rlvr@reinforcement learning with verifiable rewards (RLVR)}
 \index{large reasoning models}
 
-Recent reasoning models were trained largely with \textbf{reinforcement learning on tasks whose answers can be checked automatically} (mathematics, code, logic, structured tasks). GRPO (Chapter~\ref{ch:17}) is the most widely used algorithm. This question is about the practical recipe.
+Recent reasoning models were trained largely with \textbf{reinforcement learning on tasks whose answers can be checked automatically} (mathematics, code, logic, structured tasks). GRPO (see \qref{17.66}) and its variants, such as DAPO, Dr.~GRPO and RLOO, are the most widely used algorithms in open recipes as of 2025. This question is about the practical recipe.
 
 \textbf{1. Start from a capable base}
 
@@ -1974,11 +1299,18 @@ Recent reasoning models were trained largely with \textbf{reinforcement learning
 
 \textbf{3. Run the RL loop}
 
-\begin{minted}{text}
-sample batch of prompts ─► generate G answers per prompt with the current policy (fast inference engine, e.g. vLLM)
-  ─► score each answer with the verifier ─► group-relative advantages
-  ─► policy update (clipped objective, optional KL to reference) ─► sync new weights to the inference engine ─► repeat
-\end{minted}
+\begin{diagram}
+\node[io] (p) {Prompt\\batch};
+\node[box, right=of p] (g) {Generate \(G\) answers\\[-1pt]{\scriptsize inference engine, e.g.\ vLLM}};
+\node[box, right=of g] (v) {Verifier\\[-1pt]{\scriptsize reward per answer}};
+\node[box, below=of v] (a) {Group-relative\\advantages};
+\node[box, hl, left=of a] (u) {Policy update\\[-1pt]{\scriptsize clipped objective, optional KL}};
+\draw[flow] (p) -- (g);
+\draw[flow] (g) -- (v);
+\draw[flow] (v) -- (a);
+\draw[flow] (a) -- (u);
+\draw[aux] (u) -- node[note, left] {sync weights} (g);
+\end{diagram}
 
 \begin{itemize}
 \item \textbf{Rollout generation dominates cost,} because answers are long. Most of the engineering effort goes into fast generation and keeping training and inference GPUs busy.
@@ -2048,7 +1380,6 @@ Portability & Tied to the provider; base model deprecations can force retraining
 Latency and deployment & Provider regions and limits & Any region, on premises, edge \\
 \end{longtable}
 
-
 \textbf{When the API is the better choice}
 
 \begin{itemize}
@@ -2092,14 +1423,139 @@ Task improves but general ability drops & Catastrophic forgetting & Mix in gener
 Safety or refusal behavior changes & No safety data in the mix & Add safety examples and evaluate refusal rates \\
 \end{longtable}
 
-
 \textbf{Debugging workflow}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Overfit a tiny dataset first} (10 to 50 examples). If the model cannot memorize them, the pipeline is broken (masking, template, frozen parameters), not the hyperparameters.
 \item \textbf{Inspect the data as the model sees it:} decode tokenized batches with the loss mask, check special tokens, truncation and EOS.
 \item \textbf{Evaluate the base model} on the same evaluation set, so you know whether fine-tuning helps at all.
 \item \textbf{Change one thing at a time} and track every run (data version, hyperparameters, metrics) with an experiment tracker.
 \item \textbf{Read outputs,} not just metrics. Loss can improve while the outputs get worse in ways the metric does not capture.
 \end{enumerate}
+
+\section{How do you quantize and deploy a fine-tuned model without losing what fine-tuning gained?}\label{q:22.42}
+\index{quantization}
+\index{lora@LoRA}
+\index{qlora@QLoRA}
+
+Merge the adapter into the base weights (or decide deliberately to serve it unmerged), quantize the merged model with calibration data drawn from your own task, and accept the result only after it passes the same evaluation suite as the unquantized fine-tuned model. The baseline for the regression check is your fine-tuned model in 16-bit, not the base model, because quantization can remove exactly the narrow behavior fine-tuning added.
+
+\textbf{Pipeline}
+
+\begin{enumerate}
+\item \textbf{Merge.} For LoRA, $W' = W + \frac{\alpha}{r} B A$ per adapted matrix, computed in 16-bit and saved as a normal checkpoint. Merging removes adapter overhead at inference; keeping adapters unmerged lets one base model serve many fine-tunes (\qref{22.35}).
+\item \textbf{Quantize.} Choose the format the serving hardware and engine support (table below). Weight-only 4-bit methods such as GPTQ and AWQ use a calibration set to decide how to round; use a few hundred examples from your fine-tuning distribution, not only generic web text, so the weights that matter for your task are preserved.
+\item \textbf{Evaluate} the quantized model against the 16-bit fine-tuned model on the task suite, a general-capability sample, safety prompts and format checks.
+\item \textbf{Deploy} behind the same interface with a canary, and keep the 16-bit artifact for rollback and for re-quantization when serving hardware changes.
+\end{enumerate}
+
+\textbf{Choosing a format}
+
+\begin{longtable}[]{@{}Y{0.2}Y{0.25}Y{0.55}@{}}
+\toprule
+Format & Weight memory (8B model) & Notes \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+BF16 & About 16 GB & Reference quality; the baseline for every comparison \\
+FP8 (weights and activations) & About 8 GB & Usually close to BF16 quality; needs GPUs with FP8 support (for example NVIDIA Hopper or Ada generations); speeds up compute as well as memory \\
+INT8 & About 8 GB & Broad hardware support; small quality loss in most cases \\
+4-bit weight-only (GPTQ, AWQ) & About 4--5 GB & Largest memory saving and higher throughput when memory-bound; the most likely to lose narrow skills, long-context accuracy or format discipline \\
+\end{longtable}
+
+Weight memory is roughly parameters times bytes per weight; the KV cache and activations come on top (\qref{27.11}).
+
+\textbf{The QLoRA case.} A QLoRA adapter was trained against 4-bit NF4 base weights, so it learned corrections relative to the quantized weights. Two options:
+
+\begin{itemize}
+\item Merge it into the 16-bit base weights and then quantize for serving. This is common and usually works, but the adapter is now applied to slightly different weights than it was trained on, so evaluate before trusting it.
+\item Serve the adapter unmerged on the same NF4 base it was trained with. This is consistent, but NF4 kernels are typically slower than serving-optimized formats.
+\end{itemize}
+
+\textbf{What to check in the regression suite}
+
+\begin{itemize}
+\item Task metrics on the held-out set, per slice: rare classes, long inputs and edge cases usually degrade first.
+\item Structured output validity and tool-call argument accuracy (\qref{22.36}), which are sensitive to small shifts in token probabilities.
+\item Safety and refusal behavior (\qref{22.39}).
+\item Latency and throughput at the target concurrency, since the business case for quantizing is cost.
+\end{itemize}
+
+Set the acceptance rule before running it, for example no more than one point of loss on the primary metric and no loss on safety, rather than deciding after seeing the numbers.
+
+\textbf{Trade-offs for the team}
+
+\begin{itemize}
+\item Quantization changes the cost of the deployment, often enough to move the model to a smaller or single GPU, but every base-model or fine-tune update repeats the merge, quantize and evaluate cycle, so automate it as one pipeline step.
+\item If 4-bit loses too much, try FP8 or INT8 first, then quantization-aware fine-tuning (\qref{27.32}) or a larger base model at 4-bit, which often beats a smaller one at 16-bit for the same memory.
+\end{itemize}
+
+\textbf{Pitfalls:} comparing the quantized model with the base model instead of with the fine-tuned 16-bit model; generic calibration data; evaluating only average accuracy; and losing the chat template or tokenizer settings during export, which silently breaks formatting.
+
+\begin{interviewanswer}
+I merge the LoRA adapter in 16-bit, quantize to the format our serving hardware supports, FP8 where available and 4-bit GPTQ or AWQ when memory forces it, with calibration data from our own task. The quantized model must pass the same suite as the 16-bit fine-tuned model, including slices, format and tool-call validity and safety, against an acceptance rule set in advance. For QLoRA adapters I evaluate the merged model specifically, and the whole cycle is one automated pipeline step.
+\end{interviewanswer}
+
+\alsoasked{26.43}
+
+\section{How do you estimate the return and total cost of a fine-tuning programme, and when is it worth staffing?}\label{q:22.43}
+\index{finetuning@fine-tuning}
+\index{ai roi@AI ROI}
+
+Fine-tuning pays off when it cuts the cost per request at high, steady volume, for example by letting a small model replace a large one, or when it reaches a quality, latency or privacy level that prompting and retrieval cannot. The total cost is mostly recurring, not the first training run: data upkeep, evaluation, serving and retraining every time the base model is superseded. Model those recurring costs explicitly and compute the volume at which the programme breaks even.
+
+\textbf{Cost components}
+
+\begin{longtable}[]{@{}Y{0.27}Y{0.73}@{}}
+\toprule
+Item & Notes \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Data & Collecting, labeling and reviewing examples, often expert time; refreshing as the task changes (\qref{22.10}) \\
+Training compute & GPU hours per run, times the number of experiments; usually small for LoRA on models up to tens of billions of parameters (\qref{22.32}) \\
+Evaluation & Building and maintaining the evaluation set, judge calls, human review \\
+Serving & Self-hosted GPUs or the provider's fine-tuned-model pricing, including idle capacity (\qref{27.16}) \\
+Retraining & Repeating data preparation, training and evaluation when a better base model ships or the task changes, because a fine-tune does not transfer to a new base model \\
+People & Engineers to run the pipeline and serving, and a domain owner for data and evaluation \\
+\end{longtable}
+
+\textbf{Break-even}
+
+\[
+\text{monthly net} = V \cdot (c_{\text{before}} - c_{\text{after}}) - \text{recurring monthly cost},
+\qquad
+V_{\text{break-even}} = \frac{\text{recurring monthly cost}}{c_{\text{before}} - c_{\text{after}}},
+\]
+where $V$ is requests per month and $c$ the all-in cost per request, including serving.
+
+\textbf{Illustrative example.} A classification and extraction task runs 3 million requests a month on a frontier API at \$0.010 per request. A fine-tuned 8B model, self-hosted, matches its quality on the evaluation set at \$0.002 per request including GPUs, saving \$24{,}000 a month. Recurring costs are \$15{,}000 a month of engineering and domain time, plus a \$25{,}000 retraining cycle every four months, about \$6{,}250 a month. Net is about \$2{,}750 a month, and break-even is about 2.7 million requests a month. At 1 million requests the programme loses money; at 10 million it saves about \$58{,}750 a month. The decision is driven by volume and retraining frequency much more than by the first training run.
+
+\textbf{When it is worth staffing}
+
+\begin{itemize}
+\item The task is stable and high-volume, and prompting plus retrieval has plateaued on a measured evaluation set (\qref{22.12}).
+\item A smaller model can match quality, so the saving per request is large.
+\item There is a hard requirement prompting cannot meet: latency, on-premises deployment, data that cannot leave your environment, or a consistent style or format at scale.
+\item Several use cases can share one pipeline (data tooling, training, evaluation, adapter serving), which spreads the fixed cost. A shared platform for internal teams is the next step once two or three fine-tunes are in production (\qref{29.52}).
+\end{itemize}
+
+\textbf{When it is not}
+
+\begin{itemize}
+\item Low or uncertain volume, or a task still changing every few weeks.
+\item The gain is knowledge that changes often; that belongs in retrieval.
+\item No one owns the evaluation set; without it you cannot tell whether a retrain helped.
+\end{itemize}
+
+\textbf{How to run it.} Start with a time-boxed pilot on a provider API or LoRA to prove the quality bar and the cost per request (\qref{22.40}), set a kill criterion (for example, no break-even path within two quarters), and review each base-model release as a build-or-retire decision: sometimes the new general model makes the fine-tune unnecessary.
+
+\textbf{Pitfalls:} counting only the training run, assuming the fine-tune stays useful for years, comparing against last year's prompt baseline instead of the current best prompt on the current model, and ignoring idle GPU capacity in serving cost.
+
+\begin{interviewanswer}
+I model fine-tuning as a recurring programme: data upkeep, evaluation, serving, people and a retrain each time the base model is superseded, not just one training run. Against that I put the saving per request, usually from a smaller model matching a larger one, and compute the break-even volume. It is worth staffing for stable, high-volume tasks where prompting and retrieval have plateaued or where latency or data constraints demand it, ideally with several use cases sharing one pipeline, and each new base-model release triggers a keep-or-retire review.
+\end{interviewanswer}
+
+\alsoasked{22.40}

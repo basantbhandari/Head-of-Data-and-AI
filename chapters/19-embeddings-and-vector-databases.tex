@@ -6,14 +6,7 @@
 \section{What are embeddings in the context of AI engineering?}\label{q:19.1}
 \index{embeddings@embeddings}
 
-\subsection*{What are embeddings?}
-
-\begin{itemize}
-\item \textbf{Embeddings are numerical vector representations of data} such as text, images, audio, or code.
-\item They convert unstructured data into vectors that capture \textbf{semantic meaning and relationships}.
-\item Similar concepts tend to have vectors that are \textbf{close together} in the embedding space.
-\item For example, \texttt{"car"} and \texttt{"automobile"} would typically have similar embeddings, even though the words are different.
-\end{itemize}
+\textbf{Embeddings} are fixed-length numerical vectors, produced by a trained model, that represent text, images, audio or code so that \textbf{similar meaning maps to nearby vectors}. They turn unstructured data into something a system can compare, search, cluster and feed into other models: \texttt{"car"} and \texttt{"automobile"} get similar vectors even though the words differ. In AI engineering they are the basis of semantic search and retrieval-augmented generation, and the embedding model becomes a long-lived dependency, because every stored vector is tied to the model that produced it (see \qref{19.9}).
 
 \subsection*{How are embeddings used?}
 
@@ -30,7 +23,6 @@
 \subsection*{In a RAG system}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Split documents into chunks.
 \item Generate an embedding for each chunk.
 \item Store the vectors in a \textbf{vector database} such as pgvector, Pinecone, or OpenSearch.
@@ -40,73 +32,33 @@
 \item Pass them to the LLM as context.
 \end{enumerate}
 
-\subsection*{Key idea}
-
-\begin{quote}
-\textbf{Embedding = converting data into a vector that represents its meaning, so AI systems can efficiently measure similarity and retrieve related information.}
-\end{quote}
-
 \section{How do embedding models convert text to vectors?}\label{q:19.2}
 \index{embeddings}
 \index{text embedding models}
 
-\subsection*{How do embedding models convert text to vectors?}
+An embedding model tokenizes the text, runs the tokens through a transformer to get one contextual vector per token, and \textbf{pools} those vectors into a single fixed-size vector, which is usually normalized to unit length. What makes the vector useful is training: the model is trained contrastively on pairs of related texts so that related texts end up close together (see \qref{19.23}).
 
-\begin{itemize}
-\item \textbf{1. Tokenization}
-
+\begin{enumerate}
+\item \textbf{Tokenization:} the text is split into subword tokens with a tokenizer such as BPE or WordPiece, and each token is mapped to an integer ID from the model's vocabulary.
+\item \textbf{Transformer encoding:} the token embeddings pass through the transformer layers; self-attention lets each token's vector absorb context, so the same word gets different vectors in different sentences.
+\item \textbf{Pooling} combines the token vectors into one vector for the whole text:
   \begin{itemize}
-  \item The text is split into tokens using a tokenizer such as BPE or WordPiece.
-  \item Example: \texttt{"Machine learning is powerful"} → tokens representing the words/subwords.
+  \item \textbf{Mean pooling:} the average of all token vectors (many sentence-transformers models).
+  \item \textbf{CLS pooling:} the vector of a special first token trained to summarize the input (BERT-style encoders, for example BGE).
+  \item \textbf{Last-token (EOS) pooling:} the vector of the final token. Decoder-only LLMs used as embedders (for example e5-mistral, gte-Qwen, Qwen3-Embedding, NV-Embed) use it or a learned variant, because with causal attention only the last token has seen the whole input. These models usually also expect a task instruction on the query (see \qref{19.34}).
   \end{itemize}
-\item \textbf{2. Token IDs}
+\item \textbf{Normalization:} the vector is often L2-normalized to unit length, so cosine similarity equals the dot product (see \qref{19.4}).
+\item \textbf{Comparison:} vectors from the same model are compared with cosine similarity, dot product or Euclidean distance; semantically similar texts score as similar.
+\end{enumerate}
 
-  \begin{itemize}
-  \item Each token is mapped to an integer ID from the model's vocabulary.
-  \end{itemize}
-\item \textbf{3. Transformer processing}
+The pooling method, normalization and any query prefix are part of the model's contract: using a different pooling or omitting the prefix from the model card silently degrades retrieval.
 
-  \begin{itemize}
-  \item The token IDs are passed through a Transformer.
-  \item Self-attention allows each token to incorporate information from the surrounding context.
-  \end{itemize}
-\item \textbf{4. Contextual representations}
-
-  \begin{itemize}
-  \item The Transformer produces a high-dimensional vector for each token.
-  \item The representation depends on context, so the same word can have different representations in different sentences.
-  \end{itemize}
-\item \textbf{5. Pooling}
-
-  \begin{itemize}
-  \item The token representations are combined into a \textbf{single fixed-size vector} representing the entire text.
-  \item Common approaches include mean pooling or using a special pooled representation.
-  \end{itemize}
-\item \textbf{6. Normalization}
-
-  \begin{itemize}
-  \item The resulting vector may be normalized, often to unit length, which makes similarity calculations more convenient.
-  \end{itemize}
-\item \textbf{7. Similarity comparison}
-
-  \begin{itemize}
-  \item Vectors can then be compared using \textbf{cosine similarity}, dot product, or Euclidean distance.
-  \item Semantically similar texts tend to have similar vectors.
-  \end{itemize}
-\end{itemize}
-
-\subsection*{Simple flow}
-
-\textbf{Text → Tokenization → Token IDs → Transformer → Contextual token vectors → Pooling → Text embedding vector}
-
-\subsection*{Important point}
-
-An embedding model doesn't simply assign a fixed vector to each word. \textbf{It learns to represent the meaning of the entire text in vector space}, using context and patterns learned during training.
+An embedding model therefore does not assign a fixed vector to each word. It represents the meaning of the whole text, using context and the notion of similarity it learned in training.
 
 \section{What is the difference between sparse and dense embeddings?}\label{q:19.3}
 \index{embeddings@embeddings}
 
-\subsection*{Sparse vs Dense Embeddings}
+\textbf{Sparse} vectors have one dimension per vocabulary term and are mostly zeros; the non-zero weights say which terms matter, so they match exact words well. \textbf{Dense} vectors have a few hundred to a few thousand learned dimensions, almost all non-zero, and capture meaning, so they match paraphrases but can miss exact identifiers. Production retrieval often combines both.
 
 \begin{longtable}[]{@{}Y{0.207}Y{0.388}Y{0.405}@{}}
 \toprule
@@ -124,12 +76,11 @@ Search & Excellent for exact keywords & Excellent for semantic similarity \\
 Storage & Can be efficient with sparse storage & Requires storing many floating-point values \\
 \end{longtable}
 
-
 \subsection*{Sparse embeddings}
 
 \begin{itemize}
 \item Represent text using a large vocabulary where most dimensions are zero.
-\item Each dimension typically corresponds to a term or feature.
+\item Each dimension typically corresponds to a term or feature. Classic sparse vectors (TF-IDF, BM25) are computed from term statistics; learned sparse models such as SPLADE predict the weights with a transformer (see \qref{19.32}).
 \item Strong at matching \textbf{exact words and rare terms}.
 \item Example:
 
@@ -142,7 +93,7 @@ Storage & Can be efficient with sparse storage & Requires storing many floating-
 \subsection*{Dense embeddings}
 
 \begin{itemize}
-\item Represent text as a relatively compact vector, such as 384, 768, or 1536 dimensions.
+\item Represent text as a relatively compact vector, typically from a few hundred to a few thousand dimensions (for example 384, 768, 1,024 or 4,096).
 \item Values are generally non-zero.
 \item Learned models capture \textbf{semantic meaning}.
 \item \texttt{"car"} and \texttt{"automobile"} can have similar vectors even without sharing the same word.
@@ -155,7 +106,7 @@ A strong retrieval system often combines both:
 \begin{itemize}
 \item \textbf{Sparse retrieval:} captures exact keywords, names, IDs, technical terms.
 \item \textbf{Dense retrieval:} captures semantic meaning.
-\item \textbf{Hybrid search:} combines both scores to improve retrieval quality.
+\item \textbf{Hybrid search:} combines both result lists to improve retrieval quality (see \qref{19.16}).
 \end{itemize}
 
 \section{Explain cosine similarity, dot product, and Euclidean distance for vector search.}\label{q:19.4}
@@ -163,9 +114,13 @@ A strong retrieval system often combines both:
 \index{dot product similarity}
 \index{euclidean distance@Euclidean distance}
 
-\subsection*{Cosine Similarity, Dot Product, and Euclidean Distance}
+All three compare two vectors. \textbf{Cosine similarity} measures the angle and ignores length, the \textbf{dot product} measures angle and length together, and \textbf{Euclidean distance} measures straight-line distance. For \textbf{L2-normalized} vectors, which most text embedding pipelines use, the three give \textbf{identical rankings}, so the choice only matters for unnormalized vectors; then use the metric the model was trained with.
 
-These metrics measure how similar or different two vectors are in \textbf{vector search}, such as semantic search and RAG.
+\[
+\cos(a,b) = \frac{a \cdot b}{\lVert a \rVert\,\lVert b \rVert}, \qquad
+\lVert a - b \rVert^2 = \lVert a \rVert^2 + \lVert b \rVert^2 - 2\, a \cdot b .
+\]
+With \(\lVert a \rVert = \lVert b \rVert = 1\), the second identity becomes \(\lVert a - b \rVert^2 = 2 - 2\cos(a,b)\): a higher cosine is exactly a smaller distance, and the dot product equals the cosine.
 
 \subsection*{1. Cosine Similarity}
 
@@ -175,9 +130,9 @@ These metrics measure how similar or different two vectors are in \textbf{vector
 \item Range: \textbf{\(-1\) to \(1\)}.
 
   \begin{itemize}
-  \item \(1\) → same direction
-  \item \(0\) → orthogonal/unrelated
-  \item \(-1\) → opposite direction
+  \item \(1\): same direction
+  \item \(0\): orthogonal (unrelated)
+  \item \(-1\): opposite direction
   \end{itemize}
 \item Common for \textbf{text embeddings} and semantic search.
 \item Higher value means more similar.
@@ -190,7 +145,7 @@ These metrics measure how similar or different two vectors are in \textbf{vector
 \item Measures both \textbf{direction and magnitude}.
 \item Higher value generally indicates greater similarity.
 \item If vectors are \textbf{L2-normalized}, the dot product is equivalent to cosine similarity.
-\item Commonly supported by vector databases and retrieval systems.
+\item Without normalization, longer vectors score higher. Some models (and most recommendation models) are trained for this maximum inner product search, where the norm carries information such as popularity or confidence.
 \end{itemize}
 
 \subsection*{3. Euclidean Distance}
@@ -198,36 +153,35 @@ These metrics measure how similar or different two vectors are in \textbf{vector
 \begin{itemize}
 \item Measures the \textbf{straight-line distance} between two vectors.
 \item A smaller distance means the vectors are more similar.
-\item Unlike cosine similarity, it is affected by vector magnitude.
-\item Useful when the embedding space's actual geometric distance is meaningful.
+\item Unlike cosine similarity, it is affected by vector magnitude unless the vectors are normalized.
+\item Useful when the geometric distance itself is meaningful, for example in clustering with k-means.
 \end{itemize}
 
 \subsection*{Comparison}
 
-\begin{longtable}[]{@{}llll@{}}
+\begin{longtable}[]{@{}Y{0.26}Y{0.24}Y{0.14}Y{0.36}@{}}
 \toprule
 Metric & Measures & Best match & Magnitude matters? \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-\textbf{Cosine similarity} & Direction/angle & Higher & No \\
-\textbf{Dot product} & Direction + magnitude & Higher & Yes \\
-\textbf{Euclidean distance} & Geometric distance & Lower & Yes \\
+\textbf{Cosine similarity} & Direction (angle) & Higher & No \\
+\textbf{Dot product} & Direction and magnitude & Higher & Yes; same ranking as cosine if normalized \\
+\textbf{Euclidean distance} & Geometric distance & Lower & Yes; same ranking as cosine if normalized \\
 \end{longtable}
-
 
 \subsection*{Important for Vector Search}
 
-The best metric depends on the \textbf{embedding model and how it was trained}. You should generally use the similarity metric recommended by the embedding model rather than choosing one arbitrarily.
+The best metric depends on the \textbf{embedding model and how it was trained}. Use the similarity metric recommended by the embedding model. If the vectors are normalized, pick whichever metric the index computes fastest (often the inner product), since the ranking is the same.
 
 \section{What is a vector database, and how does it differ from a traditional database?}\label{q:19.5}
 \index{vector database}
 
-\subsection*{What is a Vector Database?}
+A \textbf{vector database} stores high-dimensional vectors (embeddings) together with metadata and answers \textbf{nearest-neighbor queries}: ``which stored items are most similar to this vector?'', using approximate indexes that stay fast at millions of items. A traditional database answers exact queries on values (equality, ranges, joins) with indexes such as B-trees. The two are increasingly combined, either as vector support inside a general database (pgvector, OpenSearch) or as filters and metadata inside a vector database.
 
 \begin{itemize}
-\item A \textbf{vector database} is a database designed to store, index, and search \textbf{high-dimensional vectors}, such as text embeddings, image embeddings, or audio embeddings.
+\item A \textbf{vector database} is designed to store, index, and search \textbf{high-dimensional vectors}, such as text embeddings, image embeddings, or audio embeddings.
 \item It enables \textbf{similarity search}: given a query vector, it finds the vectors that are most similar using metrics such as:
 
   \begin{itemize}
@@ -241,7 +195,6 @@ The best metric depends on the \textbf{embedding model and how it was trained}. 
 \subsection*{How does it work?}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Convert data into embeddings using an embedding model.
 \item Store the embeddings along with metadata.
 \item Build a vector index for efficient similarity search.
@@ -267,7 +220,6 @@ AI use & RAG, semantic search, recommendations & Transactions, business applicat
 Example query & "Find documents similar to this query" & "Find users where age \textgreater{} 30" \\
 \end{longtable}
 
-
 \subsection*{Important distinction}
 
 A vector database is \textbf{not necessarily a replacement for a traditional database}. Modern systems often combine both.
@@ -286,7 +238,7 @@ This allows an application to perform traditional SQL filtering together with ve
 \section{How does Approximate Nearest Neighbor (ANN) search work?}\label{q:19.6}
 \index{approximate nearest neighbor ann search@approximate nearest neighbor (ANN) search}
 
-\subsection*{How does Approximate Nearest Neighbor (ANN) search work?}
+ANN search builds an index (a graph, a set of clusters or compressed codes) that lets a query examine only a small, promising subset of the vectors instead of all of them, and returns results that are \emph{almost} always the true nearest neighbors. It trades a small, measurable loss of recall for orders-of-magnitude lower latency and cost.
 
 \begin{itemize}
 \item \textbf{ANN search} finds vectors that are \emph{approximately} the nearest to a query vector without comparing the query against every vector in the database.
@@ -297,7 +249,6 @@ This allows an application to perform traditional SQL filtering together with ve
 \subsection*{How it works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Create embeddings}
 
   \begin{itemize}
@@ -310,9 +261,9 @@ This allows an application to perform traditional SQL filtering together with ve
   \item Common approaches include:
 
     \begin{itemize}
-    \item \textbf{HNSW} --- graph-based search
-    \item \textbf{IVF} --- clusters vectors into partitions
-    \item \textbf{PQ} --- compresses vectors to reduce memory usage
+    \item \textbf{HNSW:} graph-based search (see \qref{19.26})
+    \item \textbf{IVF:} clusters vectors into partitions (see \qref{19.27})
+    \item \textbf{PQ:} compresses vectors to reduce memory usage (see \qref{19.27})
     \end{itemize}
   \end{itemize}
 \item \textbf{Embed the query}
@@ -339,7 +290,7 @@ This allows an application to perform traditional SQL filtering together with ve
 
 \subsection*{ANN vs Exact Nearest Neighbor}
 
-\begin{longtable}[]{@{}lll@{}}
+\begin{longtable}[]{@{}Y{0.26}Y{0.37}Y{0.37}@{}}
 \toprule
 Aspect & Exact Search & ANN Search \\
 \midrule
@@ -352,7 +303,6 @@ Speed & Slower at scale & Much faster \\
 Recall & 100\% & Usually slightly lower \\
 Scalability & Limited for huge datasets & Excellent \\
 \end{longtable}
-
 
 \subsection*{Example}
 
@@ -368,99 +318,85 @@ If a database contains \textbf{10 million vectors}:
 \index{embedding model selection}
 \index{embeddings}
 
-\subsection*{How do you choose the right embedding model?}
+Shortlist a few strong candidates that fit the task, languages, context length and deployment constraints, then choose by \textbf{measured retrieval quality on your own queries and documents} together with latency, cost and operational fit, not by leaderboard rank. Public benchmarks such as MTEB are a useful starting filter, but scores can be inflated by training on similar data and rarely match a specific domain.
 
-\begin{itemize}
-\item \textbf{1. Define the use case}
+\begin{enumerate}
+\item \textbf{Define the use case}
 
   \begin{itemize}
   \item Semantic search, RAG, recommendations, clustering, classification, code search, multilingual search, etc.
   \item Different tasks may require different embedding models.
   \end{itemize}
-\item \textbf{2. Check domain relevance}
+\item \textbf{Check domain relevance}
 
   \begin{itemize}
   \item General-purpose models work well for common text.
   \item For specialized domains such as legal, medical, finance, or technical content, prefer a model that performs well on similar data.
   \end{itemize}
-\item \textbf{3. Evaluate retrieval quality}
+\item \textbf{Evaluate retrieval quality}
 
   \begin{itemize}
-  \item Test candidate models on your \textbf{real queries and documents}.
-  \item Measure metrics such as:
-
-    \begin{itemize}
-    \item \textbf{Recall@K}
-    \item \textbf{Precision@K}
-    \item \textbf{MRR}
-    \item \textbf{NDCG}
-    \end{itemize}
-  \item For RAG, also measure downstream \textbf{answer quality and faithfulness}.
+  \item Test candidate models on your \textbf{real queries and documents} with retrieval metrics (Recall@K, MRR, NDCG) and, for RAG, downstream answer quality; the full method is in \qref{19.13}.
   \end{itemize}
-\item \textbf{4. Consider language support}
+\item \textbf{Consider language support}
 
   \begin{itemize}
   \item For multilingual applications, choose a model with strong performance across the required languages.
   \item Don't assume an English-optimized model will work equally well for other languages.
   \end{itemize}
-\item \textbf{5. Consider embedding dimensions}
+\item \textbf{Consider embedding dimensions}
 
   \begin{itemize}
   \item Higher dimensions can potentially capture more information but require more storage and computation.
   \item Lower dimensions can reduce cost and latency.
   \end{itemize}
-\item \textbf{6. Consider latency and throughput}
+\item \textbf{Consider latency and throughput}
 
   \begin{itemize}
   \item Embedding generation happens frequently in production systems.
   \item For large document collections or high query volume, benchmark inference speed and batching performance.
   \end{itemize}
-\item \textbf{7. Consider infrastructure and cost}
+\item \textbf{Consider infrastructure and cost}
 
   \begin{itemize}
   \item Compare API-based models with self-hosted/open-source models.
   \item Consider GPU/CPU requirements, API pricing, storage, and operational complexity.
   \end{itemize}
-\item \textbf{8. Check context length}
+\item \textbf{Check context length}
 
   \begin{itemize}
   \item Make sure the model can handle the size of the text chunks you intend to embed.
   \item Chunking strategy and embedding model should be evaluated together.
   \end{itemize}
-\item \textbf{9. Check similarity metric compatibility}
+\item \textbf{Check similarity metric compatibility}
 
   \begin{itemize}
   \item Verify whether the model expects cosine similarity, dot product, or another metric.
   \item Follow the model's recommended normalization and indexing strategy.
   \end{itemize}
-\item \textbf{10. Benchmark before deployment}
+\item \textbf{Benchmark before deployment}
 
   \begin{itemize}
   \item Build a representative evaluation dataset.
   \item Compare several candidate models on \textbf{quality, latency, memory, and cost}.
   \item Choose based on the overall production trade-off, not just benchmark scores.
   \end{itemize}
-\end{itemize}
+\end{enumerate}
 
 \subsection*{Practical approach}
 
-\textbf{Start with a strong general-purpose model → test it on your real data → compare alternatives → evaluate retrieval + downstream RAG quality → benchmark cost/latency → deploy the best trade-off.}
+Start with a strong general-purpose model and test it on your real data. Compare two or three alternatives on retrieval and downstream RAG quality, benchmark their cost and latency, and deploy the best trade-off. Remember that switching models later means re-embedding the corpus (see \qref{19.9}), so the choice is harder to reverse than it looks.
+
+\alsoasked{19.13}
 
 \section{What is embedding dimensionality, and how does it affect performance and cost?}\label{q:19.8}
 \index{embedding dimensionality}
 \index{embeddings}
 
-\subsection*{What is Embedding Dimensionality?}
+\textbf{Embedding dimensionality} is the length of the vector. Storage, memory and similarity computation all grow linearly with it, while retrieval quality grows much more slowly and often plateaus, so the right size is the smallest one that meets the quality target on your data. Matryoshka-trained models let you choose that size after training by truncating the vector (see \qref{19.29}).
 
 \begin{itemize}
-\item \textbf{Embedding dimensionality} is the number of numerical values in an embedding vector.
-\item For example:
-
-  \begin{itemize}
-  \item 384-dimensional → \([x_1, x_2, \ldots, x_{384}]\)
-  \item 768-dimensional → 768 values
-  \item 1536-dimensional → 1536 values
-  \end{itemize}
+\item Common sizes range from 384 for small models to 1,024 to 4,096 for many current models; a 384-dimensional vector is \([x_1, x_2, \ldots, x_{384}]\).
 \item Each dimension represents a learned feature of the data, although individual dimensions usually don't have simple human-interpretable meanings.
 \end{itemize}
 
@@ -490,20 +426,20 @@ If a database contains \textbf{10 million vectors}:
 Suppose you store \textbf{10 million embeddings}:
 
 \begin{itemize}
-\item 384 dimensions → 3.84 billion values
-\item 768 dimensions → 7.68 billion values
-\item 1536 dimensions → 15.36 billion values
+\item 384 dimensions: 3.84 billion values
+\item 768 dimensions: 7.68 billion values
+\item 1,536 dimensions: 15.36 billion values
 \end{itemize}
 
 If each value uses 4 bytes (FP32), raw vector storage is approximately:
 
 \begin{itemize}
-\item 384D → \textbf{15.4 GB}
-\item 768D → \textbf{30.7 GB}
-\item 1536D → \textbf{61.4 GB}
+\item 384 dimensions: \textbf{15.4 GB}
+\item 768 dimensions: \textbf{30.7 GB}
+\item 1,536 dimensions: \textbf{61.4 GB}
 \end{itemize}
 
-Actual vector-database storage will be higher because indexes and metadata also consume space.
+Actual vector-database storage will be higher because indexes and metadata also consume space, and lower if the vectors are quantized (see \qref{19.12}).
 
 \subsection*{Important trade-off}
 
@@ -515,9 +451,7 @@ The best dimensionality is the one that provides sufficient retrieval quality at
 \index{embedding drift}
 \index{embeddings}
 
-\subsection*{How do you handle embedding drift when the embedding model is updated?}
-
-\textbf{Embedding drift} occurs when a new embedding model produces vectors that are not directly comparable with vectors generated by the previous model.
+Treat a model change as a \textbf{full migration}: vectors from different models live in different spaces and cannot be compared, so you re-embed the whole corpus into a new index, evaluate it against the old one, switch traffic gradually, and keep the old index for rollback. \textbf{Embedding drift} here means exactly that incompatibility between the old and new vector spaces.
 
 \subsection*{Why is it a problem?}
 
@@ -531,7 +465,6 @@ The best dimensionality is the one that provides sufficient retrieval quality at
 \subsection*{How to handle it}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Version the embedding models}
 
   \begin{itemize}
@@ -577,9 +510,7 @@ The best dimensionality is the one that provides sufficient retrieval quality at
 
 \subsection*{Practical migration strategy}
 
-\textbf{Old Model → Old Index}
-
-\textbf{New Model → Re-embed documents → New Index → Evaluate → Shadow/Dual Query → Gradual Cutover → Retire Old Index}
+While the old model keeps serving from the old index, the new model re-embeds all documents into a new index. The new index is evaluated offline, then queried in shadow or dual-run mode, traffic is cut over gradually (usually by switching an index alias), and the old index is retired only once the new one is stable.
 
 \subsection*{Important point}
 
@@ -602,7 +533,6 @@ You generally \textbf{should not mix embeddings from different model versions in
 \subsection*{How they are generated}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Separate modality encoders:} a text encoder (a Transformer) for text, a vision encoder (a ViT or CNN) for images, an audio encoder for sound.
 \item \textbf{Projection into a shared space:} a projection layer maps each encoder's output to the same dimension, and vectors are usually L2-normalized.
 \item \textbf{Alignment through training:} the model is trained on large sets of paired data so that related inputs have nearby embeddings. CLIP (see \qref{15.27} and \qref{23.3}) is the standard example: for a batch of \(N\) image-text pairs it computes the similarity \(s_{ij} = \cos(f(\text{img}_i), g(\text{txt}_j)) / \tau\) for all pairs and applies a symmetric contrastive (InfoNCE) loss (see \qref{19.23}):
@@ -668,14 +598,11 @@ Multi-modal embeddings put text, images and other modalities into one vector spa
 \index{multitenancy@multi-tenancy}
 \index{vector database}
 
-\subsection*{Multi-Tenant Vector Search}
-
-\textbf{Multi-tenancy} means multiple customers or organizations share the same vector database while their data remains isolated.
+Store a trusted \texttt{tenant\_id} with every vector and enforce it on every query from the authenticated session, then choose the physical isolation level by risk and tenant size: a shared index with a mandatory filter is cheapest, a namespace or collection per tenant isolates better, and a separate index or database per tenant is strongest. \textbf{Multi-tenancy} means many customers share the vector infrastructure while their data stays isolated.
 
 \subsection*{How to index multi-tenant data}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Add tenant metadata}
 
   \begin{itemize}
@@ -699,7 +626,7 @@ Multi-modal embeddings put text, images and other modalities into one vector spa
 
   \begin{itemize}
   \item Always restrict retrieval to the authenticated tenant.
-  \item Conceptually:\texttt{similarity\_\allowbreak{}search(\allowbreak{}query\_\allowbreak{}vector,\allowbreak{}\ filter=\allowbreak{}\{"tenant\_\allowbreak{}id":\allowbreak{}\ current\_\allowbreak{}tenant\})}
+  \item Conceptually: \texttt{similarity\_search(query\_vector, filter=\{"tenant\_id": current\_tenant\})}, where \texttt{current\_tenant} comes from the session, not the request.
   \end{itemize}
 \item \textbf{Index for scale}
 
@@ -712,7 +639,6 @@ Multi-modal embeddings put text, images and other modalities into one vector spa
 \subsection*{How to query}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Authenticate the user.
 \item Determine the user's \texttt{tenant\_id} from the trusted authentication/session context.
 \item Generate the query embedding.
@@ -728,18 +654,19 @@ The backend should derive it from the authenticated user's identity and enforce 
 
 \subsection*{Shared vs Separate Indexes}
 
-\begin{longtable}[]{@{}llll@{}}
+\begin{longtable}[]{@{}Y{0.30}Y{0.34}Y{0.12}Y{0.24}@{}}
 \toprule
 Strategy & Isolation & Cost & Scalability \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Shared index + metadata filter & Good & Low & Excellent \\
-Separate namespace/collection & Better & Medium & Good \\
+Shared index + metadata filter & Weakest (logical only): one missing filter leaks data; noisy neighbors; selective filters can cut ANN recall & Low & Excellent \\
+Separate namespace/collection & Better & Medium & Good; very many small collections add overhead \\
 Separate index/database & Strongest & High & Depends on infrastructure \\
 \end{longtable}
 
+With a shared index, small tenants make the tenant filter highly selective, which is the case where filtered ANN search loses recall (see \qref{19.31}); engines with per-tenant partitions or filter-aware indexes avoid this.
 
 \subsection*{Practical approach}
 
@@ -755,16 +682,16 @@ For highly sensitive or regulated workloads, stronger physical/logical isolation
 \index{embeddings@embeddings}
 \index{quantization@quantization}
 
-\subsection*{What is Embedding Quantization?}
+\textbf{Embedding quantization} stores each vector with fewer bits per value, for example 8-bit integers or single bits instead of 32-bit floats. Storage and memory shrink in proportion (4 times for int8, 32 times for binary), similarity computation gets faster, and the accuracy loss is usually small and can be largely recovered by \textbf{rescoring} the top candidates with full-precision vectors.
 
 \begin{itemize}
-\item \textbf{Embedding quantization} converts high-precision embedding values into \textbf{lower-precision representations}.
-\item For example, embeddings stored as:
+\item Common formats:
 
   \begin{itemize}
-  \item \textbf{FP32} → 32 bits per value
-  \item \textbf{FP16} → 16 bits per value
-  \item \textbf{INT8} → 8 bits per value
+  \item \textbf{FP32:} 32 bits per value (the usual baseline)
+  \item \textbf{FP16 / BF16:} 16 bits per value
+  \item \textbf{INT8 (scalar quantization):} 8 bits per value
+  \item \textbf{Binary:} 1 bit per value (the sign of each dimension)
   \end{itemize}
 \item The goal is to reduce \textbf{storage, memory usage, and sometimes search computation} while keeping retrieval quality acceptable.
 \end{itemize}
@@ -776,29 +703,34 @@ Suppose you have \textbf{10 million embeddings}, each with \textbf{768 dimension
 Using FP32:
 
 \begin{itemize}
-\item 768 × 4 bytes = \textbf{3,072 bytes per vector}
+\item \(768 \times 4\) bytes = \textbf{3,072 bytes per vector}
 \item 10M vectors \ensuremath{\approx} \textbf{30.7 GB} of raw vector data
 \end{itemize}
 
 Using INT8:
 
 \begin{itemize}
-\item 768 × 1 byte = \textbf{768 bytes per vector}
+\item \(768 \times 1\) byte = \textbf{768 bytes per vector}
 \item 10M vectors \ensuremath{\approx} \textbf{7.68 GB}
 \end{itemize}
 
-So INT8 can reduce raw vector storage by roughly \textbf{75\%} compared with FP32.
+So INT8 can reduce raw vector storage by roughly \textbf{75\%} compared with FP32. Binary quantization stores 768 bits, or 96 bytes per vector (about 0.96 GB for 10M vectors), a 32 times reduction.
 
 \subsection*{How does quantization work?}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Start with high-precision floating-point values.
 \item Determine an appropriate range or scaling scheme.
 \item Map the continuous values to a smaller set of discrete values.
 \item Store the quantized representation.
 \item During search, use the quantized vectors to calculate approximate similarity.
 \end{enumerate}
+
+For int8, a common scheme maps each dimension's observed range \([\min, \max]\) linearly onto 256 levels. Binary quantization keeps only the sign of each dimension and compares vectors with Hamming distance, which is extremely fast.
+
+\subsection*{Rescoring}
+
+The standard production pattern is \textbf{oversample, then rescore}: search the quantized index for, say, 4 times more candidates than needed, then re-rank those candidates with the full-precision vectors (kept on disk or in cheaper storage) and return the top \(k\). This recovers most of the recall lost to quantization while keeping only the small vectors in RAM. Binary quantization works well mainly for high-dimensional embeddings and models where it has been validated; always measure recall with and without rescoring on your own data. Product quantization is a related, learned compression method (see \qref{19.27}).
 
 \subsection*{Benefits}
 
@@ -822,23 +754,24 @@ So INT8 can reduce raw vector storage by roughly \textbf{75\%} compared with FP3
 \index{embedding evaluation}
 \index{embeddings}
 
-\subsection*{How do you benchmark and evaluate embedding model quality?}
+Evaluate embedding models \textbf{on your own retrieval task}: a labeled set of real queries with their relevant documents, ranking metrics computed through the same chunking and index configuration you will deploy, the downstream answer quality for RAG, and operational cost. Public leaderboards such as MTEB only narrow the shortlist; they cover general domains, and models can be tuned towards them.
 
-\begin{itemize}
-\item \textbf{1. Define the retrieval task}
+\begin{enumerate}
+\item \textbf{Define the retrieval task}
 
   \begin{itemize}
   \item Determine what the embeddings will be used for: semantic search, RAG, recommendations, clustering, classification, etc.
   \item Evaluation should reflect the actual production use case.
   \end{itemize}
-\item \textbf{2. Create a representative evaluation dataset}
+\item \textbf{Create a representative evaluation dataset}
 
   \begin{itemize}
   \item Collect realistic \textbf{queries and relevant documents}.
   \item Include easy, difficult, ambiguous, long, short, and domain-specific examples.
   \item Keep a separate test set that is not used during model selection.
+  \item Without labels, generate synthetic queries for sampled chunks with an LLM and review a sample by hand (see \qref{20.42}).
   \end{itemize}
-\item \textbf{3. Measure retrieval quality}
+\item \textbf{Measure retrieval quality}
 
   \begin{itemize}
   \item \textbf{Recall@K:} Is the relevant document retrieved within the top K?
@@ -846,13 +779,13 @@ So INT8 can reduce raw vector storage by roughly \textbf{75\%} compared with FP3
   \item \textbf{MRR:} How highly is the first relevant result ranked?
   \item \textbf{NDCG@K:} Measures ranking quality when relevance has different levels.
   \end{itemize}
-\item \textbf{4. Compare candidate models}
+\item \textbf{Compare candidate models}
 
   \begin{itemize}
   \item Run the same evaluation dataset and retrieval configuration against each embedding model.
   \item Compare retrieval metrics rather than relying only on public benchmarks.
   \end{itemize}
-\item \textbf{5. Evaluate downstream RAG quality}
+\item \textbf{Evaluate downstream RAG quality}
 
   \begin{itemize}
   \item Retrieval quality is not the final goal.
@@ -866,7 +799,7 @@ So INT8 can reduce raw vector storage by roughly \textbf{75\%} compared with FP3
     \end{itemize}
   \item A model with slightly lower Recall@K could still produce better overall RAG results depending on the retrieved context.
   \end{itemize}
-\item \textbf{6. Measure operational performance}
+\item \textbf{Measure operational performance}
 
   \begin{itemize}
   \item Embedding generation latency
@@ -876,26 +809,22 @@ So INT8 can reduce raw vector storage by roughly \textbf{75\%} compared with FP3
   \item Storage/index size
   \item API or infrastructure cost
   \end{itemize}
-\item \textbf{7. Test robustness}
+\item \textbf{Test robustness}
 
   \begin{itemize}
   \item Evaluate spelling variations, paraphrases, abbreviations, long queries, multilingual inputs, domain terminology, and noisy text.
   \end{itemize}
-\item \textbf{8. Test different retrieval configurations}
+\item \textbf{Test different retrieval configurations}
 
   \begin{itemize}
   \item Compare chunk sizes, similarity metrics, normalization, and ANN parameters.
   \item The embedding model should not be evaluated independently from the retrieval pipeline.
   \end{itemize}
-\end{itemize}
+\end{enumerate}
 
 \subsection*{Example evaluation}
 
-Suppose you're building a technical-document RAG system:
-
-\textbf{1000 real queries → known relevant documents → generate embeddings → ANN search → calculate Recall@5, MRR, NDCG → evaluate RAG answers → measure latency and cost}
-
-Then compare several embedding models using the same pipeline.
+For a technical-document RAG system: take 1,000 real queries with known relevant documents, embed the corpus with each candidate model, run the production ANN search, compute Recall@5, MRR and NDCG, evaluate the RAG answers on a subset, and record latency and cost. Every candidate goes through the same pipeline so that only the model differs.
 
 \section{What is the role of metadata in vector databases?}\label{q:19.14}
 \index{metadata filtering@metadata filtering}
@@ -984,64 +913,62 @@ Metadata is the structured information stored with each vector, such as tenant, 
 \index{approximate nearest neighbor ann search@approximate nearest neighbor (ANN) search}
 \index{vector database}
 
-\subsection*{How do you handle large-scale vector search with billions of vectors?}
+At billions of vectors the raw float32 data alone is terabytes, so the design is driven by memory: compress the vectors (product or binary quantization), use an index built for that scale (IVF-PQ, or a disk-based graph such as DiskANN), shard across machines with query routing, and re-rank a candidate set with full-precision vectors. Everything is tuned against a recall target, a p99 latency target and a cost budget.
 
-At billion-scale, the main goals are \textbf{high recall, low latency, manageable memory, and reasonable cost}.
-
-\begin{itemize}
-\item \textbf{1. Use Approximate Nearest Neighbor (ANN) search}
+\begin{enumerate}
+\item \textbf{Use Approximate Nearest Neighbor (ANN) search}
 
   \begin{itemize}
   \item Avoid brute-force comparison against billions of vectors.
   \item Use indexes such as \textbf{HNSW, IVF, or DiskANN}.
   \item Tune parameters to balance recall and latency.
   \end{itemize}
-\item \textbf{2. Partition or shard the data}
+\item \textbf{Partition or shard the data}
 
   \begin{itemize}
   \item Distribute vectors across multiple machines/nodes.
   \item Partition by tenant, geography, category, or another suitable dimension when possible.
   \item Route queries only to relevant partitions to reduce search work.
   \end{itemize}
-\item \textbf{3. Use vector quantization}
+\item \textbf{Use vector quantization}
 
   \begin{itemize}
   \item Convert FP32 vectors to lower-precision formats such as INT8.
   \item Techniques such as \textbf{Product Quantization (PQ)} can reduce memory substantially.
   \item This is particularly important when the raw vector dataset cannot fit in RAM.
   \end{itemize}
-\item \textbf{4. Use hierarchical retrieval}
+\item \textbf{Use hierarchical retrieval}
 
   \begin{itemize}
   \item First, perform a cheap coarse search to identify promising partitions/candidates.
   \item Then perform a more accurate similarity search on the smaller candidate set.
   \end{itemize}
-\item \textbf{5. Optimize indexing strategy}
+\item \textbf{Optimize indexing strategy}
 
   \begin{itemize}
   \item HNSW is useful for high-recall in-memory search but can require substantial RAM.
   \item IVF/PQ can provide better memory efficiency for very large collections.
   \item Disk-based indexes can reduce RAM requirements.
   \end{itemize}
-\item \textbf{6. Use metadata filtering}
+\item \textbf{Use metadata filtering}
 
   \begin{itemize}
   \item Apply filters such as \texttt{tenant\_id}, category, date, or permissions before/within vector retrieval.
   \item Searching a smaller relevant subset can significantly improve efficiency.
   \end{itemize}
-\item \textbf{7. Separate ingestion and query workloads}
+\item \textbf{Separate ingestion and query workloads}
 
   \begin{itemize}
   \item Build/update indexes asynchronously.
   \item Keep query-serving infrastructure isolated from heavy indexing workloads.
   \end{itemize}
-\item \textbf{8. Cache frequently used queries/results}
+\item \textbf{Cache frequently used queries/results}
 
   \begin{itemize}
   \item Cache embeddings and frequently requested search results where appropriate.
   \item This reduces repeated computation.
   \end{itemize}
-\item \textbf{9. Monitor the right metrics}
+\item \textbf{Monitor the right metrics}
 
   \begin{itemize}
   \item \textbf{Recall@K}
@@ -1052,11 +979,11 @@ At billion-scale, the main goals are \textbf{high recall, low latency, manageabl
   \item Storage cost
   \item CPU/GPU utilization
   \end{itemize}
-\end{itemize}
+\end{enumerate}
 
 \subsection*{Practical architecture}
 
-\textbf{Billions of vectors → Sharding → ANN index → Quantization → Candidate retrieval → Re-ranking → Top-K results}
+Vectors are sharded across nodes; each shard holds a compressed ANN index; a query fans out to the relevant shards, each returns candidates found with the compressed vectors, and the merged candidates are re-ranked with full-precision vectors (and optionally a cross-encoder) to produce the top \(k\). For index choice and sizing arithmetic, see \qref{19.27} and \qref{19.37}.
 
 \subsection*{Key trade-off}
 
@@ -1065,490 +992,289 @@ You don't simply optimize for the \textbf{fastest search}. You tune the system f
 \section{What is hybrid search (combining keyword search with vector search)?}\label{q:19.16}
 \index{hybrid search}
 
-\subsection*{What is Hybrid Search?}
+\textbf{Hybrid search} runs a keyword search (usually BM25) and a vector search for the same query and merges the two result lists. Keyword search is precise on exact terms such as names, IDs, error codes and rare jargon; vector search finds paraphrases and related wording. Each covers the other's blind spots, so hybrid retrieval is more robust than either alone and is the usual default for enterprise RAG.
+
+\subsection*{Why combine them}
 
 \begin{itemize}
-\item \textbf{Hybrid search combines traditional keyword search with vector/semantic search} to retrieve more relevant results.
-\item It combines:
-
-  \begin{itemize}
-  \item \textbf{Keyword search} → matches exact words and terms.
-  \item \textbf{Vector search} → matches semantic meaning.
-  \end{itemize}
+\item \textbf{Keyword search} is excellent for exact terms, product codes, error messages and technical vocabulary, but misses documents that express the same meaning in different words.
+\item \textbf{Vector search} understands paraphrase and semantic similarity, but can miss rare identifiers and precise terminology that the embedding model represents poorly.
 \end{itemize}
 
-\subsection*{Why combine them?}
+For the query \texttt{"AWS Lambda timeout error"}, keyword search finds documents containing those exact words, while vector search also finds ``Serverless function execution exceeds the configured time limit''. Hybrid search returns both.
 
-Each method has different strengths:
-
-\textbf{Keyword search}
-
-\begin{itemize}
-\item Excellent for exact terms, names, IDs, product codes, error messages, and technical terms.
-\item Can miss relevant documents when different words express the same meaning.
-\end{itemize}
-
-\textbf{Vector search}
-
-\begin{itemize}
-\item Understands semantic similarity and paraphrasing.
-\item Can sometimes miss exact keywords, especially rare identifiers or precise terminology.
-\end{itemize}
-
-\subsection*{How does hybrid search work?}
+\subsection*{How it works}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item Convert the query into a \textbf{text query} for keyword search.
-\item Convert the same query into an \textbf{embedding} for vector search.
-\item Run both searches.
-\item Combine their results or scores.
-\item Rank the combined candidates.
-\item Return the top-K results.
+\item Run the keyword query against an inverted index and the query embedding against the vector index, typically retrieving the top 50 to 100 from each.
+\item Merge the two candidate lists into one ranking.
+\item Optionally re-rank the merged top candidates with a cross-encoder (see \qref{20.8}).
+\item Return the top \(k\).
 \end{enumerate}
 
-\subsection*{Example}
+\subsection*{Merging the results}
 
-Query:
-
-\begin{quote}
-\texttt{"AWS Lambda timeout error"}
-\end{quote}
-
-Keyword search may strongly match documents containing \textbf{"AWS Lambda"}, \textbf{"timeout"}, and \textbf{"error"}.
-
-Vector search may retrieve a document saying:
-
-\begin{quote}
-\texttt{"Serverless function execution exceeds the configured time limit"}
-\end{quote}
-
-Even though the wording is different.
-
-Hybrid search can retrieve \textbf{both exact terminology and semantically related content}.
-
-\subsection*{Common score combination}
-
-A system can combine normalized scores:
-
+\textbf{Weighted score fusion} combines the scores:
 \[
-\text{Final Score} = \alpha \times \text{Keyword Score} + (1 - \alpha) \times \text{Vector Score}
+s(d) = \alpha\, \tilde{s}_{\text{keyword}}(d) + (1 - \alpha)\, \tilde{s}_{\text{vector}}(d).
 \]
+BM25 scores are unbounded and depend on the query, while cosine similarities sit in a narrow range, so the raw scores are not comparable. Each score must first be \textbf{normalized per query}, for example min-max scaled to \([0, 1]\) over that query's candidates, or z-scored. The weight \(\alpha\) is then tuned on an evaluation set.
 
-The weight \(\alpha\) controls how much importance is given to keyword versus semantic retrieval.
+\textbf{Reciprocal rank fusion (RRF)} avoids the scale problem by using only ranks:
+\[
+\text{RRF}(d) = \sum_{r \in \text{rankers}} \frac{1}{k + \text{rank}_r(d)}, \qquad k \approx 60,
+\]
+where a document missing from one list contributes nothing from it. RRF needs no tuning and no normalization, which makes it a robust default; weighted fusion can do better when tuned on good evaluation data.
 
-Another common approach is \textbf{Reciprocal Rank Fusion (RRF)}, which combines rankings from the two retrieval systems rather than directly combining their raw scores.
+\textbf{Practical points}
 
-\subsection*{Hybrid Search in RAG}
+\begin{itemize}
+\item Many engines support hybrid search natively (Elasticsearch, OpenSearch, Weaviate, Qdrant, and Postgres with full-text search plus pgvector).
+\item Learned sparse models such as SPLADE can replace BM25 as the keyword side (see \qref{19.32}).
+\item Measure each retriever separately and the fused result on the same evaluation set; if one side never contributes, drop it.
+\end{itemize}
 
-A typical RAG pipeline is:
-
-\textbf{User Query → Keyword Search + Vector Search → Combine/Rerank → Top-K Chunks → LLM}
-
-This is particularly useful for enterprise RAG where documents contain \textbf{exact technical terms, IDs, names, and domain-specific terminology}.
+\alsoasked{20.7}
 
 \section{How do you fine-tune an embedding model for a specific domain?}\label{q:19.17}
 \index{embedding finetuning@embedding fine-tuning}
 \index{finetuning@fine-tuning}
 
-\subsection*{How do you fine-tune an embedding model for a specific domain?}
+Fine-tune when a strong general model, evaluated on your own queries, still misses domain-specific relevance. Build query--passage training pairs (often by generating synthetic queries with an LLM), mine hard negatives, train with a contrastive loss using in-batch negatives, and compare against the base model on held-out data. Budget for the main operational cost: \textbf{a fine-tuned model produces a new vector space, so the whole corpus must be re-embedded and re-indexed}, and again for every later version (see \qref{19.9}).
+
+\subsection*{Recipe}
+
+\begin{enumerate}
+\item \textbf{Define what ``relevant'' means:} question to answering passage, product to similar product, ticket to resolving article. This decides the training pairs and the evaluation.
+\item \textbf{Build positive pairs.} Real query logs with clicks or resolutions are best. Otherwise, generate synthetic queries: for each chunk, ask an LLM for one to three questions the chunk answers, then filter out low-quality or overly literal ones. A few thousand to tens of thousands of pairs is typical.
+\item \textbf{Mine hard negatives} with the base model: for each query, retrieve the top results and take passages ranked high that are not the positive. Filter \textbf{false negatives} (passages that actually answer the query, such as near-duplicates), for example by dropping candidates whose score is too close to the positive's or by checking them with a cross-encoder or LLM judge; training on false negatives teaches the model wrong distinctions.
+\item \textbf{Train with a contrastive objective.} The standard choice is an InfoNCE-style loss with in-batch negatives (\texttt{MultipleNegativesRankingLoss} in sentence-transformers), optionally with the mined hard negative added to each example (see \qref{19.23}). Larger batches give more negatives; caching variants of the loss allow large effective batches on limited memory. Use a low learning rate and one to a few epochs.
+\item \textbf{Keep the model's conventions:} the same query and passage prefixes, pooling and normalization as the base model (see \qref{19.34}).
+\item \textbf{Evaluate on held-out data:} Recall@K, MRR and NDCG against the base model, plus end-to-end RAG quality. Keep a general-domain test set to check that general retrieval has not regressed.
+\item \textbf{Roll out as a migration:} re-embed the corpus into a new index, compare, then switch (see \qref{19.9}).
+\end{enumerate}
+
+\subsection*{Alternatives that avoid re-embedding}
 
 \begin{itemize}
-\item \textbf{1. Define the retrieval objective}
-
-  \begin{itemize}
-  \item Decide what should be considered similar.
-  \item Examples: question → relevant document, product → similar product, query → relevant support article.
-  \end{itemize}
-\item \textbf{2. Collect domain-specific data}
-
-  \begin{itemize}
-  \item Ideally, use \textbf{query--document relevance pairs} from the target domain.
-  \item Example:
-
-    \begin{itemize}
-    \item Query: \texttt{"How do I reset my enterprise VPN password?"}
-    \item Positive: relevant IT support article
-    \item Negative: unrelated or less relevant article
-    \end{itemize}
-  \end{itemize}
-\item \textbf{3. Create high-quality positive and negative examples}
-
-  \begin{itemize}
-  \item Positive pairs should be genuinely relevant.
-  \item Hard negatives are especially valuable: documents that look similar but are actually incorrect.
-  \end{itemize}
-\item \textbf{4. Choose a pretrained embedding model}
-
-  \begin{itemize}
-  \item Start with a strong general-purpose model.
-  \item Fine-tuning is useful when the domain has specialized terminology or a domain-specific notion of relevance.
-  \end{itemize}
-\item \textbf{5. Fine-tune with a contrastive/ranking objective}
-
-  \begin{itemize}
-  \item Train the model to place relevant pairs \textbf{closer together} and irrelevant pairs \textbf{farther apart}.
-  \item Common approaches include contrastive learning, triplet loss, and ranking losses.
-  \end{itemize}
-\item \textbf{6. Use parameter-efficient fine-tuning when appropriate}
-
-  \begin{itemize}
-  \item LoRA/PEFT can reduce training memory and compute.
-  \item Full fine-tuning may be appropriate when sufficient data and compute are available.
-  \end{itemize}
-\item \textbf{7. Evaluate on held-out domain data}
-
-  \begin{itemize}
-  \item Use metrics such as:
-
-    \begin{itemize}
-    \item \textbf{Recall@K}
-    \item \textbf{MRR}
-    \item \textbf{NDCG}
-    \item \textbf{Precision@K}
-    \end{itemize}
-  \item Compare against the original embedding model.
-  \end{itemize}
-\item \textbf{8. Evaluate the complete RAG pipeline}
-
-  \begin{itemize}
-  \item Better embeddings should improve retrieval and ultimately improve:
-
-    \begin{itemize}
-    \item Context relevance
-    \item Answer correctness
-    \item Faithfulness
-    \item Hallucination rate
-    \end{itemize}
-  \end{itemize}
-\item \textbf{9. Monitor for regression}
-
-  \begin{itemize}
-  \item Check whether domain fine-tuning damages general-purpose retrieval capabilities.
-  \item Keep a general-domain evaluation set alongside the domain-specific test set.
-  \end{itemize}
+\item \textbf{Fine-tune a reranker} (cross-encoder) on the same pairs. The index is untouched, and rerankers often give the largest gain per unit of effort.
+\item \textbf{Query-side adapter:} keep document embeddings frozen and learn a small transformation applied only to query embeddings (see \qref{19.38}).
+\item \textbf{Hybrid search} with BM25 or learned sparse retrieval, which handles exact domain terms without training (see \qref{19.16}).
+\item \textbf{Switch to a stronger or domain-specific model}, which also needs re-embedding but no training pipeline.
 \end{itemize}
 
-\subsection*{Practical flow}
-
-\textbf{Pretrained Embedding Model → Domain Query/Document Pairs → Hard Negatives → Contrastive/Ranking Fine-Tuning → Retrieval Evaluation → RAG Evaluation}
+\textbf{When it pays off:} specialized vocabulary or a domain-specific notion of relevance, enough data for a few thousand good pairs, a corpus small enough (or valuable enough) to re-embed, and a team that can own a training and evaluation pipeline over time. Parameter-efficient methods (LoRA) cut training cost but do not avoid re-embedding.
 
 \section{Your vector database for RAG is consuming too much memory. How do you reduce it?}\label{q:19.18}
 \index{vector database}
 \index{quantization}
 
-\subsection*{How do you reduce memory usage in a RAG vector database?}
+First measure where the memory goes: the raw vectors, the index structure (HNSW links) or stored text and metadata. Then cut the largest part: quantize vectors and keep full precision on disk for rescoring, reduce the number of vectors (deduplication, chunking), reduce dimensions, move to a disk-based or compressed index, and move payloads out of RAM, checking recall after each change.
 
-\begin{itemize}
-\item \textbf{1. Quantize embeddings}
+\begin{enumerate}
+\item \textbf{Quantize embeddings}
 
   \begin{itemize}
-  \item Convert FP32 vectors to \textbf{FP16, INT8, or lower-precision formats}.
-  \item Can dramatically reduce vector memory while maintaining acceptable retrieval quality.
+  \item Convert FP32 vectors to \textbf{FP16, INT8 or binary}, and rescore the top candidates with full-precision vectors kept on disk (see \qref{19.12}).
   \end{itemize}
-\item \textbf{2. Use Product Quantization (PQ)}
+\item \textbf{Use Product Quantization (PQ)}
 
   \begin{itemize}
   \item Compress high-dimensional vectors into compact codes.
   \item Particularly useful for very large collections.
   \item Trade-off: some loss in retrieval accuracy.
   \end{itemize}
-\item \textbf{3. Reduce embedding dimensionality}
+\item \textbf{Reduce embedding dimensionality}
 
   \begin{itemize}
   \item Use a smaller embedding model or a model that supports lower-dimensional embeddings.
   \item Lower dimensions mean less memory per vector.
   \end{itemize}
-\item \textbf{4. Optimize the ANN index}
+\item \textbf{Optimize the ANN index}
 
   \begin{itemize}
   \item HNSW indexes can consume substantial memory.
   \item Reduce parameters such as graph connectivity where supported, while monitoring Recall@K.
   \item Consider IVF/PQ or disk-based indexes for large datasets.
   \end{itemize}
-\item \textbf{5. Remove unnecessary vectors}
+\item \textbf{Remove unnecessary vectors}
 
   \begin{itemize}
   \item Deduplicate documents and near-duplicate chunks.
   \item Remove obsolete or irrelevant content.
   \item Avoid indexing content that will never be retrieved.
   \end{itemize}
-\item \textbf{6. Optimize chunking}
+\item \textbf{Optimize chunking}
 
   \begin{itemize}
   \item Extremely small chunks can create millions of unnecessary vectors.
   \item Use an appropriate chunk size and overlap to reduce vector count without hurting retrieval quality.
   \end{itemize}
-\item \textbf{7. Move cold data to disk}
+\item \textbf{Move cold data to disk}
 
   \begin{itemize}
   \item Keep frequently accessed vectors/index portions in memory.
   \item Store less frequently accessed data on disk when the database supports it.
   \end{itemize}
-\item \textbf{8. Optimize metadata}
+\item \textbf{Optimize metadata}
 
   \begin{itemize}
   \item Remove unnecessary metadata fields.
   \item Avoid duplicating large text payloads inside the vector database if they can be stored elsewhere.
   \end{itemize}
-\item \textbf{9. Apply metadata partitioning}
+\item \textbf{Apply metadata partitioning}
 
   \begin{itemize}
   \item Partition data by tenant, domain, time, or another appropriate dimension.
   \item This can reduce the amount of index data that needs to be actively searched.
   \end{itemize}
-\end{itemize}
+\end{enumerate}
 
 \subsection*{Practical approach}
 
-\textbf{Profile memory → Reduce duplicate/chunk count → Quantize vectors → Optimize ANN index → Use disk-based storage → Benchmark Recall@K and latency}
+Profile memory first, then reduce duplicates and chunk count, quantize vectors, tune or replace the ANN index, and move cold data and payloads to disk, benchmarking Recall@K and latency after each step. For sizing arithmetic, see \qref{19.37}.
+
+\alsoasked{19.12}
 
 \section{Your vector database cannot scale to millions of embeddings. How do you fix the bottleneck?}\label{q:19.19}
-\index{embeddings@embeddings}
+\index{vector database}
 
-\subsection*{How do you fix a vector database that cannot scale to millions of embeddings?}
+Millions of embeddings is a modest scale for current vector engines, so a system that cannot cope usually has a specific, fixable bottleneck rather than a need for a new product. Profile first (memory, query latency, ingestion throughput, or filtered queries), then fix that bottleneck, and only then scale horizontally.
 
-First, I would \textbf{profile the bottleneck} rather than immediately scaling infrastructure. The problem could be memory, indexing, query latency, ingestion, or poor partitioning.
+\subsection*{Diagnose by symptom}
 
-\begin{itemize}
-\item \textbf{1. Use ANN indexing}
+\begin{longtable}[]{@{}Y{0.26}Y{0.34}Y{0.40}@{}}
+\toprule
+Symptom & Likely cause & Fix \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Latency grows linearly with collection size & No ANN index, or the planner ignores it (brute-force scan) & Build an HNSW or IVF index; check query plans (in pgvector, \texttt{EXPLAIN} shows whether the index is used) \\
+Out of memory, swapping & Index and float32 vectors do not fit in RAM & Quantize, reduce dimensions, use a disk-based index, add RAM or shard (see \qref{19.18}) \\
+Slow or failing ingestion & Index rebuilt per batch, single-row inserts, embedding calls not batched & Batch upserts and embedding calls; build the index after bulk loads; separate ingestion from serving \\
+Fast unfiltered queries, slow or empty filtered ones & Selective filters with post-filtering or a disconnected HNSW traversal & Payload indexes, filter-aware search, or partitions per tenant (see \qref{19.31}) \\
+Good average latency, bad p99 & Resource contention, cache misses, compaction or background builds & Isolate indexing from serving, add replicas, schedule compaction \\
+Recall drops as data grows & ANN parameters tuned for the old size (\texttt{ef\_search}, \texttt{nprobe}, \texttt{nlist}) & Re-tune against exact-search ground truth (see \qref{19.28}) \\
+\end{longtable}
 
-  \begin{itemize}
-  \item Avoid brute-force similarity search.
-  \item Use \textbf{HNSW, IVF, DiskANN}, or another appropriate ANN algorithm.
-  \end{itemize}
-\item \textbf{2. Optimize the index}
-
-  \begin{itemize}
-  \item Tune ANN parameters for the required \textbf{Recall@K vs. latency} trade-off.
-  \item An oversized HNSW index, for example, can consume significant memory.
-  \end{itemize}
-\item \textbf{3. Quantize embeddings}
-
-  \begin{itemize}
-  \item Move from FP32 to \textbf{FP16/INT8} or use \textbf{Product Quantization (PQ)}.
-  \item Reduces memory and storage requirements substantially.
-  \end{itemize}
-\item \textbf{4. Reduce the number of vectors}
-
-  \begin{itemize}
-  \item Remove duplicate and obsolete documents.
-  \item Review chunk size and overlap.
-  \item Excessive chunking can unnecessarily create millions of vectors.
-  \end{itemize}
-\item \textbf{5. Reduce embedding dimensionality}
-
-  \begin{itemize}
-  \item Use a smaller embedding model or a lower-dimensional representation if retrieval quality remains acceptable.
-  \end{itemize}
-\item \textbf{6. Shard the database}
-
-  \begin{itemize}
-  \item Distribute vectors across multiple nodes.
-  \item Partition by tenant, domain, geography, or another meaningful key where appropriate.
-  \end{itemize}
-\item \textbf{7. Use metadata filtering}
-
-  \begin{itemize}
-  \item Narrow the search space before or during vector retrieval.
-  \item For example, search only within the relevant tenant or document category.
-  \end{itemize}
-\item \textbf{8. Separate ingestion from query serving}
-
-  \begin{itemize}
-  \item Build and update indexes asynchronously.
-  \item Prevent large ingestion jobs from degrading query performance.
-  \end{itemize}
-\item \textbf{9. Use caching}
-
-  \begin{itemize}
-  \item Cache frequently generated query embeddings and frequently requested search results.
-  \end{itemize}
-\item \textbf{10. Consider a distributed/vector-native system}
-
-  \begin{itemize}
-  \item If a single-node deployment is the bottleneck, move to a vector database or architecture designed for distributed ANN search.
-  \end{itemize}
-\end{itemize}
-
-\subsection*{Practical troubleshooting flow}
-
-\textbf{Profile → Identify bottleneck → Optimize index → Quantize → Reduce vector count → Shard → Scale horizontally → Benchmark}
-
-Measure:
+\subsection*{Then scale}
 
 \begin{itemize}
-\item \textbf{Recall@K}
-\item p95/p99 query latency
-\item QPS/throughput
-\item Index build time
-\item Memory usage
-\item Storage usage
-\item Cost
+\item \textbf{Reduce the data:} remove duplicate and obsolete documents and review chunk size; over-chunking can multiply the vector count.
+\item \textbf{Shard} by tenant or another routing key when one node is genuinely too small, and add replicas for query throughput.
+\item \textbf{Cache} query embeddings and frequent results.
+\item \textbf{Move to a distributed engine} only if a well-tuned single node cannot meet the targets.
 \end{itemize}
+
+Measure Recall@K, p95 and p99 latency, QPS, index build time, memory, storage and cost before and after each change.
+
+\alsoasked{19.15}
 
 \section{Your vector search returns irrelevant results despite high similarity scores. How do you fix it?}\label{q:19.20}
 \index{vector search}
 \index{retrieval-augmented generation@retrieval-augmented generation (RAG)}
 
-\subsection*{How do you fix irrelevant results despite high similarity scores?}
+A high similarity score does not mean the result is relevant: raw scores are uncalibrated and differ between models and queries (see \qref{19.35}). Debug the retrieval pipeline stage by stage, from data and chunking through the embedding setup and index to ranking, measuring each change on a labeled evaluation set; the usual fixes are better chunking, correct model conventions, metadata filters, hybrid search and a reranker.
 
-A \textbf{high similarity score does not necessarily mean high relevance}. I would debug the entire retrieval pipeline.
-
-\begin{itemize}
-\item \textbf{1. Verify the embedding model}
+\begin{enumerate}
+\item \textbf{Verify the embedding model}
 
   \begin{itemize}
   \item Check whether the model is appropriate for the domain and language.
   \item Benchmark it using real query-document relevance data.
   \end{itemize}
-\item \textbf{2. Check the similarity metric}
+\item \textbf{Check the similarity metric}
 
   \begin{itemize}
   \item Ensure the vector database uses the metric expected by the embedding model.
   \item Check normalization if using cosine similarity or dot product.
+  \item Check that queries and documents use the prefixes or instructions the model expects (see \qref{19.34}).
   \end{itemize}
-\item \textbf{3. Improve chunking}
+\item \textbf{Improve chunking}
 
   \begin{itemize}
   \item Poor chunks can contain incomplete or unrelated information.
   \item Tune chunk size and overlap.
   \item Avoid combining multiple unrelated topics into one chunk.
   \end{itemize}
-\item \textbf{4. Use metadata filtering}
+\item \textbf{Use metadata filtering}
 
   \begin{itemize}
   \item Restrict retrieval by tenant, document type, date, permissions, category, etc.
   \item This prevents semantically similar but contextually irrelevant documents from being retrieved.
   \end{itemize}
-\item \textbf{5. Add hybrid search}
+\item \textbf{Add hybrid search}
 
   \begin{itemize}
   \item Combine \textbf{vector search + keyword search}.
   \item This helps when exact terms, names, IDs, or technical terminology matter.
   \end{itemize}
-\item \textbf{6. Increase candidate retrieval and rerank}
+\item \textbf{Increase candidate retrieval and rerank}
 
   \begin{itemize}
   \item Retrieve a larger candidate set, such as top 50--100.
-  \item Use a \textbf{cross-encoder/reranker} to perform deeper query-document relevance scoring.
+  \item Use a \textbf{cross-encoder/reranker} to perform deeper query-document relevance scoring (see \qref{20.8}).
   \item Return only the best final results.
   \end{itemize}
-\item \textbf{7. Improve the query}
+\item \textbf{Improve the query}
 
   \begin{itemize}
   \item Rewrite or expand vague user queries before retrieval.
   \item Query decomposition can help with complex questions.
   \end{itemize}
-\item \textbf{8. Check for bad data}
+\item \textbf{Check for bad data}
 
   \begin{itemize}
   \item Remove duplicate, outdated, noisy, or incorrectly indexed documents.
   \item Verify that metadata is correctly associated with each vector.
   \end{itemize}
-\item \textbf{9. Tune ANN parameters}
+\item \textbf{Tune ANN parameters}
 
   \begin{itemize}
   \item ANN search may sacrifice recall for speed.
   \item Increase search parameters where supported and compare against exact search to determine whether ANN is causing the problem.
   \end{itemize}
-\item \textbf{10. Evaluate systematically}
+\item \textbf{Evaluate systematically}
 
   \begin{itemize}
   \item Build a labeled evaluation set.
   \item Measure \textbf{Recall@K, Precision@K, MRR, and NDCG}.
   \item Compare each pipeline change against a baseline.
   \end{itemize}
-\end{itemize}
+\end{enumerate}
 
 \subsection*{Practical debugging flow}
 
-\textbf{Check data → Check chunking → Check embeddings → Check metric/normalization → Check ANN → Add metadata filters → Hybrid retrieval → Rerank → Evaluate}
+Work from the cheapest checks to the largest changes: inspect the data and chunks, verify the embedding setup (model, prefixes, metric, normalization), compare ANN results with exact search, add metadata filters, then add hybrid retrieval and reranking, evaluating after each step. For the RAG-specific failure analysis, see \qref{20.15}.
+
+\alsoasked{20.32}
+\alsoasked{20.36}
 
 \section{You deployed a new embedding model, and search quality crashed overnight. How do you handle embedding drift?}\label{q:19.21}
 \index{embedding drift}
 \index{embeddings}
 
-\subsection*{How do you handle embedding drift after a deployment?}
+Treat it as a production incident: \textbf{roll back first} to the previous model and index, then find the cause. The most common cause is a mismatch between the query and document vectors (new-model queries searched against old-model documents) or a changed configuration such as normalization, metric or prefixes. Only then plan a proper migration.
 
-If search quality \textbf{crashed overnight}, I would treat it as a production incident first, then investigate the embedding drift.
+\begin{enumerate}
+\item \textbf{Roll back immediately.} Route queries back to the previous embedding model and index (an index alias or configuration flag makes this a one-line change) to restore quality while investigating.
+\item \textbf{Check query--document consistency.} Confirm that queries and indexed documents were embedded with the \textbf{same model and version}. A partially re-embedded index, or a query service updated before the index was rebuilt, compares vectors from two different spaces and produces near-random results.
+\item \textbf{Check configuration compatibility:} dimensions, similarity metric, normalization, query and document prefixes, pooling, tokenizer and maximum input length.
+\item \textbf{Compare embedding behavior:} sample old and new vectors and check norms, score distributions and nearest-neighbor overlap for known queries. Score thresholds tuned for the old model will also be wrong for the new one (see \qref{19.35}).
+\item \textbf{Run the migration properly:} re-embed the whole corpus into a new index, evaluate offline against the old one, canary, then cut over gradually (see \qref{19.9}).
+\item \textbf{Prevent a repeat:} version the model, prefixes and index configuration together, add a deployment check that refuses to serve when the query model and index model versions differ, and run the retrieval regression suite before every embedding change.
+\end{enumerate}
 
-\begin{itemize}
-\item \textbf{1. Roll back immediately}
+\textbf{Key rule:} never mix incompatible embedding spaces. A new model means a new index, validated before it takes traffic.
 
-  \begin{itemize}
-  \item Route queries back to the previous embedding model/index if available.
-  \item Restore search quality while investigating.
-  \end{itemize}
-\item \textbf{2. Check model compatibility}
-
-  \begin{itemize}
-  \item Compare:
-
-    \begin{itemize}
-    \item Embedding dimensions
-    \item Similarity metric
-    \item Normalization
-    \item Model version
-    \item Tokenization/context limits
-    \end{itemize}
-  \item A configuration mismatch can cause severe retrieval degradation.
-  \end{itemize}
-\item \textbf{3. Verify query/document consistency}
-
-  \begin{itemize}
-  \item Ensure queries and indexed documents are embedded using the \textbf{same model/version}.
-  \item A common failure is new-model queries being compared against old-model document vectors.
-  \end{itemize}
-\item \textbf{4. Compare embedding distributions}
-
-  \begin{itemize}
-  \item Sample old and new embeddings.
-  \item Check vector norms, similarity distributions, and nearest-neighbor behavior.
-  \item Look for unexpected distribution shifts.
-  \end{itemize}
-\item \textbf{5. Re-embed the corpus}
-
-  \begin{itemize}
-  \item If the new model is genuinely better but uses a different embedding space, create a \textbf{new index} and re-embed all documents with the new model.
-  \end{itemize}
-\item \textbf{6. Run offline evaluation}
-
-  \begin{itemize}
-  \item Compare old vs new models using a fixed labeled dataset.
-  \item Measure \textbf{Recall@K, Precision@K, MRR, and NDCG}.
-  \end{itemize}
-\item \textbf{7. Test the complete RAG pipeline}
-
-  \begin{itemize}
-  \item Check context relevance, answer correctness, and faithfulness.
-  \item A retrieval metric alone may not reveal the full impact.
-  \end{itemize}
-\item \textbf{8. Canary deployment}
-
-  \begin{itemize}
-  \item Before full rollout, send a small percentage of traffic to the new index.
-  \item Monitor retrieval quality, latency, and user feedback.
-  \end{itemize}
-\item \textbf{9. Version everything}
-
-  \begin{itemize}
-  \item Store embedding model version, dimension, normalization, and index configuration.
-  \item Make embedding changes reproducible and rollback-safe.
-  \end{itemize}
-\end{itemize}
-
-\subsection*{Key rule}
-
-\textbf{Never mix incompatible embedding spaces.}
-
-If the new model produces a different representation, maintain a separate index and migrate after validation.
+\alsoasked{19.9}
 
 \section{Your semantic search fails for short queries. How do you improve it?}\label{q:19.22}
 \index{semantic search}
 \index{query expansion}
 
-\subsection*{How to improve semantic search for short queries}
+Short queries (one to three words) carry little context, so a dense embedding has little to work with and exact terms matter more. Combine dense retrieval with keyword search, add context to the query (rewriting, expansion, conversation history, metadata), retrieve more candidates and rerank, and evaluate on a dedicated short-query test set.
 
 \begin{itemize}
 \item \textbf{Use hybrid search:} Combine dense vector search with BM25/keyword search. Short queries often contain important exact terms that embeddings may miss.
@@ -1619,7 +1345,7 @@ An embedding model encodes \textbf{one particular notion of similarity}: the one
 \begin{itemize}
 \item Benchmark candidate models on \textbf{your own queries and documents} (recall@k, NDCG), not only on public leaderboards such as MTEB, which may not match your domain.
 \item Use domain-specific or instruction-tuned models where they exist, and pass the task instruction or query prefix the model expects.
-\item Fine-tune a general model on in-domain pairs when the gap is large (see the fine-tuning question in this chapter).
+\item Fine-tune a general model on in-domain pairs when the gap is large (see \qref{19.17}).
 \item Use hybrid search so that exact domain terms, codes and IDs are matched lexically even when embeddings are weak.
 \item It is fine to run \textbf{different models for different collections} (for example, one for code, one for support articles), as long as each index only ever compares vectors from its own model.
 \end{itemize}
@@ -1662,11 +1388,9 @@ Milvus / Zilliz & Built for very large scale; many index types including GPU and
 LanceDB, or vectors in a lakehouse & Vectors stored alongside data in open formats; cheap storage & Lower query concurrency than dedicated servers & Batch, analytics and offline retrieval workloads \\
 \end{longtable}
 
-
 \textbf{How I would decide}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Default to the \textbf{simplest option that meets the requirements}, usually the database the client already runs (pgvector, OpenSearch).
 \item Shortlist two or three alternatives only if requirements exceed what the default can do.
 \item Run a \textbf{benchmark on the client's data}: recall@k against exact search, p99 latency at target QPS, filtered-query performance, index build time, memory and cost.
@@ -1677,7 +1401,7 @@ LanceDB, or vectors in a lakehouse & Vectors stored alongside data in open forma
 \section{How does the HNSW index work, and how do you tune it?}\label{q:19.26}
 \index{hnsw@HNSW}
 
-\textbf{HNSW (Hierarchical Navigable Small World)} is a graph-based approximate nearest neighbor index. It is the default in most vector databases (pgvector, Qdrant, Weaviate, Milvus, OpenSearch) because it gives high recall at low latency for in-memory search.
+\textbf{HNSW (Hierarchical Navigable Small World)} is a graph-based approximate nearest neighbor index. It is the most commonly used ANN index and is offered by most vector databases and search engines (pgvector, Qdrant, Weaviate, Milvus, OpenSearch), because it gives high recall at low latency for in-memory search.
 
 \textbf{Structure}
 
@@ -1689,7 +1413,6 @@ LanceDB, or vectors in a lakehouse & Vectors stored alongside data in open forma
 \textbf{Search}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Start at a fixed entry point in the top layer.
 \item Greedily move to the neighbor closest to the query until no neighbor is closer. Then drop down one layer and repeat.
 \item In layer 0, run a \textbf{beam search} that keeps a candidate list of size \texttt{ef\_search}, expanding the closest unvisited candidates until the list stops improving.
@@ -1714,11 +1437,9 @@ Parameter & What it controls & Higher value means \\
 \texttt{ef\_search} & Candidate list size at query time (must be at least k) & Better recall, higher latency. Tune per workload, can change at runtime \\
 \end{longtable}
 
-
 \textbf{How to tune}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Compute exact nearest neighbors for a sample of real queries as ground truth.
 \item Fix \texttt{M} and \texttt{ef\_construction} at reasonable values, build the index.
 \item Sweep \texttt{ef\_search} and plot recall@k against p99 latency and QPS. Pick the smallest value that meets the recall target.
@@ -1728,21 +1449,22 @@ Parameter & What it controls & Higher value means \\
 \textbf{Costs and limitations}
 
 \begin{itemize}
-\item \textbf{Memory:} the full vectors plus the links, roughly \texttt{M × 2 × 4 bytes} per vector at layer 0. For 10M vectors at 768 dimensions in float32 that is about 31 GB of vectors plus about 1 to 3 GB of graph.
+\item \textbf{Memory:} the full vectors plus the links, roughly \(2M \times 4\) bytes per vector at layer 0 (with 4-byte neighbor IDs). For 10M vectors at 768 dimensions in float32 that is about 31 GB of vectors plus about 1 to 3 GB of graph.
 \item \textbf{Build time} is significant for large collections.
 \item \textbf{Deletes} are usually tombstones; many deletes degrade the graph until it is rebuilt or compacted.
-\item \textbf{Restrictive filters} can disconnect the graph during search and reduce recall (see the filtered search question).
+\item \textbf{Restrictive filters} can disconnect the graph during search and reduce recall (see \qref{19.31}).
 \item When memory is the limit, combine HNSW with quantized vectors, or use a disk-based index such as DiskANN.
 \end{itemize}
 
 \section{How do IVF and product quantization work, and when would you use them instead of HNSW?}\label{q:19.27}
 \index{hnsw@HNSW}
+\index{ivf index@IVF index}
+\index{product quantization}
 
 \textbf{IVF (inverted file index)} partitions the vector space into clusters:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item Run k-means on a sample of vectors to get \texttt{nlist} centroids. A common starting point is \texttt{nlist} around \(\sqrt{n}\) to \(4\sqrt{n}\).
+\item Run k-means on a sample of vectors to get \texttt{nlist} centroids. Common heuristics range from about \(\sqrt{n}\) (pgvector's guidance for more than a million rows) to \(4\sqrt{n}\)--\(16\sqrt{n}\) (FAISS's guidance); tune it with \texttt{nprobe} on your data.
 \item Assign every vector to its nearest centroid's list.
 \item At query time, find the \texttt{nprobe} nearest centroids and search only the vectors in those lists.
 \end{enumerate}
@@ -1752,7 +1474,6 @@ Raising \texttt{nprobe} increases recall and latency. IVF has a small memory ove
 \textbf{Product quantization (PQ)} compresses vectors:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Split each \(d\)-dimensional vector into \(m\) sub-vectors.
 \item For each sub-space, learn 256 centroids with k-means, so each sub-vector is replaced by a one-byte code.
 \item A 768-dimensional float32 vector (3,072 bytes) with \(m = 96\) becomes 96 bytes, a 32 times reduction.
@@ -1779,7 +1500,6 @@ Hundreds of millions to billions of vectors, memory is the constraint & IVF-PQ w
 Frequent full rebuilds, batch workloads, GPU available & IVF or IVF-PQ (fast to build, GPU-friendly in FAISS) \\
 Small collection (under about 100k vectors) or very selective filters & Exact (flat) search, which is often fast enough and has perfect recall \\
 \end{longtable}
-
 
 \section{How do you benchmark a vector index for recall, latency and cost?}\label{q:19.28}
 \index{approximate nearest neighbor ann search@approximate nearest neighbor (ANN) search}
@@ -1829,6 +1549,7 @@ averaged over queries. This measures the index, not the embedding model. Retriev
 
 \section{What are Matryoshka embeddings, and how do they reduce cost?}\label{q:19.29}
 \index{embeddings@embeddings}
+\index{matryoshka embeddings@Matryoshka embeddings}
 
 \textbf{Matryoshka Representation Learning (MRL)} trains an embedding model so that \textbf{the first \(k\) dimensions of the vector are themselves a good embedding}, for several values of \(k\) (for example 64, 128, 256, 512, 1024). Like nested Russian dolls, smaller embeddings sit inside the larger one.
 
@@ -1842,7 +1563,7 @@ This forces the model to put the most important information in the earliest dime
 
 \begin{itemize}
 \item \textbf{Truncate} the vector to the size you need, then \textbf{re-normalize} it to unit length before using cosine or dot-product similarity.
-\item Several commercial and open models support it, for example OpenAI's text-embedding-3 models (through the \texttt{dimensions} parameter) and several open models (Nomic, Jina, and many recent models in the sentence-transformers ecosystem).
+\item As of 2025, many commercial and open models support it, for example OpenAI's text-embedding-3 models (through the \texttt{dimensions} parameter) and open models from Nomic, Jina and others; check the model card before truncating.
 \end{itemize}
 
 \textbf{Why it matters for cost}
@@ -1906,7 +1627,6 @@ Late interaction & Yes (vector per token) & Better & Medium; much more storage &
 Cross-encoder & No & Best & Highest per pair & Re-ranking the top 20 to 200 candidates \\
 \end{longtable}
 
-
 \textbf{The storage problem:} one vector per token makes the index tens of times larger than a single-vector index. ColBERTv2 compresses token vectors with centroids plus quantized residuals, and the PLAID engine speeds up search. Some vector databases now support multi-vector fields natively, and the same idea is used for visual document retrieval (ColPali), where each image patch gets a vector.
 
 \textbf{Typical production pipeline:} bi-encoder plus BM25 retrieval for recall, then late interaction or a cross-encoder for re-ranking.
@@ -1926,16 +1646,15 @@ Strategy & How it works & Problem \\
 \endhead
 \bottomrule
 \endlastfoot
-Post-filtering & Run ANN for top-k (or top-k × a factor), then drop results that fail the filter & With a selective filter, few or no results survive, so you return fewer than k results or miss relevant ones \\
+Post-filtering & Run ANN for top-k (or an oversampled multiple of k), then drop results that fail the filter & With a selective filter, few or no results survive, so you return fewer than k results or miss relevant ones \\
 Pre-filtering with exact search & Apply the filter first, then brute-force search the matching vectors & Exact and correct; fast only when the filtered set is small \\
 Filtered ANN traversal & Search the graph but only accept nodes that pass the filter & With a restrictive filter the allowed nodes are sparse, the graph becomes effectively disconnected, and the search gets stuck, so recall drops \\
 \end{longtable}
 
-
 \textbf{How good engines handle it}
 
 \begin{itemize}
-\item \textbf{Query planning by selectivity:} estimate how many vectors pass the filter. If few, use exact search over them; if many, use filtered ANN. Qdrant, Weaviate, Milvus and pgvector (with iterative scans in recent versions) do variations of this.
+\item \textbf{Query planning by selectivity:} estimate how many vectors pass the filter. If few, use exact search over them; if many, use filtered ANN. Qdrant, Weaviate, Milvus and pgvector (with iterative index scans from version 0.8.0) do variations of this.
 \item \textbf{Filter-aware graphs:} add extra edges so the graph stays connected within common filter values, or expand to neighbors of neighbors when filtered nodes are sparse (the ACORN approach).
 \item \textbf{Partitioning:} for filters that are always present and high cardinality, such as tenant ID, put each tenant in its own partition, shard or collection, so the filter becomes free.
 \item \textbf{Payload indexes} on filter fields so the engine can evaluate filters quickly.
@@ -1944,7 +1663,6 @@ Filtered ANN traversal & Search the graph but only accept nodes that pass the fi
 \textbf{What to do in a design}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Identify the filters production queries use and their selectivity distribution (a 1\% filter behaves very differently from a 50\% filter).
 \item Benchmark recall@k \textbf{with those filters}, not just unfiltered.
 \item Partition by tenant or other mandatory filters where possible.
@@ -1953,6 +1671,8 @@ Filtered ANN traversal & Search the graph but only accept nodes that pass the fi
 
 \section{What are learned sparse embeddings such as SPLADE, and how do they compare with BM25 and dense embeddings?}\label{q:19.32}
 \index{embeddings@embeddings}
+\index{splade@SPLADE}
+\index{learned sparse retrieval}
 
 \textbf{Learned sparse retrieval} uses a transformer to produce a sparse vector over the vocabulary: one weight per vocabulary term, with most weights zero. It can be served from a standard \textbf{inverted index}, like BM25, but the weights are learned.
 
@@ -1983,7 +1703,6 @@ Out-of-domain robustness & Good & Good & Varies, often weaker \\
 Cost & Very cheap & Model inference for documents (and queries, unless an inference-free query variant is used) & Model inference for both; ANN memory \\
 \end{longtable}
 
-
 \textbf{Where it fits:} learned sparse retrieval is a strong option for hybrid search, combined with dense retrieval through reciprocal rank fusion, and it works well in engines that already have an inverted index (Elasticsearch's ELSER, OpenSearch neural sparse search, and sparse vector support in Qdrant, Milvus and others). It is particularly helpful in domains with technical vocabulary, where dense models struggle with exact terms.
 
 \section{How do you keep a vector index fresh and consistent when source documents change frequently?}\label{q:19.33}
@@ -2001,12 +1720,20 @@ In production, documents are created, edited and deleted constantly, and permiss
 
 \textbf{Pipeline}
 
-\begin{minted}{text}
-source systems ─► change events (CDC, webhooks, or an outbox table)
-  ─► queue (Kafka / SQS) ─► ingestion workers: parse ─► chunk ─► embed ─► upsert
-  ─► vector store (idempotent upserts keyed by doc_id + chunk_id)
-nightly reconciliation job: compare source IDs and versions with the index ─► fix drift
-\end{minted}
+\begin{diagram}
+\node[store] (src) {Source\\systems};
+\node[box, right=of src] (ev) {Change events\\[-1pt]{\scriptsize CDC, webhooks, outbox}};
+\node[box, right=of ev] (q) {Queue\\[-1pt]{\scriptsize Kafka, SQS}};
+\node[box, hl, below=12mm of q] (w) {Ingestion workers\\[-1pt]{\scriptsize parse, chunk, embed, upsert}};
+\node[store, left=of w] (vs) {Vector store\\[-1pt]{\scriptsize upserts keyed by}\\[-3pt]{\scriptsize doc\_id + chunk\_id}};
+\node[box, left=of vs] (rec) {Nightly\\reconciliation};
+\draw[flow] (src) -- (ev);
+\draw[flow] (ev) -- (q);
+\draw[flow] (q) -- (w);
+\draw[flow] (w) -- (vs);
+\draw[aux] (src) -- node[note, left] {IDs, versions} (rec);
+\draw[aux] (rec) -- node[note, above] {fix drift} (vs);
+\end{diagram}
 
 \textbf{Handling the hard cases}
 
@@ -2043,12 +1770,11 @@ Model family & Convention \\
 \bottomrule
 \endlastfoot
 E5 & Prefix queries with \texttt{query: } and documents with \texttt{passage: } \\
-BGE (English v1.5) & An instruction prefix on queries for retrieval; no prefix on passages \\
+BGE (English v1.5) & An optional instruction prefix on short retrieval queries (v1.5 works reasonably without it); no prefix on passages \\
 Nomic embed & \texttt{search\_query: } and \texttt{search\_document: } (also \texttt{clustering: }, \texttt{classification: }) \\
 Instruction-tuned models (e5-mistral, gte-Qwen and similar) & A task description on the query, such as \texttt{Instruct:\allowbreak{} Given a web search query,\allowbreak{} retrieve relevant passages that answer the query\textbackslash{}\allowbreak{}nQuery:\allowbreak{} .\allowbreak{}.\allowbreak{}.} \\
 Commercial APIs & An input-type parameter, for example \texttt{search\_query} versus \texttt{search\_document} \\
 \end{longtable}
-
 
 \textbf{Why it matters}
 
@@ -2093,6 +1819,8 @@ It is tempting to say "only return chunks with cosine similarity above 0.8". Thi
 
 \section{Are embeddings sensitive data, and how do you secure a vector database?}\label{q:19.36}
 \index{embeddings@embeddings}
+\index{embedding security}
+\index{vector database}
 
 Yes. Embeddings are often treated as anonymous numbers, but they should be protected \textbf{as carefully as the text they were created from}.
 
@@ -2127,16 +1855,16 @@ Capacity planning starts from four numbers: \textbf{number of vectors, dimension
 \textbf{1. Raw vectors}
 
 \begin{itemize}
-\item float32: 50M × 1,024 × 4 bytes \ensuremath{\approx} \textbf{205 GB}
+\item float32: 50M \(\times\) 1,024 \(\times\) 4 bytes \ensuremath{\approx} \textbf{205 GB}
 \item int8 scalar quantization: about \textbf{51 GB}
-\item binary quantization: 50M × 1,024 bits \ensuremath{\approx} \textbf{6.4 GB}
+\item binary quantization: 50M \(\times\) 1,024 bits \ensuremath{\approx} \textbf{6.4 GB}
 \item Matryoshka truncation to 256 dimensions in float32: about \textbf{51 GB}
 \end{itemize}
 
 \textbf{2. Index overhead}
 
 \begin{itemize}
-\item HNSW with \texttt{M = 16} stores about 32 links at layer 0, roughly 32 × 4 bytes = 128 bytes per vector, so about \textbf{6.4 GB}, plus upper layers.
+\item HNSW with \texttt{M = 16} stores about 32 links at layer 0, roughly 32 \(\times\) 4 bytes = 128 bytes per vector, so about \textbf{6.4 GB}, plus upper layers.
 \end{itemize}
 
 \textbf{3. Metadata and text}
@@ -2149,7 +1877,7 @@ Capacity planning starts from four numbers: \textbf{number of vectors, dimension
 
 \begin{itemize}
 \item Two or three replicas for availability and read throughput, plus 30\% to 50\% headroom for growth and rebuilds.
-\item float32 HNSW in RAM: (205 + 6.4) × 2 replicas × 1.4 \ensuremath{\approx} \textbf{590 GB of RAM}. With int8 vectors in RAM and full vectors on disk for re-scoring: (51 + 6.4) × 2 × 1.4 \ensuremath{\approx} \textbf{160 GB}.
+\item float32 HNSW in RAM: (205 + 6.4) \(\times\) 2 replicas \(\times\) 1.4 \ensuremath{\approx} \textbf{590 GB of RAM}. With int8 vectors in RAM and full vectors on disk for re-scoring: (51 + 6.4) \(\times\) 2 \(\times\) 1.4 \ensuremath{\approx} \textbf{160 GB}.
 \end{itemize}
 
 \textbf{5. Query load}
@@ -2161,7 +1889,7 @@ Capacity planning starts from four numbers: \textbf{number of vectors, dimension
 \textbf{6. Embedding cost}
 
 \begin{itemize}
-\item Initial ingestion: 50M chunks × about 300 tokens = 15B tokens. Multiply by the embedding API price per million tokens, or estimate GPU hours for a self-hosted model.
+\item Initial ingestion: 50M chunks \(\times\) about 300 tokens = 15B tokens. Multiply by the embedding API price per million tokens, or estimate GPU hours for a self-hosted model.
 \item Ongoing cost: daily changed documents plus query embeddings.
 \item \textbf{Re-embedding the whole corpus} for a model change costs the same as initial ingestion; budget for it.
 \end{itemize}
@@ -2199,7 +1927,6 @@ Reuse & One embedding store serves many downstream tasks & Each task may need it
 Quality ceiling & Limited by how well pretrained features fit the domain & Higher on domain-specific tasks with enough data \\
 \end{longtable}
 
-
 \textbf{When to freeze}
 
 \begin{itemize}
@@ -2236,12 +1963,205 @@ clf = LogisticRegression(max_iter=1000).fit(X_train, y_train)   # linear probe o
 print("accuracy:", clf.score(X_test, y_test))
 \end{minted}
 
+Inside a PyTorch model, freezing means turning off gradients for the encoder and keeping it in evaluation mode. The usual \texttt{model.train()} call at the start of each epoch would switch the encoder's dropout back on, so the model overrides \texttt{train()}:
+
 \begin{minted}{python}
 import torch
 
-# Freezing an encoder inside a PyTorch model: only the head receives gradient updates
-for p in model.encoder.parameters():
-    p.requires_grad = False
-model.encoder.eval()                                   # also fixes dropout and normalization statistics
+class Classifier(torch.nn.Module):
+    def __init__(self, encoder: torch.nn.Module, num_classes: int, dim: int):
+        super().__init__()
+        self.encoder = encoder
+        self.head = torch.nn.Linear(dim, num_classes)
+        for p in self.encoder.parameters():
+            p.requires_grad = False
+
+    def train(self, mode: bool = True):
+        super().train(mode)
+        self.encoder.eval()  # keep dropout off and normalization statistics fixed
+        return self
+
+    def forward(self, x):
+        with torch.no_grad():
+            features = self.encoder(x)
+        return self.head(features)
+
+model = Classifier(encoder, num_classes=3, dim=384)
 optimizer = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=1e-3)
 \end{minted}
+
+\section{Do you even need a dedicated vector database?}\label{q:19.39}
+\index{vector database}
+\index{pgvector}
+\index{vector search}
+
+Often not. Below roughly a million vectors with modest query rates, exact search in memory (NumPy or a flat FAISS index) or pgvector in the database you already run is usually fast enough, gives perfect recall, and adds no new system to operate. A dedicated vector database pays off when scale, update rate, filtering, multi-tenancy or availability needs exceed what the existing stack handles, and the deciding cost is usually the team's operating time rather than the licence.
+
+\textbf{The arithmetic}
+
+Memory for $N$ vectors of dimension $d$ in float32 is $4Nd$ bytes, and an exact query costs about $Nd$ multiply-adds:
+
+\begin{longtable}[]{@{}Y{0.2}Y{0.25}Y{0.55}@{}}
+\toprule
+Vectors ($d=768$) & float32 memory & Exact search \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+100{,}000 & 0.3 GB & A few milliseconds on one CPU core \\
+1 million & 3.1 GB & Tens of milliseconds on a CPU; fine for internal tools and low QPS \\
+10 million & 31 GB & Too slow and large for brute force at interactive QPS; needs an ANN index, quantization or both \\
+\end{longtable}
+
+On a laptop, the code below searches 200{,}000 normalized 768-dimensional vectors exactly in about 14 ms:
+
+\begin{minted}{python}
+import numpy as np
+
+rng = np.random.default_rng(0)
+docs = rng.standard_normal((200_000, 768), dtype=np.float32)
+docs /= np.linalg.norm(docs, axis=1, keepdims=True)
+
+def search(query, k=10):
+    scores = docs @ query
+    top = np.argpartition(-scores, k)[:k]
+    return top[np.argsort(-scores[top])]
+\end{minted}
+
+\textbf{Options before a new system}
+
+\begin{itemize}
+\item \textbf{In-process exact or FAISS index} loaded from files: for static corpora, batch jobs, evaluation and prototypes.
+\item \textbf{pgvector or the search engine you already run} (OpenSearch, Elasticsearch): joins, filters, transactions, backups and access control already exist and are already operated.
+\item \textbf{No embeddings at all:} BM25 alone is a strong baseline for keyword-heavy queries (codes, names, part numbers), and a corpus of a few hundred pages may fit in a long context window with prompt caching (\qref{18.39}).
+\end{itemize}
+
+\textbf{Signals that a dedicated store is justified}
+
+\begin{itemize}
+\item Tens of millions of vectors or more, or a growth plan that gets there within the system's lifetime.
+\item High QPS with tight p99 latency targets that the shared database cannot meet without hurting its transactional workload.
+\item Heavy filtered search or thousands of tenants (\qref{19.11}, \qref{19.31}) where the general-purpose engine's recall or latency degrades.
+\item Constant upserts and deletes at a rate that makes index maintenance a workload of its own.
+\end{itemize}
+
+\textbf{Total cost of ownership.} Compare the licence or cloud bill with the on-call burden, upgrades, backups, security review, monitoring and the skills needed. A managed service lowers the operating load but adds a data processor and lock-in; self-hosting adds a system someone must run at night. For a team of a few engineers, one fewer system is often worth more than a faster index.
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Choosing a vector database on day one because the architecture diagram expects one, before measuring corpus size and query load.
+\item Ignoring the source of truth: keep text, metadata and permissions in the system of record so the index can be rebuilt anywhere (\qref{19.25}).
+\item Assuming brute force does not scale at all: on a GPU, exact search over a few million vectors is fast, and exact results make a good recall baseline for any ANN index (\qref{19.28}).
+\end{itemize}
+
+\begin{interviewanswer}
+Not by default. Under about a million vectors I start with exact search in memory or pgvector in the database we already run, which gives perfect recall and no new system to operate. I move to a dedicated store when measured scale, query rate, filtering, tenancy or update load outgrow that, and I make the call on total cost including the team's operating time, keeping the source data in the system of record so the index stays replaceable.
+\end{interviewanswer}
+
+\alsoasked{19.25}
+
+\section{How would you run embeddings as a shared platform across an organization?}\label{q:19.40}
+\index{embeddings}
+\index{embedding model migration}
+
+Run one embedding service with a small set of approved models, and make every stored vector carry the full contract that produced it: model, version, input prefix, normalization and dimension. Add a budgeted re-embedding process for model upgrades, and keep the indexes owned by product teams. Centralize the parts that must be identical for vectors to be comparable, and leave retrieval design to the teams that own the use cases.
+
+\begin{diagram}
+\node[store] (src) {Team data\\sources};
+\node[box, hl, right=of src] (svc) {Embedding service\\[-1pt]{\scriptsize approved models, batching,}\\[-3pt]{\scriptsize quotas, caching}};
+\node[box, above=of svc] (reg) {Model registry\\[-1pt]{\scriptsize version, prefix, norm, dim}};
+\node[store, right=of svc] (idx) {Team indexes\\[-1pt]{\scriptsize vectors + contract ID}};
+\node[box, below=of svc] (re) {Re-embedding jobs\\[-1pt]{\scriptsize shadow index, alias switch}};
+\draw[flow] (src) -- (svc);
+\draw[flow] (svc) -- (idx);
+\draw[aux] (reg) -- (svc);
+\draw[aux] (re) -- (svc);
+\draw[aux] (re.east) -| (idx.south);
+\end{diagram}
+
+\textbf{What the platform owns}
+
+\begin{itemize}
+\item \textbf{The embedding contract.} A contract ID names model and version, query and document prefixes (\qref{19.34}), truncation length, normalization and output dimension (including any Matryoshka truncation, \qref{19.29}). Every vector is stored with it, and the service refuses queries whose contract does not match the index. Mixed contracts in one index cause silent quality loss rather than errors.
+\item \textbf{A short list of approved models:} for example one general text model, one multilingual model and one code or multimodal model, each evaluated on internal retrieval sets and cleared for data residency and licensing.
+\item \textbf{Online and batch paths:} low-latency query embedding, and high-throughput bulk embedding with retries, deduplication by content hash and caching, so unchanged chunks are never paid for twice.
+\item \textbf{Quotas and cost allocation} per team, so one backfill does not starve production traffic.
+\item \textbf{Security:} the same data classification and access rules as the source text, since embeddings can leak content (\qref{19.36}).
+\end{itemize}
+
+\textbf{What teams own:} chunking, metadata, index type and tuning, hybrid and reranking choices, and their evaluation sets. These depend on the use case, and centralizing them creates a bottleneck.
+
+\textbf{Re-embedding budget}
+
+A model upgrade means re-embedding everything that uses it. Estimate it before approving the upgrade:
+\[
+\text{cost} = \text{chunks} \times \text{tokens per chunk} \times \text{price per token}.
+\]
+For example, 100 million chunks of 500 tokens is $5 \times 10^{10}$ tokens; at an illustrative \$0.02 per million tokens that is \$1{,}000 of API cost, plus the compute for building a second index and running both during the switch. For self-hosted models, the cost is GPU hours at the measured throughput. Upgrade only when an evaluation on internal sets shows a gain worth that cost and the migration effort for every consuming team (\qref{19.21}).
+
+\textbf{Running a migration:} embed into a shadow index, compare retrieval metrics on each team's evaluation set, switch an alias per index, keep the old index for rollback, and set a retirement date for the old model so the platform does not support versions indefinitely.
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item Every team picking its own model, which multiplies migration and security review work and blocks cross-team search.
+\item Upgrading the shared model in place, which breaks every index built with the old one.
+\item No version on stored vectors, which makes it impossible to tell which records need re-embedding.
+\end{itemize}
+
+\begin{interviewanswer}
+I would run one embedding service with a few approved, evaluated models and make every vector carry a contract ID for model, version, prefixes, normalization and dimension, so incompatible vectors are never mixed. The platform owns batching, caching, quotas, security and planned re-embedding with shadow indexes and alias switches; teams own chunking, indexes and evaluation. Model upgrades are budgeted like any migration: tokens times price plus the teams' effort, against a measured gain.
+\end{interviewanswer}
+
+\alsoasked{19.9}
+
+\section{How do LLM-based embedding models differ from BERT-style encoders, and how far should you trust the MTEB leaderboard?}\label{q:19.41}
+\index{text embedding models}
+\index{embedding model selection}
+\index{embedding evaluation}
+
+LLM-based embedders adapt a decoder language model of a few billion parameters to produce embeddings, usually with task instructions in the query. They often top public benchmarks, especially on instruction-following and multilingual tasks, but they cost far more to run than encoders of a few hundred million parameters and usually produce larger vectors. MTEB is a useful filter for a shortlist, not a decision: check how much of the benchmark a model trained on, look at the task category that matches yours, and decide on your own retrieval data.
+
+\textbf{How they differ}
+
+\begin{longtable}[]{@{}Y{0.2}Y{0.4}Y{0.4}@{}}
+\toprule
+ & BERT-style encoder & LLM-based embedder \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Backbone & Bidirectional encoder, roughly 100M--600M parameters & Decoder LLM, often 1B--8B parameters \\
+Pooling & Mean pooling or the [CLS] token & Last-token pooling, or mean pooling after enabling bidirectional attention \\
+Training & Contrastive pre-training on large pair sets, then fine-tuning on labeled pairs & Contrastive fine-tuning of a pre-trained LLM, often with synthetic, instruction-labeled data \\
+Input & Short prefixes such as \texttt{query:} and \texttt{passage:} & A natural-language task instruction with the query \\
+Dimension & Typically 384--1024 & Often 1024--4096, sometimes with Matryoshka truncation \\
+Cost & Cheap on CPU or small GPUs & Several times to tens of times the compute per token \\
+\end{longtable}
+
+Published examples include E5-Mistral-7B-Instruct (last-token pooling, trained largely on LLM-generated data), NV-Embed (removes the causal mask and adds a latent-attention pooling layer) and LLM2Vec (a recipe that turns a decoder into a bidirectional encoder). The causal mask is the core issue: in a decoder each token sees only the tokens before it, so either the last token must summarize the whole input or the mask is removed during adaptation.
+
+\textbf{Why the leaderboard misleads}
+
+\begin{itemize}
+\item \textbf{Training on benchmark distributions.} Many models train on the training splits of datasets that MTEB evaluates on. As of 2025, the MTEB leaderboard shows a zero-shot percentage per model, the share of benchmark datasets the model did not train on. A lower figure means the score is partly in-domain.
+\item \textbf{The average hides the task.} The headline average mixes retrieval, clustering, classification and similarity tasks. For RAG, look at the retrieval score, in your languages.
+\item \textbf{General domains.} Public datasets rarely look like your tickets, contracts or code. Domain rankings often differ from the leaderboard order.
+\item \textbf{Small gaps are noise.} A fraction of a point in average score is rarely a measurable difference on your data, while the cost difference between a 300M and a 7B model is large and certain.
+\end{itemize}
+
+\textbf{Choosing}
+
+\begin{enumerate}
+\item Shortlist two or three models across sizes: a strong encoder, a mid-size model and one LLM-based model, filtered by language, context length, licence and hosting constraints.
+\item Evaluate recall@k and nDCG on your own labeled queries through your real chunking and index (\qref{19.13}).
+\item Price each at your corpus size and query volume, including vector storage at its dimension and the re-embedding cost of future upgrades.
+\item Pick the smallest model within an acceptable margin of the best; a reranker on top often recovers more quality per dollar than a larger embedder (\qref{20.8}).
+\end{enumerate}
+
+\begin{interviewanswer}
+LLM-based embedders adapt a billion-parameter decoder with contrastive training and instructions, using last-token pooling or a removed causal mask. They often lead MTEB, but cost much more per token and produce larger vectors than a few-hundred-million-parameter encoder. I use MTEB only to build a shortlist, checking the retrieval score in my languages and how much of the benchmark each model trained on, then choose on our own retrieval set and total cost, often a smaller embedder plus a reranker.
+\end{interviewanswer}
+
+\alsoasked{19.7}

@@ -6,200 +6,144 @@
 \section{What are the DRY and DIE principles?}\label{q:3.1}
 \index{dry principle@DRY principle}
 
+DRY (Don't Repeat Yourself) and DIE (Duplication Is Evil) are two names for the same rule: every piece of knowledge in a system should have a single, authoritative representation, so a change in that knowledge is made in one place. The point is duplicated \emph{knowledge}, not duplicated text. Two functions that look alike but encode different business rules are not a DRY violation; one business rule copied into three places is, even when the copies look different.
+
+\textbf{Why it matters:} when the same rule lives in several places, a change reaches some copies and misses others, and the system starts to disagree with itself. In data and AI work the expensive cases are:
+
 \begin{itemize}
-\item \textbf{DRY --- Don't Repeat Yourself:} Avoid duplicating code or logic. Put reusable functionality in a single function, class, or module and reuse it.
-
-  \begin{itemize}
-  \item \textbf{Goal:} Reduce duplication and make code easier to maintain.
-  \end{itemize}
-\item \textbf{DIE --- Duplication Is Evil:} A software design principle emphasizing that duplicated code creates maintenance problems. When the same logic exists in multiple places, changes can become inconsistent and error-prone.
-
-  \begin{itemize}
-  \item \textbf{Goal:} Identify and eliminate unnecessary duplication.
-  \end{itemize}
+\item A metric such as ``active customer'' defined separately in three dashboards, each with a slightly different filter. A semantic layer or a single dbt model fixes it.
+\item Feature logic written once in the training pipeline and again in the serving path, which causes training--serving skew. A feature store or a shared transformation library fixes it.
+\item Schema, validation rules or prompt templates copied across services instead of being imported from one module.
 \end{itemize}
+
+\textbf{The trade-off:} abstracting too early is as costly as duplicating. Two similar pieces of code may later diverge, and forcing them through one shared function then fills it with flags and special cases. The usual rules are the ``rule of three'' (extract an abstraction when the third copy appears, not the second) and Sandi Metz's ``duplication is far cheaper than the wrong abstraction''. Shared code also couples its callers: a shared library used by ten pipelines needs versioning and an owner.
+
+\begin{interviewanswer}
+DRY, also called DIE, means each piece of knowledge has one authoritative home, so changing a rule means changing one place. It is about knowledge, not identical-looking code; I extract shared logic once a rule is genuinely shared, often at the third copy, because the wrong abstraction costs more than a little duplication. In data work the big wins are single metric definitions and shared feature logic between training and serving.
+\end{interviewanswer}
 
 \section{Differentiate between software architecture and software design.}\label{q:3.2}
 \index{software architecture vs software design}
 
+Architecture is the set of high-level decisions about a system's structure that are expensive to change later; design is the detailed structure inside each part, which can be changed more cheaply.
+
 \begin{itemize}
-\item \textbf{Software Architecture:} Defines the \textbf{high-level structure} of a software system---major components, services, their relationships, data flow, and technology choices.
-
-  \begin{itemize}
-  \item Focus: \textbf{``What are the major parts, and how do they interact?''}
-  \item Example: Choosing a \textbf{microservices architecture} with API Gateway, authentication service, database, message queue, and AI service (see \qref{3.3}).
-  \end{itemize}
-\item \textbf{Software Design:} Defines the \textbf{detailed implementation} of those components---classes, functions, interfaces, algorithms, database schemas, and design patterns.
-
-  \begin{itemize}
-  \item Focus: \textbf{``How will each component be implemented?''}
-  \item Example: Designing the classes, API endpoints, validation logic, and database queries inside the AI service.
-  \end{itemize}
+\item \textbf{Software architecture} defines the major components or services, how they communicate, where data lives and flows, and the main technology choices. It answers ``what are the major parts, and how do they interact?'' Example: a microservices system with an API gateway, an authentication service, a database, a message queue and an AI service (see \qref{3.3}). Architecture decisions are driven by quality attributes such as scalability, availability, latency, security and cost, and are worth recording in architecture decision records (ADRs).
+\item \textbf{Software design} defines how each component is built: classes, functions, interfaces, algorithms, database schemas and design patterns. It answers ``how will each component be implemented?'' Example: the classes, API endpoints, validation logic and queries inside the AI service.
 \end{itemize}
 
-\textbf{In short:}
+The boundary is not sharp. A useful test is the cost of reversal: choosing between a streaming and a batch platform is architecture; choosing how to structure a module is design.
 
-\textbf{Architecture = high-level system structure}
-
-\textbf{Design = detailed implementation of that structure}
+\begin{interviewanswer}
+Architecture is the high-level structure: the major components, how they communicate, where data flows and the key technology choices, which are expensive to reverse. Design is the detailed implementation inside each component: classes, interfaces, algorithms and schemas.
+\end{interviewanswer}
 
 \section{Why is Microservices architecture used?}\label{q:3.3}
 \index{microservices architecture}
 
-\begin{itemize}
-\item \textbf{Independent scaling:} Each service can be scaled independently based on its workload.
-\item \textbf{Loose coupling:} Services are separated, so changes in one service have less impact on others.
-\item \textbf{Independent deployment:} Teams can develop, test, and deploy services independently.
-\item \textbf{Technology flexibility:} Different services can use different technologies or programming languages when appropriate.
-\item \textbf{Fault isolation:} A failure in one service does not necessarily bring down the entire system.
-\item \textbf{Team scalability:} Different teams can own different services and work in parallel.
-\item \textbf{Better maintainability:} Smaller, focused services can be easier to understand and modify.
-\end{itemize}
+Microservices split an application into small, independently deployable services, each owning one business capability and its own data. Teams choose them to let many teams work, deploy and scale independently; the price is the complexity of a distributed system.
 
-\textbf{In short:} Microservices are used to build systems that are \textbf{scalable, independently deployable, loosely coupled, and easier to maintain as the application and development team grow}.
-
-\subsection*{Repeated later as: "Why would you choose Microservices architecture?"}
-
-\textbf{Microservices architecture} is chosen when an application benefits from being divided into \textbf{small, independent services}, each responsible for a specific business capability.
+\textbf{Benefits:}
 
 \begin{itemize}
-\item \textbf{Independent scaling:} Scale only the services that need more resources.
-\item \textbf{Independent deployment:} Deploy or update one service without redeploying the entire application.
-\item \textbf{Fault isolation:} Failure in one service is less likely to bring down the whole system.
-\item \textbf{Team scalability:} Different teams can develop and maintain different services.
-\item \textbf{Technology flexibility:} Services can use different technologies when appropriate.
-\item \textbf{Maintainability:} Smaller, focused services are easier to understand and modify.
-\item \textbf{Faster development:} Teams can work on services in parallel.
+\item \textbf{Independent deployment:} a team can release its service without coordinating a release of the whole application.
+\item \textbf{Independent scaling:} scale only the service under load, for example GPU-backed inference separately from a CRUD API.
+\item \textbf{Team ownership and autonomy:} teams own services end to end and work in parallel; this is the main reason large organizations adopt them.
+\item \textbf{Fault isolation:} with timeouts and circuit breakers, a failing service need not bring down the whole system.
+\item \textbf{Technology flexibility:} a service can use the language or datastore that suits it, such as Python for ML and Go or Java elsewhere.
 \end{itemize}
 
-\textbf{In short:} I choose microservices when the system needs \textbf{independent scaling, deployment, fault isolation, and team ownership}, especially as the application grows. For the costs that come with the split, see \qref{25.28} on resilient service-to-service calls and \qref{25.32} on transactions that span services.
+\textbf{Costs:}
+
+\begin{itemize}
+\item \textbf{Distributed-systems complexity:} in-process calls become network calls with latency, partial failure, retries and versioned APIs (see \qref{25.28}).
+\item \textbf{Data consistency:} each service owns its data, so cross-service transactions turn into sagas or eventual consistency (see \qref{25.32}), and analytics needs pipelines to bring the data back together.
+\item \textbf{Operational overhead:} every service needs CI/CD, monitoring, tracing, on-call and security patching. Without a platform team this cost lands on product teams.
+\item \textbf{Harder testing and debugging:} end-to-end behaviour spans many deployables; distributed tracing becomes mandatory.
+\end{itemize}
+
+\textbf{When I would not use them:} for a small team, an early product or unclear domain boundaries. Conway's law applies: service boundaries end up mirroring team boundaries, so splitting finer than the team structure creates services nobody fully owns. The sensible default is a modular monolith with clear internal module boundaries, extracting a service when a module has a distinct scaling profile, release cadence or owning team.
+
+\begin{interviewanswer}
+Microservices let teams deploy, scale and own parts of a system independently, which pays off when many teams work on one product or components have very different scaling needs. The cost is a distributed system: network failures, data consistency across services and the operational overhead of many deployables. For a small team I start with a modular monolith and extract services only where a boundary has its own team, scaling profile or release cadence.
+\end{interviewanswer}
 
 \section{What is object-oriented programming?}\label{q:3.4}
 \index{objectoriented programming@object-oriented programming}
 
-\begin{itemize}
-\item \textbf{Object-Oriented Programming (OOP)} is a programming paradigm that organizes software around \textbf{objects}, which contain \textbf{data (attributes)} and \textbf{behavior (methods)}.
-\item It helps make software \textbf{modular, reusable, maintainable, and easier to extend}.
-\end{itemize}
+Object-oriented programming (OOP) is a paradigm that organizes software around objects, which bundle data (attributes) with the behaviour (methods) that operates on it. The aim is to keep each piece of state next to the code allowed to change it, which makes large systems more modular and easier to extend.
 
-\subsection*{Four main principles of OOP}
+The four principles usually listed are:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Encapsulation:} Bundling data and methods together and controlling access to internal state.
-\item \textbf{Abstraction:} Hiding unnecessary implementation details and exposing only what is needed (see \qref{2.14} for how Python does it).
-\item \textbf{Inheritance:} Allowing one class to reuse or extend the properties and behavior of another class (see \qref{3.8}).
-\item \textbf{Polymorphism:} Allowing the same interface or method to behave differently for different objects.
+\item \textbf{Encapsulation:} bundling data and methods and controlling access to internal state, so the rest of the system depends only on a public interface.
+\item \textbf{Abstraction:} exposing what an object does while hiding how it does it (see \qref{2.14} for how Python does it).
+\item \textbf{Inheritance:} a class reusing or extending another class's behaviour (see \qref{3.7}).
+\item \textbf{Polymorphism:} code written against an interface works with any object that implements it, for example a training loop that accepts any model exposing \texttt{fit} and \texttt{predict}.
 \end{enumerate}
 
-\textbf{In short:} OOP models a system as \textbf{interacting objects}, making complex software easier to organize and maintain.
+\textbf{In practice:} deep inheritance hierarchies are brittle, so modern code prefers composition over inheritance and small interfaces (in Python, Protocols and duck typing). OOP is one tool among several: data pipelines are often clearer as pure functions over immutable data, with objects reserved for things that hold state or resources, such as clients, models and connections.
 
-\section{What is a constructor?}\label{q:3.5}
+\section{What is a constructor, and what types of constructors are there?}\label{q:3.5}
 \index{constructors python@constructors (Python)}
 
+A constructor is the special method that runs automatically when an object is created and puts the new object into a valid initial state, usually by setting its attributes. In Python that role is played by \texttt{\_\_init\_\_()}. Strictly, \texttt{\_\_init\_\_()} initializes an object that \texttt{\_\_new\_\_()} has already created, so Python splits construction into allocation and initialization.
+
+The usual classification of constructor types comes from Java and C++:
+
 \begin{itemize}
-\item A \textbf{constructor} is a special method in a class that is \textbf{automatically called when an object is created}.
-\item It is mainly used to \textbf{initialize the object's attributes}.
-\item In Python, the constructor-like method is \textbf{\texttt{\_\_init\_\_()}}.
+\item \textbf{Default constructor:} the no-argument constructor the compiler generates when a class declares none. It initializes fields to default values.
+\item \textbf{Non-parameterized (no-arg) constructor:} a no-argument constructor that you write yourself.
+\item \textbf{Parameterized constructor:} takes arguments to initialize the object with specific values.
+\item \textbf{Copy and move constructors (C++):} build an object from another object of the same type, copying or taking over its resources.
 \end{itemize}
 
-Example:
+Python has a single \texttt{\_\_init\_\_} and no constructor overloading: defining \texttt{\_\_init\_\_} twice keeps only the last definition. Default argument values cover the no-arg case, and \texttt{@classmethod} alternative constructors give named ways to build an object from different inputs, as in \texttt{dict.fromkeys} or \texttt{datetime.fromisoformat}:
 
 \begin{minted}{python}
 class User:
-    def __init__(self, name):
+    def __init__(self, name="Unknown"):
         self.name = name
 
-user = User("John")
-print(user.name)
-\end{minted}
-
-Here, \texttt{\_\_init\_\_()} initializes the \texttt{name} attribute when the \texttt{User} object is created. Strictly, \texttt{\_\_init\_\_()} initializes an object that \texttt{\_\_new\_\_()} has already created; see \qref{2.23}.
-
-\textbf{In short:} A constructor \textbf{initializes an object when it is created}.
-
-\section{What are the various types of constructors?}\label{q:3.6}
-\index{constructors python@constructors (Python)}
-
-In Python/OOP, constructors can commonly be described as:
-
-\begin{itemize}
-\item \textbf{Default constructor:} A constructor that takes no arguments other than \texttt{self} and initializes an object with default values.
-\item \textbf{Parameterized constructor:} A constructor that accepts arguments to initialize an object with specific values.
-\item \textbf{Non-parameterized constructor:} A constructor that does not accept additional arguments.
-\end{itemize}
-
-Example:
-
-\begin{minted}{python}
-class User:
-    def __init__(self, name="Unknown"):  # default/non-parameterized
-        self.name = name
+    @classmethod
+    def from_dict(cls, data):
+        return cls(name=data["name"])
 
 class Employee:
-    def __init__(self, name, salary):    # parameterized
+    def __init__(self, name, salary):
         self.name = name
         self.salary = salary
+
+print(User().name, User.from_dict({"name": "Ana"}).name)
 \end{minted}
 
-\textbf{In short:} The main distinction is whether the constructor \textbf{requires arguments to initialize the object}.
+A constructor should establish the object's invariants (validate arguments, set every attribute) and avoid slow side effects such as network calls, which make objects hard to create in tests; put those in a factory or an explicit \texttt{connect()} step instead.
 
-\section{What are the SOLID design principles?}\label{q:3.7}
+\alsoasked{2.23}
+
+\section{What are the SOLID design principles?}\label{q:3.6}
 \index{solid principles@SOLID principles}
 
-\subsection*{SOLID Design Principles}
-
-\textbf{SOLID} is a set of five principles for writing \textbf{maintainable, flexible, and scalable object-oriented code}.
+SOLID is a set of five principles for object-oriented code that is easy to change: each one limits how far a change has to spread.
 
 \begin{itemize}
-\item \textbf{S --- Single Responsibility Principle (SRP)}
-
-  \begin{itemize}
-  \item A class should have \textbf{one responsibility} and therefore one reason to change.
-  \item Example: Separate user authentication logic from email notification logic.
-  \end{itemize}
-\item \textbf{O --- Open/Closed Principle (OCP)}
-
-  \begin{itemize}
-  \item Software entities should be \textbf{open for extension but closed for modification}.
-  \item Add new behavior without changing existing, tested code.
-  \end{itemize}
-\item \textbf{L --- Liskov Substitution Principle (LSP)}
-
-  \begin{itemize}
-  \item A subclass should be \textbf{substitutable for its parent class} without breaking the expected behavior of the program.
-  \end{itemize}
-\item \textbf{I --- Interface Segregation Principle (ISP)}
-
-  \begin{itemize}
-  \item Clients should not be forced to depend on \textbf{methods they do not use}.
-  \item Prefer several small, focused interfaces over one large interface.
-  \end{itemize}
-\item \textbf{D --- Dependency Inversion Principle (DIP)}
-
-  \begin{itemize}
-  \item High-level modules should not depend directly on low-level implementations. Both should depend on \textbf{abstractions}. In Python these are usually abstract base classes or Protocols (see \qref{2.14} and \qref{2.75}).
-  \end{itemize}
+\item \textbf{S --- Single Responsibility Principle (SRP):} a class or module should have one reason to change. Example: separate user authentication logic from email notification logic.
+\item \textbf{O --- Open/Closed Principle (OCP):} open for extension, closed for modification. Add new behaviour, such as a new data source or model provider, by adding a class that implements an existing interface rather than editing tested code.
+\item \textbf{L --- Liskov Substitution Principle (LSP):} a subclass must be usable wherever its parent is expected without breaking callers. It must not strengthen preconditions, weaken guarantees or raise unexpected exceptions.
+\item \textbf{I --- Interface Segregation Principle (ISP):} clients should not depend on methods they do not use; prefer several small interfaces over one large one.
+\item \textbf{D --- Dependency Inversion Principle (DIP):} high-level modules should not depend directly on low-level implementations; both should depend on abstractions. In Python these are usually abstract base classes or Protocols (see \qref{2.14} and \qref{2.75}).
 \end{itemize}
 
-\textbf{In short:}
+Applied dogmatically, SOLID produces many tiny classes and indirection. The parts that pay off most in data and ML code are single responsibility (separate I/O, transformation and orchestration) and dependency inversion (business logic depends on a \texttt{Storage} or \texttt{LLMClient} interface, so vendors can be swapped and tests use fakes).
 
-\textbf{S = Single Responsibility}
+\begin{interviewanswer}
+SOLID is five principles for code that is cheap to change: single responsibility, open/closed, Liskov substitution, interface segregation and dependency inversion. The ones I lean on most are single responsibility, keeping I/O, transformation and orchestration apart, and dependency inversion, so pipeline and model code depends on interfaces rather than on a specific warehouse or LLM vendor and can be tested with fakes.
+\end{interviewanswer}
 
-\textbf{O = Open/Closed}
-
-\textbf{L = Liskov Substitution}
-
-\textbf{I = Interface Segregation}
-
-\textbf{D = Dependency Inversion}
-
-\section{How does multiple inheritance differ between Python and Java?}\label{q:3.8}
+\section{How does multiple inheritance differ between Python and Java?}\label{q:3.7}
 \index{multiple inheritance}
 
-\begin{itemize}
-\item \textbf{Python:} Supports \textbf{multiple inheritance} directly. A class can inherit from multiple parent classes.
-\end{itemize}
+Python allows a class to inherit from several classes and resolves conflicts with a deterministic method resolution order (MRO); Java allows only one superclass but lets a class implement any number of interfaces.
 
 \begin{minted}{python}
 class A:
@@ -208,31 +152,16 @@ class A:
 class B:
     pass
 
-class C(A, B):
+class C(A, B):    # C.__mro__ is (C, A, B, object)
     pass
 \end{minted}
 
-\begin{itemize}
-\item \textbf{Java:} Does \textbf{not} support multiple inheritance through classes. A class can extend only \textbf{one class}.
-\end{itemize}
-
 \begin{minted}{java}
-class C extends A {   // Only one parent class
+class C extends A implements I, J {   // one superclass, many interfaces
 }
 \end{minted}
 
-\begin{itemize}
-\item However, Java supports multiple inheritance through \textbf{interfaces}:
-\end{itemize}
-
-\begin{minted}{java}
-class C implements A, B {
-}
-\end{minted}
-
-\subsection*{Key Difference}
-
-\begin{longtable}[]{@{}Y{0.349}Y{0.248}Y{0.402}@{}}
+\begin{longtable}[]{@{}Y{0.30}Y{0.33}Y{0.37}@{}}
 \toprule
 Feature & Python & Java \\
 \midrule
@@ -240,261 +169,164 @@ Feature & Python & Java \\
 \bottomrule
 \endlastfoot
 Multiple class inheritance & Yes & No \\
-Multiple interface inheritance & Yes & Yes \\
-Method Resolution Order & Uses \textbf{MRO} & Uses class hierarchy + interface rules \\
-Diamond problem & Handled using MRO & Avoided for classes \\
+Interfaces & No separate construct; abstract base classes and Protocols play the role & Yes; a class can implement many \\
+Conflict resolution & C3 linearization (MRO); \texttt{super()} follows it & Class methods win over interface defaults; a conflict between two interface default methods must be overridden explicitly \\
+Diamond problem & Handled by the MRO & No diamond for state; since Java 8, default methods can conflict and the compiler forces an override, which may call \texttt{A.super.m()} \\
 \end{longtable}
 
-For how Python's MRO is computed (C3 linearization) and how \texttt{super()} follows it, see \qref{2.39} and \qref{2.41}.
+For how Python's MRO is computed (C3 linearization) and how \texttt{super()} follows it, see \qref{2.39} and \qref{2.41}. In both languages the common practice is the same: inherit implementation from at most one real base class, and use small interfaces or mixins for extra capabilities.
 
-
-\textbf{In short:}
-
-\textbf{Python → multiple inheritance of classes is supported.}
-
-\textbf{Java → multiple class inheritance is not supported; use interfaces instead.}
-
-\section{What is a design pattern?}\label{q:3.9}
+\section{What is a design pattern?}\label{q:3.8}
 \index{design patterns@design patterns}
 
-\begin{itemize}
-\item A \textbf{design pattern} is a \textbf{reusable, proven solution to a common software design problem}.
-\item It provides a general approach for structuring classes, objects, and their interactions.
-\item Design patterns are \textbf{not ready-made code}; they are guidelines that can be adapted to different situations.
-\end{itemize}
+A design pattern is a named, reusable solution to a recurring design problem, described as a structure of classes or objects and their interactions rather than as ready-made code. Its main value is a shared vocabulary: saying ``this is an adapter'' explains a design in one word.
 
-\subsection*{Common Design Patterns}
+\subsection*{Common design patterns}
 
 \begin{itemize}
-\item \textbf{Creational:} Factory, Singleton, Builder
-\item \textbf{Structural:} Adapter, Decorator, Facade (Python's \texttt{@decorator} syntax is a language-level take on the Decorator idea; see \qref{2.6})
-\item \textbf{Behavioral:} Observer, Strategy, Command
+\item \textbf{Creational:} Factory, Singleton, Builder.
+\item \textbf{Structural:} Adapter, Decorator, Facade (Python's \texttt{@decorator} syntax is a language-level take on the Decorator idea; see \qref{2.6}).
+\item \textbf{Behavioral:} Observer, Strategy, Command.
 \end{itemize}
 
-\textbf{Example:} The \textbf{Factory Pattern} can be used to create different types of objects without requiring the calling code to know the exact class being instantiated.
+\textbf{Where they show up in data and AI systems:}
 
-\textbf{In short:} A design pattern is a \textbf{standard, reusable approach for solving recurring software design problems}.
+\begin{itemize}
+\item \textbf{Adapter:} wrapping each LLM provider or warehouse SDK behind one internal interface.
+\item \textbf{Strategy:} choosing a chunking method, retriever or model at runtime from configuration.
+\item \textbf{Factory:} building the right reader or connector from a config entry such as \texttt{type: s3}.
+\item \textbf{Observer / publish--subscribe:} emitting events that monitoring, lineage and alerting consume independently.
+\end{itemize}
 
-\section{How does a HashMap function?}\label{q:3.10}
+\textbf{Pitfalls:} patterns are a means, not a goal. Applying them where a plain function would do adds indirection; Singleton in particular is often global state in disguise and makes testing harder. Several classic patterns (Strategy, Command) reduce to passing a function in languages with first-class functions such as Python.
+
+\section{How does a HashMap function?}\label{q:3.9}
 \index{hash map@hash map}
 
-A \textbf{HashMap} stores data as \textbf{key-value pairs} and uses a \textbf{hash function} to efficiently locate values.
+A HashMap stores key-value pairs in an array of buckets and uses a hash function to compute, from the key, which bucket to look in, which gives average \(O(1)\) insertion, lookup and deletion.
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Hash the key:} The key is passed through a hash function to generate a hash value.
-\item \textbf{Find the bucket:} The hash is used to determine which bucket should store the key-value pair.
-\item \textbf{Store the value:} The key and value are stored in that bucket.
-\item \textbf{Retrieve data:} When searching for a key, its hash is calculated again to find the corresponding bucket.
-\item \textbf{Handle collisions:} If multiple keys map to the same bucket, the HashMap uses a collision-resolution mechanism, such as a linked structure or tree structure depending on the implementation.
-\item \textbf{Resize when necessary:} When the map becomes sufficiently full, it increases its capacity and redistributes the entries.
+\item \textbf{Hash the key:} the key is passed through a hash function to produce an integer.
+\item \textbf{Find the bucket:} the hash is reduced to an index into the bucket array, for example by taking it modulo the table size or masking low bits.
+\item \textbf{Store or retrieve:} the entry is stored in that bucket; a lookup recomputes the hash, goes to the same bucket and compares keys with equality.
+\item \textbf{Handle collisions:} when two keys land in the same bucket, either \emph{separate chaining} keeps a list (or, in Java's \texttt{HashMap}, a balanced tree once a bucket grows large) per bucket, or \emph{open addressing} probes other slots in the same array until it finds the key or an empty slot, as Python's \texttt{dict} does.
+\item \textbf{Resize:} when the load factor (entries divided by buckets) passes a threshold, the table grows, typically doubling, and every entry is rehashed. This is an \(O(n)\) step, amortized to \(O(1)\) per insert.
 \end{enumerate}
 
-\textbf{Time complexity:}
+\textbf{Time complexity:} insert, lookup and delete are \(O(1)\) on average and \(O(n)\) in the worst case, when many keys collide.
 
-\begin{itemize}
-\item Average \textbf{insert:} O(1)
-\item Average \textbf{lookup:} O(1)
-\item Average \textbf{delete:} O(1)
-\item Worst case can be \textbf{O(n)} depending on collisions and implementation.
-\end{itemize}
+\textbf{Requirements and pitfalls:} keys must be hashable and their hash must not change while stored, which is why Python's mutable \texttt{list} cannot be a dict key; equal keys must have equal hashes. A poor hash function, or adversarial keys chosen to collide, degrades performance to linear, which is why Python randomizes string hashes per process.
 
 For how Python's \texttt{dict} and \texttt{set} implement this, see \qref{2.50} and \qref{2.52}.
 
-\textbf{In short:} A HashMap uses \textbf{hashing + buckets} to provide fast key-based insertion, lookup, and deletion.
-
-\section{What's a thread?}\label{q:3.11}
+\section{What is a thread, and how does it differ from a process?}\label{q:3.10}
 \index{threads}
-
-\begin{itemize}
-\item A \textbf{thread} is the \textbf{smallest unit of execution} within a process.
-\item A process can contain \textbf{multiple threads}, and these threads share the process's memory and resources.
-\item Threads allow a program to perform \textbf{multiple tasks concurrently}, improving responsiveness and resource utilization.
-\item Threads are lighter-weight than processes because they share resources rather than having completely separate memory spaces.
-\end{itemize}
-
-\textbf{Example:} In a web server, different threads can handle multiple client requests concurrently. In CPython, the GIL limits how much threads help CPU-bound work (see \qref{2.19}).
-
-\textbf{In short:}
-
-\textbf{Process = running program}
-
-\textbf{Thread = execution path within a process}
-
-\section{What's the difference between a thread and a process?}\label{q:3.12}
 \index{threads vs processes}
 
-\subsection*{Thread vs Process}
+A process is a running program with its own memory space and resources. A thread is the smallest unit of execution the operating system schedules: an execution path inside a process that shares the process's memory with its other threads, while having its own stack, registers and program counter. Every process has at least one thread. The trade-off is isolation versus cost: processes are isolated and heavier, threads are light but share everything.
 
-\begin{itemize}
-\item \textbf{Process}
-
-  \begin{itemize}
-  \item An independent \textbf{program in execution}.
-  \item Has its own memory space and resources.
-  \item More expensive to create and switch between.
-  \item Communication between processes requires mechanisms such as IPC.
-  \item A crash in one process generally does not directly crash another process.
-  \end{itemize}
-\item \textbf{Thread}
-
-  \begin{itemize}
-  \item A \textbf{unit of execution within a process}.
-  \item Threads in the same process share memory and resources.
-  \item Faster and cheaper to create and switch between.
-  \item Communication is easier because threads share memory.
-  \item A serious error in one thread can affect the entire process.
-  \end{itemize}
-\end{itemize}
-
-\begin{longtable}[]{@{}lll@{}}
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
 \toprule
 Feature & Process & Thread \\
 \midrule
 \endhead
 \bottomrule
 \endlastfoot
-Memory & Separate & Shared within process \\
-Creation & Relatively expensive & Relatively lightweight \\
-Communication & More complex & Easier through shared memory \\
-Isolation & High & Low \\
-Execution & Independent & Within a process \\
+Memory & Own address space & Shares the process's address space; own stack \\
+Creation and switching & Relatively expensive & Relatively cheap \\
+Communication & IPC: pipes, sockets, shared memory, queues; data is usually serialized & Directly through shared memory; needs locks or other synchronization \\
+Isolation & High: a crash usually affects only that process & Low: a crash or memory corruption in one thread can take down the whole process \\
+Typical use & CPU-bound parallel work, isolation between workloads & Concurrent I/O, background tasks within one program \\
 \end{longtable}
 
-For how this choice plays out alongside async I/O, see \qref{3.24}; for the Python-specific trade-off under the GIL, see \qref{2.61}.
+Threads let a program make progress on several tasks at once, for example a web server handling many requests or a client overlapping blocking network calls. Their shared memory is also the risk: unsynchronized access to shared data causes race conditions, and the locks that prevent them bring the risk of deadlock.
 
+In standard CPython, the GIL lets only one thread execute Python bytecode at a time, so threads help I/O-bound work but not CPU-bound pure-Python work; the free-threaded build removes that limit (see \qref{2.19} and \qref{2.72}). For how this choice plays out alongside async I/O, see \qref{3.18}; for the Python-specific trade-off, see \qref{2.61}.
 
-\textbf{In short:}
+\begin{interviewanswer}
+A process is an isolated running program with its own memory; a thread runs inside a process and shares its memory with the other threads. Threads are cheaper and communicate through shared memory, at the cost of race conditions and no isolation; processes are heavier and communicate by IPC, but one crashing does not bring the others down.
+\end{interviewanswer}
 
-\textbf{Process = independent execution environment}
-
-\textbf{Thread = execution unit within a process}
-
-\section{In terms of access, how are array and linked lists different?}\label{q:3.13}
+\section{How do arrays and linked lists differ in memory layout, access and cost?}\label{q:3.11}
 \index{array@array}
-
-\begin{itemize}
-\item \textbf{Array:} Provides \textbf{direct/random access} to elements using an index, typically in constant time.
-\item \textbf{Linked List:} Provides \textbf{sequential access}; you must traverse nodes from the beginning or another known node.
-\item \textbf{Key difference:} Arrays are faster for accessing elements by index, while linked lists are slower because they require traversal. Python's \texttt{list} is a dynamic array, not a linked list (see \qref{2.49}).
-\end{itemize}
-
-\section{What is an Array?}\label{q:3.14}
-\index{array@array}
-
-\begin{itemize}
-\item An \textbf{Array} is a data structure that stores \textbf{multiple elements of the same type} in a \textbf{contiguous block of memory}.
-\item Each element is accessed using an \textbf{index}.
-\item In most programming languages, array indexing starts from \textbf{0}.
-\item Arrays provide \textbf{fast access to elements} because an element can be directly accessed using its index.
-\item The size of a traditional array is usually \textbf{fixed} when it is created. See \qref{2.12} for how Python lists, \texttt{array.array} and NumPy arrays differ.
-\item Common operations include:
-
-  \begin{itemize}
-  \item \textbf{Access} → Get an element using its index.
-  \item \textbf{Update} → Change an element.
-  \item \textbf{Search} → Find an element.
-  \item \textbf{Insertion/Deletion} → Add or remove elements, which may require shifting other elements.
-  \end{itemize}
-\end{itemize}
-
-\textbf{Example:}
-
-\texttt{[10,\allowbreak{} 20,\allowbreak{} 30,\allowbreak{} 40]}
-
-\begin{itemize}
-\item Index \texttt{0} → \texttt{10}
-\item Index \texttt{1} → \texttt{20}
-\item Index \texttt{2} → \texttt{30}
-\item Index \texttt{3} → \texttt{40}
-\end{itemize}
-
-\section{What is a linked list?}\label{q:3.15}
 \index{linked list@linked list}
 
-\begin{itemize}
-\item A \textbf{Linked List} is a data structure made up of a sequence of \textbf{nodes}, where each node contains:
+An array stores elements of one type in a single contiguous block of memory, so element \(i\) is found in \(O(1)\) by computing its address. A linked list stores each element in a separately allocated node that points to the next one, so its elements are not consecutive in memory and reaching element \(i\) means following \(i\) pointers from the head, which is \(O(n)\).
 
-  \begin{itemize}
-  \item \textbf{Data} → Stores the actual value.
-  \item \textbf{Pointer/Reference} → Stores the address/reference of the next node.
-  \end{itemize}
-\item Unlike arrays, linked-list nodes \textbf{do not need to be stored in contiguous memory locations}.
-\item The first node is called the \textbf{head}, and the last node usually points to \textbf{NULL}.
-\item Common types include:
+\textbf{Array:} because every element has the same size \(s\) and the elements are adjacent, the address of element \(i\) is \(\text{base} + i \cdot s\). A classic array has a fixed size; a dynamic array (Python's \texttt{list}, C++'s \texttt{std::vector}, Java's \texttt{ArrayList}) over-allocates and, when full, copies everything into a larger block, which makes appends \(O(1)\) amortized.
 
-  \begin{itemize}
-  \item \textbf{Singly Linked List} → Each node points to the next node.
-  \item \textbf{Doubly Linked List} → Each node points to both the previous and next nodes.
-  \item \textbf{Circular Linked List} → The last node points back to the first node.
-  \end{itemize}
-\item \textbf{Insertion and deletion} can be efficient because elements do not need to be shifted, provided you already have the relevant node/reference.
-\item \textbf{Accessing an element by position is slower} than in an array because you generally have to traverse the nodes sequentially.
-\end{itemize}
+\textbf{Linked list:} the nodes can sit anywhere in memory; the pointers, not their positions, define the order. The first node is the \emph{head} and the last points to \texttt{NULL} (\texttt{None} in Python).
 
-\textbf{Example:}
+\begin{diagram}
+\foreach \v [count=\i] in {10,20,30,40} {
+  \node[box, minimum width=11mm] (n\i) at (\i*2.1cm, 0) {\v};
+}
+\node[note] (nil) at (5*2.1cm, 0) {NULL};
+\node[note, above=1mm of n1] {head};
+\foreach \i [evaluate=\i as \j using int(\i+1)] in {1,2,3} { \draw[flow] (n\i) -- (n\j); }
+\draw[flow] (n4) -- (nil);
+\end{diagram}
 
-\texttt{10 → 20 → 30 → 40 → NULL}
+Variants are singly linked (each node points to the next), doubly linked (each node also points to the previous one, so a node can be removed in \(O(1)\) given only a reference to it) and circular (the last node points back to the first).
 
-A doubly linked list is half of the classic LRU cache design (see \qref{3.23}).
+\begin{longtable}[]{@{}Y{0.34}Y{0.33}Y{0.33}@{}}
+\toprule
+Operation & Array & Linked list \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Access by index & \(O(1)\) & \(O(n)\) \\
+Search by value & \(O(n)\), or \(O(\log n)\) if sorted & \(O(n)\) \\
+Insert or delete at the front & \(O(n)\) (shift elements) & \(O(1)\) \\
+Insert or delete at a known node & \(O(n)\) (shift elements) & \(O(1)\) (doubly linked, or singly linked given the previous node) \\
+Append at the end & \(O(1)\) amortized (dynamic array) & \(O(1)\) with a tail pointer \\
+Memory overhead per element & None beyond spare capacity & One or two pointers, often larger than the value \\
+\end{longtable}
 
-\section{What is Static Memory Allocation?}\label{q:3.16}
+The asymptotic table understates the gap for traversal. A scan over an array streams through CPU cache lines and can use SIMD instructions, which is the basis of NumPy, Arrow and columnar formats; a linked list chases pointers to scattered addresses and takes a cache miss per node. For that reason dynamic arrays win in practice for most workloads, and Python's \texttt{list} is a dynamic array, not a linked list (see \qref{2.49} and \qref{2.12}).
+
+Linked lists earn their place inside other structures, where \(O(1)\) splicing at a known node matters: hash-table chaining, free lists in memory allocators, and the doubly linked list that, with a hash map, gives the classic \(O(1)\) LRU cache (see \qref{3.17}).
+
+\begin{interviewanswer}
+Arrays are contiguous, so indexing is \(O(1)\) and scans are cache-friendly, but inserting in the middle shifts elements. Linked lists scatter nodes connected by pointers, so indexing is \(O(n)\) and traversal misses the cache, but inserting or removing at a known node is \(O(1)\). In practice dynamic arrays win for almost everything; linked lists are a building block inside structures such as LRU caches and allocators.
+\end{interviewanswer}
+
+\section{What is the difference between static, stack and dynamic (heap) memory allocation?}\label{q:3.12}
 \index{static memory allocation@static memory allocation}
-
-\subsection*{Static Memory Allocation}
-
-\begin{itemize}
-\item \textbf{Static Memory Allocation} is the process of allocating memory for variables \textbf{before the program starts running}.
-\item The \textbf{size of memory is fixed} and generally cannot be changed during program execution.
-\item Memory is usually allocated in the \textbf{stack or static memory area}, depending on the variable.
-\item It is generally \textbf{faster} because the memory size is known in advance.
-\item Example: Declaring an array with a fixed size, such as \texttt{int arr[10]}.
-\end{itemize}
-
-\section{How would you define Dynamic Memory Allocation?}\label{q:3.17}
 \index{dynamic memory allocation}
 
-\subsection*{Dynamic Memory Allocation}
+Static allocation fixes the size and location of memory when the program is compiled and linked, and the memory lives for the whole run. Stack (automatic) allocation happens at runtime on each function call and is released when the function returns. Dynamic allocation requests memory from the heap at runtime, in whatever amount is needed, and keeps it until it is freed explicitly or by a garbage collector. ``Static'' is often confused with the stack, so it helps to keep the three apart:
 
-\begin{itemize}
-\item \textbf{Dynamic Memory Allocation} is the process of allocating memory \textbf{during program execution (runtime)}.
-\item The amount of memory can be \textbf{decided based on the program's needs}.
-\item Memory is typically allocated from the \textbf{heap}.
-\item It is useful when the required memory size is \textbf{not known in advance}.
-\item The allocated memory can generally be \textbf{released when it is no longer needed}.
-\item Example: Creating an array at runtime based on user input.
-\item In Python, every object is allocated dynamically on a private heap and freed by reference counting and the garbage collector (see \qref{2.8} and \qref{2.21}).
-\end{itemize}
+\begin{longtable}[]{@{}Y{0.17}Y{0.27}Y{0.28}Y{0.28}@{}}
+\toprule
+Kind & When it is allocated & Lifetime & Example (C) \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Static & Laid out at compile and link time, present when the program loads (\texttt{.data} for initialized, \texttt{.bss} for zero-initialized values) & Whole program run & \texttt{static int counts[10];} or a global array \\
+Automatic (stack) & At runtime, on each function call; the size is known at compile time & Until the function returns & \texttt{int arr[10];} declared inside a function \\
+Dynamic (heap) & At runtime, on request, any size & Until freed explicitly or by a garbage collector & \texttt{malloc(n * sizeof(int))} \\
+\end{longtable}
 
-\section{Are elements stored consecutively in linked lists?}\label{q:3.18}
-\index{linked list}
+\textbf{Static:} no runtime allocation cost and it cannot fail at runtime, but the size must be known in advance and cannot grow. Static data is shared by every caller, which makes it effectively global state: not reentrant and not thread-safe without synchronization. Embedded and safety-critical systems often forbid heap allocation and rely on static and stack storage so that memory use is provable before the program runs.
 
-\subsection*{Are Elements Stored Consecutively in Linked Lists?}
+\textbf{Dynamic:} needed when the size is not known in advance or the data must outlive the function that created it, such as a buffer that grows as records arrive. In C it is \texttt{malloc}/\texttt{free}, in C++ \texttt{new}/\texttt{delete} or, better, smart pointers; Java, Go and Python allocate objects on the heap and reclaim them automatically. The costs are slower allocation than the stack, leaks, use-after-free and double frees under manual management, heap fragmentation in long-running programs, and pauses or overhead from garbage collection.
 
-\begin{itemize}
-\item \textbf{No}, elements in a linked list are \textbf{not necessarily stored consecutively} in memory.
-\item Each element is stored in a \textbf{node}, and each node contains:
+In Python, every object is allocated dynamically on a private heap and freed by reference counting and the garbage collector (see \qref{2.8} and \qref{2.21}).
 
-  \begin{itemize}
-  \item The \textbf{data}
-  \item A \textbf{pointer/reference} to the next node
-  \end{itemize}
-\item Nodes can be located at \textbf{different memory addresses}.
-\item The pointers/references connect the nodes together.
-\item This is different from an \textbf{array}, where elements are typically stored in consecutive memory locations.
-\end{itemize}
-
-\section{What is Big-O notation, and what are the time complexities of common operations on arrays, hash maps, heaps, balanced trees and sorting?}\label{q:3.19}
+\section{What is Big-O notation, and what are the time complexities of common operations on arrays, hash maps, heaps, balanced trees and sorting?}\label{q:3.13}
 \index{bigo notation@Big-O notation}
 \index{time complexity}
 
-Big-O notation gives an upper bound on how an algorithm's running time (or memory) grows as the input size \(n\) grows, ignoring constant factors and lower-order terms. It answers "what happens when the data is 100x bigger?", which is exactly the question a data engineer faces when a job that ran fine on a sample is pointed at production.
+Big-O notation gives an upper bound on how an algorithm's running time (or memory) grows as the input size \(n\) grows, ignoring constant factors and lower-order terms. It answers ``what happens when the data is 100x bigger?'', which is exactly the question a data engineer faces when a job that ran fine on a sample is pointed at production.
 
 \textbf{Key distinctions interviewers probe:}
 
 \begin{itemize}
 \item \textbf{Worst, average and amortized:} a hash map lookup is \(O(1)\) on average but \(O(n)\) in the worst case; appending to a dynamic array is \(O(1)\) amortized because occasional resizes are spread over many cheap appends.
-\item \textbf{Big-O vs. Big-Theta vs. Big-Omega:} \(O\) is an upper bound, \(\Omega\) a lower bound, \(\Theta\) a tight bound. In interviews "Big-O" usually means the tight worst case.
+\item \textbf{Big-O vs. Big-Theta vs. Big-Omega:} \(O\) is an upper bound, \(\Omega\) a lower bound, \(\Theta\) a tight bound. In interviews ``Big-O'' usually means the tight worst case.
 \item \textbf{Space complexity matters as much as time} when data does not fit in memory.
 \end{itemize}
 
@@ -512,7 +344,8 @@ Binary heap & \(O(1)\) peek min/max & \(O(\log n)\) & \(O(\log n)\) pop & Buildi
 Balanced BST (red-black, AVL) & \(O(\log n)\) & \(O(\log n)\) & \(O(\log n)\) & Ordered iteration and range queries \\
 B-tree (database index) & \(O(\log n)\) & \(O(\log n)\) & \(O(\log n)\) & High fan-out keeps depth at 3 to 4 levels \\
 Comparison sort (merge, Timsort, heap sort) & not applicable & not applicable & not applicable & \(O(n \log n)\); quicksort is \(O(n^2)\) worst case \\
-Counting / radix sort & not applicable & not applicable & not applicable & \(O(n + k)\) for small integer key ranges \\
+Counting sort & not applicable & not applicable & not applicable & \(O(n + k)\) for integer keys in a range of size \(k\) \\
+Radix sort & not applicable & not applicable & not applicable & \(O(d(n + k))\) for \(d\)-digit keys in base \(k\) \\
 \end{longtable}
 
 
@@ -521,12 +354,12 @@ Counting / radix sort & not applicable & not applicable & not applicable & \(O(n
 \begin{itemize}
 \item A Python loop doing \texttt{if x in some\_\allowbreak{}list} inside another loop is \(O(n \cdot m)\); converting the list to a set makes it \(O(n + m)\). This single change regularly turns hours into seconds.
 \item Joins follow the same logic: a nested-loop join is \(O(n \cdot m)\), a hash join is \(O(n + m)\), a sort-merge join is \(O(n \log n + m \log m)\). Spark and database optimizers pick among these for that reason (see \qref{5.46} and \qref{6.33}).
-\item Sorting a large dataset is \(O(n \log n)\) plus a shuffle; an \texttt{ORDER BY} on a billion rows is expensive, and a top-K with a heap (\(O(n \log k)\)) is often all you actually need (see \qref{3.26}).
+\item Sorting a large dataset is \(O(n \log n)\) plus a shuffle; an \texttt{ORDER BY} on a billion rows is expensive, and a top-K with a heap (\(O(n \log k)\)) is often all you actually need (see \qref{3.20}).
 \end{itemize}
 
 \textbf{Production caveat:} Big-O hides constants and memory effects. A linear scan over a contiguous array can beat a tree lookup for small \(n\) because of CPU caches, and in distributed systems network I/O and shuffles usually dominate CPU complexity. Use Big-O to rule out bad designs, then measure.
 
-\section{What is consistent hashing, and why do distributed data systems use it?}\label{q:3.20}
+\section{What is consistent hashing, and why do distributed data systems use it?}\label{q:3.14}
 \index{consistent hashing}
 
 Consistent hashing is a way of assigning keys to nodes so that when a node joins or leaves, only a small fraction of keys move, roughly \(K/N\) for \(K\) keys and \(N\) nodes, instead of nearly all of them.
@@ -536,8 +369,7 @@ Consistent hashing is a way of assigning keys to nodes so that when a node joins
 \textbf{How it works:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item Hash both nodes and keys onto the same circular space (a "ring"), for example 0 to \(2^{64} - 1\).
+\item Hash both nodes and keys onto the same circular space (a ``ring''), for example 0 to \(2^{64} - 1\).
 \item A key belongs to the first node found walking clockwise from the key's position.
 \item Adding a node takes over only the keys between it and its predecessor; removing a node hands its keys to its successor. Everything else stays put.
 \end{enumerate}
@@ -574,10 +406,14 @@ Rendezvous (highest random weight) hashing & About \(K/N\) keys move & No & Some
 
 \textbf{Failure modes to mention:} hot keys still overload a single node (consistent hashing balances keys, not traffic), so you add key salting or caching (see \qref{6.7}); and rebalancing still streams data, so throttle it to protect live traffic. Note that Kafka does not use consistent hashing for producers: the default partitioner is effectively \texttt{hash(\allowbreak{}key) \% partitions}, which is why adding partitions breaks key ordering for existing keys (see \qref{6.21}).
 
-\section{What is a Bloom filter, and where is it used in data systems?}\label{q:3.21}
+\begin{interviewanswer}
+Consistent hashing places nodes and keys on the same hash ring and gives each key to the next node clockwise, so adding or removing a node moves only about \(K/N\) keys instead of nearly all of them. Virtual nodes even out the load, and replicas go to the next distinct nodes on the ring, as in Dynamo and Cassandra. It balances keys, not traffic, so hot keys still need salting or caching.
+\end{interviewanswer}
+
+\section{What is a Bloom filter, and where is it used in data systems?}\label{q:3.15}
 \index{bloom filter@Bloom filter}
 
-A Bloom filter is a compact, probabilistic set that answers "is this element possibly in the set?" It can return false positives but never false negatives: "no" means definitely absent, "yes" means probably present.
+A Bloom filter is a compact, probabilistic set that answers ``is this element possibly in the set?'' It can return false positives but never false negatives: ``no'' means definitely absent, ``yes'' means probably present.
 
 \textbf{How it works:}
 
@@ -611,8 +447,8 @@ m = -\frac{n \ln p}{(\ln 2)^2}
 \textbf{Where data engineers meet them:}
 
 \begin{itemize}
-\item \textbf{LSM-tree storage engines (RocksDB, Cassandra, HBase, LevelDB):} each SSTable has a Bloom filter so point lookups skip files that cannot contain the key. This is what keeps LSM reads tolerable (see \qref{3.22}).
-\item \textbf{Columnar formats and table formats:} Parquet supports column-level Bloom filters; Delta Lake, Iceberg and engines such as Spark and Trino use them to skip row groups or files for selective equality predicates on high-cardinality columns.
+\item \textbf{LSM-tree storage engines (RocksDB, Cassandra, HBase, LevelDB):} each SSTable has a Bloom filter so point lookups skip files that cannot contain the key. This is what keeps LSM reads tolerable (see \qref{3.16}).
+\item \textbf{Columnar formats and table formats:} Parquet supports column-level Bloom filters, which Iceberg can write and engines such as Spark and Trino read to skip row groups for selective equality predicates on high-cardinality columns. Databricks offers Bloom filter indexes on Delta tables as a platform feature.
 \item \textbf{Join optimization:} runtime filters (Spark's runtime Bloom filter join, Impala, Trino dynamic filtering) build a filter from the small side and push it to the scan of the large side (see \qref{6.33} for Spark's join strategies).
 \item \textbf{Deduplication in streams:} checking whether an event ID has probably been seen before doing an expensive lookup.
 \item \textbf{Caches and crawlers:} avoiding lookups for keys known not to exist (cache penetration protection), skipping already-visited URLs.
@@ -624,10 +460,14 @@ m = -\frac{n \ln p}{(\ln 2)^2}
 \item \textbf{Sizing for the wrong \(n\):} if you insert far more items than planned, the false positive rate climbs sharply; size for peak growth or use scalable Bloom filters.
 \item \textbf{Useless for range predicates:} they only help equality and IN checks.
 \item \textbf{Low-cardinality columns:} min/max statistics or dictionary encoding already prune well, so a Bloom filter just adds metadata overhead.
-\item \textbf{False positives must be safe:} design so that a "maybe" triggers a real check, never a wrong answer.
+\item \textbf{False positives must be safe:} design so that a ``maybe'' triggers a real check, never a wrong answer.
 \end{itemize}
 
-\section{How do LSM trees and B-trees differ, and which workloads suit each?}\label{q:3.22}
+\begin{interviewanswer}
+A Bloom filter is a bit array plus \(k\) hash functions that answers set membership with no false negatives and a tunable false positive rate, about 10 bits per element for 1\%. Storage engines use it to skip files and row groups that cannot contain a key, and query engines use it to filter the large side of a join early. A ``maybe'' must always lead to a real check.
+\end{interviewanswer}
+
+\section{How do LSM trees and B-trees differ, and which workloads suit each?}\label{q:3.16}
 \index{lsm trees@LSM trees}
 \index{btrees@B-trees}
 
@@ -637,7 +477,7 @@ Both are storage engine structures for sorted key-value data. A B-tree updates f
 
 \begin{itemize}
 \item Data lives in pages (typically 4 to 16 KB) arranged in a balanced tree with high fan-out, so a billion keys fit in 3 to 4 levels.
-\item A write finds the leaf page and modifies it in place, protected by a write-ahead log for crash safety. Page splits happen when a page fills.
+\item A write finds the leaf page and modifies it in place, protected by a write-ahead log for crash safety. Page splits happen when a page fills. PostgreSQL differs for table data: rows live in an unordered heap, an \texttt{UPDATE} writes a new row version (MVCC) and new index entries unless it qualifies as a HOT update, and \texttt{VACUUM} later reclaims the old versions. Its B-tree indexes still follow the page model.
 \item Reads are a single predictable traversal; range scans walk adjacent leaves.
 \end{itemize}
 
@@ -668,7 +508,7 @@ Deletes & Immediate & Tombstones linger until compacted \\
 \end{longtable}
 
 
-\textbf{Compaction strategies matter:} size-tiered compaction (Cassandra's traditional default) favors write throughput but needs more temporary disk space and reads may touch more files; leveled compaction (RocksDB's default) keeps reads and space tighter at the cost of more write amplification; time-window compaction suits TTL-based time-series data because whole files expire together.
+\textbf{Compaction strategies matter:} size-tiered compaction (Cassandra's traditional default) favors write throughput but needs more temporary disk space and reads may touch more files; leveled compaction (RocksDB's default) keeps reads and space tighter at the cost of more write amplification; time-window compaction suits TTL-based time-series data because whole files expire together. Cassandra 5.0 added the Unified Compaction Strategy, which can be tuned between tiered and leveled behaviour.
 
 \textbf{Which workload suits which:}
 
@@ -679,9 +519,13 @@ Deletes & Immediate & Tombstones linger until compacted \\
 
 \textbf{Production failure modes:} an LSM store that cannot keep up with compaction accumulates files, read latency climbs and the engine throttles or stalls writes; heavy deletes create tombstone build-up that slows scans (a classic Cassandra issue; see \qref{6.24} for when Cassandra fits). B-trees suffer under random-key insert patterns (for example random UUID primary keys causing page splits and index bloat), which is why time-ordered keys such as UUIDv7 are preferred.
 
-\textbf{How to answer the "which would you choose" question:} start from the read/write ratio, whether you need range scans, latency SLOs and the hardware. Then note that benchmarks on your own data beat rules of thumb, since a well-tuned engine of either kind often outperforms a poorly tuned one of the other.
+\textbf{Choosing between them:} start from the read/write ratio, whether you need range scans, latency SLOs and the hardware. Benchmarks on your own data beat rules of thumb, since a well-tuned engine of either kind often outperforms a poorly tuned one of the other.
 
-\section{How would you design an LRU cache?}\label{q:3.23}
+\begin{interviewanswer}
+A B-tree updates pages in place and gives fast, predictable reads and range scans, which suits OLTP databases. An LSM tree buffers writes in memory and flushes immutable sorted files that are compacted in the background, which gives high write throughput at the cost of read amplification and compaction spikes, so it suits write-heavy ingestion, time series and stream-processor state. I choose from the read/write ratio, range-scan needs and latency targets, then benchmark on real data.
+\end{interviewanswer}
+
+\section{How would you design an LRU cache?}\label{q:3.17}
 \index{lru cache@LRU cache}
 
 An LRU (least recently used) cache holds a fixed number of entries and, when full, evicts the entry that has gone unused the longest. The standard design achieves \(O(1)\) \texttt{get} and \texttt{put} by combining a hash map with a doubly linked list.
@@ -691,7 +535,7 @@ An LRU (least recently used) cache holds a fixed number of entries and, when ful
 \begin{itemize}
 \item The \textbf{hash map} gives \(O(1)\) lookup from key to node.
 \item The \textbf{doubly linked list} keeps entries in recency order: most recently used at the head, least recently used at the tail. Because each node has \texttt{prev} and \texttt{next} pointers, you can unlink any node in \(O(1)\) once the map has found it.
-\item A plain list or array would make "move to front" \(O(n)\); a heap ordered by timestamp would make it \(O(\log n)\).
+\item A plain list or array would make ``move to front'' \(O(n)\); a heap ordered by timestamp would make it \(O(\log n)\).
 \end{itemize}
 
 \textbf{Operations:}
@@ -712,6 +556,8 @@ class Node:
 
 class LRUCache:
     def __init__(self, capacity: int):
+        if capacity <= 0:
+            raise ValueError("capacity must be positive")
         self.capacity = capacity
         self.map = {}
         self.head, self.tail = Node(), Node()   # sentinels
@@ -725,17 +571,17 @@ class LRUCache:
         self.head.next.prev = node
         self.head.next = node
 
-    def get(self, key):
+    def get(self, key, default=None):
         node = self.map.get(key)
         if node is None:
-            return None
+            return default
         self._unlink(node)
         self._push_front(node)
         return node.value
 
     def put(self, key, value):
         node = self.map.get(key)
-        if node:
+        if node is not None:
             node.value = value
             self._unlink(node)
         else:
@@ -748,7 +594,7 @@ class LRUCache:
         self._push_front(node)
 \end{minted}
 
-Sentinel head and tail nodes remove all the empty-list edge cases. In real Python code you would use \texttt{collections.\allowbreak{}OrderedDict} (\texttt{move\_to\_end} and \texttt{popitem(last=False)} are both \(O(1)\)) or \texttt{functools.lru\_cache} for memoizing functions; interviewers usually want the hand-built version first.
+Sentinel head and tail nodes remove all the empty-list edge cases. A miss returns \texttt{default}, so a caller that caches \texttt{None} values can pass a unique sentinel object to tell a miss from a stored \texttt{None}; raising \texttt{KeyError} is the other common choice. The capacity check matters: with capacity 0 the eviction step would try to unlink the head sentinel. In real Python code you would use \texttt{collections.\allowbreak{}OrderedDict} (\texttt{move\_to\_end} and \texttt{popitem(last=False)} are both \(O(1)\)) or \texttt{functools.lru\_cache} for memoizing functions; interviewers usually want the hand-built version first.
 
 \textbf{Senior-level extensions:}
 
@@ -760,9 +606,31 @@ Sentinel head and tail nodes remove all the empty-list edge cases. In real Pytho
 \item \textbf{Distributed caching:} for multiple processes, use Redis or memcached with consistent hashing rather than per-process caches that diverge.
 \end{itemize}
 
+\begin{diagram}
+\node[box] (h) {head};
+\node[box, hl, right=6mm of h] (a) {k3};
+\node[box, right=6mm of a] (b) {k1};
+\node[box, right=6mm of b] (c) {k2};
+\node[box, right=6mm of c] (t) {tail};
+\draw[<->, thick, draw=accent!80!black] (h) -- (a);
+\draw[<->, thick, draw=accent!80!black] (a) -- (b);
+\draw[<->, thick, draw=accent!80!black] (b) -- (c);
+\draw[<->, thick, draw=accent!80!black] (c) -- (t);
+\node[store, above=9mm of b] (m) {hash map\\[-1pt]{\scriptsize key \(\to\) node}};
+\draw[aux] (m) -- (a);
+\draw[aux] (m) -- (b);
+\draw[aux] (m) -- (c);
+\node[note, below=1mm of a] {most recent};
+\node[note, below=1mm of c] {evicted next};
+\end{diagram}
+
 \textbf{Data and AI uses:} caching feature lookups for online inference, embedding or LLM response caches keyed by a prompt hash, metadata caches in query engines, and broadcast lookup tables in stream processing. For caching at the system level (invalidation, stampedes) see \qref{25.26}, and for LLM and semantic caching see \qref{27.18}.
 
-\section{What is the difference between concurrency and parallelism, and how do threads, processes and async I/O fit in?}\label{q:3.24}
+\begin{interviewanswer}
+I combine a hash map from key to node with a doubly linked list kept in recency order. A get looks up the node and moves it to the front; a put inserts at the front and, when over capacity, evicts the tail and removes its key from the map, so both operations are \(O(1)\). In production I would add locking or sharding, TTLs and possibly a scan-resistant policy such as W-TinyLFU.
+\end{interviewanswer}
+
+\section{What is the difference between concurrency and parallelism, and how do threads, processes and async I/O fit in?}\label{q:3.18}
 \index{concurrency vs parallelism}
 
 Concurrency is about structuring a program to deal with many tasks that are in progress at the same time, interleaving them; parallelism is about executing multiple tasks at literally the same instant on multiple CPU cores. Concurrency is a design property; parallelism is an execution property. You can have concurrency on one core (task switching) and parallelism without much concurrency design (a vectorized computation split across cores).
@@ -783,17 +651,19 @@ Model & How it works & Best for & Costs and risks \\
 \endhead
 \bottomrule
 \endlastfoot
-Threads & OS-scheduled, share memory within a process, preemptive switching & Blocking I/O with libraries that are not async; CPU work in runtimes or native extensions that run threads truly in parallel & Race conditions, locks, deadlocks; each thread costs memory (often around 1 MB of stack reserved) \\
+Threads & OS-scheduled, share memory within a process, preemptive switching & Blocking I/O with libraries that are not async; CPU work in runtimes or native extensions that run threads truly in parallel & Race conditions, locks, deadlocks; each thread reserves stack memory (from hundreds of KB to several MB, depending on OS and runtime) \\
 Processes & Separate memory spaces, communicate via IPC, pipes or shared memory & CPU-bound work that must use many cores; isolation from crashes & Higher startup cost; data must be serialized between processes \\
 Async I/O (event loop, coroutines) & A single thread runs many coroutines; each yields at \texttt{await} while waiting on I/O & Very high numbers of concurrent network calls (thousands of HTTP or database requests) & One blocking call stalls everything; requires async-aware libraries; harder debugging \\
 \end{longtable}
 
 
-\textbf{A practical Python example:} fetching 10,000 documents from an API and then embedding them.
+\textbf{A practical Python example:} fetching 10,000 documents from an API, then cleaning and tokenising them. The download is I/O-bound and uses async concurrency; the text processing is CPU-bound and uses a process pool. \texttt{clean\_and\_tokenise} stands in for real preprocessing.
 
 \begin{minted}{python}
-import asyncio, aiohttp
+import asyncio
 from concurrent.futures import ProcessPoolExecutor
+
+import aiohttp
 
 async def fetch_all(urls, limit=100):
     sem = asyncio.Semaphore(limit)              # cap in-flight requests
@@ -803,10 +673,19 @@ async def fetch_all(urls, limit=100):
                 return await r.text()
         return await asyncio.gather(*(fetch(u) for u in urls))
 
-docs = asyncio.run(fetch_all(urls))             # I/O-bound: async concurrency
-with ProcessPoolExecutor() as pool:             # CPU-bound: process parallelism
-    chunks = list(pool.map(clean_and_tokenise, docs, chunksize=256))
+def clean_and_tokenise(doc: str) -> list[str]:
+    return doc.lower().split()
+
+def main(urls):
+    docs = asyncio.run(fetch_all(urls))
+    with ProcessPoolExecutor() as pool:
+        return list(pool.map(clean_and_tokenise, docs, chunksize=256))
+
+if __name__ == "__main__":   # required: spawn re-imports this module in workers
+    main(["https://example.com/doc1", "https://example.com/doc2"])
 \end{minted}
+
+The \texttt{if \_\_name\_\_ == "\_\_main\_\_"} guard is not optional: with the \texttt{spawn} start method (the default on macOS and Windows), each worker process imports the main module, and unguarded top-level pool code would run again in every worker.
 
 \textbf{How it scales beyond one machine:} distributed engines like Spark, Dask and Ray add parallelism across machines, with tasks as the unit of parallel work; within each executor, threads handle multiple task slots. The same reasoning applies: is the bottleneck I/O, CPU, memory or network shuffle?
 
@@ -820,11 +699,13 @@ with ProcessPoolExecutor() as pool:             # CPU-bound: process parallelism
 \item \textbf{Serialization overhead:} shipping large objects to worker processes can cost more than the computation; pass file paths or use shared memory instead.
 \end{itemize}
 
-For the Python-specific choice under the GIL, see \qref{2.61}.
+For the Python-specific choice under the GIL, see \qref{2.61}; the free-threaded CPython build (see \qref{2.72}) lets threads run Python code in parallel, which may change that choice for some workloads.
 
-\textbf{In short:} pick async for many concurrent I/O waits, threads for blocking I/O or native code that releases the interpreter, processes (or a distributed engine) for CPU-bound work, and always bound how much runs at once.
+\begin{interviewanswer}
+Concurrency is structuring a program to handle many tasks in progress at once; parallelism is running them at the same instant on several cores. I start from what the workload waits on: async for many concurrent I/O waits, threads for blocking I/O or native code that releases the interpreter, and processes or a distributed engine for CPU-bound work, always with a bound on how much runs at once.
+\end{interviewanswer}
 
-\section{What are HyperLogLog and Count-Min Sketch, and when would you use approximate algorithms in data pipelines?}\label{q:3.25}
+\section{What are HyperLogLog and Count-Min Sketch, and when would you use approximate algorithms in data pipelines?}\label{q:3.19}
 \index{hyperloglog@HyperLogLog}
 \index{countmin sketch@Count-Min Sketch}
 \index{approximate algorithms}
@@ -836,18 +717,9 @@ Both are probabilistic sketches: tiny, fixed-size summaries of a stream that ans
 \begin{itemize}
 \item Each item is hashed. The position of the first 1-bit in the hash (the number of leading zeros) is a signal of how many distinct values have been seen: seeing a hash with 20 leading zeros is unlikely unless you have seen roughly a million distinct items.
 \item The hash is split into a bucket index and the rest; each of \(m\) registers keeps the maximum leading-zero count for its bucket, and a bias-corrected harmonic mean combines them.
-\item Standard error is about
-\end{itemize}
-
-\[
-\frac{1.04}{\sqrt{m}}
-\]
-
-Redis uses \(m = 16384\) registers, giving about 0.81\% error in roughly 12 KB, whether the true count is a thousand or a billion.
-
-\begin{itemize}
+\item \textbf{Accuracy:} the standard error is about \(1.04/\sqrt{m}\). Redis uses \(m = 16384\) registers, giving about 0.81\% error in roughly 12 KB, whether the true count is a thousand or a billion.
 \item \textbf{Mergeable:} the union of two HLLs is the register-wise maximum. This is the killer feature: store a daily HLL per segment and compute weekly or monthly distinct users by merging, without rescanning raw data.
-\item \textbf{Available in:} \texttt{APPROX\_\allowbreak{}COUNT\_\allowbreak{}DISTINCT} in BigQuery, Snowflake, Redshift, Spark's \texttt{approx\_\allowbreak{}count\_\allowbreak{}distinct}, Trino's \texttt{approx\_distinct}, Druid, Redis \texttt{PFADD} and \texttt{PFCOUNT}, and HLL sketch functions in BigQuery and Snowflake that persist mergeable sketches.
+\item \textbf{Available in:} \texttt{APPROX\_\allowbreak{}COUNT\_\allowbreak{}DISTINCT} in BigQuery and Snowflake, \texttt{APPROXIMATE COUNT(DISTINCT ...)} and HLL sketch functions in Redshift, Spark's \texttt{approx\_\allowbreak{}count\_\allowbreak{}distinct}, Trino's \texttt{approx\_distinct}, Druid, Redis \texttt{PFADD} and \texttt{PFCOUNT}, and HLL sketch functions in BigQuery and Snowflake that persist mergeable sketches.
 \end{itemize}
 
 \textbf{Count-Min Sketch (frequency):}
@@ -866,7 +738,7 @@ Redis uses \(m = 16384\) registers, giving about 0.81\% error in roughly 12 KB, 
 \item Distinct counts over huge or high-cardinality data (unique users, devices, IPs) where an exact \texttt{COUNT(DISTINCT)} requires a massive shuffle or memory.
 \item Real-time dashboards and streaming aggregations where you cannot keep every key in state.
 \item Rollups that must be re-aggregated across arbitrary dimensions or time windows (store sketches, not counts, because distinct counts are not additive).
-\item Heavy-hitter detection (see \qref{3.26}), rate limiting, abuse and anomaly detection, and query planning statistics.
+\item Heavy-hitter detection (see \qref{3.20}), rate limiting, abuse and anomaly detection, and query planning statistics.
 \end{itemize}
 
 \textbf{When not to use it:}
@@ -877,13 +749,17 @@ Redis uses \(m = 16384\) registers, giving about 0.81\% error in roughly 12 KB, 
 \item Rare-item frequency queries with CMS, where the additive error swamps the true count.
 \end{itemize}
 
-\textbf{How to frame it to stakeholders:} state the error in business terms ("daily active users is 4.21 million, plus or minus about 1\%"), document which metrics are approximate, and keep exact computation available for reconciliation. Related sketches worth naming: Theta sketches (support intersections and differences), KLL and t-digest for approximate quantiles and percentiles, all found in Apache DataSketches. MinHash, a sketch for set similarity, is covered in \qref{14.43}.
+\textbf{How to frame it to stakeholders:} state the error in business terms (``daily active users is 4.21 million, plus or minus about 1\%''), document which metrics are approximate, and keep exact computation available for reconciliation. Related sketches worth naming: Theta sketches (support intersections and differences), KLL and t-digest for approximate quantiles and percentiles, all found in Apache DataSketches. MinHash, a sketch for set similarity, is covered in \qref{14.43}.
 
-\section{How do you find the top-K most frequent items in a very large dataset or stream?}\label{q:3.26}
+\begin{interviewanswer}
+HyperLogLog estimates distinct counts and Count-Min Sketch estimates item frequencies, each in a small fixed amount of memory with a known error bound, and both can be merged. I use them for distinct users, heavy hitters and streaming dashboards at scale, especially storing mergeable daily sketches so weekly and monthly distincts need no rescan, and never for billing or anything audited, where numbers must be exact.
+\end{interviewanswer}
+
+\section{How do you find the top-K most frequent items in a very large dataset or stream?}\label{q:3.20}
 \index{topk frequent items@top-K frequent items}
 \index{heap}
 
-The right approach depends on whether the data fits in memory, whether it is bounded (batch) or unbounded (stream), and whether the answer must be exact. The classic answer is "count, then use a size-K min-heap", and the senior answer is how that scales when counting itself is the hard part.
+The right approach depends on whether the data fits in memory, whether it is bounded (batch) or unbounded (stream), and whether the answer must be exact. The classic answer is ``count, then use a size-K min-heap'', and the senior answer is how that scales when counting itself is the hard part.
 
 \textbf{1. Fits in memory: hash map plus min-heap.} Count frequencies with a hash map in \(O(n)\), then keep a min-heap of size \(K\): push each (count, item), and pop when the heap exceeds \(K\). Total cost is \(O(n + u \log K)\) for \(u\) distinct items, versus \(O(u \log u)\) for sorting all counts.
 
@@ -925,7 +801,7 @@ Lossy Counting & Process the stream in windows and prune low counts & Grows slow
 
 Real-world data is usually Zipf-like, which is exactly where these work well: the heavy hitters stand out from the long tail.
 
-\textbf{4. Time-windowed top K ("trending in the last hour"):} keep a sketch or counter per small window (for example one per minute), merge the last 60 for the answer, and drop expired windows. Flink and Kafka Streams implement this with keyed windowed aggregations; for very high cardinality, pre-aggregate per key then route aggregated counts to a single top-K operator. Use exponential decay instead of hard windows if older events should fade gradually. For event-time windows and late data, see \qref{6.37}.
+\textbf{4. Time-windowed top K (``trending in the last hour''):} keep a sketch or counter per small window (for example one per minute), merge the last 60 for the answer, and drop expired windows. Flink and Kafka Streams implement this with keyed windowed aggregations; for very high cardinality, pre-aggregate per key then route aggregated counts to a single top-K operator. Use exponential decay instead of hard windows if older events should fade gradually. For event-time windows and late data, see \qref{6.37}.
 
 \textbf{Production concerns:}
 
@@ -934,3 +810,306 @@ Real-world data is usually Zipf-like, which is exactly where these work well: th
 \item \textbf{Exact verification:} a common hybrid is to find candidates approximately, then compute exact counts for those candidates only in a second pass.
 \item \textbf{Ties and stability:} define tie-breaking deterministically so dashboards do not flicker between runs.
 \end{itemize}
+
+\begin{interviewanswer}
+If the counts fit in memory, I count with a hash map and keep a size-K min-heap, \(O(n \log K)\). At batch scale it is a distributed group-by followed by per-partition top K and a final merge, with salting for skewed keys. For unbounded streams I use Space-Saving or a Count-Min Sketch with a heap, per time window, and verify the candidates exactly if the numbers matter.
+\end{interviewanswer}
+
+\section{How do graphs and DAGs work in data systems, and how do you detect cycles and compute a topological order?}\label{q:3.21}
+\index{graph theory}
+\index{directed acyclic graph dag@directed acyclic graph (DAG)}
+\index{topological sort}
+\index{dags airflow@DAGs (Airflow)}
+
+A graph is a set of nodes connected by edges; a \textbf{directed acyclic graph (DAG)} has directed edges and no cycles. Orchestrators (Airflow, Dagster, dbt), query planners, Spark's stage scheduler, build systems and lineage tools all represent work as a DAG of ``A must finish before B''. A \textbf{topological sort} gives an order in which every node comes after all its dependencies, and it exists exactly when the graph has no cycle, so the same algorithm both schedules the work and detects circular dependencies.
+
+\begin{diagram}
+\node[io] (ro) {raw\_orders};
+\node[io, below=5mm of ro] (rc) {raw\_customers};
+\node[box, right=of ro] (so) {stg\_orders};
+\node[box, right=of rc] (sc) {stg\_customers};
+\node[box, hl, right=of so, yshift=-6mm] (f) {fct\_orders};
+\node[box, right=of f, yshift=6mm] (l) {customer\_ltv};
+\node[box, right=of f, yshift=-6mm] (cf) {churn\_features};
+\draw[flow] (ro) -- (so);
+\draw[flow] (rc) -- (sc);
+\draw[flow] (so) -- (f);
+\draw[flow] (sc) -- (f);
+\draw[flow] (f) -- (l);
+\draw[flow] (f) -- (cf);
+\draw[aux] (sc) -- (cf);
+\node[note, below=2mm of rc] (w1) {wave 1};
+\node[note] at (sc |- w1) {wave 2};
+\node[note] at (f |- w1) {wave 3};
+\node[note] at (cf |- w1) {wave 4};
+\end{diagram}
+
+\textbf{Representations.} An \textbf{adjacency list} (node to list of neighbors) uses \(O(V + E)\) memory and suits the sparse graphs typical of pipelines and lineage; an \textbf{adjacency matrix} uses \(O(V^2)\) and suits dense graphs or linear-algebra methods. In a database a graph is usually an edge table \texttt{(parent, child)}, traversed with a recursive CTE.
+
+\textbf{Traversals}
+
+\begin{itemize}
+\item \textbf{Breadth-first search (BFS)} visits nodes level by level with a queue; it finds shortest paths in unweighted graphs (``which assets are within two hops of this source?'').
+\item \textbf{Depth-first search (DFS)} goes deep first with a stack or recursion; it underlies cycle detection (an edge back to a node still on the current path is a cycle), connected components and one form of topological sort (reverse post-order).
+\item Both run in \(O(V + E)\). Weighted shortest paths need Dijkstra (non-negative weights); the longest path through a DAG, computed in topological order, is the \textbf{critical path} that bounds a pipeline's run time.
+\end{itemize}
+
+\textbf{Kahn's algorithm for topological order.} Count each node's incoming edges (in-degree), start with all nodes of in-degree 0, and repeatedly remove a ready node and decrement its children. Processing nodes in waves gives the sets that can run in parallel. If nodes remain unprocessed at the end, they lie on or behind a cycle.
+
+\begin{minted}{python}
+from collections import deque
+
+def topo_levels(deps: dict[str, set[str]]) -> list[list[str]]:
+    """deps maps each task to its upstream tasks; returns waves that can run in parallel."""
+    nodes = set(deps) | {u for ups in deps.values() for u in ups}
+    indegree = {n: 0 for n in nodes}
+    children = {n: [] for n in nodes}
+    for task, ups in deps.items():
+        for up in ups:
+            children[up].append(task)
+            indegree[task] += 1
+
+    ready = deque(sorted(n for n in nodes if indegree[n] == 0))
+    levels, done = [], 0
+    while ready:
+        level = sorted(ready)
+        ready.clear()
+        levels.append(level)
+        done += len(level)
+        for n in level:
+            for c in children[n]:
+                indegree[c] -= 1
+                if indegree[c] == 0:
+                    ready.append(c)
+    if done != len(nodes):
+        raise ValueError(f"cycle among: {sorted(n for n in nodes if indegree[n] > 0)}")
+    return levels
+
+deps = {"stg_orders": {"raw_orders"}, "stg_customers": {"raw_customers"},
+        "fct_orders": {"stg_orders", "stg_customers"},
+        "customer_ltv": {"fct_orders"}, "churn_features": {"fct_orders", "stg_customers"}}
+print(topo_levels(deps))
+# [['raw_customers', 'raw_orders'], ['stg_customers', 'stg_orders'],
+#  ['fct_orders'], ['churn_features', 'customer_ltv']]
+\end{minted}
+
+The standard library has the same thing: \texttt{graphlib.TopologicalSorter} provides \texttt{static\_order()} and a \texttt{get\_ready()}/\texttt{done()} interface for running ready tasks concurrently, and raises \texttt{CycleError} on a cycle. NetworkX adds lineage-style queries (\texttt{ancestors}, \texttt{descendants}) for analysis.
+
+\textbf{Where it shows up in data and AI work}
+
+\begin{longtable}[]{@{}Y{0.3}Y{0.7}@{}}
+\toprule
+System & Graph idea \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Airflow, Dagster, dbt & Tasks or models are nodes; the scheduler runs nodes whose upstreams have succeeded; \texttt{dbt build -\/-select model+} selects descendants \\
+Lineage and impact analysis & Downstream traversal answers ``what breaks if I change this column?''; upstream traversal answers ``where did this number come from?'' (see \qref{4.5}) \\
+Spark and query engines & Logical and physical plans are DAGs of operators; shuffles cut the DAG into stages \\
+Backfills and partial reruns & Rerun a failed node and all its descendants, but nothing upstream \\
+Agent frameworks & LangGraph-style graphs allow cycles on purpose, so they need explicit loop limits instead of a topological order \\
+\end{longtable}
+
+\textbf{Pitfalls}
+
+\begin{itemize}
+\item \textbf{Recursion depth:} recursive DFS on a deep lineage graph hits Python's recursion limit; use an explicit stack.
+\item \textbf{Hidden edges:} a task that reads a table without declaring the dependency produces a graph that looks valid but schedules in the wrong order. Asset-based orchestration and parsed SQL lineage reduce this (see \qref{7.20}).
+\item \textbf{Non-deterministic order} among independent nodes; sort ties if outputs or logs must be reproducible.
+\item \textbf{Very wide DAGs:} thousands of ready tasks overwhelm schedulers and warehouses; cap concurrency with pools or queues.
+\end{itemize}
+
+\begin{interviewanswer}
+A DAG is a directed graph with no cycles, and every orchestrator and lineage tool models dependencies that way. I compute a topological order with Kahn's algorithm: start from nodes with no unfinished upstreams, remove them, decrement their children, and repeat; each wave can run in parallel, and leftover nodes mean there is a cycle. It is \(O(V + E)\), and the same traversals give impact analysis and the critical path of a pipeline.
+\end{interviewanswer}
+
+\alsoasked{1.97}
+
+\section{What are race conditions, locks and deadlocks, and how do you prevent them in services and data pipelines?}\label{q:3.22}
+\index{race conditions}
+\index{deadlock}
+\index{locking}
+\index{optimistic concurrency}
+
+A \textbf{race condition} is a bug where the result depends on the timing of concurrent operations on shared state, typically a read-modify-write or check-then-act that another thread, process or job interleaves with. A \textbf{lock} (mutex) makes such a section run one at a time; a \textbf{deadlock} happens when two or more workers each hold a lock and wait for one the other holds, so none can proceed. The same patterns appear at every level: threads in one process, rows in a database and jobs writing the same table.
+
+\begin{minted}{python}
+import threading, time
+
+balance = {"acct": 100}
+lock = threading.Lock()
+
+def withdraw_unsafe(amount):
+    if balance["acct"] >= amount:      # check ...
+        time.sleep(0.01)               # (another thread runs here)
+        balance["acct"] -= amount      # ... then act
+
+def withdraw_safe(amount):
+    with lock:                         # check and act become one atomic step
+        if balance["acct"] >= amount:
+            time.sleep(0.01)
+            balance["acct"] -= amount
+
+# two concurrent withdrawals of 80 from 100:
+# withdraw_unsafe -> -60 (both passed the check), withdraw_safe -> 20
+\end{minted}
+
+\textbf{Synchronization tools}
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.4}Y{0.38}@{}}
+\toprule
+Tool & What it does & Use \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Mutex (\texttt{Lock}) & One holder at a time & Protect a small critical section \\
+Read-write lock & Many readers or one writer & Read-heavy shared caches \\
+Semaphore & At most \(N\) holders & Bound concurrent API calls or connections (see \qref{3.18}) \\
+Atomic compare-and-swap (CAS) & Update only if the value is still what you read; retry otherwise & Lock-free counters and queues \\
+Queue or actor & One owner of the state receives messages & Avoid shared mutable state altogether \\
+\end{longtable}
+
+\textbf{Deadlock.} It needs all four Coffman conditions: mutual exclusion, hold and wait, no preemption and circular wait. Prevention breaks one of them, most often circular wait:
+
+\begin{itemize}
+\item \textbf{Global lock order:} always acquire locks in the same order (for example by account ID), so no cycle can form.
+\item \textbf{Timeouts:} \texttt{lock.acquire(timeout=...)} or database lock timeouts turn a hang into an error you can retry.
+\item \textbf{Hold locks briefly:} never call the network, an LLM or a slow query while holding a lock.
+\item \textbf{Detection:} databases build a wait-for graph and abort one transaction as the victim (PostgreSQL checks after \texttt{deadlock\_timeout}); the application must retry it.
+\end{itemize}
+
+\textbf{Pessimistic versus optimistic concurrency}
+
+\textbf{Pessimistic} locking takes the lock first (\texttt{SELECT ... FOR UPDATE}) and suits high-contention updates. \textbf{Optimistic} concurrency reads a version, does the work without locks, and writes only if the version has not changed; on conflict it retries. It suits low contention and is how table formats such as Iceberg and Delta Lake commit (see \qref{4.33}).
+
+\begin{minted}{python}
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE job_state (job TEXT PRIMARY KEY, watermark TEXT, version INT)")
+db.execute("INSERT INTO job_state VALUES ('orders', '2026-01-01', 7)")
+
+def advance(new_watermark, seen_version):
+    cur = db.execute("UPDATE job_state SET watermark = ?, version = version + 1 "
+                     "WHERE job = 'orders' AND version = ?", (new_watermark, seen_version))
+    return cur.rowcount == 1           # False: someone else updated it first
+
+print(advance("2026-01-02", 7), advance("2026-01-03", 7))   # True False
+\end{minted}
+
+\textbf{Races in data pipelines}
+
+\begin{itemize}
+\item \textbf{Overlapping runs:} a slow run and the next scheduled run (or a manual backfill) write the same partition. Limit active runs per DAG (\texttt{max\_active\_runs}), and make writes idempotent so a duplicate run is harmless (see \qref{7.14}).
+\item \textbf{Read-then-write watermarks:} two workers read the same high-water mark and both load the same range; use a compare-and-set update as above, or a single writer.
+\item \textbf{Concurrent table commits:} two jobs \texttt{MERGE} into one Delta or Iceberg table; one commit fails with a conflict and must retry, so retries need to be safe.
+\item \textbf{Distributed locks:} a lock in Redis, ZooKeeper or etcd needs a lease (time-to-live) so a crashed holder releases it, and a lease can expire while a paused holder still thinks it owns it. Protect the resource with a \textbf{fencing token}, an increasing number the storage layer checks, so a stale holder's write is rejected.
+\end{itemize}
+
+\textbf{Leadership view:} races are rare in tests and frequent in production, so design them out rather than debug them: one writer per piece of state, immutable data, idempotent writes and conflict-detecting commits. Review any code that combines a read, a decision and a write on shared state.
+
+\textbf{Pitfalls:} assuming the GIL makes Python code thread-safe (it makes single bytecodes atomic, not \texttt{balance -= amount} sequences, and the free-threaded build removes even that comfort); locks that are not released on exceptions (use \texttt{with}); retries without idempotency; and unbounded optimistic retries under heavy contention, which livelock.
+
+\begin{interviewanswer}
+A race condition is when the outcome depends on how concurrent operations interleave, usually a check-then-act on shared state. I prevent it by making the critical section atomic with a lock or a database transaction, or better by avoiding shared mutable state; deadlocks I prevent with a consistent lock order, short critical sections and timeouts. In pipelines the same issues appear as overlapping runs and concurrent commits, so I use single writers, compare-and-set or optimistic commits with retries, and idempotent writes.
+\end{interviewanswer}
+
+\alsoasked{5.45}
+
+\section{How do you use dependency injection and ports and adapters (hexagonal architecture) to keep data and ML code testable and vendor-independent?}\label{q:3.23}
+\index{dependency injection}
+\index{hexagonal architecture}
+\index{solid principles@SOLID principles}
+
+\textbf{Dependency injection (DI)} means a component receives the things it depends on (a database client, an LLM provider, a feature store) from the outside instead of creating them itself. \textbf{Ports and adapters} (hexagonal architecture) applies this to the whole system: the core logic defines small interfaces, the \textbf{ports}, for what it needs, and \textbf{adapters} implement them for Snowflake, S3, OpenAI or a test fake. The core never imports a vendor SDK, so it can be unit-tested without infrastructure and a vendor can be swapped by writing one adapter.
+
+\begin{diagram}
+\node[box, hl, minimum width=40mm, minimum height=16mm] (core) {Core logic\\[-1pt]{\scriptsize scoring, rules, prompts}};
+\node[box, left=14mm of core, yshift=6mm] (api) {FastAPI handler};
+\node[box, left=14mm of core, yshift=-6mm] (cli) {Airflow task};
+\node[box, right=14mm of core, yshift=8mm] (llm) {OpenAI adapter};
+\node[box, right=14mm of core, yshift=-1mm] (fs) {Feature store adapter};
+\node[box, right=14mm of core, yshift=-10mm] (fake) {Test fakes};
+\draw[flow] (api) -- (core);
+\draw[flow] (cli) -- (core);
+\draw[aux] (llm) -- (core);
+\draw[aux] (fs) -- (core);
+\draw[aux] (fake) -- (core);
+\node[note, above=1mm of core] {defines ports (Protocols)};
+\node[note, above=1mm of llm] {implement ports};
+\node[note, above=1mm of api] {drive the core};
+\end{diagram}
+
+\textbf{In Python} the port is usually a \texttt{typing.Protocol}, and injection is plain constructor arguments; a DI framework is rarely needed.
+
+\begin{minted}{python}
+from dataclasses import dataclass
+from typing import Protocol
+
+class Completion(Protocol):                       # port
+    def complete(self, prompt: str) -> str: ...
+
+class FeatureStore(Protocol):                     # port
+    def get(self, customer_id: str) -> dict[str, float]: ...
+
+@dataclass
+class ChurnExplainer:                             # core: no vendor imports
+    llm: Completion
+    features: FeatureStore
+    threshold: float = 0.5
+
+    def explain(self, customer_id: str, score: float) -> str | None:
+        if score < self.threshold:
+            return None
+        f = self.features.get(customer_id)
+        top = max(f, key=f.get)
+        return self.llm.complete(
+            f"Customer {customer_id} is at risk; main driver: {top}. "
+            "Write one sentence for the account manager.")
+
+class FakeLLM:                                    # adapter for tests
+    def __init__(self):
+        self.prompts = []
+    def complete(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        return "stub"
+
+class DictFeatures:
+    def __init__(self, data):
+        self.data = data
+    def get(self, customer_id):
+        return self.data[customer_id]
+
+llm = FakeLLM()
+svc = ChurnExplainer(llm, DictFeatures({"c1": {"support_tickets": 0.7, "logins": 0.2}}))
+assert svc.explain("c1", 0.9) == "stub" and "support_tickets" in llm.prompts[0]
+assert svc.explain("c1", 0.1) is None
+\end{minted}
+
+In production a single \textbf{composition root} (the service start-up or the DAG factory) builds the real adapters from configuration and passes them in: \texttt{ChurnExplainer(OpenAICompletion(settings), FeastFeatures(settings))}.
+
+\textbf{Why it matters for data and AI teams}
+
+\begin{itemize}
+\item \textbf{Fast tests:} business rules, feature logic and prompt construction are tested in milliseconds with fakes, without warehouse credentials or LLM spend; integration tests cover each adapter separately (see \qref{2.77}).
+\item \textbf{Vendor change is cheap:} LLM providers, vector stores and warehouses change quickly. With a port, switching providers or routing between models is one new adapter plus an evaluation run, not a rewrite.
+\item \textbf{Cross-cutting concerns in one place:} retries, rate limiting, cost tracking, caching and tracing wrap the adapter, not every call site.
+\item \textbf{Same core, many drivers:} the logic runs from a FastAPI endpoint, a batch job and a notebook without copies.
+\end{itemize}
+
+\textbf{Where to stop}
+
+\begin{itemize}
+\item Do not wrap everything. Pandas, Polars, NumPy and scikit-learn are the working language of the code, not infrastructure; putting them behind interfaces adds cost without benefit.
+\item Define ports by what the core needs (\texttt{get\_features(customer\_id)}), not by mirroring a vendor SDK; a port that copies one vendor's API is lock-in with extra steps.
+\item A lowest-common-denominator port can hide useful features (provider-specific structured outputs, warehouse-specific SQL). Allow adapters to expose them deliberately rather than pretending all vendors are equal.
+\item For a two-week prototype or a one-off analysis, direct calls are fine; introduce ports when code goes to production or a second implementation appears.
+\end{itemize}
+
+\textbf{Pitfalls:} global clients created at import time (hard to replace in tests, and they open connections during import); service-locator patterns that hide dependencies inside functions; mocking deep vendor internals with \texttt{unittest.mock.patch} instead of injecting a fake; and DI containers so elaborate that nobody can tell what is wired where. This is the dependency inversion principle from SOLID applied to infrastructure (see \qref{3.6}).
+
+\begin{interviewanswer}
+I keep the core logic free of vendor SDKs: it declares small ports, usually Python Protocols, for what it needs, such as completions or features, and receives implementations through its constructor. Real adapters for OpenAI, Snowflake or the feature store are wired in one place at start-up, and tests inject fakes, so the core is fast to test and a provider change is one new adapter plus an evaluation run. I apply it to infrastructure boundaries only, not to libraries like pandas.
+\end{interviewanswer}

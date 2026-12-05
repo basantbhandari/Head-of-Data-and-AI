@@ -25,7 +25,7 @@ The goal of data engineering is to deliver \textbf{trustworthy, timely, well-mod
 \node[box, text width=21mm] (gen) {Generation\\[-1pt]{\scriptsize apps, SaaS, devices}};
 \node[box, text width=21mm, right=6mm of gen] (ing) {Ingestion\\[-1pt]{\scriptsize batch, CDC, streaming}};
 \node[store, text width=21mm, right=6mm of ing] (sto) {Storage\\[-1pt]{\scriptsize lake, warehouse, lakehouse}};
-\node[box, hl, text width=23mm, right=6mm of sto] (tra) {Transformation and modeling\\[-1pt]{\scriptsize bronze → silver → gold, dbt, Spark}};
+\node[box, hl, text width=23mm, right=6mm of sto] (tra) {Transformation and modeling\\[-1pt]{\scriptsize bronze $\to$ silver $\to$ gold, dbt, Spark}};
 \node[box, text width=23mm, right=6mm of tra] (ser) {Serving\\[-1pt]{\scriptsize BI, semantic layer, ML features, reverse ETL, APIs, RAG}};
 \draw[flow] (gen) -- (ing);
 \draw[flow] (ing) -- (sto);
@@ -39,11 +39,11 @@ The goal of data engineering is to deliver \textbf{trustworthy, timely, well-mod
 
 \begin{itemize}
 \item From hand-written ETL on on-premises clusters to assembling managed services and writing the parts that carry business logic.
-\item From "move the data" to \textbf{data products}: owned, documented, tested datasets with SLAs.
+\item From ``move the data'' to \textbf{data products}: owned, documented, tested datasets with SLAs.
 \item From serving dashboards only to serving ML and generative AI: feature pipelines, training data, document ingestion for retrieval, and evaluation datasets.
 \end{itemize}
 
-\textbf{A senior answer adds the business lens:} good data engineering shortens the time from question to trusted answer, reduces incidents where leaders see wrong numbers, and makes the cost per insight visible. A useful one-line definition for interviews: "Data engineering builds and runs the systems that turn raw data into reliable data products, with quality, security and cost treated as engineering requirements."
+\textbf{A senior answer adds the business lens:} good data engineering shortens the time from question to trusted answer, reduces incidents where leaders see wrong numbers, and makes the cost per insight visible. A useful one-line definition for interviews: ``Data engineering builds and runs the systems that turn raw data into reliable data products, with quality, security and cost treated as engineering requirements.''
 
 \section{Explain the difference between a Data Warehouse, a Data Lake and a Data Lakehouse.}\label{q:4.2}
 \index{data warehouse}
@@ -68,7 +68,7 @@ Transactions & ACID & None (files only) & ACID through the table format (see \qr
 Engines & The warehouse's own & Many (Spark, Presto, Python) & Many engines over the same tables \\
 Performance & Excellent for SQL out of the box & Depends on file layout; often poor & Near warehouse with good layout and a modern engine \\
 ML and unstructured data & Weak & Strong & Strong \\
-Typical risk & Cost and lock-in & Becomes a "data swamp" without governance & Table maintenance and catalog choice \\
+Typical risk & Cost and lock-in & Becomes a ``data swamp'' without governance & Table maintenance and catalog choice \\
 Examples & Snowflake, BigQuery, Redshift, Synapse & Raw S3 or ADLS zones & Databricks, Iceberg with Trino, Snowflake or BigQuery on Iceberg \\
 \end{longtable}
 
@@ -82,7 +82,7 @@ The classic two-tier design loaded raw data into a lake, then copied a transform
 \begin{itemize}
 \item Warehouses now read and write open table formats (Snowflake and BigQuery support Iceberg tables; Redshift queries data in S3).
 \item Lakehouse platforms now offer warehouse features (serverless SQL, materialized views, fine-grained access control, semantic layers).
-\item So the real decision is less "warehouse or lake" and more: \textbf{which engines, which open format, which catalog, and who operates it.}
+\item So the real decision is less ``warehouse or lake'' and more: \textbf{which engines, which open format, which catalog, and who operates it.}
 \end{itemize}
 
 \textbf{How to choose}
@@ -93,7 +93,7 @@ The classic two-tier design loaded raw data into a lake, then copied a transform
 \item \textbf{Common in practice:} raw and bronze data in the lake (cheap, replayable), curated gold tables served by a warehouse or lakehouse SQL engine, all on open formats where possible.
 \end{itemize}
 
-\textbf{Pitfalls:} a lake without catalog, ownership and quality checks turns into a swamp; a warehouse used to store everything raw becomes very expensive; and "lakehouse" without table maintenance (compaction, snapshot expiry) slowly degrades (see \qref{4.10}).
+\textbf{Pitfalls:} a lake without catalog, ownership and quality checks turns into a swamp; a warehouse used to store everything raw becomes very expensive; and ``lakehouse'' without table maintenance (compaction, snapshot expiry) slowly degrades (see \qref{4.10}).
 
 \section{What is the CAP Theorem, and how does it affect your choice of database?}\label{q:4.3}
 \index{cap theorem@CAP theorem}
@@ -104,8 +104,8 @@ The CAP theorem says that when a \textbf{network partition} separates the nodes 
 
 \begin{itemize}
 \item \textbf{C} in CAP is linearizability, a strong, specific guarantee. It is not the C in ACID (which is about integrity constraints).
-\item \textbf{A} means every non-failed node responds, which is stricter than "high availability" in the SLA sense.
-\item \textbf{P} is not optional. A system that "chooses CA" is a single-node system or one that assumes the network never fails.
+\item \textbf{A} means every non-failed node responds, which is stricter than ``high availability'' in the SLA sense.
+\item \textbf{P} is not optional. A system that ``chooses CA'' is a single-node system or one that assumes the network never fails.
 \end{itemize}
 
 \textbf{PACELC classification (simplified)}
@@ -119,7 +119,8 @@ System & During a partition & Normal operation & Notes \\
 \endlastfoot
 Single-primary PostgreSQL / MySQL & Writes stop on the minority side (CP-like) & Consistency (reads on primary) & Async replicas give stale reads \\
 Spanner, CockroachDB, etcd, ZooKeeper & CP & Consistency, paying latency for consensus & Strong guarantees, cross-region writes cost round trips \\
-Cassandra, DynamoDB (default), Riak & AP & Latency & Tunable per request (see \qref{6.25}) \\
+Cassandra, ScyllaDB (Dynamo-style leaderless) & AP & Latency & Tunable per request (see \qref{6.25}) \\
+DynamoDB & Writes go through a per-partition leader & Latency for default reads & Reads are eventually consistent by default; strongly consistent reads are available per request \\
 MongoDB (majority write concern) & CP & Configurable & Read and write concerns move it along the spectrum \\
 \end{longtable}
 
@@ -127,7 +128,7 @@ MongoDB (majority write concern) & CP & Configurable & Read and write concerns m
 \textbf{How it affects database choice}
 
 \begin{itemize}
-\item \textbf{Money, inventory, uniqueness, anything with invariants} ("never oversell", "no double payment"): prefer CP and strong consistency, and accept that some requests fail or wait during a fault.
+\item \textbf{Money, inventory, uniqueness, anything with invariants} (``never oversell'', ``no double payment''): prefer CP and strong consistency, and accept that some requests fail or wait during a fault.
 \item \textbf{User-facing reads where staleness is tolerable} (feeds, recommendations, product catalogs, telemetry): prefer AP and low latency, and design for convergence.
 \item \textbf{Multi-region active-active writes:} either pay consensus latency (Spanner-style) or accept conflicts and resolve them (last-write-wins, CRDTs).
 \item \textbf{Mixed systems} are normal: a CP store for orders and payments, AP stores and caches for read-heavy views, connected by CDC or events.
@@ -141,7 +142,11 @@ MongoDB (majority write concern) & CP & Configurable & Read and write concerns m
 \item Most incidents are not from partitions but from latency and replication lag, which is why PACELC is the more useful lens in design reviews.
 \end{itemize}
 
-\textbf{Interview tip:} avoid "pick two of three". Say: "Partitions happen, so the question is what the system does during one, and what latency it pays for consistency the rest of the time", then tie it to the business invariant at stake.
+The common shorthand ``pick two of three'' is misleading, because partitions are not optional.
+
+\begin{interviewanswer}
+Partitions happen, so the question is what the system does during one (refuse requests or serve possibly stale data) and what latency it pays for consistency the rest of the time. I tie the choice to the business invariant at stake: strong consistency for money and inventory, availability and low latency for read-heavy views.
+\end{interviewanswer}
 
 \section{Describe the "Medallion Architecture."}\label{q:4.4}
 \index{medallion architecture}
@@ -180,16 +185,29 @@ Gold & Dimensional models, aggregates, feature tables, data products per use cas
 \textbf{A PySpark sketch}
 
 \begin{minted}{python}
+from delta.tables import DeltaTable
 from pyspark.sql import functions as F, Window
 
-bronze = spark.readStream.table("bronze.orders_raw")
+def upsert_orders(batch_df, batch_id):
+    w = Window.partitionBy("order_id").orderBy(F.col("updated_at").desc())
+    latest = (batch_df
+        .withColumn("amount", F.col("amount").cast("decimal(18,2)"))
+        .filter(F.col("order_id").isNotNull())
+        .withColumn("rn", F.row_number().over(w))
+        .filter("rn = 1").drop("rn"))
+    (DeltaTable.forName(spark, "silver.orders").alias("t")
+        .merge(latest.alias("s"), "t.order_id = s.order_id")
+        .whenMatchedUpdateAll(condition="s.updated_at > t.updated_at")
+        .whenNotMatchedInsertAll()
+        .execute())
 
-w = Window.partitionBy("order_id").orderBy(F.col("updated_at").desc())
-silver_batch = (bronze
-    .withColumn("amount", F.col("amount").cast("decimal(18,2)"))
-    .filter(F.col("order_id").isNotNull()))
-# foreachBatch: dedup to latest per order_id, then MERGE into silver.orders (see 6.38)
+(spark.readStream.table("bronze.orders_raw")
+    .writeStream.foreachBatch(upsert_orders)
+    .option("checkpointLocation", "s3://lake/_checkpoints/silver_orders")
+    .start())
 \end{minted}
+
+The window dedup inside each micro-batch keeps only the latest version of each order, so the \texttt{MERGE} never sees two source rows for one key; the \texttt{updated\_at} guard stops a replayed old batch from overwriting newer data (see \qref{6.38}).
 
 \textbf{Design decisions that matter}
 
@@ -204,7 +222,7 @@ silver_batch = (bronze
 
 \begin{itemize}
 \item \textbf{Layers as folders only:} three copies of the same data with no extra guarantees, just more cost.
-\item \textbf{Too many layers} ("silver\_v2\_clean\_final") or skipping silver so every gold table re-implements cleaning.
+\item \textbf{Too many layers} (``silver\_v2\_clean\_final'') or skipping silver so every gold table re-implements cleaning.
 \item \textbf{Treating it as a mandate for every source:} small reference tables may go straight to a curated table.
 \item \textbf{Storage and compute cost} of copying very large raw data three times; use views or incremental processing where appropriate.
 \end{itemize}
@@ -225,7 +243,7 @@ Level & Example & Use \\
 \endhead
 \bottomrule
 \endlastfoot
-System / dataset & CRM -\textgreater{} \texttt{bronze.accounts} -\textgreater{} \texttt{gold.revenue} -\textgreater{} dashboard & Ownership, high-level impact \\
+System / dataset & CRM $\to$ \texttt{bronze.accounts} $\to$ \texttt{gold.revenue} $\to$ dashboard & Ownership, high-level impact \\
 Job / run & Which DAG run and code version produced partition \texttt{2026-11-01} & Debugging, reproducibility, audit \\
 Column & \texttt{gold.\allowbreak{}revenue.\allowbreak{}net\_\allowbreak{}amount} is derived from \texttt{orders.amount} minus \texttt{refunds.amount} & Precise impact analysis, PII propagation \\
 \end{longtable}
@@ -291,14 +309,13 @@ Tools & Spark, dbt, warehouse SQL, Airflow & Kafka, Flink, Spark Structured Stre
 \textbf{The middle ground is often the right answer}
 
 \begin{itemize}
-\item \textbf{Micro-batch and incremental processing:} run every 1 to 15 minutes over only new data (Spark Structured Streaming with \texttt{availableNow} triggers, dbt incremental models, Delta Live Tables, Snowflake dynamic tables). Most "real-time dashboard" requirements are satisfied this way at a fraction of the cost of true streaming.
+\item \textbf{Micro-batch and incremental processing:} run every 1 to 15 minutes over only new data (Spark Structured Streaming with \texttt{availableNow} triggers, dbt incremental models, Databricks Lakeflow Declarative Pipelines (formerly Delta Live Tables), Snowflake dynamic tables). Most ``real-time dashboard'' requirements are satisfied this way at a fraction of the cost of true streaming.
 \item \textbf{Unified engines:} Spark and Flink run the same logic in batch and streaming modes, which removes the two-codebase problem (see \qref{6.43} on Lambda and Kappa).
 \end{itemize}
 
 \textbf{How to choose}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Ask what decision the data drives and how fast it must happen.} Fraud blocking, real-time pricing, operational alerting and online features need streaming. Daily reporting does not.
 \item \textbf{Check the source.} If data arrives in nightly files, streaming adds nothing.
 \item \textbf{Consider correctness needs.} Financial reporting usually needs a batch reconciliation even when a streaming figure exists.
@@ -314,7 +331,9 @@ Tools & Spark, dbt, warehouse SQL, Airflow & Kafka, Flink, Spark Structured Stre
 \item Running batch every 5 minutes with full refreshes, which costs more than incremental or streaming.
 \end{itemize}
 
-\textbf{Interview framing:} "I start from the freshness SLA. If it is hours, batch; if it is minutes, incremental micro-batch; if it is seconds and drives an automated decision, streaming with event-time semantics and a batch reconciliation where correctness matters."
+\begin{interviewanswer}
+I start from the freshness SLA. If it is hours, batch; if it is minutes, incremental micro-batch; if it is seconds and drives an automated decision, streaming with event-time semantics, plus a batch reconciliation where correctness matters.
+\end{interviewanswer}
 
 \section{What is "Idempotency" in a data pipeline?}\label{q:4.7}
 \index{idempotency@idempotency}
@@ -325,7 +344,7 @@ A pipeline step is idempotent if running it once or several times with the same 
 
 \begin{itemize}
 \item \texttt{INSERT INTO .\allowbreak{}.\allowbreak{}.\allowbreak{} SELECT} or \texttt{mode("append")} writes that are rerun after a partial failure.
-\item Logic based on \texttt{now()} or "latest" data, so a rerun processes a different window.
+\item Logic based on \texttt{now()} or ``latest'' data, so a rerun processes a different window.
 \item Auto-increment surrogate keys generated on each run.
 \item Side effects: API calls, notifications, payments, messages to Kafka.
 \item Accumulating updates such as \texttt{balance =\allowbreak{} balance + x}.
@@ -367,7 +386,7 @@ Run the step twice for the same interval in CI or staging and assert that row co
 \begin{itemize}
 \item \textbf{Determinism:} same inputs, same outputs. Idempotency is about the effect on the target; you usually need both.
 \item \textbf{Exactly-once:} in streaming, idempotent sinks are the most common way to get effectively-once results (see \qref{6.23}).
-\item Detailed incremental-load design (watermarks, lookback windows, \texttt{MERGE} guards) is in 7.14.
+\item Detailed incremental-load design (watermarks, lookback windows, \texttt{MERGE} guards) is in \qref{7.14}.
 \end{itemize}
 
 \textbf{Senior point:} make idempotency a code review rule and a platform default (templates that only offer overwrite or merge writes), because the failure mode is silent: duplicated revenue that nobody notices for weeks.
@@ -450,7 +469,7 @@ People & One engineer who knows the pipeline & Documentation, runbooks, on-call 
 \textbf{How to find them}
 
 \begin{itemize}
-\item Draw the dependency graph of a critical data product end to end and ask "what if this disappears for an hour, a day, for good?".
+\item Draw the dependency graph of a critical data product end to end and ask ``what if this disappears for an hour, a day, for good?''.
 \item Review past incidents: SPOFs show up as the same root cause repeating.
 \item Run game days: kill a broker, expire a credential in staging, and see what happens.
 \end{itemize}
@@ -470,14 +489,14 @@ People & One engineer who knows the pipeline & Documentation, runbooks, on-call 
 \index{small file problem}
 \index{compaction}
 
-The small file problem is the performance and cost penalty of storing a dataset as very many small files (kilobytes to a few MB) instead of fewer large ones (roughly 128 MB to 1 GB). Every file carries fixed costs: metadata entries, open and list calls, a task to schedule, footer reads. With millions of small files, those fixed costs dominate the useful work. \textbf{Compaction} is the maintenance process that rewrites small files into larger, well-organized ones.
+The small file problem is the performance and cost penalty of storing a dataset as very many small files (kilobytes to a few MB) instead of fewer large ones (roughly 128 MB to 1 GB). Every file carries fixed costs: metadata entries, open and list calls, footer reads, and often a write task or a commit entry. With millions of small files, those fixed costs dominate the useful work. \textbf{Compaction} is the maintenance process that rewrites small files into larger, well-organized ones.
 
 \textbf{Why small files hurt}
 
 \begin{itemize}
 \item \textbf{Metadata pressure:} in HDFS each file costs NameNode memory (see \qref{6.20}); in table formats, file counts inflate transaction logs and manifests, slowing query planning.
 \item \textbf{Object storage overhead:} each file needs separate GET requests, and listing large prefixes is slow and billed.
-\item \textbf{Scheduling overhead:} Spark creates at least one task per small file, so thousands of tasks each process a few KB.
+\item \textbf{Per-file read overhead:} Spark's file sources bin-pack small files into input partitions (\texttt{spark.\allowbreak{}sql.\allowbreak{}files.\allowbreak{}maxPartitionBytes}), but each file still costs an open, a footer read and a listing entry (modelled by \texttt{spark.\allowbreak{}sql.\allowbreak{}files.\allowbreak{}openCostInBytes}). With millions of files, planning is slow and tasks are I/O-bound on request latency rather than on data.
 \item \textbf{Worse compression and skipping:} small Parquet files have small row groups and less effective encoding and statistics.
 \item \textbf{Streaming and CDC writes} create many tiny files and delete files, which merge-on-read tables then have to reconcile at read time (see \qref{4.34}).
 \end{itemize}
@@ -679,7 +698,7 @@ Typical use & Databases, OS disks, Kafka broker logs, Spark local shuffle & Data
 \textbf{Object storage behaviors data engineers must design around}
 
 \begin{itemize}
-\item \textbf{No real directories or atomic rename.} Renaming a "folder" is copy plus delete per object, which is why committing Spark output by renaming is slow and unsafe; table formats commit through metadata instead (see \qref{4.32}).
+\item \textbf{No real directories or atomic rename.} Renaming a ``folder'' is copy plus delete per object, which is why committing Spark output by renaming is slow and unsafe; table formats commit through metadata instead (see \qref{4.32}).
 \item \textbf{Listing is slow and costs money}; avoid designs that list millions of keys per query.
 \item \textbf{Request costs and throughput limits per prefix}: millions of tiny files mean millions of requests.
 \item \textbf{Consistency:} S3 has provided strong read-after-write and list consistency since 2020; older advice about eventual consistency is out of date for S3, but caches and other systems may still lag.
@@ -691,7 +710,7 @@ Typical use & Databases, OS disks, Kafka broker logs, Spark local shuffle & Data
 \section{What is Snowflake's "Unique Architecture"?}\label{q:4.14}
 \index{snowflake@Snowflake}
 
-Snowflake separates the platform into three independently scaled layers: \textbf{centralized storage} in cloud object storage, \textbf{compute} as independent virtual warehouses (MPP clusters) that all read the same data, and a \textbf{cloud services} layer that handles metadata, query optimization, transactions, security and caching. This "multi-cluster, shared data" design lets many workloads run concurrently on one copy of data without competing for compute.
+Snowflake separates the platform into three independently scaled layers: \textbf{centralized storage} in cloud object storage, \textbf{compute} as independent virtual warehouses (MPP clusters) that all read the same data, and a \textbf{cloud services} layer that handles metadata, query optimization, transactions, security and caching. This ``multi-cluster, shared data'' design lets many workloads run concurrently on one copy of data without competing for compute.
 
 \textbf{The three layers}
 
@@ -735,7 +754,9 @@ Cloud services & Metadata, optimizer, transaction management, access control, re
 \item Use resource monitors, per-workload warehouses and query tags for cost control (see \qref{4.39}).
 \end{itemize}
 
-\textbf{Interview angle:} explain that separation of storage and compute is now common (BigQuery, Databricks SQL, Redshift RA3 all have it in some form). What made Snowflake distinctive was making it fully managed: no tuning knobs like indexes, distribution keys or vacuuming, plus instant elasticity and data sharing.
+\begin{interviewanswer}
+Separation of storage and compute is now common (BigQuery, Databricks SQL and Redshift RA3 all have it in some form). What made Snowflake distinctive was making it fully managed: no indexes, distribution keys or vacuuming to tune, plus instant elasticity, workload isolation per warehouse and data sharing without copies.
+\end{interviewanswer}
 
 \section{What is a "Partition Key" in S3 or HDFS, and how do you choose one?}\label{q:4.15}
 \index{partition keys}
@@ -749,7 +770,7 @@ A partition key is a column whose values determine the directory (or table parti
 \item \textbf{Appear in the filters of most queries}, typically a date or month.
 \item \textbf{Low to moderate cardinality}: hundreds to a few thousand partitions per table, not millions.
 \item \textbf{Each partition holds enough data} for files of at least about 128 MB to 1 GB.
-\item \textbf{Stable and immutable for a row}: event date, not "status".
+\item \textbf{Stable and immutable for a row}: event date, not ``status''.
 \item \textbf{Align with how data is written and reprocessed}, so a daily job overwrites exactly one partition idempotently (see \qref{4.7}).
 \end{itemize}
 
@@ -846,7 +867,6 @@ Lock-in & Lowest & Medium & Often highest (proprietary APIs) \\
 \textbf{Decision criteria}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Total cost of ownership,} including engineer time. One avoided on-call rotation often outweighs a higher unit price.
 \item \textbf{Usage profile:} spiky favors serverless, steady favors provisioned.
 \item \textbf{Performance needs:} cold starts and concurrency limits.
@@ -854,7 +874,7 @@ Lock-in & Lowest & Medium & Often highest (proprietary APIs) \\
 \item \textbf{Exit cost:} open formats and standard interfaces (SQL, Spark, Iceberg) reduce lock-in.
 \end{enumerate}
 
-\textbf{Pitfalls:} serverless bills that grow invisibly (a query pattern that scans terabytes, a function retry loop), lack of cost guardrails, and assuming "managed" means "no responsibility": you still own data modeling, access control, backups of what matters, and incident response.
+\textbf{Pitfalls:} serverless bills that grow invisibly (a query pattern that scans terabytes, a function retry loop), lack of cost guardrails, and assuming ``managed'' means ``no responsibility'': you still own data modeling, access control, backups of what matters, and incident response.
 
 \section{What is the "Modern Data Stack"?}\label{q:4.17}
 \index{modern data stack@modern data stack}
@@ -870,7 +890,7 @@ Layer & Examples \\
 \endhead
 \bottomrule
 \endlastfoot
-Ingestion / ELT & Fivetran, Airbyte, Stitch, cloud-native connectors \\
+Ingestion / ELT & Fivetran, Airbyte, cloud-native connectors \\
 Event collection & Segment, RudderStack, Snowplow \\
 Storage and compute & Snowflake, BigQuery, Redshift, Databricks \\
 Transformation & dbt, SQLMesh \\
@@ -878,7 +898,7 @@ Orchestration & Airflow, Dagster, Prefect, dbt Cloud jobs \\
 Semantic layer and BI & Looker, dbt Semantic Layer, Cube, Power BI, Tableau \\
 Quality and observability & dbt tests, Great Expectations, Soda, Monte Carlo \\
 Catalog and governance & DataHub, Atlan, Unity Catalog, Snowflake Horizon \\
-Reverse ETL / activation & Hightouch, Census \\
+Reverse ETL / activation & Hightouch, Census (part of Fivetran since 2025) \\
 \end{longtable}
 
 
@@ -896,14 +916,16 @@ Reverse ETL / activation & Hightouch, Census \\
 \item \textbf{Tool sprawl:} ten vendors, ten contracts, ten integration points, and nobody owning the whole.
 \item \textbf{Cost surprises:} usage-based pricing on ingestion (monthly active rows) and warehouse compute grew faster than value; many teams spent heavily on rebuilding unused models.
 \item \textbf{Gaps:} weak support for streaming, ML and unstructured data; governance bolted on.
-\item \textbf{Consolidation:} platforms now bundle most layers (Databricks and Snowflake offer ingestion, transformation, orchestration, catalog, ML and AI features), and vendors merged.
+\item \textbf{Consolidation:} platforms now bundle most layers (Databricks and Snowflake offer ingestion, transformation, orchestration, catalog, ML and AI features), and vendors merged: Fivetran acquired Census (reverse ETL) in 2025, and Fivetran and dbt Labs merged (announced October 2025, completed June 2026), so ingestion, transformation and activation now come from one company.
 \end{itemize}
 
 \textbf{Where it stands now}
 
 The pattern (ELT into a cloud platform, SQL-based modeling, tests, orchestration, semantic layer) remains standard. The direction of travel is fewer tools, open table formats so storage is not tied to one engine, and adding AI workloads (document pipelines, vector search, LLM features) to the same governed platform.
 
-\textbf{Interview framing:} be able to draw it, name the trade-offs, and explain when you would choose an integrated platform over best-of-breed tools: smaller teams usually benefit from consolidation; larger organizations with specific needs may justify specialized tools, with clear ownership and cost tracking for each.
+\begin{interviewanswer}
+I would draw the stack (ELT ingestion, a cloud warehouse or lakehouse, dbt-style SQL modeling, orchestration, a semantic layer and BI) and then say when I would choose an integrated platform over best-of-breed tools: smaller teams usually benefit from consolidation; larger organizations with specific needs may justify specialized tools, with clear ownership and cost tracking for each.
+\end{interviewanswer}
 
 \section{What is a "Data Mesh"?}\label{q:4.18}
 \index{data mesh@data mesh}
@@ -938,7 +960,7 @@ Federated computational governance & Global standards (security, interoperabilit
 
 \begin{itemize}
 \item Large organizations with many distinct domains, many data producers and consumers, and enough data talent to staff domain teams.
-\item A mature platform that makes the "self-serve" part real.
+\item A mature platform that makes the ``self-serve'' part real.
 \end{itemize}
 
 \textbf{When it does not}
@@ -951,7 +973,7 @@ Federated computational governance & Global standards (security, interoperabilit
 \textbf{Common failure modes}
 
 \begin{itemize}
-\item \textbf{Rebranding without change:} calling existing tables "data products" with no owners, SLAs or contracts.
+\item \textbf{Rebranding without change:} calling existing tables ``data products'' with no owners, SLAs or contracts.
 \item \textbf{Data silos with new names:} domains choose incompatible tools and identifiers, and cross-domain analysis becomes harder.
 \item \textbf{Governance too weak or too heavy:} either chaos, or a central committee that recreates the bottleneck.
 \item \textbf{Duplicated platform effort} when the self-serve platform is not good enough.
@@ -999,23 +1021,27 @@ Crossplane & Kubernetes-native & For platform teams already on Kubernetes \\
 \begin{minted}{python}
 import pulumi_aws as aws
 
-raw = aws.s3.BucketV2("raw-landing", force_destroy=False,
-                      tags={"team": "data-platform", "tier": "bronze"})
+raw = aws.s3.Bucket("raw-landing", force_destroy=False,
+                    tags={"team": "data-platform", "tier": "bronze"})
 
-aws.s3.BucketLifecycleConfigurationV2("raw-lifecycle",
+aws.s3.BucketLifecycleConfiguration("raw-lifecycle",
     bucket=raw.id,
-    rules=[aws.s3.BucketLifecycleConfigurationV2RuleArgs(
-        id="tier-old-raw", status="Enabled",
-        transitions=[aws.s3.BucketLifecycleConfigurationV2RuleTransitionArgs(
-            days=90, storage_class="GLACIER_IR")])])
+    rules=[{
+        "id": "tier-old-raw",
+        "status": "Enabled",
+        "filter": {"prefix": ""},
+        "transitions": [{"days": 90, "storage_class": "GLACIER_IR"}],
+    }])
 \end{minted}
+
+The example uses the resource names of pulumi-aws v7, where \texttt{Bucket} and \texttt{BucketLifecycleConfiguration} replace the deprecated \texttt{V2} variants.
 
 \textbf{Practices that make it work}
 
 \begin{itemize}
 \item \textbf{Pipeline-only changes:} plan on pull request (the plan output is posted for review), apply on merge. Console changes are blocked or detected as drift.
 \item \textbf{Remote state with locking} (an S3 or GCS backend, Terraform Cloud), never local state files.
-\item \textbf{Modules for repeated patterns} ("a data product": bucket, schema, roles, tags), so domain teams self-serve within guardrails.
+\item \textbf{Modules for repeated patterns} (``a data product'': bucket, schema, roles, tags), so domain teams self-serve within guardrails.
 \item \textbf{Separate state per environment and blast radius}, so a mistake in one module cannot destroy production storage.
 \item \textbf{Policy as code} (OPA, Sentinel, Checkov) to block public buckets, untagged resources or missing encryption.
 \item \textbf{Drift detection} on a schedule.
@@ -1059,7 +1085,7 @@ Automatic & S3 Intelligent-Tiering & Unknown or changing patterns & Small monito
 \textbf{Pitfalls}
 
 \begin{itemize}
-\item \textbf{Retrieval and request fees} can exceed savings if "cold" data is actually queried, for example by a monthly backfill or an ML training job over all history.
+\item \textbf{Retrieval and request fees} can exceed savings if ``cold'' data is actually queried, for example by a monthly backfill or an ML training job over all history.
 \item \textbf{Minimum storage durations and per-object overheads} make tiering tiny files counter-productive; compact first (see \qref{4.10}).
 \item \textbf{Table formats:} moving data files of a Delta or Iceberg table to archive classes breaks queries and time travel over them. Archive by partition with care, or copy old partitions to a separate archive table.
 \item \textbf{Retention and deletion obligations:} tiering is not deletion. GDPR and retention policies still apply to archived data (see \qref{4.36}).
@@ -1160,7 +1186,7 @@ Reliability & NAT gateway or VPN as single points of failure; IP address exhaust
 \item Undersized subnets that run out of IP addresses during cluster autoscaling.
 \item Hidden NAT and cross-AZ data transfer costs on large data movement (see \qref{4.39}).
 \item SaaS vendors that need allow-listed static IPs from your NAT gateway.
-\item DNS configuration for private endpoints, which is the most common reason "it works from my laptop but not from the cluster".
+\item DNS configuration for private endpoints, which is the most common reason ``it works from my laptop but not from the cluster''.
 \end{itemize}
 
 \textbf{Senior view:} you do not need to be a network engineer, but you should design data flows with the network team: know where data crosses boundaries, keep it private by default, and include network costs in architecture decisions.
@@ -1193,14 +1219,13 @@ AI governance & Training data rights, model and prompt data use & Data use polic
 
 \begin{itemize}
 \item \textbf{Central} governance gives consistency but becomes a bottleneck.
-\item \textbf{Federated} governance (as in data mesh, see \qref{4.18}) sets global policies centrally and lets domains apply them, with automation ("computational governance") doing most of the enforcement.
+\item \textbf{Federated} governance (as in data mesh, see \qref{4.18}) sets global policies centrally and lets domains apply them, with automation (``computational governance'') doing most of the enforcement.
 \item A \textbf{data governance council} with business and technical leaders agrees policies and resolves conflicts; stewards in domains do the daily work.
 \end{itemize}
 
 \textbf{Making it work in practice}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Start from risks and use cases (a regulatory requirement, a metric dispute, an AI initiative), not from a framework document.
 \item Classify data automatically and tag it in the catalog; drive access policies from tags.
 \item Put governance into the platform: templates, policies as code, CI checks for ownership and documentation, so the compliant path is the easy path.
@@ -1305,7 +1330,6 @@ Completeness, uniqueness, validity, consistency (across systems), accuracy (agai
 \textbf{From profiling to production checks}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Profile} a new source on arrival (and periodically) to learn its shape.
 \item \textbf{Codify rules} as tests: \texttt{order\_id} unique and not null, \texttt{amount} at least zero, \texttt{country} in the reference list, row count within 20 percent of the 7-day average.
 \item \textbf{Run them in the pipeline} with severity levels: block publication on critical failures (Write-Audit-Publish, see \qref{7.16}), warn on others.
@@ -1331,14 +1355,14 @@ assert orders["order_id"].is_unique, "duplicate order_id"
 assert (orders["amount"] >= 0).all(), "negative amounts"
 \end{minted}
 
-\textbf{Tools:} ydata-profiling for exploratory profiles; Great Expectations, Soda, dbt tests and dbt-expectations, Deequ (Spark) and pandera (pandas, Polars) for rule-based checks; observability platforms and lakehouse monitoring for anomaly detection.
+\textbf{Tools:} ydata-profiling for exploratory profiles; Great Expectations, Soda, dbt tests and dbt-expectations (the original package is archived; Metaplane maintains the active fork), Deequ (Spark) and pandera (pandas, Polars) for rule-based checks; observability platforms and lakehouse monitoring for anomaly detection.
 
 \textbf{Pitfalls:} profiling once and never again; rules with thresholds nobody understands; hundreds of low-value checks producing alert fatigue; and checking only the final tables, when catching bad data at ingestion is far cheaper. For ML-specific feature validation see \qref{10.38}.
 
 \section{What is "dbt" and why is it so popular?}\label{q:4.26}
 \index{dbt}
 
-dbt (data build tool) is a transformation framework that lets people write data models as \texttt{SELECT} statements (plus Python models on some platforms) and turns them into tables and views inside the warehouse or lakehouse. It handles dependency ordering, materialization, testing, documentation and lineage. Its popularity comes from bringing software engineering practices to SQL-based analytics work, which created the analytics engineering role.
+dbt (data build tool) is a transformation framework that lets people write data models as \texttt{SELECT} statements (plus Python models on some platforms) and turns them into tables and views inside the warehouse or lakehouse. It handles dependency ordering, materialization, testing, documentation and lineage. Its popularity comes from bringing software engineering practices to SQL-based analytics work, which created the analytics engineering role. Since 2026 dbt Labs and Fivetran are one company, so dbt is increasingly sold alongside managed ingestion.
 
 \textbf{What dbt does}
 
@@ -1349,7 +1373,7 @@ dbt (data build tool) is a transformation framework that lets people write data 
 \item \textbf{Documentation and lineage:} generated docs site and a manifest that catalogs and lineage tools consume.
 \item \textbf{Jinja and macros:} reusable logic, environment-specific behavior.
 \item \textbf{Environments:} the same code deploys to dev, CI and production targets.
-\item \textbf{Packages:} shared macros and tests (dbt-utils, dbt-expectations).
+\item \textbf{Packages:} shared macros and tests (dbt-utils, and dbt-expectations in its maintained Metaplane fork).
 \end{itemize}
 
 \textbf{Why teams adopted it}
@@ -1366,7 +1390,7 @@ dbt (data build tool) is a transformation framework that lets people write data 
 
 \begin{itemize}
 \item \textbf{Not an orchestrator for everything:} ingestion, ML and operational tasks need Airflow, Dagster or platform jobs; dbt is usually called from them.
-\item \textbf{Large projects get hard to manage:} thousands of models, slow parsing and compilation, unclear ownership. Use groups, access modifiers, model versions and multi-project setups (dbt Mesh) for large organizations.
+\item \textbf{Large projects get hard to manage:} thousands of models, slow parsing and compilation, unclear ownership. Use groups, access modifiers, model versions and multi-project setups (dbt Mesh) for large organizations. dbt's Rust-based Fusion engine (introduced in 2025) targets the parsing and compilation cost and adds SQL understanding at compile time.
 \item \textbf{Jinja-heavy SQL} becomes hard to read and test.
 \item \textbf{Costs move to the warehouse:} careless full refreshes and rebuilding everything on every run are a common source of spend (see \qref{4.39}).
 \item \textbf{Alternatives:} SQLMesh (state-aware, virtual environments, column-level lineage), Dataform (BigQuery), Spark or Python-based transformations for complex logic.
@@ -1460,7 +1484,7 @@ Aspect & Monitoring & Data observability \\
 Focus & Infrastructure and jobs & Data content, plus pipelines and their lineage \\
 Questions & Is it up? Did it run? & Is the data fresh, complete, valid, as expected? What changed? Who is affected? \\
 Method & Static thresholds and health checks & Learned baselines, anomaly detection, lineage, metadata \\
-Failure types caught & Known unknowns & Unknown unknowns ("silent" data failures) \\
+Failure types caught & Known unknowns & Unknown unknowns (``silent'' data failures) \\
 Output & Alerts & Alerts with context: impact, root cause candidates, owners \\
 \end{longtable}
 
@@ -1468,7 +1492,6 @@ Output & Alerts & Alerts with context: impact, root cause candidates, owners \\
 \textbf{The common pillars of data observability}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Freshness:} when was the table last updated, compared with its normal cadence and SLA?
 \item \textbf{Volume:} row counts and bytes against expected ranges.
 \item \textbf{Schema:} added, removed or retyped columns.
@@ -1563,7 +1586,7 @@ Nulls in keys and values, duplicates and ties, empty input, late or out-of-order
 \begin{itemize}
 \item \textbf{SQL and dbt models:} dbt unit tests mock the inputs of a model and assert its output (see \qref{7.22}).
 \item \textbf{Integration tests:} run the pipeline end to end on a sample in an isolated schema.
-\item \textbf{Property-based tests} (Hypothesis) generate inputs to check invariants such as "output row count never exceeds input".
+\item \textbf{Property-based tests} (Hypothesis) generate inputs to check invariants such as ``output row count never exceeds input''.
 \item \textbf{Idempotency tests:} run twice, compare results (see \qref{4.7}).
 \end{itemize}
 
@@ -1650,7 +1673,6 @@ Data engineering is moving from building pipelines by hand towards \textbf{opera
 \textbf{Trends worth discussing}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Open table formats and catalogs as the foundation.} Iceberg and Delta make storage engine-neutral; the competition shifts to catalogs, governance and engines. Expect multi-engine platforms where Spark, SQL warehouses, DuckDB and streaming engines share the same tables.
 \item \textbf{Platform consolidation.} Fewer, broader platforms instead of a dozen point tools, driven by cost and governance pressures (see \qref{4.17}).
 \item \textbf{AI as a consumer of data.} Retrieval pipelines over unstructured documents, embeddings and vector indexes, evaluation datasets, feature pipelines for models, and semantic layers and ontologies that let LLM agents query data correctly (see \qref{4.38} and \qref{4.42}). Unstructured data needs the same lineage, access control and quality as tables.
@@ -1664,7 +1686,11 @@ Data engineering is moving from building pipelines by hand towards \textbf{opera
 
 \textbf{How to answer as a senior candidate}
 
-Pick two or three trends and connect them to concrete actions: "I would standardize on Iceberg with a REST catalog to keep engine choice open, invest in a semantic layer and contracts so AI assistants can query certified data, and set up cost observability before AI workloads scale." Avoid hype; show that you separate durable shifts from vendor marketing.
+Pick two or three trends, connect each to a concrete action, and separate durable shifts from vendor marketing.
+
+\begin{interviewanswer}
+I would standardize on Iceberg with a REST catalog to keep engine choice open, invest in a semantic layer and contracts so AI assistants can query certified data, and set up cost observability before AI workloads scale.
+\end{interviewanswer}
 
 \section{What are open table formats (Apache Iceberg, Delta Lake, Apache Hudi), and what problems do they solve on top of Parquet files in object storage?}\label{q:4.32}
 \index{open table formats}
@@ -1673,7 +1699,7 @@ Pick two or three trends and connect them to concrete actions: "I would standard
 
 An open table format is a metadata layer that turns a pile of Parquet files in S3, ADLS or GCS into a real table. It records which files make up the table at each point in time, the schema, partitioning and file statistics. That brings atomic commits, row-level updates, schema evolution and fast planning to object storage, while the data stays in open files that any engine can read.
 
-\textbf{What goes wrong with "just Parquet in a folder"}
+\textbf{What goes wrong with ``just Parquet in a folder''}
 
 \begin{itemize}
 \item \textbf{No atomicity.} A job that fails halfway leaves partial files behind, and readers see a half-written table. Object stores have no multi-file transaction.
@@ -1706,12 +1732,12 @@ Hidden or evolving partitioning & Iceberg derives partitions from transforms lik
 \textbf{Senior-level points}
 
 \begin{itemize}
-\item \textbf{The catalog matters as much as the format.} Something has to own the "current version" pointer and enforce access. That is why REST catalogs (Polaris, Unity Catalog, Glue, Nessie) are now central to lakehouse design.
+\item \textbf{The catalog matters as much as the format.} Something has to own the ``current version'' pointer and enforce access. That is why REST catalogs (Polaris, Unity Catalog, Glue, Nessie) are now central to lakehouse design.
 \item \textbf{Maintenance is your job.} Table formats create small files, delete files and old snapshots. Without scheduled compaction, snapshot expiry and orphan-file cleanup, query performance and storage cost both degrade.
 \item \textbf{The format does not replace the engine.} Concurrency limits, merge performance and feature support (for example Iceberg v3 deletion vectors) depend on which engine and version you run.
 \end{itemize}
 
-A typical example: a nightly CDC \texttt{MERGE} into a 5 TB customer table used to be a full partition rewrite with a "do not query between 2 and 4 am" warning. On Iceberg or Delta it becomes a transactional \texttt{MERGE} that touches only the affected files, and readers never see a half-applied state.
+A typical example: a nightly CDC \texttt{MERGE} into a 5 TB customer table used to be a full partition rewrite with a ``do not query between 2 and 4 am'' warning. On Iceberg or Delta it becomes a transactional \texttt{MERGE} that touches only the affected files, and readers never see a half-applied state.
 
 \section{How do snapshots, time travel and optimistic concurrency work in Iceberg or Delta Lake?}\label{q:4.33}
 \index{time travel}
@@ -1725,24 +1751,23 @@ Both formats treat a table as a sequence of immutable versions. Each commit writ
 \begin{itemize}
 \item The \texttt{\_delta\_log/} directory holds numbered JSON commits (\texttt{00000000000000000042.\allowbreak{}json}). Each commit lists \texttt{add} and \texttt{remove} file actions, metadata changes and commit info.
 \item Every N commits a \textbf{checkpoint} (Parquet) summarizes the whole state, so readers load the latest checkpoint plus a few JSON files instead of replaying the full history.
-\item A commit is atomic because writing version \texttt{N+1} uses put-if-absent semantics. Only one writer can create that file. On S3 this historically needed a coordination service such as DynamoDB, or the platform's own commit service.
+\item A commit is atomic because writing version \texttt{N+1} uses put-if-absent semantics. Only one writer can create that file. On S3 this historically needed a coordination service such as DynamoDB, or the platform's own commit service. Since 2024 S3 supports conditional writes (\texttt{If-None-Match}), which gives put-if-absent natively to writers that use it.
 \end{itemize}
 
 \textbf{Apache Iceberg}
 
 \begin{itemize}
 \item A three-level tree: \texttt{metadata.json} (schema, partition specs, snapshot list) points to a \textbf{manifest list} per snapshot, which points to \textbf{manifests}, which list data and delete files with column stats.
-\item The catalog stores a pointer to the current \texttt{metadata.json}. A commit is a \textbf{compare-and-swap} on that pointer: "move from v41 to v42 only if it is still v41."
+\item The catalog stores a pointer to the current \texttt{metadata.json}. A commit is a \textbf{compare-and-swap} on that pointer: ``move from v41 to v42 only if it is still v41.''
 \end{itemize}
 
 \textbf{Optimistic concurrency, step by step}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item The writer reads version \(N\) and records what it read (files, predicates).
 \item It writes new data files. This is the slow part and it involves no locks.
 \item It tries to commit \(N+1\). If another writer committed first, it re-reads the new state and checks whether those changes \textbf{conflict} with its own: did they delete or rewrite files it read or plans to remove? Did they add rows matching its \texttt{MERGE} or \texttt{DELETE} predicate?
-\item If there is no logical conflict, it rebases and retries the commit. Only metadata is rewritten; the data files are reused. If there is a conflict, it fails, for example with Delta's \texttt{ConcurrentAppendException} or Iceberg's \texttt{CommitFailedException}.
+\item If there is no logical conflict, it rebases and retries the commit. Only metadata is rewritten; the data files are reused. If there is a conflict, it fails, for example with Delta's \texttt{ConcurrentAppendException} or Iceberg's \texttt{ValidationException} (``found conflicting files''). Iceberg's \texttt{CommitFailedException} is a different failure: the catalog compare-and-swap kept losing and the retries ran out.
 \end{enumerate}
 
 Blind appends almost never conflict. Two \texttt{MERGE} jobs on the same partitions often do. Delta's row-level concurrency (with deletion vectors and row tracking) and Iceberg's per-operation isolation levels (\texttt{serializable} vs \texttt{snapshot}) reduce false conflicts.
@@ -1832,7 +1857,7 @@ ALTER TABLE silver.orders SET TBLPROPERTIES (
 \index{delta lake@Delta Lake}
 \index{apache hudi@Apache Hudi}
 
-All three give you ACID tables on object storage, and their core features have largely converged: row-level deletes, time travel, schema evolution, and deletion vectors with a shared encoding in Iceberg v3 and Delta. In 2026 the choice depends less on features and more on \textbf{which engines and catalog you standardize on}, and \textbf{what your write pattern looks like}.
+All three give you ACID tables on object storage, and their core features have largely converged: row-level deletes, time travel, schema evolution, and deletion vectors with a shared encoding in Iceberg v3 and Delta. As of 2026 the choice depends less on features and more on \textbf{which engines and catalog you standardize on}, and \textbf{what your write pattern looks like}.
 
 \textbf{Comparison}
 
@@ -1844,7 +1869,7 @@ Dimension & Apache Iceberg & Delta Lake & Apache Hudi \\
 \bottomrule
 \endlastfoot
 Origin & Netflix, Apache project & Databricks, Linux Foundation & Uber, Apache project \\
-Metadata model & metadata.json → manifest lists → manifests, pointer in a catalog & Ordered JSON log plus Parquet checkpoints & Timeline of instants plus a metadata table \\
+Metadata model & \texttt{metadata.json} $\to$ manifest lists $\to$ manifests, pointer in a catalog & Ordered JSON log plus Parquet checkpoints & Timeline of instants plus a metadata table \\
 Engine breadth & Widest: Spark, Flink, Trino, Snowflake, BigQuery, Athena, Redshift, DuckDB, Dremio & Strongest in Spark/Databricks, good elsewhere via delta-rs and connectors & Spark and Flink first, read support elsewhere \\
 Catalog story & Iceberg REST spec (Polaris, Unity, Glue, Nessie, Snowflake Horizon) & Unity Catalog; Iceberg REST via UniForm & Hive/Glue metastore; less standardized \\
 Partitioning & Hidden partitioning, partition evolution & Liquid clustering, generated columns & Partition paths plus record-level indexes \\
@@ -1857,7 +1882,6 @@ Watch-outs & Catalog choice is now where lock-in lives; maintenance is yours & B
 \textbf{How I would choose}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Start from the engines.} If Databricks is your main platform, Delta is the natural default. If you run several engines (Snowflake for BI, Spark for ML, Trino for ad hoc, Flink for streaming), Iceberg is the safest neutral choice because nearly every engine and catalog supports it natively.
 \item \textbf{Look at the write pattern.} For very high-rate keyed upserts and incremental pipelines (CDC from many OLTP tables, Flink-based ingestion), Hudi's record index and MoR design are purpose-built. Iceberg with Flink and Delta with streaming MERGE also handle this well at moderate volume.
 \item \textbf{Pick the catalog, not just the format.} Governance, credential vending and cross-engine access come from the catalog. Choosing Unity, Polaris, Glue or Horizon is a longer-term commitment than the file format.
@@ -1865,7 +1889,9 @@ Watch-outs & Catalog choice is now where lock-in lives; maintenance is yours & B
 \item \textbf{Check what your managed services support.} Feature support differs by engine version (for example v3 deletion vectors, row lineage, MoR reads). A format is only as good as the oldest engine that has to read it.
 \end{enumerate}
 
-\textbf{A typical answer in an interview:} "On a Databricks-centred platform I'd use Delta with Unity Catalog and turn on UniForm so Snowflake and Trino can read gold tables. On a multi-engine or multi-cloud platform I'd use Iceberg with a REST catalog. I'd use Hudi only for a write-heavy CDC layer where its indexing clearly pays off, and I'd still expose curated data as Iceberg or Delta."
+\begin{interviewanswer}
+On a Databricks-centred platform I would use Delta with Unity Catalog and turn on UniForm so Snowflake and Trino can read gold tables. On a multi-engine or multi-cloud platform I would use Iceberg with a REST catalog. I would use Hudi only for a write-heavy CDC layer where its indexing clearly pays off, and still expose curated data as Iceberg or Delta.
+\end{interviewanswer}
 
 \section{How do you implement the GDPR "right to be forgotten" in a data lake or lakehouse?}\label{q:4.36}
 \index{gdpr@GDPR}
@@ -1882,7 +1908,7 @@ Article 17 requires you to erase a person's personal data without undue delay (g
 \textbf{2. Design to make deletion cheap}
 
 \begin{itemize}
-\item \textbf{Pseudonymize early.} Replace direct identifiers in bronze with a surrogate key, and keep the mapping (key ↔ email, name, address) in one small, tightly controlled lookup table. Most tables then hold only the surrogate.
+\item \textbf{Pseudonymize early.} Replace direct identifiers in bronze with a surrogate key, and keep the mapping (key $\leftrightarrow$ email, name, address) in one small, tightly controlled lookup table. Most tables then hold only the surrogate.
 \item \textbf{Crypto-shredding.} Encrypt each person's PII with a per-subject key held in a KMS or vault. Erasure means destroying the key, which makes every copy, including backups and old snapshots, unreadable. It is powerful but complex: key management at scale, performance, and legal sign-off that shredded ciphertext counts as erased.
 \item \textbf{Cluster or partition by subject where possible}, so a delete rewrites few files.
 \item \textbf{Avoid PII in places that are hard to clean}: Kafka topics with infinite retention, log files, free-text fields, and file names.
@@ -1911,7 +1937,7 @@ CALL cat.system.expire_snapshots(table => 'silver.customers',
 
 \begin{itemize}
 \item Process requests in \textbf{batches} (daily or weekly). One MERGE per request rewrites the same files hundreds of times.
-\item Propagate \textbf{bronze → silver → gold → features → exports}, and delete from source systems, queues and landing buckets too.
+\item Propagate deletions through every layer (bronze, silver, gold, features, exports), and delete from source systems, queues and landing buckets too.
 \item \textbf{Snapshots and time travel}: the data is not gone until old versions are expired and unreferenced files removed. Set retention so the full cycle (delete, purge, vacuum or expire) finishes inside your legal deadline.
 \item \textbf{Backups and replicas}: either keep them short-lived, or re-apply deletions on restore by replaying the erasure log.
 \item \textbf{ML models}: record which training snapshot each model used. Policy usually requires excluding the person from future retraining. Whether a trained model must be retrained immediately is a legal question, so document the decision.
@@ -1949,12 +1975,14 @@ CREATE MASKING POLICY mask_email AS (val STRING) RETURNS STRING ->
 
 ALTER TAG governance.pii_email SET MASKING POLICY mask_email;
 
-CREATE ROW ACCESS POLICY region_rls AS (region STRING) RETURNS BOOLEAN ->
+CREATE ROW ACCESS POLICY region_rls AS (row_region STRING) RETURNS BOOLEAN ->
   EXISTS (SELECT 1 FROM governance.user_region m
-          WHERE m.role_name = CURRENT_ROLE() AND m.region = region);
+          WHERE IS_ROLE_IN_SESSION(m.role_name) AND m.region = row_region);
 
 ALTER TABLE sales.orders ADD ROW ACCESS POLICY region_rls ON (region);
 \end{minted}
+
+The policy argument is named \texttt{row\_region}, not \texttt{region}, on purpose. Inside the subquery an unqualified \texttt{region} would resolve to \texttt{m.region}, the predicate would become \texttt{m.region = m.region}, and every row would be visible to any role with a mapping entry: a silent bypass. \texttt{IS\_ROLE\_IN\_SESSION} also respects role hierarchy and secondary roles, which \texttt{CURRENT\_ROLE() = ...} does not.
 
 Databricks Unity Catalog does the same with row filters and column masks (SQL UDFs), plus ABAC policies defined at catalog or schema level against governed tags. BigQuery has row access policies and policy tags for column-level security.
 
@@ -1980,14 +2008,14 @@ Databricks Unity Catalog does the same with row filters and column masks (SQL UD
 \section{What is a semantic (metrics) layer and why do organizations adopt one?}\label{q:4.38}
 \index{semantic layer}
 
-A semantic layer is a governed definition of business concepts (entities, dimensions, measures and metrics such as "net revenue" or "active customer") that sits between the warehouse and every consumer. Tools ask for "net revenue by region, last quarter" and the layer generates the correct SQL. The goal is \textbf{one definition, computed the same way everywhere}: dashboards, notebooks, spreadsheets, reverse ETL and increasingly AI agents.
+A semantic layer is a governed definition of business concepts (entities, dimensions, measures and metrics such as ``net revenue'' or ``active customer'') that sits between the warehouse and every consumer. Tools ask for ``net revenue by region, last quarter'' and the layer generates the correct SQL. The goal is \textbf{one definition, computed the same way everywhere}: dashboards, notebooks, spreadsheets, reverse ETL and increasingly AI agents.
 
 \textbf{The problem it solves}
 
 \begin{itemize}
 \item Five dashboards show five different revenue numbers because each analyst wrote the joins, filters (refunds? test accounts? currency?) and time logic slightly differently.
 \item Metric logic is buried in BI tools, so switching tools or adding a new consumer means re-implementing everything.
-\item LLM-based "chat with your data" tools hallucinate joins and definitions when they only see raw tables. A semantic layer gives them a vetted vocabulary to query.
+\item LLM-based ``chat with your data'' tools hallucinate joins and definitions when they only see raw tables. A semantic layer gives them a vetted vocabulary to query.
 \end{itemize}
 
 \textbf{What it contains}
@@ -2013,12 +2041,20 @@ semantic_models:
       - { name: gross_amount, agg: sum, expr: amount }
       - { name: refund_amount, agg: sum, expr: refunded_amount }
 metrics:
+  - name: gross_amount
+    type: simple
+    type_params: { measure: gross_amount }
+  - name: refund_amount
+    type: simple
+    type_params: { measure: refund_amount }
   - name: net_revenue
     type: derived
     type_params:
       expr: gross - refunds
       metrics: [ { name: gross_amount, alias: gross }, { name: refund_amount, alias: refunds } ]
 \end{minted}
+
+A derived metric can only reference other metrics, so each measure is first exposed as a \texttt{simple} metric. This is the original MetricFlow syntax. dbt's newer YAML spec (Fusion engine and dbt Core 1.12 onwards) drops measures: simple metrics with \texttt{agg} and \texttt{expr} are declared directly on the model, and columns are annotated as entities and dimensions in place. The concepts are the same.
 
 \textbf{Main options}
 
@@ -2036,7 +2072,7 @@ Warehouse-native & Snowflake semantic views, Databricks metric views & Definitio
 \end{longtable}
 
 
-An industry effort to make definitions portable between tools (the Open Semantic Interchange specification, now an Apache incubator project) is emerging, which reduces the lock-in risk of picking one.
+An industry effort to make definitions portable between tools is under way: the Open Semantic Interchange specification, launched by Snowflake with BI, catalog and semantic-layer vendors in 2025, entered the Apache Incubator in 2026 as Apache Ossie. It reduces the lock-in risk of picking one layer.
 
 \textbf{Adoption advice}
 
@@ -2045,7 +2081,7 @@ An industry effort to make definitions portable between tools (the Open Semantic
 \item \textbf{Model clean marts first.} A semantic layer on top of messy tables just centralizes the mess.
 \item \textbf{Treat metrics as code:} pull requests, tests comparing results against known values, and change logs when a definition changes.
 \item \textbf{Watch performance and cost.} Generated SQL can be inefficient. Use caching or pre-aggregations for hot dashboards.
-\item \textbf{Failure mode:} buying a semantic layer while every team keeps its own BI logic. Adoption needs a mandate ("certified metrics come only from the layer") and BI tools wired into it.
+\item \textbf{Failure mode:} buying a semantic layer while every team keeps its own BI logic. Adoption needs a mandate (``certified metrics come only from the layer'') and BI tools wired into it.
 \end{itemize}
 
 \section{How do you control and optimize cost on a cloud data platform (warehouse and lakehouse FinOps)?}\label{q:4.39}
@@ -2102,7 +2138,7 @@ Committed-use discounts or capacity contracts once usage is stable. Re-benchmark
 \index{clickstream analytics}
 \index{realtime pipelines@real-time pipelines}
 
-A good answer goes \textbf{requirements → ingestion → processing → storage → serving → late data → scaling → monitoring}. The standard design: SDKs send events to a collector, the collector writes to Kafka, Flink (or Spark Structured Streaming) enriches and aggregates the stream, a real-time OLAP store serves fresh metrics, and an Iceberg or Delta lakehouse holds the full history for batch analytics and ML.
+A good answer walks through requirements, ingestion, processing, storage, serving, late data, scaling and monitoring, in that order. The standard design: SDKs send events to a collector, the collector writes to Kafka, Flink (or Spark Structured Streaming) enriches and aggregates the stream, a real-time OLAP store serves fresh metrics, and an Iceberg or Delta lakehouse holds the full history for batch analytics and ML.
 
 \textbf{1. Requirements (clarify first)}
 
@@ -2225,7 +2261,7 @@ ML & Platform ML tools, MLflow, a feature store only if needed & Buy or adopt; b
 
 \begin{itemize}
 \item Is it a \textbf{differentiator}? If not, buy.
-\item \textbf{Total cost of ownership:} a "free" open-source tool needs on-call engineers. One engineer at about \$150k a year is often more expensive than the SaaS license it replaces.
+\item \textbf{Total cost of ownership:} a ``free'' open-source tool needs on-call engineers. One engineer at about \$150k a year is often more expensive than the SaaS license it replaces.
 \item \textbf{Lock-in and exit cost:} prefer open formats (Parquet, Iceberg or Delta), SQL-based transformations and open orchestration, so the warehouse or vendor can be swapped later.
 \item \textbf{Team skills and hiring:} pick tools the market knows.
 \item \textbf{Security and compliance:} SSO, audit logs, data residency, and the vendor's certifications.
@@ -2234,7 +2270,6 @@ ML & Platform ML tools, MLflow, a feature store only if needed & Buy or adopt; b
 \textbf{5. Phased rollout}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{First 90 days:} ingestion for the top sources, warehouse or lakehouse, dbt, orchestration, and one high-value dashboard trusted by leadership. Set up IaC, CI and access control from day one.
 \item \textbf{Months 3 to 9:} data quality tests and observability, a catalog, cost monitoring, self-service for analysts, and a semantic layer for key metrics.
 \item \textbf{Months 9 to 18:} streaming only where a use case needs it, ML platform capabilities, data contracts with source teams, and domain ownership if the organization is large enough.
@@ -2246,7 +2281,7 @@ ML & Platform ML tools, MLflow, a feature store only if needed & Buy or adopt; b
 \index{ontology}
 \index{enterprise ontology}
 
-An \textbf{ontology} is a formal model of a domain: its entity types, their attributes, the relationships between them and the rules that constrain them (see \qref{8.50} for the definition and 20.13 for its role in retrieval). An \textbf{enterprise ontology} applies this to the business itself (customers, accounts, products, orders, suppliers, assets) so that every system, analyst and AI application shares one meaning for each concept.
+An \textbf{ontology} is a formal model of a domain: its entity types, their attributes, the relationships between them and the rules that constrain them (see \qref{8.50} for the definition and \qref{20.13} for its role in retrieval). An \textbf{enterprise ontology} applies this to the business itself (customers, accounts, products, orders, suppliers, assets) so that every system, analyst and AI application shares one meaning for each concept.
 
 \textbf{How it differs from related artifacts}
 
@@ -2257,7 +2292,7 @@ Artifact & What it defines & Example \\
 \endhead
 \bottomrule
 \endlastfoot
-Business glossary & Words and definitions & "Active customer: purchased in the last 90 days" \\
+Business glossary & Words and definitions & ``Active customer: purchased in the last 90 days'' \\
 Semantic (metrics) layer & Certified metrics and dimensions for analytics & Revenue, churn rate by region \\
 Data catalog & Where data lives, owners, lineage & Table \texttt{sales.orders}, owned by the commerce team \\
 Ontology & Entity types, relationships and rules across systems & A Customer \emph{owns} Accounts; an Order \emph{contains} Products and \emph{is fulfilled by} a Warehouse \\
@@ -2268,8 +2303,7 @@ Knowledge graph & The actual instances and facts organized by the ontology & Cus
 \textbf{Design process}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Start from use cases, not from modeling the whole world.} Write \textbf{competency questions} the ontology must answer, for example "Which customers are exposed to supplier X's delayed shipments?" or "Which contracts reference a sanctioned entity?". They define the scope and later serve as tests.
+\item \textbf{Start from use cases, not from modeling the whole world.} Write \textbf{competency questions} the ontology must answer, for example ``Which customers are exposed to supplier X's delayed shipments?'' or ``Which contracts reference a sanctioned entity?''. They define the scope and later serve as tests.
 \item \textbf{Reuse existing standards} where they fit: schema.org for general entities, FIBO for financial services, SNOMED CT and HL7 FHIR in healthcare, GS1 for products and supply chains. Extend rather than reinvent.
 \item \textbf{Model the core:} a small set of entity types with clear identifiers, the key relationships, cardinalities and constraints. Keep it to what the use cases need; add detail when a new use case requires it.
 \item \textbf{Choose a representation:}
@@ -2279,9 +2313,37 @@ Knowledge graph & The actual instances and facts organized by the ontology & Cus
   \item \textbf{Labeled property graph} (for example Neo4j) with a documented schema: easier for engineers, good for graph analytics and applications.
   \item \textbf{Object model in a data platform} (the approach popularized by Palantir's ontology): business objects backed by datasets, with typed links and \textbf{actions} that applications and agents can invoke.
   \end{itemize}
-\item \textbf{Map sources to the ontology:} link each system's tables and fields to ontology types and properties. Resolve identities across systems (entity resolution, see \qref{28.34}) so that "customer" in the CRM, billing and support systems becomes one entity. Decide whether the knowledge graph is materialized (copied into a graph store) or virtual (queries translated to source systems).
+\item \textbf{Map sources to the ontology:} link each system's tables and fields to ontology types and properties. Resolve identities across systems (entity resolution, see \qref{28.34}) so that ``customer'' in the CRM, billing and support systems becomes one entity. Decide whether the knowledge graph is materialized (copied into a graph store) or virtual (queries translated to source systems).
 \item \textbf{Govern it like a product:} named owners per domain, versioning, a change process with review, documentation, and deprecation rules. An unowned ontology drifts out of date quickly.
 \end{enumerate}
+
+\textbf{A minimal RDF example}, showing schema (classes and relationship domains and ranges), instances, and a two-hop traversal:
+
+\begin{minted}{python}
+from rdflib import Graph, Namespace, Literal, RDF, RDFS
+
+EX = Namespace("https://example.com/ontology/")
+g = Graph()
+g.bind("ex", EX)
+
+for cls in ["Customer", "Account", "Order", "Product"]:
+    g.add((EX[cls], RDF.type, RDFS.Class))
+g.add((EX.owns, RDFS.domain, EX.Customer))
+g.add((EX.owns, RDFS.range, EX.Account))
+g.add((EX.placedBy, RDFS.domain, EX.Order))
+g.add((EX.placedBy, RDFS.range, EX.Customer))
+
+g.add((EX.cust_123, RDF.type, EX.Customer))
+g.add((EX.cust_123, RDFS.label, Literal("Asha Shrestha")))
+g.add((EX.acct_456, RDF.type, EX.Account))
+g.add((EX.cust_123, EX.owns, EX.acct_456))
+g.add((EX.order_789, RDF.type, EX.Order))
+g.add((EX.order_789, EX.placedBy, EX.cust_123))
+
+# Which accounts belong to the customer who placed order_789?
+customer = g.value(EX.order_789, EX.placedBy)
+print([str(a) for a in g.objects(customer, EX.owns)])
+\end{minted}
 
 \textbf{How data platforms and AI use it}
 
@@ -2297,7 +2359,7 @@ Knowledge graph & The actual instances and facts organized by the ontology & Cus
 \textbf{Common pitfalls}
 
 \begin{itemize}
-\item Trying to model the entire enterprise before delivering a use case ("boiling the ocean").
+\item Trying to model the entire enterprise before delivering a use case (``boiling the ocean'').
 \item Academic over-modeling that engineers and analysts cannot use.
 \item No adoption path: if applications and pipelines do not depend on it, it becomes documentation that nobody updates.
 \item Ignoring identity resolution, so the graph contains several unconnected versions of the same customer.
@@ -2305,40 +2367,12 @@ Knowledge graph & The actual instances and facts organized by the ontology & Cus
 
 \textbf{Measuring success:} competency questions answered correctly, number of sources and applications mapped to it, time to integrate a new source, data quality issues caught by ontology constraints, and accuracy of AI applications grounded in it.
 
-\begin{minted}{python}
-from rdflib import Graph, Namespace, Literal, RDF, RDFS
-
-EX = Namespace("https://example.com/ontology/")
-g = Graph()
-g.bind("ex", EX)
-
-# Schema: classes and relationships
-for cls in ["Customer", "Account", "Order", "Product"]:
-    g.add((EX[cls], RDF.type, RDFS.Class))
-g.add((EX.owns, RDFS.domain, EX.Customer))
-g.add((EX.owns, RDFS.range, EX.Account))
-g.add((EX.placedBy, RDFS.domain, EX.Order))
-g.add((EX.placedBy, RDFS.range, EX.Customer))
-
-# Instances (the knowledge graph)
-g.add((EX.cust_123, RDF.type, EX.Customer))
-g.add((EX.cust_123, RDFS.label, Literal("Asha Shrestha")))
-g.add((EX.acct_456, RDF.type, EX.Account))
-g.add((EX.cust_123, EX.owns, EX.acct_456))
-g.add((EX.order_789, RDF.type, EX.Order))
-g.add((EX.order_789, EX.placedBy, EX.cust_123))
-
-# Traverse: which accounts belong to the customer who placed order_789?
-customer = g.value(EX.order_789, EX.placedBy)
-print([str(a) for a in g.objects(customer, EX.owns)])
-\end{minted}
-
 \section{How do you choose between Snowflake, BigQuery, Databricks and Redshift (or Microsoft Fabric) as the core data platform?}\label{q:4.43}
 \index{bigquery@BigQuery}
 
 All of them can run a modern analytics platform well, so the decision rarely turns on raw performance. It turns on \textbf{workload mix} (SQL and BI versus heavy data science, ML and streaming), \textbf{the cloud you are already on}, \textbf{the team's skills}, \textbf{the pricing model against your usage pattern}, and \textbf{how much openness you need} through open table formats. Run a proof of concept on your own representative workloads before committing.
 
-\textbf{How they differ}
+\textbf{How they differ (as of 2026; pricing models and features change often)}
 
 \begin{longtable}[]{@{}Y{0.137}Y{0.197}Y{0.162}Y{0.168}Y{0.174}Y{0.162}@{}}
 \toprule
@@ -2350,7 +2384,7 @@ Dimension & Snowflake & BigQuery & Databricks & Redshift & Microsoft Fabric \\
 Heritage & SQL warehouse, now broader & Serverless SQL warehouse & Spark and lakehouse, now strong SQL & AWS warehouse & Unified SaaS analytics on Azure \\
 Clouds & AWS, Azure, GCP & GCP (with Omni for others) & AWS, Azure, GCP & AWS & Azure \\
 Compute model & Virtual warehouses billed per second & Serverless slots: on-demand per TB scanned or reserved capacity & Clusters and serverless SQL warehouses billed in DBUs plus cloud VMs & Provisioned RA3 clusters or Redshift Serverless & Capacity units shared across workloads \\
-Open formats & Iceberg tables, Polaris / Horizon catalog & BigLake and Iceberg tables & Delta native, Iceberg via UniForm, Unity Catalog & Reads Iceberg and data in S3 & OneLake on Delta \\
+Open formats & Iceberg tables, Polaris / Horizon catalog & BigLake and Iceberg tables & Delta native, Iceberg via UniForm, Unity Catalog & Reads and writes Iceberg tables in the Glue catalog & OneLake on Delta \\
 Strengths & Simplicity, concurrency, data sharing, governance features & Zero operations, massive scans, GCP ML integration & ML and AI, Python, streaming, notebooks, large-scale ETL & Deep AWS integration, predictable provisioned cost & Microsoft ecosystem, Power BI integration \\
 Watch-outs & Credit spend on idle or oversized warehouses; serverless features bill in the background & On-demand bills on careless queries; slot contention & More knobs to manage; cost visibility across DBUs and cloud bills & More tuning (sort and distribution keys, WLM) & Maturity varies by component; capacity sizing \\
 \end{longtable}
@@ -2359,7 +2393,6 @@ Watch-outs & Credit spend on idle or oversized warehouses; serverless features b
 \textbf{Decision criteria}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Workloads for the next three years.} Mostly BI and SQL transformations favors Snowflake or BigQuery for simplicity. Significant ML, unstructured data, streaming or Python-heavy engineering favors Databricks (or a lakehouse with several engines).
 \item \textbf{Cloud alignment and data gravity.} Egress, networking, identity and procurement are easier on your main cloud. BigQuery on GCP, Redshift on AWS and Fabric in Microsoft-centred organizations have natural advantages.
 \item \textbf{Team skills.} SQL-first analytics teams adopt warehouses faster; engineering-heavy teams make better use of Databricks.
@@ -2418,7 +2451,6 @@ Landing zone, networking and private connectivity, identity and access, IaC, a c
 \textbf{4. Migrate in waves}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Historical data:} bulk transfer (network transfer services, or physical appliances for very large volumes), converted to Parquet-based tables, partitioned and clustered for the new engine.
 \item \textbf{Ongoing changes:} CDC from source systems into the new platform, so both platforms stay current during the parallel run (see \qref{7.23}).
 \item \textbf{Code:} convert SQL dialects and procedures with automated translation tools (cloud migration services, \texttt{sqlglot}-based transpilers), then fix what does not convert by hand. Rewrite procedural logic as set-based models.
@@ -2429,12 +2461,17 @@ Landing zone, networking and private connectivity, identity and access, IaC, a c
 
 \begin{minted}{python}
 def reconcile(legacy_df, cloud_df, keys, measures, tol=1e-6):
-    legacy = legacy_df.groupby(keys)[measures].sum()
-    cloud = cloud_df.groupby(keys)[measures].sum()
-    joined = legacy.join(cloud, lsuffix="_old", rsuffix="_new", how="outer").fillna(0)
-    diffs = {m: (joined[f"{m}_old"] - joined[f"{m}_new"]).abs() > tol for m in measures}
-    return joined[sum(diffs.values()).astype(bool)]
+    legacy = legacy_df.groupby(keys, as_index=False)[measures].sum()
+    cloud = cloud_df.groupby(keys, as_index=False)[measures].sum()
+    joined = legacy.merge(cloud, on=keys, how="outer",
+                          suffixes=("_old", "_new"), indicator=True)
+    bad = joined["_merge"] != "both"          # key missing on one side
+    for m in measures:
+        bad |= (joined[f"{m}_old"] - joined[f"{m}_new"]).abs() > tol
+    return joined[bad]
 \end{minted}
+
+The \texttt{indicator} column flags keys present on only one side. Filling missing values with zero instead would hide a key that was dropped in migration whenever its measure happened to be zero.
 
 Compare row counts, aggregates by key business dimensions, and sample row-level hashes for every migrated table, every day during the parallel run. Expect differences from collation, rounding, time zones and NULL handling, and document each explained difference.
 
@@ -2452,3 +2489,185 @@ Switch consumers per wave with a rollback plan, freeze changes on the legacy sid
 \end{itemize}
 
 \textbf{What interviewers look for:} a phased plan with measurable checkpoints, usage-driven scoping, automated validation, parallel running with clear cut-over criteria, and attention to people and cost, not only to the technology.
+
+\section{How do you design disaster recovery and backup for a lakehouse or cloud data warehouse?}\label{q:4.45}
+\index{disaster recovery}
+\index{backup and restore}
+\index{time travel}
+
+Start from the business: classify data products into tiers, agree a \textbf{recovery point objective} (RPO, how much data you may lose) and a \textbf{recovery time objective} (RTO, how long you may be down) for each tier, then choose mechanisms that meet them at a justified cost. Three points separate a strong answer: time travel and replication are not backups, the catalog and the code are part of what must be recovered, and a recovery plan that has never been tested by an actual restore should be assumed not to work.
+
+\textbf{What can go wrong, and what protects against it}
+
+\begin{longtable}[]{@{}Y{0.24}Y{0.38}Y{0.38}@{}}
+\toprule
+Failure & Example & Protection \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Bad write or bug & A pipeline overwrites a month of facts with nulls & Time travel or snapshot rollback; idempotent rebuild from raw data \\
+Accidental delete & \texttt{DROP TABLE} or \texttt{DELETE} without \texttt{WHERE} & \texttt{UNDROP} or restore within the time-travel window; restricted production privileges \\
+Malicious or ransomware attack & Compromised admin credentials delete tables and their history & Immutable backups (S3 Object Lock, vaulted backups) in a separate account with separate credentials \\
+Zone or region outage & The cloud region hosting the platform is unavailable for hours & Cross-region replication of storage, catalog and compute configuration, with a failover runbook \\
+Platform or account loss & Account suspended, metastore corrupted, vendor incident & Data in open formats on your own storage; catalog backups; infrastructure as code \\
+\end{longtable}
+
+\textbf{Why time travel and replication are not backups}
+
+\begin{itemize}
+\item \textbf{Time travel} lives in the same account and system as the data. Snowflake keeps it for 1 day by default (up to 90 on Enterprise edition), followed by a 7-day Fail-safe that only Snowflake support can recover from; Delta Lake history is limited by \texttt{VACUUM} retention (7 days by default); Iceberg history disappears when snapshots are expired. An attacker or a bad retention setting removes it together with the data.
+\item \textbf{Replication} copies corruption and deletions to the replica within minutes. It protects against losing a region, not against a bad write.
+\item A \textbf{backup} is a point-in-time copy, isolated from the production credentials and retained long enough to be found after a slow-burning problem is noticed.
+\end{itemize}
+
+\textbf{Tiered design}
+
+\begin{longtable}[]{@{}Y{0.2}Y{0.2}Y{0.6}@{}}
+\toprule
+Tier & RPO / RTO & Mechanisms \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Tier 1 (regulatory reporting, customer-facing features) & Minutes to an hour / a few hours & Cross-region replication with failover (for example Snowflake failover groups, replicated object storage plus a replicated catalog), immutable daily backups, quarterly failover drills \\
+Tier 2 (core business reporting) & A day / a day & Daily snapshots or deep clones to a separate account, rebuild from raw data by re-running pipelines \\
+Tier 3 (exploration, sandboxes) & Best effort / days & Time travel only; rebuild if lost \\
+Raw landing data & Zero for sources that cannot be re-extracted & Versioned, Object-Lock-protected buckets replicated to a second region; this is what lets you rebuild everything downstream \\
+\end{longtable}
+
+\textbf{What must be recoverable besides table data}
+
+\begin{itemize}
+\item \textbf{The catalog:} Iceberg tables are unreadable without their metadata pointers, and Unity Catalog, Glue or Polaris hold permissions, tags and lineage. Back up catalog state or be able to re-register tables from their metadata files (Iceberg's \texttt{register\_table} procedure).
+\item \textbf{Code and configuration:} pipelines, dbt projects, orchestration, access policies and infrastructure in Git and Terraform, so the platform can be rebuilt in another account or region.
+\item \textbf{Secrets and identity:} service principals, keys and network setup in the recovery region.
+\item \textbf{Upstream positions:} Kafka offsets, CDC replication slots and watermarks, so ingestion resumes without gaps or duplicates after failover.
+\end{itemize}
+
+\textbf{Testing and operations}
+
+\begin{itemize}
+\item Run restore drills on a schedule: restore a tier-1 table from backup into an empty account and measure the actual RTO. Many teams discover in the first drill that permissions, catalog entries or network routes were missing.
+\item Monitor backup jobs and replication lag like any other SLO, and alert on retention changes and mass deletes.
+\item Separate duties: the people and roles that can delete production data should not be able to delete backups.
+\end{itemize}
+
+\textbf{Cost trade-offs:} cross-region replication roughly doubles storage, adds transfer charges and may require a higher platform edition; a warm standby adds compute. Most organizations justify full replication only for tier 1 and rely on rebuild-from-raw for the rest, which is cheap if raw data is protected and pipelines are idempotent and reproducible. Single points of failure and tiering are covered in \qref{4.9}.
+
+\begin{interviewanswer}
+I tier data products by business impact and agree an RPO and RTO for each, then match mechanisms to them: time travel for quick fixes, immutable backups in a separate account against deletion and ransomware, and cross-region replication with a tested failover only for tier 1. I protect the raw landing zone hardest, because with idempotent pipelines everything else can be rebuilt from it, and I include the catalog, code and secrets in the plan and prove it with regular restore drills.
+\end{interviewanswer}
+
+\section{How do data residency and sovereignty requirements shape a data platform's architecture?}\label{q:4.46}
+\index{data residency}
+\index{data sovereignty}
+\index{gdpr@GDPR}
+
+Residency rules decide \textbf{where data may be stored and processed and who may access it}, so they shape the platform's topology: which regions you run in, what may move between them, and which vendors and AI services you may use. The usual answer is \textbf{regional data planes with a shared control plane}: personal data stays in its home region, pipelines and queries run there, and only aggregated, anonymized or explicitly permitted data moves to a global layer. The legal requirements come from counsel; the Head of Data's job is an architecture that makes compliance the default rather than a manual exception.
+
+\textbf{Where the requirements come from}
+
+\begin{itemize}
+\item \textbf{GDPR} does not require data to stay in the EU, but restricts transfers outside the European Economic Area to countries with an adequacy decision (the EU-US Data Privacy Framework since 2023) or under safeguards such as standard contractual clauses with a transfer impact assessment.
+\item \textbf{Localization laws} in some countries require local storage or approval before export, for example China's personal-information and data-export regime.
+\item \textbf{Sector rules and contracts:} financial and health regulators, public-sector customers and enterprise contracts often demand in-country processing, named sub-processors and restrictions on support access from other countries.
+\item \textbf{Sovereignty concerns:} some customers worry about foreign government access to data held by providers headquartered elsewhere, which drives demand for sovereign-cloud offerings, customer-held encryption keys and local operating staff.
+\end{itemize}
+
+\textbf{Architecture patterns}
+
+\begin{longtable}[]{@{}Y{0.24}Y{0.42}Y{0.34}@{}}
+\toprule
+Pattern & How it works & Trade-off \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Single region & Everything in one compliant region & Simplest; works only if all users and rules fit that region \\
+Regional data planes & One storage and compute stack per jurisdiction, deployed from the same infrastructure code, with a shared catalog of metadata and common standards & Duplicate infrastructure and operations; the standard answer for multi-jurisdiction firms \\
+Aggregate before moving & Regional pipelines produce aggregated or anonymized outputs that feed a global warehouse for group reporting & Group-level analysis loses row-level detail; anonymization must be real, because pseudonymized data is still personal data under GDPR \\
+Federated query & A query engine pushes computation to regional stores and returns only results & Network latency, limited pushdown, and results can still leak personal data if not aggregated \\
+Tokenization or key separation & Identifiers replaced by tokens; the mapping or encryption keys stay in-region & Global analytics on tokens; re-identification only in-region \\
+\end{longtable}
+
+\textbf{What teams forget is also data}
+
+\begin{itemize}
+\item Backups, replicas and disaster-recovery copies, which must stay inside the permitted regions (see \qref{4.45}).
+\item Logs, query history, error messages and BI extracts, which often contain personal data.
+\item Embeddings, vector indexes, prompts and outputs of LLM calls; check the regional processing and retention commitments of each AI provider before sending data to it (see \qref{29.32}).
+\item Support and engineering access: an engineer in another country querying production may count as a transfer.
+\item Metadata in a global catalog: sample values, profiling statistics and column descriptions can contain personal data.
+\end{itemize}
+
+\textbf{Making it enforceable}
+
+\begin{enumerate}
+\item Tag data with jurisdiction and sensitivity at ingestion, and propagate tags through lineage.
+\item Enforce location with cloud organization policies (allowed regions), separate accounts or projects per jurisdiction, and catalog policies that block cross-region reads of tagged data.
+\item Keep a record of processing and a data-flow map showing what moves where and on which legal basis.
+\item Review new vendors and AI services for region support before procurement, not after a pilot succeeds.
+\end{enumerate}
+
+\textbf{Leadership trade-offs:} regional duplication raises cost and slows delivery, so push back on residency beyond what law and contracts require, but do not centralize data that cannot legally be centralized to save cost. A common compromise is a global platform for non-personal and aggregated data plus small regional stacks for personal data, built from one codebase so standards do not drift.
+
+\begin{interviewanswer}
+Residency determines where personal data may be stored, processed and accessed, so I design regional data planes from one infrastructure codebase, keep personal data and its processing in its home region, and move only aggregated, anonymized or explicitly permitted data to a global layer. I make it enforceable with jurisdiction tags, region-restricting cloud policies and catalog rules, and I remember that backups, logs, embeddings, LLM calls and support access are data too.
+\end{interviewanswer}
+
+\section{When should you share data in place (zero-copy sharing, clean rooms, zero-ETL) instead of building pipelines that copy it?}\label{q:4.47}
+\index{data sharing}
+\index{data clean rooms}
+\index{zerocopy data sharing@zero-copy data sharing}
+\index{delta sharing@Delta Sharing}
+
+Share in place when the consumer needs current data that the provider already maintains, both sides can use a sharing protocol, and governance is easier with one copy than many. Build a pipeline when the consumer needs to reshape the data heavily, combine it with sources the provider must not see, isolate itself from the provider's availability and schema changes, or move it across clouds and regions where in-place access is slow or expensive. Clean rooms cover the case where two parties want joint analysis without either seeing the other's row-level data.
+
+\textbf{Options}
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.42}Y{0.36}@{}}
+\toprule
+Mechanism & How it works & Watch-outs \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Warehouse-native sharing (Snowflake Secure Data Sharing, BigQuery Analytics Hub) & The provider grants access to live tables or views; the consumer queries them with its own compute, and nothing is copied within a region & Usually both sides need the same platform; cross-region or cross-cloud sharing requires replication \\
+Open sharing protocols (Delta Sharing, Iceberg REST catalogs) & A sharing server grants short-lived access to the underlying Parquet files; consumers read with Spark, pandas, BI tools or another platform & Consumer pays for egress if data crosses regions or clouds; the provider controls table layout \\
+Data clean rooms (Snowflake, Databricks, AWS, Google offerings) & Both parties contribute data; only approved queries or aggregates above a minimum group size come out & Query templates and privacy thresholds must be designed carefully; outputs can still be combined to re-identify people \\
+Zero-ETL and federation (Aurora to Redshift, Lakehouse Federation, SaaS zero-copy connectors) & The platform replicates or queries an operational source without a user-built pipeline & Less control over transformations, latency and cost; the source schema becomes your interface \\
+Pipelines and files & Extract, transform and load into the consumer's platform & Copies drift, need maintenance and multiply governance surface; full independence \\
+\end{longtable}
+
+\textbf{Why in-place sharing is attractive}
+
+\begin{itemize}
+\item One governed copy: access can be revoked instantly, row filters and masks apply at the source, and every query is auditable.
+\item No pipeline to build, monitor and fix, and no staleness between copies.
+\item Clear cost split on warehouse-native sharing: the provider pays storage, the consumer pays its own compute.
+\end{itemize}
+
+\textbf{Why a pipeline is still often right}
+
+\begin{itemize}
+\item \textbf{Coupling:} a share is an interface. Any column rename by the provider breaks consumers immediately, so shared objects need versioned views and a data contract (see \qref{4.27}), exactly like an API.
+\item \textbf{Availability:} the consumer depends on the provider's platform and permissions at query time.
+\item \textbf{Performance and cost across regions or clouds:} repeated cross-region reads can cost more than one scheduled copy.
+\item \textbf{Lock-in:} warehouse-native sharing ties partners to one vendor; open protocols and open table formats reduce this.
+\end{itemize}
+
+\textbf{Typical uses}
+
+\begin{itemize}
+\item Sharing curated data products between business units of a group without each running copies.
+\item Delivering data to customers or partners as a product (usage analytics, benchmarks), often through a marketplace listing.
+\item Retail media and advertising measurement in clean rooms, matching customer lists with a partner under privacy thresholds.
+\item Receiving third-party data (market, weather, risk scores) without ingestion jobs.
+\end{itemize}
+
+\textbf{Governance checklist:} a named owner and contract per share, only views (never base tables) exposed, personal-data review and a legal basis for external sharing, usage monitoring and periodic recertification of who still has access, and an exit plan if the partner or platform changes.
+
+\begin{interviewanswer}
+I share in place when the consumer needs live data the provider already maintains and both sides can use a sharing protocol, because one governed copy is easier to secure, revoke and audit than a pipeline and its copies. I treat every share as a versioned interface with a contract, use clean rooms when two parties need joint analysis without exposing row-level data, and still build pipelines when the consumer needs independence, heavy transformation or cheap cross-region access.
+\end{interviewanswer}

@@ -6,155 +6,169 @@
 \section{What are the HTTP response status code classes?}\label{q:25.1}
 \index{http status codes@HTTP status codes}
 
-\subsection*{HTTP Response Status Codes}
+HTTP status codes are three-digit numbers whose \textbf{first digit gives the class} of result: 1xx informational, 2xx success, 3xx redirection, 4xx client error (the request is wrong, so repeating it unchanged will fail again) and 5xx server error (the request may be fine, and a retry may succeed). The class matters most in practice because clients, proxies and retry libraries act on it: they retry some 5xx and 429 responses, never retry most 4xx, and cache or follow 3xx.
 
-HTTP status codes are \textbf{three-digit codes} a server returns to indicate the result of an HTTP request.
+\begin{longtable}[]{@{}Y{0.30}Y{0.70}@{}}
+\toprule
+Code & Meaning and typical use \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+200 OK & Success with a body \\
+201 Created & Resource created; return its URL in \texttt{Location} \\
+202 Accepted & Work accepted for asynchronous processing (see \qref{25.29}) \\
+204 No Content & Success without a body (typical for DELETE) \\
+301, 308 & Permanent redirect (308 keeps the method and body) \\
+302, 307 & Temporary redirect (307 keeps the method and body) \\
+304 Not Modified & Client's cached copy is still valid (ETag or date matched) \\
+400 Bad Request & Malformed request \\
+401 Unauthorized & Missing or invalid credentials (really ``unauthenticated'') \\
+403 Forbidden & Authenticated but not allowed \\
+404 Not Found & No such resource; also used to hide resources the caller may not see \\
+409 Conflict & Conflicts with current state (duplicate, version clash) \\
+422 Unprocessable Content & Well-formed but semantically invalid payload \\
+429 Too Many Requests & Rate limited; send \texttt{Retry-After} \\
+500 Internal Server Error & Unexpected server failure \\
+502 Bad Gateway & A proxy got an invalid response from upstream \\
+503 Service Unavailable & Temporarily overloaded or down; may send \texttt{Retry-After} \\
+504 Gateway Timeout & A proxy timed out waiting for upstream \\
+\end{longtable}
+
+\textbf{Practical points}
 
 \begin{itemize}
-\item \textbf{1xx -- Informational:} Request received; processing continues.
-\item \textbf{2xx -- Success:} Request was successfully processed.
-\item \textbf{3xx -- Redirection:} Client needs to follow a redirect or take additional action.
-\item \textbf{4xx -- Client Error:} The request is invalid, or the client is not authorized.
-\item \textbf{5xx -- Server Error:} The server encountered an error while processing a valid request.
-\end{itemize}
-
-\subsection*{Common Status Codes}
-
-\begin{itemize}
-\item \textbf{200 OK} --- Request succeeded.
-\item \textbf{201 Created} --- A new resource was successfully created.
-\item \textbf{204 No Content} --- Request succeeded with no response body.
-\item \textbf{301 Moved Permanently} --- Resource has permanently moved to another URL.
-\item \textbf{302 Found} --- Temporary redirect.
-\item \textbf{400 Bad Request} --- Invalid or malformed request.
-\item \textbf{401 Unauthorized} --- Authentication is missing or invalid.
-\item \textbf{403 Forbidden} --- Client is authenticated but not allowed to access the resource.
-\item \textbf{404 Not Found} --- Requested resource does not exist.
-\item \textbf{409 Conflict} --- Request conflicts with the current state of the resource.
-\item \textbf{429 Too Many Requests} --- Client has exceeded the allowed request rate.
-\item \textbf{500 Internal Server Error} --- Unexpected server-side error.
-\item \textbf{502 Bad Gateway} --- Gateway/proxy received an invalid response from an upstream server.
-\item \textbf{503 Service Unavailable} --- Server is temporarily unavailable or overloaded.
-\item \textbf{504 Gateway Timeout} --- Gateway/proxy did not receive a timely response from an upstream server.
+\item Retry only transient statuses (408, 429, 502, 503, 504, and connection errors), with backoff and jitter (see \qref{25.10}); a retried 400 fails forever.
+\item Distinguish 401 from 403: 401 tells the client to (re-)authenticate, 403 that new credentials will not help.
+\item Do not return 200 with an error inside the body; monitoring, caches and clients all rely on the status code. Put details in a consistent error body such as RFC 9457 Problem Details (see \qref{25.21}).
+\item LLM provider APIs use 429 for rate and token limits and 5xx for overload, sometimes with provider-specific codes; treat them as retryable within a budget and fall back to another model or region when they persist (see \qref{26.37}).
 \end{itemize}
 
 \section{What is an API, and what are its types?}\label{q:25.2}
 \index{api@API}
 
-An \textbf{API (Application Programming Interface)} is a defined way for two software systems to communicate. It specifies what requests can be made, what data should be supplied, and what responses come back.
+An \textbf{API (Application Programming Interface)} is a contract that lets one piece of software use another without knowing its internals: it defines the operations available, the inputs they take, the outputs and errors they return, and the guarantees around them. APIs are usually classified by \textbf{where they live} (library, operating-system and network APIs) and, for network APIs, by \textbf{interaction style}: REST, RPC (gRPC), GraphQL, SOAP, streaming (WebSockets, Server-Sent Events) and event-driven (webhooks, message topics).
 
-Common \textbf{types of APIs} include:
+\begin{longtable}[]{@{}Y{0.20}Y{0.42}Y{0.38}@{}}
+\toprule
+Style & How it works & Typical use \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+REST & Resources identified by URLs, manipulated with HTTP methods, usually JSON (see \qref{25.7}) & Public and partner APIs, CRUD services \\
+RPC (gRPC, JSON-RPC) & Call named remote procedures; gRPC uses Protocol Buffers over HTTP/2 & Internal service-to-service calls, model servers \\
+GraphQL & One endpoint; the client asks for exactly the fields it needs from a typed schema & Front ends aggregating many services \\
+SOAP & XML messages with a strict contract (WSDL) & Legacy enterprise and financial integrations \\
+WebSockets, SSE & Long-lived connections that push messages (bidirectional or server-to-client) & Chat, live updates, LLM token streaming (see \qref{25.30}) \\
+Webhooks, events & The provider calls you, or publishes to a topic, when something happens & Job completion, payments, data change notifications (see \qref{25.29}) \\
+\end{longtable}
 
-\begin{itemize}
-\item \textbf{REST API} --- Uses HTTP methods such as \texttt{GET}, \texttt{POST}, \texttt{PUT}, \texttt{PATCH}, and \texttt{DELETE}. Data is commonly exchanged as JSON.
-\item \textbf{SOAP API} --- Uses a stricter XML-based protocol with standardized messaging and contracts.
-\item \textbf{GraphQL API} --- Lets clients request exactly the fields they need, usually through a single endpoint.
-\item \textbf{RPC APIs} --- Treat communication like calling functions remotely. Examples include \textbf{gRPC} and JSON-RPC.
-\item \textbf{WebSocket API} --- Maintains a persistent two-way connection, useful for live chats, games, notifications, and real-time market data.
-\item \textbf{Web APIs} --- A broad category for APIs accessed over a network using HTTP/HTTPS; REST and GraphQL are examples.
-\item \textbf{Library/Framework APIs} --- Functions, classes, and methods exposed by a programming library, such as a Python package.
-\item \textbf{Operating System APIs} --- Allow programs to interact with OS features such as files, networking, processes, cameras, or notifications.
-\end{itemize}
-
-For example, a weather REST API might work conceptually as:
+Outside the network, \textbf{library APIs} (the functions and classes of a Python package) and \textbf{operating-system APIs} (system calls for files, sockets, processes) follow the same idea: a stable contract over a hidden implementation.
 
 \begin{minted}{text}
 GET /weather?city=London
+-> 200 {"city": "London", "temperature_c": 18, "condition": "Cloudy"}
 \end{minted}
 
-and return:
+What makes an API good matters more than its type: a clear contract (OpenAPI, \texttt{.proto} or schema), consistent errors, versioning that does not break clients, authentication and authorization, rate limits and documentation (see \qref{25.21}). For AI platforms, model serving is usually exposed through REST with streaming (often an OpenAI-compatible interface) and gRPC internally; \qref{25.22} compares the styles in depth.
 
-\begin{minted}{text}
-{
-  "city":"London",
-  "temperature":18,
-  "condition":"Cloudy"
-}
-\end{minted}
-
-If by \textbf{``API and its types''} you mean this as a computer-science/exam topic, the simplest classification to remember is \textbf{REST, SOAP, GraphQL, RPC, and WebSocket APIs}.
+\alsoasked{25.22}
 
 \section{Define the purpose of the back-end.}\label{q:25.3}
 \index{backend@back-end}
 
-\subsection*{Purpose of the Back-End}
+The back-end is the \textbf{server-side part of an application that owns the business rules, the data and the trust boundary}. It receives requests from front ends and other systems, decides whether they are allowed, applies the logic, reads and writes the system of record, talks to external services and returns a response. The front-end runs on devices the user controls; the back-end is where anything that must be correct, secure or shared has to live.
+
+\textbf{Responsibilities}
 
 \begin{itemize}
-\item The \textbf{back-end} is the server-side part of an application that handles \textbf{business logic, data processing, security, and communication with databases and external services}.
-\item It receives requests from the front-end, processes them, and sends appropriate responses.
-\item Main responsibilities include:
-
-  \begin{itemize}
-  \item \textbf{Business logic} --- implements application rules and workflows.
-  \item \textbf{Database management} --- stores, retrieves, updates, and deletes data.
-  \item \textbf{API handling} --- provides APIs for the front-end and other services.
-  \item \textbf{Authentication \& authorization} --- verifies users and controls access.
-  \item \textbf{Data processing} --- validates, transforms, and processes information.
-  \item \textbf{Integration} --- communicates with external APIs, services, queues, and cloud systems.
-  \item \textbf{Security \& reliability} --- protects data and handles errors, logging, and monitoring.
-  \end{itemize}
+\item \textbf{Business logic and workflows}: pricing, approvals, state transitions, the rules that must hold for every client.
+\item \textbf{Data}: storing, querying and changing data with transactions and integrity constraints; caching; emitting change events for downstream systems.
+\item \textbf{Security}: authentication, authorization on every object, input validation and secrets. Nothing from the client is trusted (see \qref{25.25} and \qref{25.37}).
+\item \textbf{APIs and integration}: exposing contracts to front ends and partners, calling payment, email or LLM providers, publishing to queues.
+\item \textbf{Background and long-running work}: jobs, schedules, retries (see \qref{25.29}).
+\item \textbf{Operability}: logging, metrics, tracing, rate limiting and graceful failure (see \qref{25.28} and \qref{25.36}).
 \end{itemize}
 
-\textbf{In short:} The back-end is the \textbf{engine behind an application} that processes requests, manages data and logic, and provides services to the front-end.
+\textbf{In AI products} the back-end also orchestrates model calls: it assembles prompts and retrieved context, enforces guardrails and per-tenant quotas, calls model servers or providers with timeouts and fallbacks, streams tokens to the client, records traces for evaluation, and controls cost. Keeping this logic server-side, rather than calling a model directly from a browser, is what keeps keys, prompts and access rules out of the user's hands.
 
 \section{What is a web server?}\label{q:25.4}
 \index{web server@web server}
 
-A \textbf{web server} is a software application and/or computer system that \textbf{receives HTTP/HTTPS requests from clients and sends back responses}, such as web pages, files, or API data.
+A \textbf{web server} is software that accepts HTTP or HTTPS connections from clients (browsers, mobile apps, other services) and returns responses: files, HTML or API data. For example, when a browser requests \texttt{GET /users}, the web server parses the request, serves it directly if it is a static file, or passes it to the application that produces the response. Common examples are NGINX, Apache HTTP Server, Caddy and Microsoft IIS; Envoy and HAProxy play the same role as proxies.
+
+\textbf{Web server, application server and reverse proxy}
 
 \begin{itemize}
-\item \textbf{Client:} Browser, mobile app, or another service
-\item \textbf{Web server:} Receives and processes HTTP/HTTPS requests
-\item \textbf{Response:} HTML, JSON, images, files, etc.
-\item \textbf{Common web servers:} Nginx, Apache HTTP Server, Microsoft IIS
-\item \textbf{Example:} A browser requests \texttt{GET /users} the web server receives the request and returns the appropriate response.
+\item A \textbf{reverse proxy} web server sits at the edge: it terminates TLS, serves static assets, compresses responses, enforces request-size and rate limits, buffers slow clients and load-balances across application instances (see \qref{25.27}).
+\item The \textbf{application server} runs your code. In Python this is a WSGI server such as Gunicorn for synchronous frameworks, or an ASGI server such as Uvicorn for async frameworks like FastAPI (see \qref{25.33}).
+\item In Kubernetes the edge role is often played by an ingress controller or a cloud load balancer, with the application server inside each pod.
 \end{itemize}
 
-In a modern back-end system, a web server often sits in front of an \textbf{application server/API}, handling incoming traffic and forwarding requests to the appropriate application service.
+Proxy defaults can break modern APIs: response buffering destroys token streaming over Server-Sent Events, and short idle timeouts cut long LLM requests, so streaming routes need buffering disabled and longer timeouts (see \qref{25.30}).
 
 \section{What's the difference between GET and POST?}\label{q:25.5}
 \index{get and post@GET and POST}
 \index{http methods@HTTP methods}
 
+The difference is \textbf{semantics}, not where the data goes. GET retrieves a representation and is defined as \textbf{safe} (no state change) and \textbf{idempotent}, so browsers, proxies and clients may cache it, prefetch it and retry it freely. POST asks the server to process the enclosed body, typically to create a resource or trigger an action; it is neither safe nor idempotent, so it is not cached by default and must not be retried blindly (see \qref{25.23}).
+
+\begin{longtable}[]{@{}Y{0.24}Y{0.38}Y{0.38}@{}}
+\toprule
+& GET & POST \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Purpose & Read & Create, submit or trigger \\
+Safe, idempotent & Yes, yes & No, no \\
+Parameters & Path and query string & Request body (any media type) \\
+Caching & Cacheable by default (\texttt{Cache-Control}, \texttt{ETag}) & Not cached unless explicitly allowed \\
+Retries & Safe to retry & Needs an idempotency key \\
+Bookmarkable, shareable & Yes & No \\
+\end{longtable}
+
+\textbf{Points that matter in practice}
+
 \begin{itemize}
-\item \textbf{GET:} Used to \textbf{retrieve data} from the server.
-
-  \begin{itemize}
-  \item Parameters are usually sent in the \textbf{URL/query string}.
-  \item Should not modify server data.
-  \item Can be cached and bookmarked.
-  \item Example: \texttt{GET /users/123}
-  \end{itemize}
-\item \textbf{POST:} Used to \textbf{send data to the server}, typically to create a resource or trigger an operation.
-
-  \begin{itemize}
-  \item Data is usually sent in the \textbf{request body}.
-  \item Not normally cached or bookmarked.
-  \item Example: \texttt{POST /users} with user information in the body.
-  \end{itemize}
+\item \textbf{Query strings leak}: URLs end up in server and proxy logs, browser history, analytics tools and \texttt{Referer} headers. Never put tokens, passwords or personal data in a GET query string.
+\item \textbf{POST is not more secure}: without TLS both are readable on the wire; with TLS both are encrypted. The difference is only where the data is logged and stored.
+\item \textbf{URL length is limited} by servers, proxies and browsers (RFC 9110 recommends supporting at least 8,000 octets), so large or complex inputs go in a POST body. This is why search APIs with big filters and LLM inference APIs use POST even though they read rather than write.
+\item A GET must never change state: crawlers, link previews and prefetchers will call it.
+\item A body on GET has no defined meaning, and many proxies drop it.
 \end{itemize}
 
-\textbf{In short:}
-
-\textbf{GET = retrieve data}
-
-\textbf{POST = submit/send data}
+The full method table, including PUT, PATCH and DELETE, is in \qref{25.7}.
 
 \section{Mention some advantages of web services.}\label{q:25.6}
 \index{web services}
 
+Web services expose functionality over standard network protocols (usually HTTP with JSON, sometimes gRPC or SOAP), so their main advantage is that \textbf{independent systems can work together through a contract instead of shared code or a shared database}. That brings interoperability, reuse, independent scaling and independent change, at the cost of network latency, partial failures and the work of keeping contracts stable.
+
+\textbf{Advantages}
+
 \begin{itemize}
-\item \textbf{Interoperability:} Allows different applications, platforms, and programming languages to communicate with each other.
-\item \textbf{Reusability:} A web service can be reused by multiple applications and clients.
-\item \textbf{Loose coupling:} Services can operate independently, making systems easier to modify and maintain.
-\item \textbf{Scalability:} Individual services can be scaled based on demand.
-\item \textbf{Platform independence:} Clients can consume services regardless of their underlying operating system or technology.
-\item \textbf{Easy integration:} Makes it easier to integrate different systems and third-party applications.
-\item \textbf{Remote access:} Services can be accessed over a network using standard protocols such as HTTP/HTTPS.
-\item \textbf{Maintainability:} Changes to one service can often be made without changing the entire application.
+\item \textbf{Interoperability}: any language or platform that speaks HTTP can use the service.
+\item \textbf{Reuse}: one service (payments, identity, model inference) serves many applications and teams.
+\item \textbf{Loose coupling}: consumers depend on the contract, not the implementation, so the service can be rewritten, re-platformed or scaled without changing clients.
+\item \textbf{Independent scaling and deployment}: a CPU- or GPU-heavy service scales separately from the rest of the system.
+\item \textbf{Team ownership}: a team owns a service end to end, with its own release cadence.
+\item \textbf{Integration with third parties}: partners and SaaS products integrate through the same published APIs.
 \end{itemize}
 
-\textbf{In short:} Web services provide \textbf{interoperability, reusability, flexibility, scalability, and easier system integration}.
+\textbf{Costs to weigh}
+
+\begin{itemize}
+\item Every call crosses a network: added latency, timeouts and partial failure, which need resilience patterns (see \qref{25.28}).
+\item Contracts must be versioned and evolved without breaking consumers (see \qref{25.21}).
+\item Distributed data makes transactions and consistency harder (see \qref{25.32}).
+\item More moving parts to deploy, secure and observe.
+\end{itemize}
+
+For a data and AI organization, exposing models, features and datasets as well-defined services is what lets many product teams reuse them; the costs are why a small team is often better served by a modular monolith than by many small services.
+
+\alsoasked{3.3}
 
 \section{What does REST stand for?}\label{q:25.7}
 \index{rest@REST}
@@ -227,34 +241,24 @@ REST stands for Representational State Transfer, an architectural style in which
 \section{What is the difference between static and dynamic websites?}\label{q:25.8}
 \index{static and dynamic websites}
 
-\subsection*{Static vs Dynamic Websites}
+A \textbf{static} website serves pre-built files (HTML, CSS, JavaScript, images) that are the same for every visitor until someone rebuilds them; a \textbf{dynamic} website generates responses per request from application code and data, so content can be personalized and change in real time. Static sites are faster, cheaper and have a smaller attack surface; dynamic sites are needed whenever the response depends on the user, on current data or on input.
 
-\begin{itemize}
-\item \textbf{Static Website}
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+& Static & Dynamic \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Content & Pre-built files & Generated per request \\
+Back-end & None at request time & Application server and database \\
+Hosting & Object storage plus a CDN & Servers or serverless functions \\
+Performance & Very fast, cached at the edge & Depends on code, queries and caching \\
+Security surface & Small & Larger (authentication, injection, sessions) \\
+Examples & Documentation, marketing pages, blogs & E-commerce, dashboards, chat applications \\
+\end{longtable}
 
-  \begin{itemize}
-  \item Content is \textbf{pre-built and served as stored files}.
-  \item The content generally remains the same for all users unless the files are changed.
-  \item Usually faster, simpler, and easier to host.
-  \item Common technologies: \textbf{HTML, CSS, JavaScript}.
-  \item Example: A portfolio or company information website.
-  \end{itemize}
-\item \textbf{Dynamic Website}
-
-  \begin{itemize}
-  \item Content is \textbf{generated or updated based on user requests, data, or application logic}.
-  \item Can provide personalized and interactive experiences.
-  \item Usually involves a \textbf{back-end application and database}.
-  \item Common technologies: \textbf{Python, Java, Node.js, PHP, databases}, etc.
-  \item Example: An e-commerce site showing products and prices from a database.
-  \end{itemize}
-\end{itemize}
-
-\textbf{In short:}
-
-\textbf{Static = pre-built, mostly fixed content.}
-
-\textbf{Dynamic = content generated or updated based on data and user interaction.}
+In practice the line is blurred. Static site generators rebuild pages when content changes; single-page applications are static files that call dynamic APIs from the browser; and server-side rendering frameworks mix pre-rendered and per-request pages. A common design is to serve everything that can be static from a CDN and keep the dynamic part to a small set of APIs. For data teams, the same trade-off applies to reports: a pre-computed, published dashboard is the static option, and an interactive query layer is the dynamic one.
 
 \section{What do p50, p75, p90, p95 and p99 latency metrics mean?}\label{q:25.9}
 \index{percentile latency}
@@ -377,7 +381,7 @@ def call_with_backoff(fn, max_attempts=5, base=1.0, cap=30.0):
 \item Retry only transient failures (429, 502, 503, 504, timeouts, connection resets), never permanent ones such as 400 or failed authentication.
 \item Set a maximum number of attempts and a maximum delay, and respect a \texttt{Retry-After} header when the server sends one.
 \item Retry only idempotent operations, or make them idempotent with an idempotency key, or a retried payment may be charged twice (see \qref{25.23}).
-\item Retries multiply load across layers: if three layers each retry three times, one user request can become 27 calls. Retry at one layer, use a retry budget, and pair retries with a circuit breaker (see \qref{25.28}).
+\item Retries multiply load across layers: if three layers each make up to three attempts, one user request can become \(3^3 = 27\) calls. Retry at one layer, use a retry budget, and pair retries with a circuit breaker (see \qref{25.28}).
 \item For LLM providers, combine backoff with client-side rate limiting and fallbacks to another model or region (see \qref{26.36}).
 \end{itemize}
 
@@ -388,227 +392,264 @@ Exponential backoff doubles the wait after each failed retry up to a cap, and ji
 \section{How can you build scalability into a software program?}\label{q:25.11}
 \index{scalability}
 
-\begin{itemize}
-\item \textbf{Use stateless services:} Keep application servers stateless so requests can be distributed across multiple instances.
-\item \textbf{Horizontal scaling:} Add more application instances behind a \textbf{load balancer} instead of relying only on a larger server.
-\item \textbf{Database optimization:} Use proper indexing, query optimization, connection pooling, and read replicas when needed.
-\item \textbf{Caching:} Cache frequently accessed data using systems such as Redis to reduce database load.
-\item \textbf{Asynchronous processing:} Use message queues such as Kafka or RabbitMQ for long-running or resource-intensive tasks.
-\item \textbf{Efficient APIs:} Design lightweight APIs with pagination, filtering, rate limiting, and appropriate response sizes.
-\item \textbf{Microservices when appropriate:} Separate independently scalable components when the system's complexity justifies it.
-\item \textbf{CDN and object storage:} Offload static files and large objects to services designed to handle high traffic.
-\item \textbf{Monitoring and autoscaling:} Track CPU, memory, latency, throughput, and errors, and automatically scale based on demand.
-\item \textbf{Load testing:} Test the system under expected and peak traffic before production.
-\end{itemize}
+Build scalability by \textbf{removing whatever stops you from adding capacity}: keep application servers stateless so you can run more of them behind a load balancer, move state into data stores designed to scale, take slow work off the request path, and cache what is read often. Then measure: the bottleneck moves as you scale, so load testing and monitoring decide the next step, not a checklist.
 
-\textbf{In short:} Build scalability by designing for \textbf{horizontal scaling, efficient data access, caching, asynchronous processing, stateless services, and automated monitoring and scaling}.
+\textbf{Capacity arithmetic.} Little's law links the three numbers that matter for sizing: the average number of requests in flight \(L\) equals the arrival rate \(\lambda\) times the average time in the system \(W\),
+
+\[
+L = \lambda W .
+\]
+
+At 500 requests per second and 200 ms per request, about 100 requests are in flight; if each worker handles 10 concurrent requests, you need at least 10 workers plus headroom. When latency doubles under load, the required concurrency doubles too, which is why slow dependencies exhaust pools and threads.
+
+\textbf{Techniques, roughly in the order to apply them}
+
+\begin{enumerate}
+\item \textbf{Find the bottleneck}: profile and load test (see \qref{25.17}); most systems are limited by the database or one slow dependency, not by application CPU.
+\item \textbf{Stateless services, horizontal scaling}: sessions in a shared store or signed tokens, so any instance can serve any request; autoscale on a signal that tracks load (requests in flight, queue depth), not only CPU (see \qref{25.34}).
+\item \textbf{Data layer}: indexes and query fixes, connection pooling, read replicas, partitioning and, last, sharding (see \qref{25.31}).
+\item \textbf{Caching}: CDN for static and public content, a distributed cache for hot data, with a plan for invalidation and stampedes (see \qref{25.26}).
+\item \textbf{Asynchronous processing}: queues for slow or bursty work, so the API stays fast and workers scale separately (see \qref{25.29}).
+\item \textbf{Efficient APIs}: pagination, field selection, payload limits and rate limits per client (see \qref{25.20} and \qref{25.24}).
+\item \textbf{Split services only where scaling or ownership needs differ}: a GPU-bound inference service and a CRUD API scale differently; ten services for a five-person team usually do not help.
+\end{enumerate}
+
+\textbf{AI workloads} scale differently from CRUD services: throughput comes from batching requests on GPUs, latency depends on output length, and capacity is bounded by GPU memory and provider rate limits. Autoscale inference on queue depth or concurrent requests, set minimum replicas to absorb cold starts (model loading can take minutes), and protect shared GPUs with per-tenant quotas (see \qref{27.1}).
 
 \section{What is the CAP theorem?}\label{q:25.12}
 \index{cap theorem@CAP theorem}
 
-\begin{itemize}
-\item \textbf{CAP theorem} states that a distributed system can guarantee at most \textbf{two of three properties} simultaneously:
-\end{itemize}
+The CAP theorem says that when a \textbf{network partition} splits a distributed data store, it must choose between \textbf{consistency} (every read sees the latest write, in the strong sense of linearizability) and \textbf{availability} (every request to a non-failing node gets a non-error response). It is not a free choice of ``two out of three'': partitions happen in any real network, so the choice only applies during a partition, and a CP system refuses or delays some requests while an AP system answers them with possibly stale data.
 
-\begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Consistency (C):} Every read receives the most recent write or an error.
-\item \textbf{Availability (A):} Every request receives a response, even if some nodes are unavailable.
-\item \textbf{Partition Tolerance (P):} The system continues operating despite network communication failures between nodes.
-\end{enumerate}
+Two precisions matter. CAP consistency is linearizability, not the ``C'' of ACID, which is about integrity constraints. And CAP says nothing about the normal case; the PACELC extension adds that \textbf{else}, without a partition, a system trades \textbf{latency} against consistency, which is the trade-off you live with every day. Coordination services such as etcd and ZooKeeper are CP; Cassandra and DynamoDB are often described as AP, but both offer tunable or per-request consistency, so the label depends on configuration.
 
-\subsection*{Important point}
-
-In a distributed system, \textbf{network partitions can happen}, so partition tolerance is generally required. Therefore, the practical trade-off is usually between:
-
-\begin{itemize}
-\item \textbf{CP:} Consistency + Partition Tolerance
-
-  \begin{itemize}
-  \item Prioritizes correct, consistent data.
-  \item Example: \textbf{etcd, ZooKeeper}
-  \end{itemize}
-\item \textbf{AP:} Availability + Partition Tolerance
-
-  \begin{itemize}
-  \item Prioritizes availability and can temporarily allow inconsistent data.
-  \item Example: \textbf{Cassandra, DynamoDB} (depending on configuration/operation)
-  \end{itemize}
-\end{itemize}
-
-\textbf{In short:} CAP is about the trade-off between \textbf{Consistency, Availability, and Partition Tolerance during network partitions}.
+\alsoasked{4.3}
 
 \section{What does High Availability (HA) mean?}\label{q:25.13}
 \index{high availability}
 
-\textbf{High Availability (HA)} means designing a system so it remains \textbf{available and operational with minimal downtime}, even when failures occur.
+High availability means a system keeps \textbf{meeting its availability target (its SLO) despite failures of individual components}, usually by removing single points of failure through redundancy and automatic failover. It is defined by a number, not an adjective: ``99.95 percent of requests succeed over 30 days'' (see \qref{25.36}), together with how much data you may lose and how fast you must recover after a larger failure.
+
+\textbf{What the nines mean}
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+Availability & Downtime per year & Downtime per 30 days \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+99\% & about 3.65 days & about 7.2 hours \\
+99.9\% & about 8.8 hours & about 43 minutes \\
+99.95\% & about 4.4 hours & about 22 minutes \\
+99.99\% & about 53 minutes & about 4.3 minutes \\
+99.999\% & about 5.3 minutes & about 26 seconds \\
+\end{longtable}
+
+\textbf{Dependencies multiply.} If a request needs several components in series, their availabilities multiply; redundant copies in parallel fail only if all fail (assuming independent failures):
+
+\[
+A_{\text{serial}} = \prod_i A_i, \qquad A_{\text{parallel}} = 1 - \prod_i (1 - A_i)
+\]
+
+Three serial dependencies at 99.9 percent give about 99.7 percent; two independent replicas at 99 percent give 99.99 percent. A hosted LLM API is a serial dependency like any other, so its availability caps yours unless there is a fallback (see \qref{26.37}).
+
+\textbf{Building blocks}
 
 \begin{itemize}
-\item \textbf{Redundancy:} Multiple servers or components prevent a single point of failure.
-\item \textbf{Failover:} Traffic automatically moves to a healthy instance when one fails.
-\item \textbf{Load balancing:} Distributes traffic across multiple instances.
-\item \textbf{Health monitoring:} Detects failures and unhealthy services.
-\item \textbf{Auto-scaling:} Adds or removes resources based on demand.
-\item \textbf{Reliable infrastructure:} Uses backups, replicated databases, and multiple availability zones.
+\item \textbf{Redundancy across failure domains}: several instances spread over availability zones; replicated databases with automatic failover.
+\item \textbf{Health checks and failover}: load balancers stop sending traffic to unhealthy instances (see \qref{25.27}); databases promote a standby.
+\item \textbf{Graceful degradation}: timeouts, circuit breakers and fallbacks so a failing dependency degrades a feature instead of the whole product (see \qref{25.28}).
+\item \textbf{Safe change}: most outages come from deployments and configuration changes, so rolling or canary deploys with fast rollback are part of HA (see \qref{25.35}).
 \end{itemize}
 
-\textbf{Example:} If one API server fails, a load balancer routes requests to other healthy servers, so users continue using the application.
+Autoscaling adds capacity for load; it is not a failover mechanism, although running enough spare capacity to lose one zone is.
 
-\textbf{In short:} HA = \textbf{keeping a system running and accessible despite failures.}
+\textbf{Recovery objectives and topology}
+
+\begin{itemize}
+\item \textbf{RTO} (recovery time objective): how long recovery may take. \textbf{RPO} (recovery point objective): how much recent data may be lost, which is set by replication mode and backup frequency.
+\item \textbf{Multi-AZ} within one region handles hardware and data-center failures with low latency and synchronous replication; it is the default for production.
+\item \textbf{Multi-region active-passive} keeps a warm standby region: cheaper and simpler, with an RTO of minutes and an RPO set by asynchronous replication lag.
+\item \textbf{Multi-region active-active} serves from several regions at once: the lowest RTO, but conflicting writes, data residency rules and much higher cost and complexity. Reserve it for services whose SLO demands it.
+\end{itemize}
+
+Each extra nine is much more expensive than the last, so set the target from the business impact of downtime, and test failover regularly; an untested failover usually fails when it is needed.
 
 \section{What is the typical workflow to implement a new feature on the back-end?}\label{q:25.14}
 \index{backend development@back-end development}
 \index{api design@API design}
 
-The typical workflow I follow to implement a new back-end feature is:
+Start from the problem, agree the contract and the design, build in small reviewed increments behind a feature flag, and treat the feature as done only when it is deployed, observable and confirmed to work in production. In practice that means:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
-\item \textbf{Understand the requirements} --- clarify the business goal, expected behavior, edge cases, and acceptance criteria.
-\item \textbf{Design the solution} --- decide the API contract, data model, service architecture, and dependencies.
-\item \textbf{Create a development branch} --- keep the feature isolated from the main codebase.
-\item \textbf{Implement the feature} --- develop the API, business logic, database changes, validations, and error handling.
-\item \textbf{Write tests} --- add unit and integration tests and cover important edge cases.
-\item \textbf{Run code quality checks} --- perform linting, formatting, security checks, and review the implementation.
-\item \textbf{Test locally} --- verify the API and its integration with databases and other services.
-\item \textbf{Create a pull request} --- document the changes and get feedback through code review.
-\item \textbf{Deploy through CI/CD} --- merge and deploy to staging for further validation, followed by production after approval.
-\item \textbf{Monitor after deployment} --- check logs, metrics, errors, latency, and user impact to ensure the feature works reliably.
+\item \textbf{Understand the requirement}: the business goal, the users, acceptance criteria, edge cases, and non-functional needs (latency, volume, security, compliance).
+\item \textbf{Design}: the API contract (OpenAPI or \texttt{.proto}), data model and migrations, dependencies, failure modes and rollout plan. For anything non-trivial, a short design document reviewed by the people who will operate or consume it.
+\item \textbf{Implement in small increments} on short-lived branches merged to trunk frequently, with incomplete work hidden behind a feature flag: validation, business logic, error handling, idempotency where clients may retry (see \qref{25.23}).
+\item \textbf{Test}: unit tests for logic, integration tests against real dependencies in containers, contract tests for the API, and migration tests (see \qref{25.16}).
+\item \textbf{Review}: a pull request with a clear description; CI runs linting, tests, security and dependency scans (see \qref{25.15}).
+\item \textbf{Instrument}: logs, metrics and traces for the new paths, and dashboards or alerts tied to the feature's SLO (see \qref{25.36}).
+\item \textbf{Deploy and roll out}: deploy through the pipeline, run schema changes as expand-and-contract migrations (see \qref{25.35}), then enable the flag for internal users, a canary share and finally everyone.
+\item \textbf{Verify in production}: watch error rates, latency and the business metric, and be ready to turn the flag off.
 \end{enumerate}
 
-Overall, I follow a cycle of \textbf{requirements → design → implementation → testing → code review → deployment → monitoring}.
+For an AI feature, two steps change: the acceptance criteria include evaluation thresholds on a golden set, and the evaluation suite runs in CI like the tests (see \qref{24.4} and \qref{24.11}).
 
 \section{Talk about continuous integration and continuous delivery.}\label{q:25.15}
 \index{cicd@CI/CD}
 
-\begin{itemize}
-\item \textbf{Continuous Integration (CI):} The practice of frequently merging code changes into a shared repository. Each change automatically triggers \textbf{builds, automated tests, linting, and code-quality checks} to detect problems early.
-\item \textbf{Continuous Delivery (CD):} Extends CI by automatically preparing validated code for \textbf{production release}. The application is kept in a deployable state, and production deployment may require manual approval.
-\end{itemize}
+\textbf{Continuous integration} (CI) means every developer merges small changes into the main branch frequently, at least daily, and every merge is automatically built and tested, so integration problems surface within minutes. \textbf{Continuous delivery} (CD) means every change that passes the pipeline is releasable and can go to production at any time through an automated, repeatable process; \textbf{continuous deployment} goes further and releases every passing change automatically. The point is to make releases small, frequent and boring, which reduces both risk and lead time.
 
-\subsection*{Typical CI/CD workflow}
+\textbf{The pipeline.} A commit triggers a build that produces one immutable, versioned artefact (usually a container image); unit tests, linting, static analysis and dependency and secret scanning run in parallel; the same artefact is deployed to a staging environment for integration and contract tests; and it is then promoted to production through a controlled rollout. Building once and promoting the same artefact is what makes ``it worked in staging'' meaningful.
 
-\textbf{Code → Git → Build → Test → Quality/Security Checks → Staging → Production}
+\textbf{Practices that make it work}
 
 \begin{itemize}
-\item \textbf{CI:} Automates build and testing whenever code is pushed or a pull request is created.
-\item \textbf{Continuous Delivery:} Automatically deploys validated changes to staging and keeps them ready for production.
-\item \textbf{Continuous Deployment:} Goes one step further by automatically deploying validated changes directly to production.
+\item \textbf{Trunk-based development} with short-lived branches and small pull requests; long-lived feature branches defeat CI.
+\item \textbf{Feature flags} to separate deploying code from releasing a feature (see \qref{26.19}).
+\item \textbf{Progressive delivery}: rolling, blue-green or canary deployments with automatic rollback on error or latency regressions (see \qref{26.69} and \qref{25.35}).
+\item \textbf{Fast feedback}: a pull-request pipeline that takes minutes, not an hour; slower suites run after merge or nightly.
+\item \textbf{Infrastructure and configuration as code}, deployed by the same pipeline (GitOps).
+\item \textbf{Supply-chain security}: pinned dependencies, a software bill of materials (SBOM), signed artefacts and build provenance (for example following the SLSA framework), and only signed images allowed in production.
 \end{itemize}
 
-\textbf{In short:}
+\textbf{Measuring delivery performance.} The DORA metrics are the common yardstick: \textbf{deployment frequency} and \textbf{lead time for changes} (throughput), and \textbf{change failure rate} and \textbf{time to restore service} (stability). Research behind these metrics found that high performers improve throughput and stability together rather than trading one for the other. Recent DORA reports refine the definitions, so state which you use, and use the metrics to find bottlenecks, not to rank teams.
 
-\textbf{CI = continuously integrate and validate code.}
-
-\textbf{Continuous Delivery = continuously prepare validated code for release.}
-
-\textbf{Continuous Deployment = automatically release validated code to production.}
+\textbf{ML and LLM systems add artefacts}: models, prompts, retrieval indexes and evaluation datasets are versioned and promoted like code. The pipeline gains evaluation gates (golden-set and safety suites with thresholds, see \qref{24.11}), a model registry with approval steps, and shadow or canary releases that compare model quality online, not only error rates.
 
 \section{Differentiate between acceptance and functional tests.}\label{q:25.16}
 \index{acceptance testing}
 \index{functional testing}
 
-\begin{itemize}
-\item \textbf{Acceptance Testing:} Verifies whether the \textbf{complete system meets the business requirements and is acceptable to the customer or end user}.
+They answer different questions. \textbf{Functional tests} check that a feature behaves as specified: given these inputs, the system produces these outputs, treating the system as a black box. \textbf{Acceptance tests} check that the system meets the \textbf{business acceptance criteria} agreed with the customer or product owner, usually by running whole user journeys end to end, and they decide whether a release is accepted. Most acceptance tests are functional in nature, but not every functional test is an acceptance test, and acceptance can also include non-functional criteria such as performance or accessibility.
 
-  \begin{itemize}
-  \item Focus: \textbf{``Does the system meet the user's/business needs?''}
-  \item Usually performed toward the end of development.
-  \item Example: A customer verifies that an e-commerce system supports the required checkout workflow.
-  \end{itemize}
-\item \textbf{Functional Testing:} Verifies whether \textbf{specific features and functions work according to their requirements}.
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+& Functional test & Acceptance test \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Question & Does this feature work as specified? & Does the system do what the business needs? \\
+Basis & Functional specification & Acceptance criteria in the user story or contract \\
+Scope & One function, API or feature, at any level & Complete workflows from the user's perspective \\
+Written by & Engineers or QA & Product owner, customer or QA with them \\
+When & Throughout development, in CI & Before release, also automated in CI \\
+Example & The checkout API computes the total including tax and discount & A customer can find a product, pay and receive a confirmation email \\
+\end{longtable}
 
-  \begin{itemize}
-  \item Focus: \textbf{``Does each feature work correctly?''}
-  \item Usually performed throughout development and testing.
-  \item Example: Testing whether the checkout API correctly calculates the total price and processes an order.
-  \end{itemize}
-\end{itemize}
-
-\textbf{In short:}
-
-\textbf{Functional testing = verifies individual functions.}
-
-\textbf{Acceptance testing = verifies the complete system against business/user requirements.}
-
-\subsection*{Repeated later as: "What is the difference between Acceptance Test and Functional Test?"}
+\textbf{In practice}
 
 \begin{itemize}
-\item \textbf{Functional Testing:} Verifies that a \textbf{specific feature or function} works according to its requirements.
-
-  \begin{itemize}
-  \item Example: Testing whether a login API correctly validates username and password.
-  \item Usually performed throughout development/testing.
-  \end{itemize}
-\item \textbf{Acceptance Testing:} Verifies that the \textbf{complete system meets business and user requirements} and is acceptable for release.
-
-  \begin{itemize}
-  \item Example: Testing the entire login and registration workflow from the user's perspective.
-  \item Usually performed near the end of development.
-  \end{itemize}
+\item Write acceptance criteria as concrete examples before building (``given a basket over 50 euros, when the user checks out, shipping is free''); behavior-driven tools such as Cucumber or pytest-bdd make them executable.
+\item Keep the acceptance suite small and focused on critical journeys, because end-to-end tests are slow and brittle; push detailed checks down to functional, integration and unit tests.
+\item User acceptance testing (UAT) by real users remains useful for usability and fit, which automated tests do not capture.
+\item For LLM features, acceptance criteria are evaluation thresholds on a golden set (for example ``groundedness at least 95 percent, no critical safety failures''), because exact expected outputs do not exist (see \qref{24.22}).
 \end{itemize}
-
-\textbf{In short:}
-
-\textbf{Functional test = Does the feature work correctly?}
-
-\textbf{Acceptance test = Does the complete system meet the user's/business needs?}
 
 \section{Mention some performance testing steps.}\label{q:25.17}
 \index{performance testing}
 
+Performance testing answers ``how fast, how much, and where does it break?'' against explicit targets. The steps are: define the targets, model a realistic workload, run the test types that match the risks (load, stress, spike, soak), measure latency percentiles, throughput, errors and resource saturation together, find the bottleneck, fix it and re-test against the same baseline.
+
+\begin{enumerate}
+\item \textbf{Set targets} from the SLO and expected traffic: for example p95 below 300 ms and error rate below 0.1 percent at 500 requests per second, with 2\(\times\) headroom for peaks (see \qref{25.9}).
+\item \textbf{Model the workload}: the mix of endpoints, payload sizes, think times and data distributions taken from production logs. A test that hits one cached endpoint with one user ID measures the cache, not the system.
+\item \textbf{Prepare the environment}: production-like instance sizes, configuration and data volume, warmed caches, and load generators that are not themselves the bottleneck.
+\item \textbf{Run a baseline} at expected load and record the results with the code and configuration versions.
+\item \textbf{Run the other test types} as needed (table below).
+\item \textbf{Observe everything at once}: client-side latency percentiles and errors, plus server CPU, memory, connection and thread pools, database load and queue depths, so you can tell which resource saturates first.
+\item \textbf{Find and fix the bottleneck} (slow queries, pool sizes, lock contention, chatty calls), then re-run the same test and compare with the baseline.
+\item \textbf{Automate} a smaller performance test in CI or nightly so regressions are caught before release.
+\end{enumerate}
+
+\begin{longtable}[]{@{}Y{0.20}Y{0.45}Y{0.35}@{}}
+\toprule
+Test & What it does & Finds \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Load & Expected and peak traffic for a sustained period & Whether targets are met \\
+Stress & Increase load until the system fails & Breaking point and failure behavior \\
+Spike & Sudden jump in traffic & Autoscaling lag, cold starts, queue overflow \\
+Soak (endurance) & Normal load for hours or days & Memory leaks, connection leaks, slow degradation \\
+Capacity & Step load up while watching resources & Throughput per instance for sizing \\
+\end{longtable}
+
+\textbf{Pitfalls}
+
 \begin{itemize}
-\item \textbf{Define performance requirements:} Establish expected response time, throughput, concurrent users, and resource limits.
-\item \textbf{Identify critical scenarios:} Select important APIs, workflows, and operations to test.
-\item \textbf{Prepare the test environment:} Configure an environment similar to production and use representative test data.
-\item \textbf{Create test scenarios:} Define realistic workloads and user behavior.
-\item \textbf{Run baseline tests:} Measure normal performance under expected traffic.
-\item \textbf{Run load tests:} Gradually increase traffic to determine how the system performs under expected load.
-\item \textbf{Run stress tests:} Push the system beyond normal capacity to identify its breaking point.
-\item \textbf{Monitor metrics:} Track latency, throughput, CPU, memory, database performance, and error rates.
-\item \textbf{Analyze bottlenecks:} Identify slow queries, inefficient code, network issues, or resource constraints.
-\item \textbf{Optimize and retest:} Apply improvements and repeat the tests to verify performance gains.
+\item \textbf{Coordinated omission}: a closed-loop load generator that waits for each response before sending the next sends less load exactly when the system slows down, so it under-reports tail latency. Use open-model (constant arrival rate) tools or modes, as in k6, Gatling or wrk2.
+\item Reporting averages instead of percentiles.
+\item Testing against a small database where every query is fast.
 \end{itemize}
 
-\textbf{In short:}
-
-\textbf{Define requirements → prepare environment → create workload → test → monitor → identify bottlenecks → optimize → retest.}
+\textbf{For LLM services}, use realistic prompt and output length distributions, measure time to first token, inter-token latency and tokens per second as well as total latency, test concurrent streaming connections, and remember that provider rate limits, not your servers, are often the first ceiling (see \qref{27.21}).
 
 \section{What is Containerization?}\label{q:25.18}
 \index{containerization@containerization}
 
-\textbf{Containerization} is the process of packaging an application together with its \textbf{code, dependencies, libraries, and configuration} into a lightweight, isolated container so it can run consistently across different environments.
+Containerization packages an application with its runtime, libraries and configuration into an \textbf{image} that runs as an isolated process, a \textbf{container}, on any host with a compatible container runtime. Unlike a virtual machine, a container does not include its own operating-system kernel: it shares the host's kernel and is isolated with Linux \textbf{namespaces} (what the process can see) and \textbf{cgroups} (what it can use). That makes containers start in seconds and pack densely, but their isolation is weaker than a VM's.
+
+\begin{longtable}[]{@{}Y{0.22}Y{0.39}Y{0.39}@{}}
+\toprule
+& Container & Virtual machine \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Kernel & Shared with the host & Own guest kernel on a hypervisor \\
+Isolation & Process-level (namespaces, cgroups) & Hardware-level, stronger \\
+Size and startup & Megabytes to gigabytes, seconds & Gigabytes, tens of seconds to minutes \\
+Density & Many per host & Fewer per host \\
+\end{longtable}
+
+\textbf{Image versus container.} An image is an immutable, layered file system plus metadata, built from a Dockerfile and identified by a digest; a container is a running instance of an image with its own writable layer that disappears with it. Images follow the OCI standard, so Docker, containerd and Kubernetes all run the same artefact. When stronger isolation is needed for untrusted code (for example code generated by an LLM agent), sandboxed runtimes such as gVisor, Kata Containers or Firecracker microVMs add a kernel boundary.
+
+\textbf{Good practice}
 
 \begin{itemize}
-\item \textbf{Consistency:} Runs the same way across development, testing, and production.
-\item \textbf{Isolation:} Applications and their dependencies are separated from each other.
-\item \textbf{Portability:} Containers can run on different machines and cloud platforms.
-\item \textbf{Scalability:} Containers can be easily replicated and scaled.
-\item \textbf{Fast startup:} Containers are generally faster and lighter than virtual machines.
-\item \textbf{Common tool:} \textbf{Docker} is widely used for containerization.
+\item Small base images and multi-stage builds, so build tools do not ship to production.
+\item Run as a non-root user, read-only root file system where possible, no secrets baked into images.
+\item Pin base images by digest, scan images for vulnerabilities and sign them in CI (see \qref{25.15}).
+\item One main process per container, logs to stdout, configuration from the environment, state outside the container.
 \end{itemize}
 
-\textbf{Example:} Package a FastAPI application with Python dependencies into a Docker container and run the same container locally, in staging, and in production.
+\textbf{AI workloads}
 
-\textbf{In short:} Containerization = \textbf{packaging an application and its dependencies into an isolated, portable environment.}
+\begin{itemize}
+\item GPU containers use CUDA base images, but the NVIDIA driver lives on the host: the host driver must be new enough for the CUDA version inside the image, and the NVIDIA Container Toolkit exposes the GPUs to the container.
+\item Deep-learning images are large (CUDA, PyTorch and dependencies alone take several gigabytes). Model weights add more, so decide deliberately: bake weights into the image for reproducibility and simple deploys, or mount them from object storage or a shared volume to keep images small and swap models without rebuilding. Either way, image pull and model loading time dominate cold starts.
+\item Pin framework and CUDA versions in the image so a model behaves the same in evaluation and production.
+\end{itemize}
 
 \section{What is Database Black Box Testing?}\label{q:25.19}
 \index{blackbox testing databases@black-box testing (databases)}
 
-\textbf{Database Black Box Testing} is a testing approach where the \textbf{database is tested from the user's or application's perspective without examining its internal implementation}.
+Database black-box testing verifies a database's \textbf{behavior through its interfaces} (the application, an API, or SQL statements and stored procedures) by checking outputs and resulting data against expectations, without looking at the internal implementation such as triggers' code, schema internals or query plans. It answers ``does the data layer do the right thing?'' rather than ``is it built the right way?'', which is the question of white-box testing.
+
+\textbf{What it checks}
 
 \begin{itemize}
-\item Focuses on \textbf{inputs and outputs}, not internal database code.
-\item Tests whether data is correctly \textbf{inserted, updated, retrieved, and deleted}.
-\item Verifies \textbf{data integrity and business rules}.
-\item Checks constraints such as \texttt{PRIMARY KEY}, \texttt{FOREIGN KEY}, \texttt{UNIQUE}, and \texttt{NOT NULL}.
-\item Tests database responses to valid and invalid inputs.
-\item Does not require knowledge of the database's internal implementation.
+\item \textbf{CRUD behavior}: data written through the interface is stored, read back, updated and deleted correctly.
+\item \textbf{Integrity rules}: primary-key, foreign-key, unique, not-null and check constraints reject invalid data with the expected error.
+\item \textbf{Business rules} implemented in the database: stored procedures, triggers and views return the expected results for given inputs.
+\item \textbf{Transactions}: concurrent or failed operations leave the data consistent (no partial writes, no lost updates).
+\item \textbf{Migrations}: after a schema change, existing data and queries still give the same answers.
 \end{itemize}
 
-\textbf{Example:} Insert a customer through an application and verify that the correct customer data is stored and retrieved.
+\textbf{Techniques}
 
-\textbf{In short:} Database black box testing verifies \textbf{database behavior and results without looking at its internal structure or implementation}.
+Classic black-box test design applies: \textbf{equivalence partitioning} (one test per class of input, such as valid, missing and duplicate), \textbf{boundary values} (the maximum column length, zero and negative amounts, dates at the edges of a range) and \textbf{decision tables} for combinations of conditions. For example, insert a customer through the API with a duplicate email and expect a 409 response and no second row; insert one with a name at the maximum length and expect it to round-trip unchanged.
+
+\textbf{In practice}
+
+\begin{itemize}
+\item Test against the same database engine and version as production, started in a container (for example with Testcontainers); an in-memory substitute behaves differently on types, constraints and concurrency.
+\item Load known fixture data before each test and reset it afterwards so tests are independent.
+\item For data pipelines the same idea is \textbf{data testing}: assertions on the outputs of each model or table (uniqueness, not-null, accepted values, referential integrity, row-count and freshness checks), as in dbt tests or data contracts.
+\end{itemize}
 
 \section{Design a distributed rate limiter.}\label{q:25.20}
 \index{rate limiting}
@@ -625,7 +666,7 @@ Algorithm & Notes \\
 \endhead
 \bottomrule
 \endlastfoot
-Fixed window counter & Simple \texttt{INCR key:minute}; allows 2× bursts at window edges \\
+Fixed window counter & Simple \texttt{INCR key:minute}; allows \(2\times\) bursts at window edges \\
 Sliding window log & Exact; stores every timestamp, so memory-heavy \\
 Sliding window counter & Weighted mix of current and previous window; good accuracy, \(O(1)\) memory \\
 \textbf{Token bucket} & Refill rate + burst capacity; the industry default (allows controlled bursts) \\
@@ -649,7 +690,7 @@ Leaky bucket & Smooths output rate; good for shaping traffic to downstreams \\
 
 \begin{itemize}
 \item State lives in a \textbf{central fast store (Redis)}, sharded by rate-limit key so one key lives on one shard.
-\item \textbf{Atomicity:} do check-and-decrement in a single \textbf{Lua script} (or \texttt{INCR} + \texttt{EXPIRE}) to avoid races between servers:
+\item \textbf{Atomicity:} do check-and-decrement in a single \textbf{Lua script} to avoid races between servers. For a simple fixed-window counter, \texttt{INCR} followed by a separate \texttt{EXPIRE} is not atomic: a crash between the two leaves a key without a TTL that blocks the client forever, so wrap both in \texttt{MULTI}/\texttt{EXEC} or a script. A token bucket as a script:
 \end{itemize}
 
 \begin{minted}{lua}
@@ -693,20 +734,7 @@ A well-designed REST API is predictable: resources are nouns, HTTP methods and s
 
 \textbf{Methods and status codes}
 
-\begin{longtable}[]{@{}lllll@{}}
-\toprule
-Method & Use & Safe & Idempotent & Typical success \\
-\midrule
-\endhead
-\bottomrule
-\endlastfoot
-GET & Read & Yes & Yes & 200, 304 \\
-POST & Create or trigger action & No & No & 201 + \texttt{Location}, 202 \\
-PUT & Full replace & No & Yes & 200, 204 \\
-PATCH & Partial update & No & Not by definition & 200 \\
-DELETE & Remove & No & Yes & 204 \\
-\end{longtable}
-
+Use each method with its standard meaning (safe and idempotent properties in \qref{25.7}): GET reads (200, or 304 when the client's cached copy is current), POST creates (201 with a \texttt{Location} header) or starts asynchronous work (202), PUT replaces (200 or 204), PATCH partially updates (200), and DELETE removes (204).
 
 Use 400 for malformed input, 401 for missing or invalid credentials, 403 for authenticated but not allowed, 404 for not found (also to hide existence from unauthorized callers), 409 for state conflicts, 412 for failed \texttt{If-Match} preconditions, 422 for semantically invalid payloads, 429 with \texttt{Retry-After} for throttling, and 503 for temporary unavailability.
 
@@ -744,7 +772,7 @@ A machine-readable \texttt{code} lets clients branch without parsing English; th
 \item Deprecate deliberately: announce, emit \texttt{Deprecation} and \texttt{Sunset} headers, track per-client usage of old versions, and only remove when traffic is near zero.
 \end{itemize}
 
-\textbf{Senior signals}: design the contract first in OpenAPI, generate clients and contract tests from it, run a breaking-change linter in CI, use \texttt{ETag} with \texttt{If-Match} for optimistic concurrency, and support idempotency keys on POST. In data platforms the most common failure is not REST purity but an undocumented change in a field's meaning that silently corrupts downstream pipelines.
+\textbf{In practice}: design the contract first in OpenAPI, generate clients and contract tests from it, run a breaking-change linter in CI, use \texttt{ETag} with \texttt{If-Match} for optimistic concurrency, and support idempotency keys on POST. In data platforms the most common failure is not REST purity but an undocumented change in a field's meaning that silently corrupts downstream pipelines.
 
 \section{Compare REST, gRPC and GraphQL. When would you use each?}\label{q:25.22}
 \index{rest@REST}
@@ -798,7 +826,6 @@ Watch out for: N+1 resolver queries (solve with DataLoader-style batching), unbo
 \textbf{How I decide}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Who is the consumer? External developers point to REST; internal services to gRPC; your own UIs with diverse needs to GraphQL.
 \item What is the latency and volume profile? Tens of thousands of internal calls per second favor gRPC.
 \item Do you need streaming? gRPC natively; for browsers, SSE over REST.
@@ -815,19 +842,18 @@ An operation is idempotent if performing it once or many times leaves the server
 \textbf{Method semantics (RFC 9110)}
 
 \begin{itemize}
-\item GET, HEAD, OPTIONS are safe (no state change) and idempotent.
+\item GET, HEAD, OPTIONS are safe (no state change) and idempotent (full table in \qref{25.7}).
 \item PUT and DELETE are idempotent: \texttt{PUT\ /\allowbreak{}users/\allowbreak{}42\ \{.\allowbreak{}.\allowbreak{}.\allowbreak{}\}} twice yields the same state; a second DELETE may return 404, but state is unchanged.
 \item POST and PATCH are not idempotent by definition. These are the ones that create duplicate orders, double charges or duplicate training jobs.
 \end{itemize}
 
 \textbf{Making non-idempotent operations safe: idempotency keys}
 
-The client generates a high-entropy key (UUID v4) per logical operation and sends it on every retry, for example \texttt{Idempotency-\allowbreak{}Key:\allowbreak{} 9c1d.\allowbreak{}.\allowbreak{}.} (an IETF draft header that Stripe and others popularized).
+The client generates a high-entropy key (UUID v4) per logical operation and sends it on every retry, for example \texttt{Idempotency-\allowbreak{}Key:\allowbreak{} 9c1d.\allowbreak{}.\allowbreak{}.} (a header popularized by Stripe and others and proposed for standardization at the IETF).
 
 Server algorithm:
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item Look up \texttt{(tenant\_id, key)} in a durable store.
 \item \textbf{Not found}: atomically insert a record with status \texttt{in\_progress}, a hash of the request body, and a lock. Use a unique constraint so two concurrent requests cannot both win.
 \item \textbf{Found, completed}: if the request hash matches, replay the stored status code and body without re-executing. If it differs, reject (422 is common) because the client reused a key for a different operation.
@@ -861,6 +887,10 @@ CREATE TABLE idempotency_keys (
 \textbf{Consumers and pipelines}
 
 The same idea applies to message consumers with at-least-once delivery: deduplicate on a message ID, use upserts or MERGE on a primary key, and make each pipeline step overwrite a deterministic partition rather than append. Combined with retries (backoff and jitter), idempotency is what turns at-least-once delivery into effectively-once outcomes.
+
+\begin{interviewanswer}
+GET, PUT and DELETE are idempotent by definition; for POST and PATCH I have the client send an idempotency key per logical operation, store it with a request hash and the response under a unique constraint in the same transaction as the business write, and replay the stored response on retries. Consumers and pipelines get the same property from message-ID deduplication, upserts and overwriting deterministic partitions.
+\end{interviewanswer}
 
 \section{How do you implement pagination for large result sets, and why is cursor (keyset) pagination usually better than offset?}\label{q:25.24}
 \index{pagination}
@@ -1044,26 +1074,41 @@ Refresh-ahead & Refresh popular keys before expiry & Avoids miss latency; wasted
 When a hot key expires, thousands of concurrent requests miss and hit the database at once.
 
 \begin{itemize}
-\item \textbf{Request coalescing (single flight)}: only one request per key recomputes; others wait for its result. Per process with an in-memory future, across processes with a short Redis lock (\texttt{SET key:\allowbreak{}lock NX PX 5000}).
+\item \textbf{Request coalescing (single flight)}: only one request per key recomputes; others wait for its result. Per process with an in-memory future, across processes with a short Redis lock (\texttt{SET key:\allowbreak{}lock <token> NX PX 5000}). Release the lock only if it still holds your token, otherwise a loader that outlives the lock's expiry deletes another worker's lock.
 \item \textbf{Stale-while-revalidate}: keep serving the stale value while one worker refreshes in the background.
 \item \textbf{Probabilistic early expiration}: each reader recomputes early with a probability that rises as expiry nears, so refresh is spread out.
 \item \textbf{TTL jitter} and pre-warming after deploys or cache flushes.
 \end{itemize}
 
 \begin{minted}{python}
-async def get_with_single_flight(key, loader, ttl=300):
-    val = await redis.get(key)
-    if val is not None:
-        return val
-    if await redis.set(f"{key}:lock", "1", nx=True, px=5000):
-        try:
-            val = await loader()
-            await redis.set(key, val, ex=ttl + random.randint(0, ttl // 10))
+import asyncio
+import random
+import uuid
+
+import redis.asyncio as aioredis
+
+r = aioredis.Redis()
+
+RELEASE = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
+return 0
+"""
+
+async def get_with_single_flight(key, loader, ttl=300, lock_ms=5000, max_waits=100):
+    for _ in range(max_waits):
+        val = await r.get(key)
+        if val is not None:
             return val
-        finally:
-            await redis.delete(f"{key}:lock")
-    await asyncio.sleep(0.05)
-    return await get_with_single_flight(key, loader, ttl)
+        token = uuid.uuid4().hex
+        if await r.set(f"{key}:lock", token, nx=True, px=lock_ms):
+            try:
+                val = await loader()
+                await r.set(key, val, ex=ttl + random.randint(0, ttl // 10))
+                return val
+            finally:
+                await r.eval(RELEASE, 1, f"{key}:lock", token)  # delete only our own lock
+        await asyncio.sleep(0.05 + random.random() * 0.05)
+    return await loader()  # lock holder too slow: load directly rather than wait forever
 \end{minted}
 
 \textbf{Other failure modes}: cache penetration (requests for keys that do not exist, so cache negative results briefly or use a Bloom filter), hot keys (replicate to local caches), memory eviction policy surprises, and a cold cache after a Redis failover becoming a database outage. Always ask what happens to the origin if the cache disappears.
@@ -1145,7 +1190,7 @@ Assume every remote call can be slow, fail, or fail partially. Resilience means 
 \begin{itemize}
 \item Retry only transient errors (connection errors, 503, 429 honoring \texttt{Retry-After}) and only idempotent operations or ones with idempotency keys.
 \item Exponential backoff with jitter (see \qref{25.10}), and a small per-request cap (for example 3 attempts).
-\item \textbf{Retry budget}: limit retries to a fraction of total traffic per client (the Google SRE book's example is about 10\%). Without it, a stack five services deep where each layer retries 3 times can multiply load up to \(3^5 = 243\) times on the failing service.
+\item \textbf{Retry budget}: limit retries to a fraction of total traffic per client (the Google SRE book's example is about 10\%). Without it, a stack five services deep where each layer makes up to 3 attempts can multiply load up to \(3^5 = 243\) times on the failing service.
 \item Retry at one layer only, ideally closest to the client or in the mesh, not at every hop.
 \item Hedged requests (send a second request if the first is slower than p95) cut tail latency for idempotent reads, but cost extra load.
 \end{itemize}
@@ -1186,6 +1231,10 @@ States: \textbf{closed} (normal, counting failures), \textbf{open} (fail fast fo
 
 Libraries: Resilience4j (JVM), Polly (.NET), tenacity and purgatory-style breakers (Python), or a service mesh (Envoy and Istio) for timeouts, retries, outlier detection and circuit breaking without code changes. Validate it all with fault injection and chaos experiments; untested resilience logic usually fails the first time it runs.
 
+\begin{interviewanswer}
+Every remote call gets a timeout derived from the dependency's latency and the remaining request deadline; retries are limited to transient errors on idempotent calls, use backoff with jitter, happen at one layer and stay within a retry budget; a circuit breaker fails fast when a dependency is down; bulkheads keep one slow dependency from exhausting shared pools; and fallbacks and load shedding degrade the response instead of hanging it. I verify all of it with fault injection.
+\end{interviewanswer}
+
 \section{When should you use synchronous calls, a message queue or pub/sub, and how do you design APIs for long-running jobs?}\label{q:25.29}
 \index{api@API}
 
@@ -1225,7 +1274,7 @@ GET /v1/jobs/job_123
 \end{minted}
 
 \begin{itemize}
-\item Model the job as a resource with a state machine: \texttt{queued -\allowbreak{}\textgreater{} running -\allowbreak{}\textgreater{} succeeded \textbar{} failed \textbar{} cancelled}, plus \texttt{created\_at}, \texttt{progress}, \texttt{error}.
+\item Model the job as a resource with a state machine: \texttt{queued} \(\to\) \texttt{running} \(\to\) \texttt{succeeded}, \texttt{failed} or \texttt{cancelled}, plus \texttt{created\_at}, \texttt{progress}, \texttt{error}.
 \item Return \texttt{Retry-After} to guide polling intervals; support \texttt{POST /\allowbreak{}jobs/\allowbreak{}\{id\}/\allowbreak{}cancel}.
 \item Put large results in object storage with a pre-signed URL rather than in the response.
 \item Require an idempotency key so retrying the submit does not launch two expensive jobs.
@@ -1241,7 +1290,7 @@ GET /v1/jobs/job_123
 \item Guard against SSRF: validate callback URLs, block internal address ranges.
 \end{itemize}
 
-Offer both: webhooks for efficiency, polling as the fallback source of truth. OpenAI's and Anthropic's batch APIs follow exactly this model: submit, get an ID, poll status, download results.
+Offer both: webhooks for efficiency, polling as the fallback source of truth. LLM providers' batch APIs follow this model: submit, get an ID, poll status (or receive a notification), download results.
 
 \section{How do you stream responses to clients? Compare Server-Sent Events, WebSockets and long polling, for example for streaming LLM tokens.}\label{q:25.30}
 \index{serversent events@server-sent events}
@@ -1361,7 +1410,6 @@ You usually avoid distributed ACID transactions across microservices and use sag
 \textbf{Two-phase commit (2PC)}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Prepare}: the coordinator asks every participant to prepare; each durably locks its resources and votes yes or no.
 \item \textbf{Commit or abort}: if all vote yes, the coordinator logs the decision and tells all to commit; otherwise abort.
 \end{enumerate}
@@ -1379,7 +1427,7 @@ Where it works: within a single distributed database (Spanner, CockroachDB use c
 
 \textbf{Saga pattern}
 
-Example, ordering: \texttt{CreateOrder (\allowbreak{}pending) -\allowbreak{}\textgreater{} ReservePayment -\allowbreak{}\textgreater{} ReserveInventory -\allowbreak{}\textgreater{} ConfirmOrder}. If inventory fails: \texttt{RefundPayment -\allowbreak{}\textgreater{} CancelOrder}.
+Example, ordering: \texttt{CreateOrder} (pending) \(\to\) \texttt{ReservePayment} \(\to\) \texttt{ReserveInventory} \(\to\) \texttt{ConfirmOrder}. If inventory fails, the compensations run in reverse: \texttt{RefundPayment} \(\to\) \texttt{CancelOrder}.
 
 \begin{longtable}[]{@{}Y{0.187}Y{0.263}Y{0.260}Y{0.291}@{}}
 \toprule
@@ -1415,7 +1463,7 @@ Aspect & 2PC & Saga \\
 \bottomrule
 \endlastfoot
 Consistency & Atomic, isolated & Eventual, no isolation \\
-Availability & Lowest of participants & High, steps proceed independently \\
+Availability & Product of participants' availabilities (lower than any one) & High, steps proceed independently \\
 Failure handling & Automatic rollback & Explicit compensating actions \\
 Lock duration & Across the whole transaction & Only within each local transaction \\
 Complexity & In the protocol and infrastructure & In the application design \\
@@ -1599,7 +1647,6 @@ When a pod is deleted, Kubernetes concurrently removes it from Service endpoints
 Example: rename \texttt{users.name} to \texttt{users.full\_name}.
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Expand}: add nullable \texttt{full\_name} column. Deploy schema only; old code ignores it.
 \item \textbf{Dual write}: deploy code that writes both columns and reads \texttt{name}.
 \item \textbf{Backfill}: copy existing data in small batches (throttled, resumable), not one giant \texttt{UPDATE} that locks the table and bloats WAL.
@@ -1621,6 +1668,10 @@ Each step is independently deployable and reversible, and code at version N work
 \end{itemize}
 
 \textbf{Data-engineering angle}: column renames and type changes break downstream pipelines and CDC consumers even when the application is fine. Treat the schema as a contract, publish changes through a schema registry or data contract, and include the contract phase only once downstream owners have migrated.
+
+\begin{interviewanswer}
+Rolling updates with readiness probes and no loss of capacity, graceful shutdown with a short pre-stop delay so in-flight requests finish, and automatic rollback on error or latency regressions. Because old and new versions run side by side, every schema change is expand-and-contract: add the new structure, dual-write, backfill in batches, switch reads, stop the old writes, and drop the old structure only when nothing, including downstream pipelines, still uses it.
+\end{interviewanswer}
 
 \section{How do you implement observability for backend services?}\label{q:25.36}
 \index{observability}
@@ -1668,12 +1719,15 @@ Logs & Detailed debugging, audit & Volume and cost, unstructured text, PII leaka
 
 \begin{minted}{python}
 from opentelemetry import trace
+
 tracer = trace.get_tracer("rag-service")
 
-with tracer.start_as_current_span("retrieve") as span:
-    span.set_attribute("retrieval.top_k", 8)
-    docs = await vector_store.search(query, k=8)
-    span.set_attribute("retrieval.results", len(docs))
+async def retrieve(query, k=8):
+    with tracer.start_as_current_span("retrieve") as span:
+        span.set_attribute("retrieval.top_k", k)
+        docs = await vector_store.search(query, k=k)
+        span.set_attribute("retrieval.results", len(docs))
+        return docs
 \end{minted}
 
 \textbf{SLOs and error budgets}
@@ -1687,6 +1741,8 @@ with tracer.start_as_current_span("retrieve") as span:
 \end{itemize}
 
 \textbf{For data and AI services}, add domain signals: freshness and completeness of data, queue lag, model latency split into time to first token and tokens per second, token cost per request, cache hit rate, retrieval quality and guardrail trigger rates. A pipeline that runs successfully on stale data is still an incident.
+
+\alsoasked{26.61}
 
 \section{What are the most common API security risks and how do you mitigate them?}\label{q:25.37}
 \index{api@API}

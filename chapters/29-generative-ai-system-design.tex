@@ -39,12 +39,16 @@ Step & Time & What to cover \\
 
 \textbf{Common mistakes:} jumping to multi-agent architectures; ignoring permissions on retrieved data; no evaluation plan; no cost estimate; treating the LLM as deterministic.
 
+\begin{interviewanswer}
+I clarify users, scale, latency, quality bar and risk, then pick the simplest shape that works: a single call, a workflow, RAG or an agent. I walk through context and data, model choice, the request flow, and then spend real time on evaluation, safety and cost per request, because those are where GenAI designs usually fail.
+\end{interviewanswer}
+
 \section{Design ChatGPT: Training to Serving (End to End)}\label{q:29.2}
 \index{chatgpt system design@ChatGPT system design}
 \index{rlhf@RLHF}
 \index{llm serving stack@LLM serving stack}
 
-\textbf{Requirements and scale.} A general chat assistant with roughly 100M DAU, streaming responses (time to first token under 1s), multi-turn context, safety, and many model sizes.
+\textbf{Requirements and scale.} A general chat assistant; assume roughly 100M DAU for the exercise (the largest real assistants are bigger), streaming responses (time to first token under 1s), multi-turn context, safety, and many model sizes.
 
 \begin{diagram}
 \begin{scope}[node distance=7mm and 6mm]
@@ -78,8 +82,8 @@ Step & Time & What to cover \\
 \begin{itemize}
 \item \textbf{Data:} web crawl, code, books and licensed data. Steps are dedup (MinHash), quality classifiers, PII/toxicity filtering, and a tokenizer (BPE).
 \item \textbf{Pretraining:} a decoder-only transformer trained with 3D parallelism (data + tensor + pipeline, FSDP/ZeRO), bf16, checkpointing every N steps, and automatic restart on node failure.
-\item \textbf{Post-training:} SFT on curated dialogues, then RLHF (reward model + PPO) or DPO, then safety tuning and red-teaming.
-\item \textbf{Eval gates:} benchmarks (MMLU, HumanEval), internal task suites, safety evals and human side-by-side comparisons. A model is promoted only if it doesn't regress.
+\item \textbf{Post-training:} SFT on curated dialogues, then preference tuning (RLHF with a reward model and PPO, or DPO), and reinforcement learning with verifiable rewards (GRPO-style RL on math, code and agentic tasks where answers can be checked automatically), which is what produces reasoning models. Then safety tuning and red-teaming.
+\item \textbf{Eval gates:} current public benchmarks for reasoning, coding, long context and agentic tasks (older ones such as MMLU and HumanEval are saturated and contaminated), private internal task suites that cannot leak into training data, safety evals and human side-by-side comparisons. A model is promoted only if it doesn't regress.
 \end{itemize}
 
 \subsection*{Serving}
@@ -87,6 +91,7 @@ Step & Time & What to cover \\
 \begin{itemize}
 \item \textbf{Throughput:} continuous batching, PagedAttention KV cache, prefix caching for system prompts, speculative decoding, FP8/INT8 quantization, and tensor parallelism for large models.
 \item \textbf{Routing:} cheap queries go to a small model and hard ones go to a frontier model.
+\item \textbf{Reasoning outputs:} reasoning ("thinking") models generate long hidden outputs before answering, which dominate decode cost and latency. Expose a thinking budget or effort level, use reasoning mode only for hard queries, and stream progress so the wait is visible.
 \item \textbf{Conversation state:} stored in a DB, with long histories truncated or summarized to fit the context window.
 \item \textbf{Safety:} input/output moderation classifiers and a streaming output filter.
 \end{itemize}
@@ -162,7 +167,11 @@ Step & Time & What to cover \\
 \item \textbf{Permission leaks:} apply ACLs at retrieval time, never only in the UI.
 \end{itemize}
 
-\textbf{Cost:} embed once and cache. Use a small LLM for rewriting and a large one only for the final answer.
+\textbf{Cost:} embed once and cache. Use a small LLM for rewriting and a large one only for the final answer. A rough estimate: 5,000 users asking 10 questions a day is 50,000 questions; at about 4,000 input tokens (retrieved chunks plus history) and 400 output tokens each, that is 200M input and 20M output tokens a day. At illustrative prices of \$1 per million input and \$5 per million output tokens, generation costs about \$300 a day. Embedding a million documents of 2,000 tokens (2B tokens) is a one-off cost that is small next to generation. Prompt caching of the static prefix and routing easy questions to a small model are the main levers.
+
+\begin{interviewanswer}
+Ingest documents with structure-aware parsing and chunking, index them in both a vector and a keyword index with ACL metadata, and at query time rewrite the question, run hybrid retrieval, filter by the user's permissions, rerank, and generate an answer that cites its sources or says it does not know. I evaluate retrieval (recall@k) and generation (faithfulness) separately, because most bad answers are retrieval failures.
+\end{interviewanswer}
 
 \section{Design Memory for a Personal AI Assistant}\label{q:29.4}
 \index{ai assistant memory@AI assistant memory}
@@ -172,7 +181,6 @@ Step & Time & What to cover \\
 \subsection*{Memory tiers}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Working memory:} the current conversation, kept in the context window. Older turns are summarized as a rolling summary.
 \item \textbf{Episodic memory:} past sessions stored as summaries with embeddings and timestamps, retrieved by similarity plus recency.
 \item \textbf{Semantic memory (profile):} distilled facts such as "vegetarian", "works in Berlin", "prefers concise answers", stored as structured key-value or triples with confidence and source.
@@ -320,6 +328,10 @@ Step & Time & What to cover \\
 \end{itemize}
 
 \textbf{Production concerns:} latency (stream responses, run tool calls in parallel), multilingual support, rollout by intent category, and A/B tests against human baselines.
+
+\textbf{Unit economics:} an automated conversation with about six LLM calls of 3,000 input and 300 output tokens uses roughly 18K input and 1.8K output tokens, about \$0.03 at the illustrative prices of \$1 and \$5 per million tokens. A human-handled contact typically costs dollars, so token cost is rarely the constraint; the business case rests on containment that does not hurt CSAT or reopen rates.
+
+\alsoasked{29.45}
 
 \section{Design an On-Device AI Assistant}\label{q:29.7}
 \index{ondevice ai@on-device AI}
@@ -481,7 +493,11 @@ Step & Time & What to cover \\
 \item \textbf{Releases:} canary deployments for new model versions.
 \end{itemize}
 
+\textbf{Sizing example:} a team needs 50 requests per second at peak with 2,000 input and 500 output tokens, which is 25K output tokens per second. If load tests show that one 70B FP8 replica on four GPUs sustains 2,500 output tokens per second at the TTFT and TPOT SLO (a hypothetical figure; measure it, because it depends heavily on context length and batch size), the team needs 10 replicas, or 40 GPUs, before headroom and N+1. See \qref{29.36} for the full method.
+
 \textbf{Tradeoffs:} larger batches raise throughput but hurt latency, and dedicated pools give isolation at the cost of utilization.
+
+\alsoasked{27.38}
 
 \section{Design an LLM Evaluation Platform}\label{q:29.10}
 \index{llm evaluation platform@LLM evaluation platform}
@@ -569,7 +585,7 @@ Step & Time & What to cover \\
 \item \textbf{Online:} upscale/download rate as an implicit quality signal.
 \end{itemize}
 
-\textbf{Cost:} GPU-seconds per image dominate, so step reduction, batching and right-sized resolutions are the main levers. Credits enforce per-user budgets.
+\textbf{Cost:} GPU-seconds per image dominate, so step reduction, batching and right-sized resolutions are the main levers. Credits enforce per-user budgets. For example, one million jobs a day at 10 GPU-seconds each is 10M GPU-seconds, about 2,800 GPU-hours a day or 116 GPUs running around the clock, and two to three times that at the daily peak. At an illustrative \$2 per GPU-hour that is about \$5,600 a day, so halving the sampling steps through distillation saves more than any infrastructure tuning.
 
 \section{Design a Music Generation Service (Suno-like)}\label{q:29.12}
 \index{music generation}
@@ -728,12 +744,16 @@ Step & Time & What to cover \\
 \textbf{Evaluation}
 
 \begin{itemize}
-\item \textbf{Offline:} SWE-bench Verified style suites (resolved rate) and internal golden tasks from your own repositories.
+\item \textbf{Offline:} SWE-bench-style suites (resolved rate) and internal golden tasks from your own repositories. Public suites such as SWE-bench Verified are close to saturation and at risk of training-data contamination, so use harder variants and private tasks for real decisions.
 \item \textbf{Online:} pull request acceptance rate, revert rate, review comments per pull request, iterations and cost per task, regressions caught in CI.
 \item Trace every step to debug failure modes: wrong file edited, hallucinated test results, loops.
 \end{itemize}
 
 \textbf{Risks:} prompt injection through repository files, issues or web pages; secrets leakage; plausible but wrong code; tests modified to pass instead of fixing the code. Mitigate with sandboxing, untrusted-content handling, test integrity checks and review.
+
+\begin{interviewanswer}
+A coding agent is an LLM loop that plans, calls tools to search and edit a repository, runs tests in a sandbox and iterates on the results until the tests pass or a budget runs out, then opens a pull request for human review. The differentiators are context engineering, because repositories do not fit in context, and verification through execution; the main risks are prompt injection from repository content and tests edited to pass, handled with sandboxing and review.
+\end{interviewanswer}
 
 \section{Design a code generation and review system.}\label{q:29.15}
 \index{code generation}
@@ -772,7 +792,7 @@ Step & Time & What to cover \\
 
 \begin{itemize}
 \item \textbf{Precision over recall:} noisy reviewers get ignored. Filter low-confidence or style nits and combine LLM output with deterministic tools.
-\item \textbf{Repo rules:} a CLAUDE.md, CODEOWNERS or style guide feeds the prompt.
+\item \textbf{Repo rules:} agent instruction files (AGENTS.md, which several vendors support, or vendor-specific files such as CLAUDE.md), CODEOWNERS and the style guide feed the prompt.
 \end{itemize}
 
 \subsection*{Governance}
@@ -786,7 +806,7 @@ Step & Time & What to cover \\
 \section{Design a content moderation system using AI.}\label{q:29.16}
 \index{content moderation}
 
-\textbf{See also:} 28.5 designs harmful content detection with classical ML; this answer focuses on LLM-based moderation.
+\textbf{See also:} \qref{28.5} designs harmful content detection with classical ML; this answer focuses on LLM-based moderation.
 
 \textbf{Requirements.} A social platform with millions of text, image and video posts per day. Policies cover hate, harassment, CSAM, spam, self-harm and more. Decisions must be fast (pre-publish for high-risk content), accurate, appealable and auditable.
 
@@ -841,7 +861,7 @@ Step & Time & What to cover \\
 \index{realtime recommendation@real-time recommendation}
 \index{recommender systems}
 
-\textbf{See also:} 28.2 and 28.13 cover recommendation system design in depth, and Chapter~\ref{ch:32} covers recommender techniques; this answer focuses on the real-time and generative AI aspects.
+\textbf{See also:} \qref{28.2} and \qref{28.13} cover recommendation system design in depth, and Chapter~\ref{ch:32} covers recommender techniques; this answer focuses on the real-time and generative AI aspects.
 
 \textbf{Requirements.} Feed or product recommendations for 100M users, about 100 ms end to end, reacting to in-session behavior within seconds.
 
@@ -948,7 +968,7 @@ Step & Time & What to cover \\
 \section{Design a medical diagnosis assistant using AI.}\label{q:29.19}
 \index{medical diagnosis assistant}
 
-\textbf{Framing.} This is clinical decision \emph{support} for clinicians, not autonomous diagnosis. It is regulated (possibly FDA SaMD or EU MDR), safety-critical, and handles PHI (HIPAA/GDPR).
+\textbf{Framing.} This is clinical decision \emph{support} for clinicians, not autonomous diagnosis. It is regulated (possibly FDA SaMD or EU MDR, and the EU AI Act treats AI in regulated medical devices as high-risk), safety-critical, and handles PHI (HIPAA/GDPR).
 
 \begin{diagram}
 \tikzset{st/.style={box, text width=96mm}}
@@ -991,7 +1011,7 @@ Step & Time & What to cover \\
 \index{fraud detection}
 \index{llmbased fraud detection@LLM-based fraud detection}
 
-\textbf{See also:} 28.14 designs a classical fraud detection system; this answer focuses on where LLMs add value.
+\textbf{See also:} \qref{28.14} designs a classical fraud detection system; this answer focuses on where LLMs add value.
 
 \textbf{Key point.} LLMs should not replace low-latency tabular fraud models (GBDTs on transaction features are better and run in under 50 ms). LLMs add value around them.
 
@@ -1152,7 +1172,7 @@ Step & Time & What to cover \\
 \section{Design an AI system for automated code migration.}\label{q:29.23}
 \index{automated code migration}
 
-\textbf{Examples.} Python 2→3, Java 8→17, framework upgrades (AngularJS→React), or moving a monolith's SQL dialect from Oracle to Postgres, across thousands of repos or millions of lines.
+\textbf{Examples.} Python 2 to 3, Java 8 to 17, framework upgrades (AngularJS to React), or moving a monolith's SQL dialect from Oracle to Postgres, across thousands of repos or millions of lines.
 
 \begin{diagram}
 \begin{scope}[node distance=7mm and 6mm]
@@ -1186,11 +1206,7 @@ Step & Time & What to cover \\
 \item \textbf{Scale orchestration:} a job queue over files or repos, with progress dashboards, retry and idempotency.
 \end{itemize}
 
-\subsection*{Metrics}
-
-\begin{itemize}
-\item \textbf{Effectiveness:} \% compiled, \% tests passing, human acceptance rate, cost per kLOC, and post-merge incident or revert rate.
-\end{itemize}
+\textbf{Metrics:} share of units that compile, share with tests passing, human acceptance rate, cost per thousand lines, and post-merge incident or revert rate.
 
 \textbf{Risks:} silent semantic changes (numeric precision, encoding, time zones) and low test coverage. Mitigate with risk scoring and stricter review for low-coverage areas.
 
@@ -1228,7 +1244,7 @@ Step & Time & What to cover \\
 \begin{itemize}
 \item \textbf{Grounded outputs:} every flag links to the exact clause text. Prefer extractive answers. Never invent case law: citations must be verified against a legal database.
 \item \textbf{Precision/recall by use case:} high recall for e-discovery and privilege (missing a privileged document is costly), and calibrated confidence with human review for anything uncertain.
-\item \textbf{Long documents:} hierarchical processing (clause → section → document), with cross-references resolved (definitions sections).
+\item \textbf{Long documents:} hierarchical processing (clause, then section, then document), with cross-references resolved (definitions sections).
 \item \textbf{Security:} client confidentiality, matter-level access controls (ethical walls), no training on client data, and private deployment or zero-retention APIs. Audit logs.
 \item \textbf{Evaluation:} a lawyer-labeled gold set, clause-level F1 and reviewer agreement. Measure time saved and error rates against fully manual review.
 \end{itemize}
@@ -1238,8 +1254,6 @@ Step & Time & What to cover \\
 \section{Design a conversational AI system with memory across sessions.}\label{q:29.25}
 \index{ai assistant memory@AI assistant memory}
 \index{conversational ai@conversational AI}
-
-See also \qref{29.4}.
 
 \textbf{Focus.} A multi-user product (consumer chatbot or enterprise assistant) where conversations persist and later sessions benefit from earlier ones.
 
@@ -1269,7 +1283,7 @@ See also \qref{29.4}.
 \subsection*{Design points}
 
 \begin{itemize}
-\item \textbf{Data model:} users → sessions → messages. Memories link to source session IDs for traceability and deletion.
+\item \textbf{Data model:} users have sessions, and sessions have messages. Memories link to source session IDs for traceability and deletion.
 \item \textbf{Context budget:} a fixed allocation (for example 10\% profile, 20\% retrieved memory, rest recent turns). Summarize rather than truncating blindly.
 \item \textbf{Retrieval:} hybrid similarity plus recency, scoped strictly by user\_id/tenant\_id, enforced in the query layer, not in the prompt.
 \item \textbf{Consistency:} handle concurrent sessions (two devices) with optimistic locking or append-only events.
@@ -1284,13 +1298,15 @@ See also \qref{29.4}.
 \item \textbf{Online:} a "repeat yourself" metric, satisfaction and retention.
 \end{itemize}
 
+\alsoasked{29.4}
+
 \section{How do you design for latency vs quality trade-offs in AI systems?}\label{q:29.26}
 \index{latency vs quality tradeoff@latency vs quality trade-off}
 
 Start from the product SLO. Inline autocomplete needs under 300 ms, chat needs a TTFT under 1 s, and batch analysis can take minutes. Then pick levers per stage.
 
 \begin{itemize}
-\item \textbf{Model routing/cascades:} a small fast model handles most requests. Escalate to a larger model on low confidence, complexity classification or user request. This often gives 80\% of the quality at 20\% of the latency and cost.
+\item \textbf{Model routing/cascades:} a small fast model handles most requests. Escalate to a larger model on low confidence, complexity classification or user request. When most traffic is easy, this keeps most of the quality at a fraction of the latency and cost; measure the actual split on your own eval set.
 \item \textbf{Streaming:} perceived latency depends on TTFT, not total time.
 \item \textbf{Inference optimization:} quantization (FP8/INT4), speculative decoding, continuous batching, prefix/KV caching, and smaller context (better retrieval means fewer tokens).
 \item \textbf{Parallelism:} run retrieval, tool calls and guardrails concurrently, and speculatively start generation while slower checks finish.
@@ -1301,6 +1317,10 @@ Start from the product SLO. Inline autocomplete needs under 300 ms, chat needs a
 
 Measure the Pareto frontier: plot quality (eval score) against p95 latency and cost for each configuration, and choose by segment (paid vs free, interactive vs batch). Always A/B test, because users often prefer fast and good enough over slow and perfect.
 
+\begin{interviewanswer}
+I start from the product's latency SLO and then spend the budget where it buys quality: route most requests to a small model and escalate hard ones, stream so time to first token is what users feel, run retrieval and guardrails in parallel, cache aggressively, and move slow high-quality paths to background jobs. I choose configurations from a measured quality-latency-cost frontier, not by intuition.
+\end{interviewanswer}
+
 \section{How do you implement caching strategies for LLM applications?}\label{q:29.27}
 \index{llm caching@LLM caching}
 \index{semantic caching}
@@ -1309,7 +1329,6 @@ Measure the Pareto frontier: plot quality (eval score) against p95 latency and c
 There are several layers, from cheapest to most complex.
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Exact-match response cache:} key = hash(model, version, normalized prompt, params) and value = response, in Redis with a TTL. Works for deterministic (temperature 0) and repeated queries such as FAQs.
 \item \textbf{Semantic cache:} embed the query and return a cached answer if cosine similarity is above a threshold (for example 0.95). It has a big hit rate on support bots, but risks wrong answers for similar-but-different questions ("cancel order" vs "cancel subscription"). Tune thresholds per domain, add metadata constraints (tenant, user context), and validate with evals.
 \item \textbf{Prompt/prefix caching (provider or server side):} reuse the KV cache for shared prefixes (system prompts, few-shot examples, long docs). Put static content first and variable content last. It cuts TTFT and cost a lot (Anthropic and OpenAI prompt caching, vLLM automatic prefix caching).
@@ -1325,15 +1344,19 @@ There are several layers, from cheapest to most complex.
 \item \textbf{Monitoring:} hit rate, staleness complaints, and cost savings.
 \end{itemize}
 
+\alsoasked{27.18}
+
 \section{How do you design rate limiting and cost management for AI APIs?}\label{q:29.28}
 \index{api@API}
+
+Meter and limit in tokens rather than requests, enforce hierarchical quotas at a central gateway, and attribute every call to a team and feature so that budgets, alerts and optimization work on real cost data.
 
 \subsection*{Rate limiting}
 
 \begin{itemize}
 \item \textbf{Units:} limit on tokens, not just requests. Use RPM \emph{and} TPM (input + output tokens), since one request can cost 100x another.
 \item \textbf{Algorithm:} token bucket (allows bursts) or sliding window, enforced at the gateway with distributed counters (Redis with Lua or atomic increments). Estimate output tokens up front (using max\_tokens) and reconcile after completion.
-\item \textbf{Hierarchy:} organization → team → user → API key, with per-model limits (frontier models are scarcer).
+\item \textbf{Hierarchy:} nested limits for organization, team, user and API key, with per-model limits (frontier models are scarcer).
 \item \textbf{Priority classes:} interactive over batch. Shed load by priority under pressure and return 429 with Retry-After. Clients retry with exponential backoff and jitter.
 \item \textbf{Provider awareness:} track upstream provider limits and spread load across keys, regions and providers.
 \end{itemize}
@@ -1347,12 +1370,14 @@ There are several layers, from cheapest to most complex.
 \item \textbf{Unit economics:} track cost per resolved ticket or per active user, not just total spend.
 \end{itemize}
 
+\alsoasked{26.17}
+
 \section{How do you handle failover and fallback strategies for AI systems?}\label{q:29.29}
 \index{failover and fallback strategies}
 
-\subsection*{Failure types}
+Classify the failure, then respond in layers: retry transient errors within the latency budget, route around failing endpoints with circuit breakers, fall back to other regions, providers or models, and degrade gracefully when all of them fail.
 
-Provider outages, 429 rate limits, timeouts and slow tails, model errors or invalid output, and quality failures such as hallucination or refusal.
+\textbf{Failure types:} provider outages, 429 rate limits, timeouts and slow tails, model errors or invalid output, and quality failures such as hallucination or refusal.
 
 \subsection*{Strategies}
 
@@ -1360,9 +1385,9 @@ Provider outages, 429 rate limits, timeouts and slow tails, model errors or inva
 \item \textbf{Retries:} exponential backoff with jitter for transient errors (429, 5xx), capped at a few attempts within the latency budget. Use idempotency keys for tool actions.
 \item \textbf{Timeouts and hedging:} set per-stage timeouts. For tail latency, send a hedged request to a second replica or provider after the p95 time.
 \item \textbf{Circuit breakers:} when an endpoint's error rate passes a threshold, open the circuit and route elsewhere, then probe half-open to recover.
-\item \textbf{Model fallback chain:} primary model → same model in another region → alternative provider (Bedrock, Vertex, Azure) → smaller self-hosted model. An AI gateway (LiteLLM-style) keeps a unified API.
+\item \textbf{Model fallback chain:} first the same model in another region, then an alternative provider (Bedrock, Vertex, Azure), then a smaller self-hosted model. An AI gateway (LiteLLM-style) keeps a unified API.
 \item \textbf{Prompt portability:} fallback models behave differently, so maintain and evaluate prompts per model and keep eval suites running on fallbacks too.
-\item \textbf{Output validation fallback:} schema validation fails → retry with a repair prompt → fall back to a deterministic path.
+\item \textbf{Output validation fallback:} when schema validation fails, retry once with a repair prompt, then fall back to a deterministic path.
 \item \textbf{Graceful degradation:} cached answers, search results without generation, or "try again later" with queued processing (see \qref{29.31}).
 \end{itemize}
 
@@ -1374,11 +1399,13 @@ Provider outages, 429 rate limits, timeouts and slow tails, model errors or inva
 \item \textbf{Visibility:} dashboards for fallback rate, because silent fallback to a weaker model is a quality incident.
 \end{itemize}
 
+\alsoasked{26.29}
+
 \section{How do you design an AI system for high availability and fault tolerance?}\label{q:29.30}
 \index{high availability}
 \index{fault tolerance}
 
-\textbf{Targets.} For example 99.9\% to 99.95\% availability, with an RTO and RPO defined per component.
+Remove single points of failure at every layer, including the model provider, isolate workloads so one failure cannot spread, and make failover and rollback automatic and tested. Set targets first: for example 99.9\% to 99.95\% availability, with an RTO and RPO defined per component. A serial chain is only as available as the product of its parts: gateway, retrieval and one LLM provider at 99.9\% each give about 99.7\%, which is why the provider needs a fallback.
 
 \subsection*{Principles}
 
@@ -1400,13 +1427,14 @@ Provider outages, 429 rate limits, timeouts and slow tails, model errors or inva
 \item \textbf{Tracing and drills:} distributed tracing across retrieval, LLM and tools, plus regular game days.
 \end{itemize}
 
+\alsoasked{26.40}
+
 \section{How do you design an AI system that gracefully degrades when the model is unavailable?}\label{q:29.31}
 \index{graceful degradation}
 
 Define degradation tiers ahead of time, from full to minimal functionality, and switch automatically using health signals and circuit breakers.
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Primary:} the best model with the full pipeline.
 \item \textbf{Fallback model:} a cheaper or self-hosted model with the same API, possibly with simpler prompts. Shorter context and fewer agent steps.
 \item \textbf{Cached or precomputed results:} semantic cache hits, precomputed summaries and recommendations, last-known-good outputs.
@@ -1425,12 +1453,16 @@ Define degradation tiers ahead of time, from full to minimal functionality, and 
 \item \textbf{Testing:} chaos tests that disable model endpoints, and monitoring of time spent in each tier.
 \end{itemize}
 
+\alsoasked{26.44}
+
 \section{What are the key considerations for multi-region deployment of AI systems?}\label{q:29.32}
 \index{multiregion deployment@multi-region deployment}
 
+Residency rules decide where data and inference may run, GPU capacity decides where they can run, and latency decides where they should run. The rest of the design (routing, replication, failover and cost) follows from those three constraints.
+
 \begin{itemize}
 \item \textbf{Data residency and compliance:} GDPR and sector rules may require EU data, including prompts, logs, embeddings and vector indexes, to stay in-region. Route by user or tenant home region and check the provider's regional endpoints and data-processing terms.
-\item \textbf{GPU capacity:} H100s and similar are unevenly available across regions. Plan reservations per region and accept that some regions may serve smaller models or fall back to others (if residency allows).
+\item \textbf{GPU capacity:} current-generation GPUs are unevenly available across regions. Plan reservations per region and accept that some regions may serve smaller models or fall back to others (if residency allows).
 \item \textbf{Latency:} GeoDNS or anycast routes to the nearest healthy region. TTFT includes network RTT, so streaming helps.
 \item \textbf{Model and version consistency:} deploy the same model, prompt and guardrail versions everywhere through a central registry and CI/CD, with region-by-region canary rollouts.
 \item \textbf{State replication:} conversation history and user memory need either a home-region model (simpler, compliant) or multi-region replication (conflict handling). Vector indexes need re-indexing or replication pipelines per region.
@@ -1469,7 +1501,7 @@ Define degradation tiers ahead of time, from full to minimal functionality, and 
 \subsection*{Key choices}
 
 \begin{itemize}
-\item \textbf{Hybrid retrieval:} keyword search is essential for SKUs, brands and model numbers. Dense embeddings handle semantic and long-tail queries. Fine-tune embeddings on query→purchase pairs.
+\item \textbf{Hybrid retrieval:} keyword search is essential for SKUs, brands and model numbers. Dense embeddings handle semantic and long-tail queries. Fine-tune embeddings on query-purchase pairs.
 \item \textbf{LLM usage:} offline enrichment of the catalog (attribute extraction, normalized categories, generated synonyms), plus query rewriting for rare queries, cached because the head is precomputed. Optionally a conversational shopping assistant (RAG over the catalog) as a separate experience.
 \item \textbf{Personalization:} user embeddings and recent session behavior as ranking features.
 \item \textbf{Cold start:} content features for new products.
@@ -1517,6 +1549,8 @@ Define degradation tiers ahead of time, from full to minimal functionality, and 
 
 \textbf{Risks:} single point of failure (deploy it highly available, multi-AZ), and lowest-common-denominator APIs hiding provider-specific features (allow passthrough).
 
+\alsoasked{26.22}
+
 \section{How do you design a RAG system that handles conflicting information across sources?}\label{q:29.35}
 \index{conflicting information in rag@conflicting information in RAG}
 \index{retrieval-augmented generation@retrieval-augmented generation (RAG)}
@@ -1546,53 +1580,43 @@ Conflicts come from stale versions, different scopes (regional policies), differ
 \item \textbf{Abstention:} for high-stakes domains, escalate rather than guess.
 \end{itemize}
 
-\subsection*{Feedback loop}
+\textbf{Feedback loop:} log detected conflicts to a queue for content owners. Fixing the source is the real fix.
 
-\begin{itemize}
-\item \textbf{Content governance:} log detected conflicts to a queue for content owners. Fixing the source is the real fix.
-\end{itemize}
-
-\subsection*{Evaluation}
-
-\begin{itemize}
-\item \textbf{Test sets:} planted contradictions, measuring whether the system picks the correct authoritative answer or surfaces the conflict.
-\end{itemize}
+\textbf{Evaluation:} test sets with planted contradictions, measuring whether the system picks the correct authoritative answer or surfaces the conflict.
 
 \section{How do you approach capacity planning for an AI system?}\label{q:29.36}
 \index{capacity planning}
 
-\subsection*{1. Model the demand}
+Convert demand into peak tokens per second, measure how many tokens per second one GPU sustains at the latency SLO, divide, and add headroom for failures and growth. Then reduce the number with caching, routing and batch scheduling.
+
+\begin{enumerate}
+\item \textbf{Model the demand.}
 
 \begin{itemize}
 \item \textbf{Usage profile:} \(\text{DAU} \times \text{requests per user} \times \text{peak factor}\) (peak-to-average is often 2--4x). Measure input and output tokens per request, which are the real units.
 \item \textbf{Example:} \(10^{6}\ \text{DAU} \times 10\ \text{req} = 10^{7}\) req/day. Average is about \(10^{7} / 86{,}400 \approx 116\) req/s and peak about 400 req/s. At 1,500 input and 300 output tokens, peak is about \(400 \times 1{,}500 = 600\text{K}\) input tokens/s and \(400 \times 300 = 120\text{K}\) output tokens/s.
 \end{itemize}
 
-\subsection*{2. Benchmark supply}
+\item \textbf{Benchmark supply.} Load-test the actual model, hardware and engine (for example 70B FP8 on H100 with vLLM) to find sustainable tokens/s per GPU at your SLO (p95 TTFT and TPOT), not maximum throughput. Prefill and decode have different costs, and long contexts consume KV cache, which limits concurrency.
+
+\item \textbf{Compute the fleet.}
 
 \begin{itemize}
-\item \textbf{Load test:} test the actual model, hardware and engine (for example 70B FP8 on H100 with vLLM) to find sustainable tokens/s per GPU at your SLO (p95 TTFT and TPOT), not maximum throughput. Prefill and decode have different costs, and long contexts consume KV cache, which limits concurrency.
-\end{itemize}
-
-\subsection*{3. Compute the fleet}
-
-\begin{itemize}
-\item \textbf{Fleet size:} \(\text{GPUs} = \frac{\text{peak tokens/s}}{\text{tokens/s per GPU at SLO}}\), plus headroom (20--30\%), N+1 per AZ, and capacity for failover regions.
+\item \textbf{Fleet size:} \(\text{GPUs} = \frac{\text{peak tokens/s}}{\text{tokens/s per GPU at SLO}}\), plus headroom (20--30\%), N+1 per AZ, and capacity for failover regions. Continuing the example, if load tests showed 2,500 output tokens/s per GPU at the SLO (a hypothetical figure), decode alone needs \(120{,}000 / 2{,}500 = 48\) GPUs, about 60 with headroom; check that prefill of 600K input tokens/s also fits, since long prompts can make prefill the bottleneck.
 \item \textbf{Other components:} include embedding models, rerankers, vector DB memory (\(\text{vectors} \times \text{dims} \times \text{bytes}\) plus index overhead), and the gateway.
 \end{itemize}
 
-\subsection*{4. Optimize and decide}
+\item \textbf{Optimize and decide.}
 
 \begin{itemize}
 \item \textbf{Caching:} prefix and response caching lower the effective load.
 \item \textbf{Mix:} model routing (share of traffic on small models), batch vs interactive split (batch fills off-peak), reserved vs on-demand vs spot, and self-hosting vs API (break-even at sustained utilization).
 \end{itemize}
 
-\subsection*{5. Iterate}
+\item \textbf{Iterate.} Tie the forecast to the product roadmap and growth, monitor utilization, queue depth and SLO burn, and re-plan quarterly given GPU lead times.
+\end{enumerate}
 
-\begin{itemize}
-\item \textbf{Forecasting:} tie it to product roadmap and growth. Monitor utilization, queue depth and SLO burn, and re-plan quarterly given GPU lead times.
-\end{itemize}
+\alsoasked{27.37}
 
 \section{Design a multi-tenant AI chatbot platform where each business gets a custom chatbot.}\label{q:29.37}
 \index{multitenant chatbot platform@multi-tenant chatbot platform}
@@ -1643,17 +1667,13 @@ Conflicts come from stale versions, different scopes (regional policies), differ
 \item \textbf{Safety:} tenant-level guardrails (topics to avoid) plus platform-level ones. Defend against prompt injection that tries to read other tenants' data.
 \end{itemize}
 
-\subsection*{Evaluation}
-
-\begin{itemize}
-\item \textbf{Per-tenant auto-generated test sets:} questions from their docs, re-run on model or prompt changes. Platform-wide regression gates.
-\end{itemize}
+\textbf{Evaluation:} per-tenant test sets generated from each tenant's documents and re-run on every model or prompt change, plus platform-wide regression gates.
 
 \section{Design an AI meeting summarizer system for thousands of meetings daily.}\label{q:29.38}
 \index{meeting summarization}
 \index{text summarization}
 
-\textbf{See also:} 23.38 covers the speech recognition, diarization and summarization pipeline in detail; this answer focuses on running it for thousands of meetings a day.
+\textbf{See also:} \qref{23.38} covers the speech recognition, diarization and summarization pipeline in detail; this answer focuses on running it for thousands of meetings a day.
 
 \textbf{Requirements.} Thousands of meetings per day (30--60 min each) from Zoom, Meet and Teams. Deliver a summary, decisions, action items with owners, and searchable transcripts within minutes of the meeting ending.
 
@@ -1693,15 +1713,11 @@ Conflicts come from stale versions, different scopes (regional policies), differ
 \item \textbf{Batch vs streaming:} post-meeting batch processing is cheaper and more accurate. Optional live captions use streaming ASR.
 \item \textbf{Long transcripts:} a 60-minute meeting is about 10K words and fits modern context windows, so single-pass summarization is often fine. Map-reduce handles very long meetings and reduces cost with smaller models.
 \item \textbf{Structured output:} action items as JSON (owner, task, due date) with transcript timestamps for verification.
-\item \textbf{Templates:} per meeting type (sales call → CRM fields, standup → blockers).
+\item \textbf{Templates:} per meeting type (CRM fields for a sales call, blockers for a standup).
 \item \textbf{Throughput:} ASR dominates GPU cost. Batch inference with autoscaling, end-of-hour spike handling, and priority queues.
 \end{itemize}
 
-\subsection*{Privacy and compliance}
-
-\begin{itemize}
-\item \textbf{Consent and access:} recording consent notices, per-organization retention policies, encryption, access limited to attendees, and redaction options.
-\end{itemize}
+\textbf{Privacy and compliance:} recording consent notices, per-organization retention policies, encryption, access limited to attendees, and redaction options.
 
 \subsection*{Evaluation}
 
@@ -1713,7 +1729,7 @@ Conflicts come from stale versions, different scopes (regional policies), differ
 \section{Design an AI notification system that prioritizes instead of broadcasting.}\label{q:29.39}
 \index{notification prioritization}
 
-\textbf{See also:} 28.32 covers notification ranking with classical ML; this answer focuses on LLM-based prioritization.
+\textbf{See also:} \qref{28.32} covers notification ranking with classical ML; this answer focuses on LLM-based prioritization.
 
 \textbf{Goal.} Decide \emph{whether}, \emph{when}, \emph{how} and \emph{which} notifications to send each user, maximizing long-term value (engagement, retention) while minimizing fatigue and opt-outs.
 
@@ -1800,7 +1816,7 @@ Conflicts come from stale versions, different scopes (regional policies), differ
 \index{document processing pipeline}
 \index{document understanding}
 
-\textbf{Documents.} Loan applications, KYC IDs, bank statements, tax forms, trade confirmations. Regulated (SOX, GDPR, model risk management under SR 11-7), auditable, with high accuracy requirements.
+\textbf{Documents.} Loan applications, KYC IDs, bank statements, tax forms, trade confirmations. Regulated (SOX, GDPR, model risk management under SR 11-7 in the US; under the EU AI Act, credit scoring of individuals is a high-risk use), auditable, with high accuracy requirements.
 
 \begin{diagram}
 \tikzset{st/.style={box, text width=110mm}}
@@ -1843,18 +1859,20 @@ Conflicts come from stale versions, different scopes (regional policies), differ
 \item \textbf{Bias:} checks where outputs feed credit decisions (fair lending).
 \end{itemize}
 
+\alsoasked{29.21}
+
 \section{Design an AI dynamic pricing engine.}\label{q:29.42}
 \index{dynamic pricing}
 
-\textbf{See also:} 28.28 covers the demand modeling and causal side of dynamic pricing in depth.
+\textbf{See also:} \qref{28.28} covers the demand modeling and causal side of dynamic pricing in depth.
 
 \textbf{Use case.} E-commerce, ride-hailing or travel. Set prices per product, segment and time to maximize revenue or margin subject to business constraints.
 
 \begin{diagram}
 \tikzset{st/.style={box, text width=110mm}}
 \node[st] (da) {Data\\[-1pt]{\scriptsize sales history, inventory, competitor prices (scraped), demand signals (traffic, seasonality, events)}};
-\node[st, below=5mm of da] (dm) {Demand model\\[-1pt]{\scriptsize estimate demand as function of price \& features (elasticity) --- GBDT/causal ML/Bayesian}};
-\node[st, hl, below=5mm of dm] (op) {Optimizer\\[-1pt]{\scriptsize maximize expected profit s.t. constraints (min margin, max change/day,}\\[-2pt]{\scriptsize price parity, MAP rules, fairness) --- LP/MIP or per-item search}};
+\node[st, below=5mm of da] (dm) {Demand model\\[-1pt]{\scriptsize estimate demand as function of price \& features (elasticity): GBDT, causal ML or Bayesian}};
+\node[st, hl, below=5mm of dm] (op) {Optimizer\\[-1pt]{\scriptsize maximize expected profit s.t. constraints (min margin, max change/day,}\\[-2pt]{\scriptsize price parity, MAP rules, fairness): LP/MIP or per-item search}};
 \node[st, below=5mm of op] (ex) {Experimentation\\[-1pt]{\scriptsize bandits / randomized price tests for elasticity estimation}};
 \node[box, below=9mm of ex.south west, anchor=north west] (ga) {Guardrails \& approval};
 \node[box, right=of ga] (pu) {Publish to pricing service\\[-1pt]{\scriptsize low-latency cache}};
@@ -1878,11 +1896,7 @@ Conflicts come from stale versions, different scopes (regional policies), differ
 \item \textbf{LLM role:} minor, such as competitor product matching (entity resolution) and explaining price changes to merchandisers.
 \end{itemize}
 
-\subsection*{Evaluation}
-
-\begin{itemize}
-\item \textbf{Online:} A/B or switchback tests on revenue, margin and conversion, plus long-term customer trust metrics.
-\end{itemize}
+\textbf{Evaluation:} A/B or switchback tests on revenue, margin and conversion, plus long-term customer trust metrics.
 
 \section{Design an AI resume screening system that handles 100K applications per week.}\label{q:29.43}
 \index{resume screening}
@@ -1923,11 +1937,7 @@ Conflicts come from stale versions, different scopes (regional policies), differ
 \item \textbf{Security:} PII encryption, retention limits, GDPR rights.
 \end{itemize}
 
-\subsection*{Evaluation}
-
-\begin{itemize}
-\item \textbf{Agreement:} with expert recruiter rankings and quality of hire downstream, plus adverse-impact ratios and auditor reviews.
-\end{itemize}
+\textbf{Evaluation:} agreement with expert recruiter rankings, downstream quality of hire, adverse-impact ratios and auditor reviews.
 
 \textbf{Risks:} adversarial resumes (hidden text with prompt injection), so sanitize and detect invisible text.
 
@@ -1935,7 +1945,7 @@ Conflicts come from stale versions, different scopes (regional policies), differ
 \index{voice assistants}
 \index{speechtotext@speech-to-text}
 
-\textbf{See also:} 23.33 covers real-time voice agent latency budgets, turn-taking and speech-to-speech models in more depth.
+\textbf{See also:} \qref{23.33} covers real-time voice agent latency budgets, turn-taking and speech-to-speech models in more depth.
 
 \textbf{Requirements.} Natural spoken conversation (support line or Alexa-like). Under 800 ms voice-to-voice latency, barge-in (interruptions), and tool use.
 
@@ -2133,7 +2143,7 @@ VAD and endpointing take about 200 ms, ASR finalization about 100 ms, LLM TTFT a
 \item \textbf{Feedback loop:} reviewer decisions and appeals produce labels for retraining. Monitor per-category precision/recall and language coverage.
 \end{itemize}
 
-\textbf{Tradeoffs:} false positives (ending a legitimate stream hurts creators) vs false negatives (harm and regulatory risk). Use graduated actions (warning → blur → end) and severity-specific thresholds.
+\textbf{Tradeoffs:} false positives (ending a legitimate stream hurts creators) vs false negatives (harm and regulatory risk). Use graduated actions (a warning, then blurring, then ending the stream) and severity-specific thresholds.
 
 \section{Design a conversational assistant (memory, context management, safety, latency).}\label{q:29.48}
 \index{conversational ai@conversational AI}
@@ -2175,14 +2185,7 @@ VAD and endpointing take about 200 ms, ASR finalization about 100 ms, LLM TTFT a
 \draw[aux] (trunk |- li) -- (trunk |- ga.north);
 \end{diagram}
 
-\textbf{Memory}
-
-\begin{itemize}
-\item \textbf{Short-term:} recent turns kept verbatim inside a token budget.
-\item \textbf{Rolling summary:} older turns compressed by a cheap model as the conversation grows.
-\item \textbf{Long-term:} extracted facts and preferences stored per user (a key-value store plus a vector store), retrieved by relevance, with user-visible controls to view and delete (GDPR) and TTLs.
-\item \textbf{Episodic:} past sessions stored as summaries, so the assistant can say "last time you asked about\ldots".
-\end{itemize}
+\textbf{Memory:} recent turns verbatim, a rolling summary of older turns, and long-term facts and session summaries stored per user and retrieved by relevance, with user controls to view and delete them. \qref{29.4} and \qref{29.25} cover memory design in detail.
 
 \textbf{Context management:} a fixed token budget per section (system prompt, memory, retrieval, history), reranking to keep only the top-N chunks, the most relevant content placed at the start or end (lost-in-the-middle), and prompt caching for the static prefix.
 
@@ -2191,6 +2194,8 @@ VAD and endpointing take about 200 ms, ASR finalization about 100 ms, LLM TTFT a
 \textbf{Latency:} streaming tokens, a parallel pipeline (retrieval, memory lookup and moderation run concurrently), small-model routing, semantic and prompt caching, speculative decoding / continuous batching on self-hosted models, and asynchronous memory writes off the critical path. Measure TTFT and p95/p99 latency.
 
 \textbf{Evaluation and operations:} golden conversation sets and LLM-as-judge (calibrated to human ratings), regression tests in CI for prompt changes, online metrics (CSAT, resolution rate, escalation rate, thumbs up/down), tracing of every turn (Langfuse/OTel), and cost per conversation dashboards.
+
+\alsoasked{29.4}
 
 \section{Design an enterprise RAG platform.}\label{q:29.49}
 \index{enterprise rag platform@enterprise RAG platform}
@@ -2201,7 +2206,6 @@ VAD and endpointing take about 200 ms, ASR finalization about 100 ms, LLM TTFT a
 \textbf{Components:}
 
 \begin{enumerate}
-\def\labelenumi{\arabic{enumi}.}
 \item \textbf{Connectors and ingestion:} scheduled + event-driven sync; parsing (PDF, Office, HTML, OCR); deduplication; structure-aware chunking; metadata (source, owner, timestamps, \textbf{ACLs}); incremental re-indexing and deletion propagation.
 \item \textbf{Indexing:} embeddings (versioned model) in a vector store plus BM25/keyword index; per-tenant or per-domain namespaces.
 \item \textbf{Retrieval service:} query rewriting, hybrid search, \textbf{permission filtering at query time} (user's groups must match document ACLs), cross-encoder reranking, MMR.
@@ -2214,6 +2218,8 @@ VAD and endpointing take about 200 ms, ASR finalization about 100 ms, LLM TTFT a
 \textbf{Non-functional:} data residency and tenant isolation, audit logs, SSO, latency targets (first token \textless{} 1--2 s), caching (embedding, retrieval, semantic/prompt caching), autoscaling.
 
 \textbf{Key tradeoffs:} central platform vs team autonomy (offer defaults with overridable pipelines); freshness vs indexing cost; managed vector DB vs self-hosted; stricter grounding vs refusal rate.
+
+\alsoasked{29.3}
 
 \section{Design a natural-language analytics assistant (text-to-SQL) over a company's data warehouse.}\label{q:29.50}
 \index{texttosql@text-to-SQL}
@@ -2264,25 +2270,56 @@ VAD and endpointing take about 200 ms, ASR finalization about 100 ms, LLM TTFT a
 \item Track accuracy by difficulty (joins, time comparisons, ratios), clarification rate, user-flagged errors, and latency and warehouse cost per question.
 \end{itemize}
 
+A parser-based validator runs before execution. It accepts exactly one read-only query, rejects DDL and DML anywhere in the tree, resolves every table to its full project, dataset and table name (so another project's copy of an allowed table does not pass), ignores names defined by CTEs, and caps the result size. It complements, and does not replace, the read-only service account and the user's own permissions: anything the parser misses must still fail at the warehouse.
+
 \begin{minted}{python}
 import sqlglot
 from sqlglot import exp
 
-ALLOWED_TABLES = {"analytics.fct_orders", "analytics.dim_customer", "analytics.dim_date"}
+ALLOWED_TABLES = {
+    "myproj.analytics.fct_orders",
+    "myproj.analytics.dim_customer",
+    "myproj.analytics.dim_date",
+}
+DEFAULT_PROJECT, DEFAULT_DATASET = "myproj", "analytics"
+MAX_ROWS = 10_000
+FORBIDDEN = (exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.Create,
+             exp.Drop, exp.Alter, exp.Command, exp.Into)
 
-def validate_sql(sql: str, dialect="bigquery"):
-    tree = sqlglot.parse_one(sql, read=dialect)
-    if not isinstance(tree, exp.Select) and not tree.find(exp.Select):
+
+def validate_sql(sql: str, dialect: str = "bigquery") -> str:
+    statements = sqlglot.parse(sql, read=dialect)
+    if len(statements) != 1 or statements[0] is None:
+        raise ValueError("exactly one statement is allowed")
+    tree = statements[0]
+    if not isinstance(tree, (exp.Select, exp.SetOperation)):
         raise ValueError("only SELECT queries are allowed")
-    if tree.find(exp.Insert) or tree.find(exp.Update) or tree.find(exp.Delete) or tree.find(exp.Drop):
-        raise ValueError("data modification is not allowed")
-    tables = {f"{t.db}.{t.name}" if t.db else t.name for t in tree.find_all(exp.Table)}
+    if any(tree.find_all(*FORBIDDEN)):
+        raise ValueError("DDL, DML and SELECT INTO are not allowed")
+
+    cte_names = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
+    tables = set()
+    for t in tree.find_all(exp.Table):
+        if not t.name:
+            continue
+        if not t.db and not t.catalog and t.name.lower() in cte_names:
+            continue
+        project = t.catalog or DEFAULT_PROJECT
+        dataset = t.db or DEFAULT_DATASET
+        tables.add(f"{project}.{dataset}.{t.name}".lower())
     if not tables <= ALLOWED_TABLES:
-        raise ValueError(f"tables not allowed: {tables - ALLOWED_TABLES}")
-    if not tree.args.get("limit"):
-        tree = tree.limit(10_000)                       # cap result size
+        raise ValueError(f"tables not allowed: {sorted(tables - ALLOWED_TABLES)}")
+
+    limit = tree.args.get("limit")
+    n = limit.expression if limit else None
+    if n is None or not n.is_int or int(n.name) > MAX_ROWS:
+        tree = tree.limit(MAX_ROWS)
     return tree.sql(dialect=dialect)
 \end{minted}
+
+\begin{interviewanswer}
+I ground generation on a semantic layer of certified metrics, retrieve the relevant schema and verified example queries for each question, ask when the question is ambiguous, validate the SQL with a parser, and execute it read-only under the user's own permissions. The answer shows the SQL and the definitions used, and I measure accuracy on a golden set by comparing result sets, because wrong numbers are worse than no answer.
+\end{interviewanswer}
 
 \section{Design a guardrails service for LLM applications across an organization.}\label{q:29.51}
 \index{guardrails}
@@ -2342,6 +2379,8 @@ Output & Content moderation, personal data and secret leakage, system prompt lea
 \textbf{Evaluation:} maintain attack and benign test sets per check (injection, jailbreak, personal data, harmful content); measure precision and recall, latency overhead, and the false-block rate on normal traffic. Red-team regularly and add successful attacks to the test sets.
 
 \textbf{Build or buy:} cloud and open-source guardrail tools exist (moderation APIs, open classifiers such as Llama Guard-style models, guardrail frameworks); most organizations combine bought components with their own policy engine and domain rules.
+
+\alsoasked{26.9}
 
 \section{Design a self-serve fine-tuning platform for internal teams.}\label{q:29.52}
 \index{finetuning platform@fine-tuning platform}
@@ -2478,3 +2517,98 @@ Output & Content moderation, personal data and secret leakage, system prompt lea
 \end{itemize}
 
 \textbf{Metrics:} acceptance rate after filtering, diversity and coverage, downstream improvement on real held-out data per thousand synthetic examples, generation and verification cost.
+
+\section{Design an enterprise platform for AI agents and tools, with MCP, delegated identity and audit.}\label{q:29.55}
+\index{mcp model context protocol@MCP (Model Context Protocol)}
+\index{agent identity and permissions}
+\index{agent security}
+
+\textbf{Goal.} Many teams build agents, and many internal systems (ticketing, CRM, code repositories, data warehouse) should be usable as tools. Without a platform, each agent holds its own service credentials with broad access, nobody knows which agent can do what, and there is no way to stop a misbehaving agent quickly. The platform gives one governed way to publish tools, connect agents to them under the right identity, and observe and stop what they do. MCP itself and its security considerations are explained in \qref{21.9}; agent risks in \qref{21.16}.
+
+\textbf{Requirements:} agents act \textbf{on behalf of a user} with no more access than that user, or as a service identity with an explicitly approved scope; every tool call is authorized, logged and attributable; high-impact actions need confirmation; tools can be published by owning teams without central rework; any agent or tool can be disabled in seconds.
+
+\begin{diagram}
+\node[io] (user) {User in an\\[-1pt]{\scriptsize app or chat}};
+\node[box, right=of user] (agent) {Agent runtime\\[-1pt]{\scriptsize registered agent ID,}\\[-1pt]{\scriptsize policy-limited tools}};
+\node[box, hl, right=of agent] (gw) {Tool gateway\\[-1pt]{\scriptsize authz per tool call,}\\[-1pt]{\scriptsize audit, rate limits, kill switch}};
+\node[box, right=of gw] (mcp) {MCP servers\\[-1pt]{\scriptsize owned by system teams}};
+\node[store, below=of mcp] (sys) {Systems of record\\[-1pt]{\scriptsize CRM, tickets, data}};
+\node[box, below=of agent] (idp) {Identity provider\\[-1pt]{\scriptsize user token $\to$ scoped}\\[-1pt]{\scriptsize delegated token}};
+\node[store, below=of gw] (reg) {Registry\\[-1pt]{\scriptsize agents, tools, owners,}\\[-1pt]{\scriptsize risk tiers, approvals}};
+\draw[flow] (user) -- (agent);
+\draw[flow] (agent) -- (gw);
+\draw[flow] (gw) -- (mcp);
+\draw[flow] (mcp) -- (sys);
+\draw[aux] (agent) -- (idp);
+\draw[aux] (gw) -- (reg);
+\end{diagram}
+
+\subsection*{Design points}
+
+\begin{itemize}
+\item \textbf{Tool registry.} Each tool (an MCP server or a set of its tools) has an owner, a description, input and output schemas, a risk tier (read, write, irreversible or financial), the data classifications it touches, and an approval status. Agents can only use registered, approved tools.
+\item \textbf{Agent identity.} Each agent is registered with an owner, purpose and allowed tools, and gets its own identity, so logs show which agent acted, not only which user.
+\item \textbf{Delegated authorization.} When an agent acts for a user, it exchanges the user's token for a short-lived, narrowly scoped token for the specific tool (for example with OAuth 2.0 Token Exchange, RFC 8693), so the downstream system enforces the user's own permissions. In its June 2025 revision, the MCP specification treats a protected MCP server as an OAuth 2.1 resource server, requires tokens issued for that specific server, and forbids the server from passing a client's token through to downstream APIs; this closes the confused-deputy gap where a downstream system trusts a token that was never meant for it.
+\item \textbf{Policy at the gateway.} Every tool call passes a policy check: is this agent allowed this tool, is this user allowed this resource, is the argument within limits (amounts, number of records, recipients). Write and irreversible actions require user confirmation or a human approver according to the risk tier.
+\item \textbf{Untrusted content.} Tool outputs (emails, web pages, documents) can contain prompt injections (\qref{30.2}). Limit which tools an agent can call after reading untrusted content, and never give one agent private data, untrusted input and an unrestricted way to send data out together.
+\item \textbf{Audit and observability.} Log user, agent, tool, arguments, result summary, policy decision and trace ID; stream to security monitoring; alert on unusual volumes or new tool combinations (\qref{21.20}).
+\item \textbf{Kill switches.} Disable an agent, a tool, or all write actions across the platform from one control, without a deployment.
+\item \textbf{Publishing tools.} Templates and SDKs let system teams wrap their APIs as MCP servers with authentication and logging built in; a security review is required for write-tier tools.
+\end{itemize}
+
+\textbf{Rollout:} start with read-only tools and internal users; add write tools with confirmation; allow autonomous write actions only for low-risk tools with evaluation evidence (\qref{24.1}).
+
+\textbf{Risks:} over-broad service accounts creeping back in for convenience; tool descriptions that mislead the model (tool poisoning), hence review and pinning of third-party MCP servers; and latency added by the policy layer, which must stay small.
+
+\begin{interviewanswer}
+I would put a tool gateway between agents and MCP servers. Tools and agents are registered with owners and risk tiers; agents act on behalf of users with short-lived, narrowly scoped tokens from token exchange, so systems enforce the user's own permissions; every call is checked by policy, logged and attributable; write and irreversible actions need confirmation; and a kill switch can disable any agent or tool instantly. Rollout goes from read-only to confirmed writes to limited autonomy.
+\end{interviewanswer}
+
+\alsoasked{21.9}
+
+\section{Design an in-product AI copilot for a SaaS application that reads and acts on the customer's data.}\label{q:29.56}
+\index{copilot@in-product copilot}
+\index{multitenancy@multi-tenancy}
+
+\textbf{Clarify:} a B2B SaaS product (for example project management or CRM) wants an assistant inside the application that answers questions about the customer's own data (``which deals are at risk this quarter?''), explains features, and performs actions (``create follow-up tasks for these accounts''). Thousands of tenants, strict tenant isolation, users with different roles, and enterprise customers who ask how their data is used.
+
+\textbf{What makes it different from a generic chatbot (\qref{29.48}):} the assistant works with live, permissioned application data and calls the product's own APIs to act. Correctness, tenant isolation and permissions matter more than conversational ability.
+
+\textbf{Architecture}
+
+\begin{itemize}
+\item \textbf{Context assembly:} the current page, selected objects, user role and tenant settings are sent with each request, so many questions need no search at all.
+\item \textbf{Tools over the product's API:} read tools (search records, get record, run a report) and write tools (create task, update field) built on the same public or internal API the UI uses, called with the user's own session or a delegated token. The model never queries the database directly, so the product's authorization rules apply unchanged.
+\item \textbf{Retrieval:} help documentation in a shared index; tenant content (notes, documents) in an index partitioned by tenant with permission filters at query time (\qref{20.26}).
+\item \textbf{Structured queries:} aggregate questions use a constrained query tool or the product's reporting API rather than free-form SQL; where text-to-SQL is used, it runs against a tenant-scoped, read-only view (\qref{29.50}).
+\item \textbf{Actions:} the assistant proposes a change and shows a preview (``create 12 tasks''); the user confirms; bulk and destructive changes have limits and an undo.
+\item \textbf{Model access:} through the company's AI gateway (\qref{29.34}), with zero-retention terms with providers and an option for enterprise tenants to restrict models or regions.
+\end{itemize}
+
+\subsection*{Key design decisions}
+
+\begin{longtable}[]{@{}Y{0.28}Y{0.72}@{}}
+\toprule
+Decision & Choice and reason \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Tenant isolation & Enforced in tools and indexes, never by prompt instructions; tested with cross-tenant attack cases in CI \\
+Permissions & Inherited from the user's session; the assistant cannot see or do more than the user \\
+Training on customer data & Off by default; opt-in by contract; disclosed in the trust documentation \\
+Answers about data & Grounded in tool results with links to the records used, so users can check \\
+Cost & Small model for routing and simple answers, larger model for analysis; per-tenant usage limits tied to the pricing plan \\
+\end{longtable}
+
+\textbf{Evaluation:} test sets per capability (navigation and help, data questions, actions) built from seeded demo tenants; checks that tool calls have correct arguments; cross-tenant and privilege-escalation tests that must all pass; and online metrics such as task completion, accepted actions, undo rate and the share of conversations ending in a support ticket (\qref{24.11}).
+
+\textbf{Rollout:} start with help and read-only questions, add actions with confirmation, and release to design-partner customers before general availability. Give tenant administrators controls to turn features off.
+
+\textbf{Pitfalls:} a separate data pipeline that copies tenant data into the AI system and drifts from the product's permissions; relying on the system prompt for isolation; actions without preview or undo; and pricing that does not cover heavy users' model costs.
+
+\begin{interviewanswer}
+I would build the copilot on the product's own API: the assistant gets page and user context, and uses read and write tools that call the same API as the UI with the user's session, so tenant isolation and role permissions are enforced by existing code, not by the prompt. Tenant content is retrieved from tenant-partitioned indexes, answers link to the records used, actions are previewed and confirmed with undo, and evaluation includes cross-tenant attack tests that must all pass.
+\end{interviewanswer}
+
+\alsoasked{29.48}
